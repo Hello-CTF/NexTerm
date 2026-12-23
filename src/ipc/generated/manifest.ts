@@ -3390,6 +3390,70 @@ export const ipcContractManifest = {
       input: { go: "struct{}", ts: "Record<string, never>" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EESwitchStatus", ts: "E2EESwitchStatus" },
     },
+    "sync_e2ee_workspace_delete": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceDeleteRequest", ts: "E2EEWorkspaceDeleteRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceStatus", ts: "E2EEWorkspaceStatus" },
+    },
+    "sync_e2ee_workspace_export": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceExportRequest", ts: "E2EEWorkspaceExportRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceExportResult", ts: "E2EEWorkspaceExportResult" },
+    },
+    "sync_e2ee_workspace_give_up": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceGiveUpRequest", ts: "E2EEWorkspaceGiveUpRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceGiveUpResult", ts: "E2EEWorkspaceGiveUpResult" },
+    },
+    "sync_e2ee_workspace_inventory": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceInventory", ts: "E2EEWorkspaceInventory" },
+    },
+    "sync_e2ee_workspace_items": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceItemsRequest", ts: "E2EEWorkspaceItemsRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceItemsResult", ts: "E2EEWorkspaceItemsResult" },
+    },
+    "sync_e2ee_workspace_status": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceStatus", ts: "E2EEWorkspaceStatus" },
+    },
+    "sync_e2ee_workspace_stop": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceStatus", ts: "E2EEWorkspaceStatus" },
+    },
+    "sync_e2ee_workspace_transfer": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceTransferRequest", ts: "E2EEWorkspaceTransferRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceTransferResult", ts: "E2EEWorkspaceTransferResult" },
+    },
     "sync_export": {
       scope: "sync",
       nested: true,
@@ -5934,6 +5998,38 @@ export interface IPCCommandTypeMap {
   "sync_e2ee_switch_status": {
     input: Record<string, never>;
     output: contractTypes.E2EESwitchStatus;
+  };
+  "sync_e2ee_workspace_delete": {
+    input: contractTypes.E2EEWorkspaceDeleteRequest;
+    output: contractTypes.E2EEWorkspaceStatus;
+  };
+  "sync_e2ee_workspace_export": {
+    input: contractTypes.E2EEWorkspaceExportRequest;
+    output: contractTypes.E2EEWorkspaceExportResult;
+  };
+  "sync_e2ee_workspace_give_up": {
+    input: contractTypes.E2EEWorkspaceGiveUpRequest;
+    output: contractTypes.E2EEWorkspaceGiveUpResult;
+  };
+  "sync_e2ee_workspace_inventory": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEWorkspaceInventory;
+  };
+  "sync_e2ee_workspace_items": {
+    input: contractTypes.E2EEWorkspaceItemsRequest;
+    output: contractTypes.E2EEWorkspaceItemsResult;
+  };
+  "sync_e2ee_workspace_status": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEWorkspaceStatus;
+  };
+  "sync_e2ee_workspace_stop": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEWorkspaceStatus;
+  };
+  "sync_e2ee_workspace_transfer": {
+    input: contractTypes.E2EEWorkspaceTransferRequest;
+    output: contractTypes.E2EEWorkspaceTransferResult;
   };
   "sync_export": {
     input: contractTypes.ExportBundleRequest;

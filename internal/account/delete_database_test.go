@@ -432,12 +432,12 @@ func TestDatabaseBeginDeleteUserGuards(t *testing.T) {
 func TestSettingKeyNamesUser(t *testing.T) {
 	id := "01JABCDEFGHJKMNPQRSTVWXYZ0"
 	for _, key := range []string{"user.layout." + id, "ai.permission.user." + id + ".clocks", "sync.kh_tombstone." + id + ".host"} {
-		if !settingKeyNamesUser(key, id) {
+		if !SettingKeyNamesUser(key, id) {
 			t.Errorf("%s not matched", key)
 		}
 	}
 	for _, key := range []string{"user.layout.X" + id, "user.layout." + id + "Z", "ai.permission"} {
-		if settingKeyNamesUser(key, id) {
+		if SettingKeyNamesUser(key, id) {
 			t.Errorf("%s matched", key)
 		}
 	}

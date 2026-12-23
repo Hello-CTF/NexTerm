@@ -1,0 +1,269 @@
+package sync
+
+import (
+	"context"
+
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+)
+
+const (
+	CommandE2EEWorkspaceStatus    = "sync_e2ee_workspace_status"
+	CommandE2EEWorkspaceInventory = "sync_e2ee_workspace_inventory"
+	CommandE2EEWorkspaceItems     = "sync_e2ee_workspace_items"
+	CommandE2EEWorkspaceTransfer  = "sync_e2ee_workspace_transfer"
+	CommandE2EEWorkspaceExport    = "sync_e2ee_workspace_export"
+	CommandE2EEWorkspaceGiveUp    = "sync_e2ee_workspace_give_up"
+	CommandE2EEWorkspaceDelete    = "sync_e2ee_workspace_delete"
+	CommandE2EEWorkspaceStop      = "sync_e2ee_workspace_stop"
+)
+
+// E2EEWorkspaceState is how far the deletion of the readable server data is.
+type E2EEWorkspaceState string
+
+const (
+	// E2EEWorkspaceIdle: nothing was confirmed, or an earlier deletion was called off.
+	E2EEWorkspaceIdle E2EEWorkspaceState = ""
+	// E2EEWorkspaceDeleting: the user confirmed, and the server deletes what was confirmed, also after a restart.
+	E2EEWorkspaceDeleting E2EEWorkspaceState = "deleting"
+	// E2EEWorkspaceDone: everything that was confirmed is deleted. Left counts what changed after the confirmation and
+	// was therefore kept; it needs a new decision.
+	E2EEWorkspaceDone E2EEWorkspaceState = "done"
+)
+
+// E2EEWorkspaceStatus is cheap to read. It counts nothing on the server.
+type E2EEWorkspaceStatus struct {
+	State   E2EEWorkspaceState `json:"state"`
+	Total   int64              `json:"total"`
+	Deleted int64              `json:"deleted"`
+	Left    int64              `json:"left"`
+	// Progress is set while this device transfers, exports or asks for the deletion.
+	Progress *E2EEWorkspaceProgress `json:"progress,omitempty"`
+	Problem  *E2EEProblem           `json:"problem,omitempty"`
+}
+
+type E2EEWorkspaceStep string
+
+const (
+	E2EEWorkspaceReading   E2EEWorkspaceStep = "reading"
+	E2EEWorkspaceSending   E2EEWorkspaceStep = "sending"
+	E2EEWorkspaceComparing E2EEWorkspaceStep = "comparing"
+	E2EEWorkspaceSaving    E2EEWorkspaceStep = "saving"
+	E2EEWorkspaceChecking  E2EEWorkspaceStep = "checking"
+)
+
+type E2EEWorkspaceProgress struct {
+	Step  E2EEWorkspaceStep `json:"step"`
+	Kind  string            `json:"kind,omitempty"`
+	Done  int64             `json:"done"`
+	Total int64             `json:"total"`
+}
+
+// E2EEWorkspaceInventory is all readable data the server holds for the account, counted by kind.
+type E2EEWorkspaceInventory struct {
+	// Digest stands for exactly this data and these decisions. The deletion names it.
+	Digest  string               `json:"digest"`
+	Entries []E2EEWorkspaceEntry `json:"entries"`
+	// Deletable counts the items the deletion removes, Lost those of them that nobody has a copy of: given up, or of a
+	// kind with the fate lost.
+	Deletable int64 `json:"deletable"`
+	Lost      int64 `json:"lost"`
+	// Open counts the items without a decision. The deletion is refused until it is 0.
+	Open    int64        `json:"open"`
+	Problem *E2EEProblem `json:"problem,omitempty"`
+}
+
+// E2EEWorkspaceEntry is one kind. Kinds without items are left out.
+type E2EEWorkspaceEntry struct {
+	Kind string            `json:"kind"`
+	Fate E2EEWorkspaceFate `json:"fate"`
+	// Undecided marks a kind that stays because the user was not asked about it yet.
+	Undecided bool  `json:"undecided"`
+	Items     int64 `json:"items"`
+	Bytes     int64 `json:"bytes"`
+	// Transferred, Exported, GivenUp and Open add up to Items for the fates transfer and export. Unavailable is the part of
+	// Open that cannot be transferred, such as a secret the server cannot decrypt: it can only be given up.
+	Transferred int64 `json:"transferred"`
+	Exported    int64 `json:"exported"`
+	GivenUp     int64 `json:"givenUp"`
+	Open        int64 `json:"open"`
+	Unavailable int64 `json:"unavailable"`
+	// Partial names what a transfer or an export of this kind leaves out.
+	Partial []string `json:"partial,omitempty"`
+}
+
+type E2EEWorkspaceItemState string
+
+const (
+	E2EEWorkspaceOpen        E2EEWorkspaceItemState = "open"
+	E2EEWorkspaceTransferred E2EEWorkspaceItemState = "transferred"
+	E2EEWorkspaceExported    E2EEWorkspaceItemState = "exported"
+	E2EEWorkspaceGivenUp     E2EEWorkspaceItemState = "given_up"
+)
+
+// E2EEWorkspaceItemsRequest asks for one page of a kind. OnlyOpen leaves out what has a decision.
+type E2EEWorkspaceItemsRequest struct {
+	Kind     string `json:"kind"`
+	After    string `json:"after,omitempty"`
+	OnlyOpen bool   `json:"onlyOpen,omitempty"`
+}
+
+type E2EEWorkspaceItemsResult struct {
+	Items []E2EEWorkspaceItem `json:"items"`
+	// Next is the After of the next page, or empty.
+	Next    string       `json:"next,omitempty"`
+	Problem *E2EEProblem `json:"problem,omitempty"`
+}
+
+// E2EEWorkspaceItemRef names an item with its content: a changed item is another one.
+type E2EEWorkspaceItemRef struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Hash string `json:"hash"`
+}
+
+type E2EEWorkspaceItem struct {
+	E2EEWorkspaceItemRef
+	Name      string                 `json:"name"`
+	Bytes     int64                  `json:"bytes"`
+	UpdatedAt int64                  `json:"updatedAt,omitempty"`
+	State     E2EEWorkspaceItemState `json:"state"`
+	// Unavailable is why the item cannot be transferred or exported: secret, damaged or unsupported.
+	Unavailable string `json:"unavailable,omitempty"`
+}
+
+// E2EEWorkspaceTransferRequest copies every open item of the kinds, or of all kinds. Items that differ from the encrypted
+// account come back as conflicts; UseServer names those whose server version shall replace the one of the account.
+type E2EEWorkspaceTransferRequest struct {
+	Kinds     []string               `json:"kinds,omitempty"`
+	UseServer []E2EEWorkspaceItemRef `json:"useServer,omitempty"`
+}
+
+type E2EEWorkspaceTransferResult struct {
+	Transferred int64                   `json:"transferred"`
+	Unavailable int64                   `json:"unavailable"`
+	Conflicts   []E2EEWorkspaceConflict `json:"conflicts"`
+	Problem     *E2EEProblem            `json:"problem,omitempty"`
+}
+
+// E2EEWorkspaceConflict is an item whose version in the encrypted account differs. The user keeps the one of the account
+// by giving the item up, or takes the one of the server with E2EEWorkspaceTransferRequest.UseServer.
+type E2EEWorkspaceConflict struct {
+	E2EEWorkspaceItemRef
+	Name            string `json:"name"`
+	ServerUpdatedAt int64  `json:"serverUpdatedAt"`
+	// AccountUpdatedAt is the time of the deletion when AccountDeleted is set.
+	AccountUpdatedAt int64 `json:"accountUpdatedAt"`
+	AccountDeleted   bool  `json:"accountDeleted"`
+}
+
+// E2EEWorkspaceExportRequest saves every open item of the kinds, or of all kinds with the fate export, to one zip file at
+// Path. The file is not encrypted. Path may be a mobile download reference, as in transcript_export_archive.
+type E2EEWorkspaceExportRequest struct {
+	Path  string   `json:"path"`
+	Kinds []string `json:"kinds,omitempty"`
+}
+
+type E2EEWorkspaceExportResult struct {
+	// Path is where the file is. It was read back and compared before an item counted as exported.
+	Path     string       `json:"path,omitempty"`
+	Exported int64        `json:"exported"`
+	Bytes    int64        `json:"bytes"`
+	Problem  *E2EEProblem `json:"problem,omitempty"`
+}
+
+// E2EEWorkspaceGiveUpRequest agrees to lose items.
+type E2EEWorkspaceGiveUpRequest struct {
+	Items []E2EEWorkspaceItemRef `json:"items"`
+}
+
+type E2EEWorkspaceGiveUpResult struct {
+	GivenUp int64 `json:"givenUp"`
+	// Changed counts items that are not given up because their content is not the one the request named.
+	Changed int64        `json:"changed"`
+	Problem *E2EEProblem `json:"problem,omitempty"`
+}
+
+// E2EEWorkspaceDeleteRequest confirms the deletion of what one inventory showed. Digest, Deletable and Lost repeat its
+// values; Password and Code are those of the account, as for a switch.
+type E2EEWorkspaceDeleteRequest struct {
+	Digest    string `json:"digest"`
+	Deletable int64  `json:"deletable"`
+	Lost      int64  `json:"lost"`
+	Password  string `json:"password"`
+	Code      string `json:"code,omitempty"`
+}
+
+func (s *Service) registerE2EEWorkspaceCommands(dispatcher *ipc.Dispatcher) error {
+	registrations := []func() error{
+		func() error {
+			return ipc.Register(dispatcher, CommandE2EEWorkspaceStatus, func(ctx context.Context, _ *ipc.Call, _ struct{}) (E2EEWorkspaceStatus, error) {
+				if err := s.requireDesktop(); err != nil {
+					return E2EEWorkspaceStatus{}, err
+				}
+				return s.E2EEWorkspaceStatus(ctx)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, CommandE2EEWorkspaceInventory, func(ctx context.Context, _ *ipc.Call, _ struct{}) (E2EEWorkspaceInventory, error) {
+				if err := s.requireDesktop(); err != nil {
+					return E2EEWorkspaceInventory{}, err
+				}
+				return s.E2EEWorkspaceInventory(ctx)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, CommandE2EEWorkspaceItems, func(ctx context.Context, _ *ipc.Call, input E2EEWorkspaceItemsRequest) (E2EEWorkspaceItemsResult, error) {
+				if err := s.requireDesktop(); err != nil {
+					return E2EEWorkspaceItemsResult{}, err
+				}
+				return s.E2EEWorkspaceItems(ctx, input)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, CommandE2EEWorkspaceTransfer, func(ctx context.Context, _ *ipc.Call, input E2EEWorkspaceTransferRequest) (E2EEWorkspaceTransferResult, error) {
+				if err := s.requireDesktop(); err != nil {
+					return E2EEWorkspaceTransferResult{}, err
+				}
+				return s.E2EEWorkspaceTransfer(ctx, input)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, CommandE2EEWorkspaceExport, func(ctx context.Context, _ *ipc.Call, input E2EEWorkspaceExportRequest) (E2EEWorkspaceExportResult, error) {
+				if err := s.requireDesktop(); err != nil {
+					return E2EEWorkspaceExportResult{}, err
+				}
+				return s.E2EEWorkspaceExport(ctx, input)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, CommandE2EEWorkspaceGiveUp, func(ctx context.Context, _ *ipc.Call, input E2EEWorkspaceGiveUpRequest) (E2EEWorkspaceGiveUpResult, error) {
+				if err := s.requireDesktop(); err != nil {
+					return E2EEWorkspaceGiveUpResult{}, err
+				}
+				return s.E2EEWorkspaceGiveUp(ctx, input)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, CommandE2EEWorkspaceDelete, func(ctx context.Context, _ *ipc.Call, input E2EEWorkspaceDeleteRequest) (E2EEWorkspaceStatus, error) {
+				if err := s.requireDesktop(); err != nil {
+					return E2EEWorkspaceStatus{}, err
+				}
+				return s.E2EEWorkspaceDelete(ctx, input)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, CommandE2EEWorkspaceStop, func(ctx context.Context, _ *ipc.Call, _ struct{}) (E2EEWorkspaceStatus, error) {
+				if err := s.requireDesktop(); err != nil {
+					return E2EEWorkspaceStatus{}, err
+				}
+				return s.E2EEWorkspaceStop(ctx)
+			})
+		},
+	}
+	for _, register := range registrations {
+		if err := register(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
