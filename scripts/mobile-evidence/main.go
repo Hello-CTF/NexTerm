@@ -680,8 +680,8 @@ func expectedAndroidVersionCode(value string) (int64, error) {
 	suffix := int64(99)
 	if parsed.rc != "" {
 		suffix, _ = strconv.ParseInt(parsed.rc, 10, 64)
-		if suffix < 1 || suffix > 98 {
-			return 0, errors.New("Android versionCode requires a release candidate number between 1 and 98")
+		if suffix < 0 || suffix > 98 {
+			return 0, errors.New("Android versionCode requires a release candidate number between 0 and 98")
 		}
 	}
 	code := major*100000000 + minor*100000 + patch*100 + suffix
