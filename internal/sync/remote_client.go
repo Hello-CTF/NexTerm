@@ -51,7 +51,9 @@ type remoteClient struct {
 	deviceToken string
 	// mode is the end-to-end encryption mode the server last named for the account, empty for an ordinary one.
 	mode string
-	// encrypted is set for good once the client belongs to an encrypted session.
+	// userID is the account the last sign-in answer named.
+	userID string
+	// encrypted says that the client belongs to an encrypted session.
 	encrypted atomic.Bool
 }
 
@@ -228,7 +230,7 @@ func (c *remoteClient) holdSession(response *http.Response, session accountSessi
 		c.deviceToken = deviceToken
 	}
 	c.cookieToken = cookie
-	c.csrfToken, c.mode = session.CSRFToken, session.E2EEMode
+	c.csrfToken, c.mode, c.userID = session.CSRFToken, session.E2EEMode, session.User.ID
 	c.authMu.Unlock()
 	return nil
 }

@@ -27,6 +27,15 @@ const (
 	E2EEStateDowngraded E2EEState = "downgraded"
 	// E2EEStateDisabled: a member signed that encryption was turned off; the user has to confirm it (E2EEConfirmDisabled).
 	E2EEStateDisabled E2EEState = "disabled"
+	// E2EEStateSwitching: this device may have asked the server to turn encryption on and does not know the outcome. The
+	// flow goes on with E2EEResumeSwitch; E2EECancelSwitch needs the user's decision.
+	E2EEStateSwitching E2EEState = "switching"
+	// E2EEStateOtherAccount: this device holds keys for the linked account, and the server presents another account under
+	// the same address and name. Only E2EEForget leads out.
+	E2EEStateOtherAccount E2EEState = "other_account"
+	// E2EEStateUnconfirmed: this device knows an encrypted account, and the linked one is an ordinary account it has not
+	// synced before. Readable data is sent only after E2EEConfirmOrdinary.
+	E2EEStateUnconfirmed E2EEState = "unconfirmed_ordinary"
 	// E2EEStateUnreadable: the keys or the pin saved on this device are missing in part or damaged.
 	E2EEStateUnreadable E2EEState = "unreadable_keys"
 )
@@ -40,20 +49,26 @@ func e2eeStopError(state E2EEState) error {
 	var text string
 	switch state {
 	case E2EEStateNeedsApproval:
-		text = msg.T("This account is end-to-end encrypted and this device has not been approved yet. The data on this device is kept and nothing was sent.")
+		text = msg.T("This account is end-to-end encrypted and this device has not been approved yet. The data on this device is kept.")
 	case E2EEStateRemoved:
 		text = msg.T("This device was removed from the end-to-end encrypted account. Sync has stopped; the data on this device is kept.")
 	case E2EEStateRestored:
-		text = msg.T("The encrypted data on the server is older than what this device has already seen, or differs from it. A server restored from a backup looks like this, and so does tampering. Sync has stopped and nothing was changed.")
+		text = msg.T("The encrypted data on the server is older than what this device has already seen, or differs from it. A server restored from a backup looks like this, and so does tampering. A device that was removed since then may have written to it. Sync has stopped.")
 	case E2EEStateDowngraded:
-		text = msg.T("This account is end-to-end encrypted, but the server says that it is not. Sync has stopped and nothing was sent.")
+		text = msg.T("This account is end-to-end encrypted, but the server says that it is not. Sync has stopped.")
 	case E2EEStateDisabled:
 		text = msg.T("End-to-end encryption was turned off for this account. Sync has stopped until you confirm this on this device.")
+	case E2EEStateSwitching:
+		text = msg.T("Turning on end-to-end encryption was interrupted, and it is not known whether the server finished it. Sync has stopped until this is settled.")
+	case E2EEStateOtherAccount:
+		text = msg.T("This device holds encryption keys for this sign-in, but the server presents a different account. Sync has stopped.")
+	case E2EEStateUnconfirmed:
+		text = msg.T("This device also holds an end-to-end encrypted account, and the linked account is not encrypted. Sync has stopped until you confirm that the server may read the data of this device.")
 	case E2EEStateUnreadable:
 		text = msg.T("The encryption keys of this account on this device are damaged or incomplete. Sync has stopped; the data on this device is kept.")
 	default:
 		state = E2EEStateRollback
-		text = msg.T("The server returned encrypted data that does not match what the devices of this account signed. Sync has stopped and nothing was changed.")
+		text = msg.T("The server returned encrypted data that does not match what the devices of this account signed. Sync has stopped, and the data that does not match was not used.")
 	}
 	return ipc.WrapError(ipc.CodeForbidden, text, &e2eeStop{state})
 }

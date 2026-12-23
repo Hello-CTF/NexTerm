@@ -220,6 +220,16 @@ func (c *e2eeClient) dump(t *testing.T, without ...string) string {
 	return out.String()
 }
 
+// accept confirms the restored server that the status shows.
+func (c *e2eeClient) accept(t *testing.T, unknown E2EEUnknownChoice, unknownToken ...string) (E2EERestoreResult, error) {
+	t.Helper()
+	request := E2EERestoreRequest{Unknown: unknown, UnknownToken: strings.Join(unknownToken, "")}
+	if shown := must(c.service.Status(context.Background())).EncryptionServer; shown != nil {
+		request.Token = shown.Token
+	}
+	return c.service.E2EEAcceptRestored(context.Background(), request)
+}
+
 func (c *e2eeClient) snippet(t *testing.T, id string) string {
 	t.Helper()
 	row, err := c.db.SnippetGet(context.Background(), id)
@@ -644,6 +654,7 @@ func TestE2EEHostileServer(t *testing.T) {
 			if test.pinned {
 				skip = append(skip, settingE2EEPin)
 			}
+			genuine := b.saved(t).pin
 			local, remote, version := a.dump(t, skip...), w.account.rows(t), a.saved(t).pin.Version()
 			w.setAnswer(answer)
 			w.takeRequests()
@@ -657,6 +668,9 @@ func TestE2EEHostileServer(t *testing.T) {
 			}
 			if a.dump(t, skip...) != local || a.saved(t).pin.Version() < version {
 				t.Fatal("the device changed local data")
+			}
+			if test.pinned && a.saved(t).pin != genuine {
+				t.Fatal("the pin is not the one of the other device")
 			}
 			if w.account.rows(t) != remote {
 				t.Fatal("the server data changed")
@@ -718,10 +732,14 @@ func TestE2EEDowngradeAtSignIn(t *testing.T) {
 				}
 			})
 			a.engine.resetSession()
+			want, text := E2EEStateDowngraded, "server says that it is not"
+			if renamed {
+				want, text = E2EEStateOtherAccount, "presents a different account"
+			}
 			local, remote := a.dump(t), w.account.rows(t)
 			w.takeRequests()
 			for range 2 {
-				a.stopped(t, w, E2EEStateDowngraded)
+				a.stopped(t, w, want)
 			}
 			paths := w.takePaths()
 			requireNoOrdinaryRequests(t, paths)
@@ -732,16 +750,16 @@ func TestE2EEDowngradeAtSignIn(t *testing.T) {
 				t.Fatalf("%d sign-ins for two rounds", got)
 			}
 			// Neither other commands nor a password change reach the server.
-			if _, err := a.service.Remote().ChangeMyPassword(ctx, e2eeTestPassword, "another-password"); e2eeStateOf(err) != E2EEStateDowngraded {
+			if _, err := a.service.Remote().ChangeMyPassword(ctx, e2eeTestPassword, "another-password"); e2eeStateOf(err) != want {
 				t.Fatalf("password change: %v", err)
 			}
-			if _, err := a.service.Remote().ListDevices(ctx); e2eeStateOf(err) != E2EEStateDowngraded {
+			if _, err := a.service.Remote().ListDevices(ctx); e2eeStateOf(err) != want {
 				t.Fatalf("remote call: %v", err)
 			}
-			if _, _, err := a.engine.testWait(ctx); e2eeStateOf(err) != E2EEStateDowngraded {
+			if _, _, err := a.engine.testWait(ctx); e2eeStateOf(err) != want {
 				t.Fatalf("wait: %v", err)
 			}
-			if result := w.link(t, a); !strings.Contains(result.LastError, "server says that it is not") {
+			if result := w.link(t, a); !strings.Contains(result.LastError, text) {
 				t.Fatalf("link result = %+v", result)
 			}
 			requireNoOrdinaryRequests(t, w.takePaths())
@@ -1107,7 +1125,7 @@ func TestE2EEAcceptRestored(t *testing.T) {
 			response.Code = http.StatusBadGateway
 		}
 	})
-	if _, err := a.service.E2EEAcceptRestored(ctx); err == nil {
+	if _, err := a.accept(t, ""); err == nil {
 		t.Fatal("no error")
 	}
 	w.setAnswer(nil)
@@ -1115,7 +1133,7 @@ func TestE2EEAcceptRestored(t *testing.T) {
 		t.Fatal("a failed acceptance changed the pin or the server")
 	}
 	a.stopped(t, w, E2EEStateRestored)
-	if _, err := a.service.E2EEAcceptRestored(ctx); err != nil {
+	if _, err := a.accept(t, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.saved(t).pin.Version(); got <= version {
@@ -1137,7 +1155,7 @@ func TestE2EEAcceptRestored(t *testing.T) {
 	// A device with the same pin continues without a question; one with an older pin has to ask, and then converges.
 	b.round(t)
 	c.stopped(t, w, E2EEStateRestored)
-	if _, err := c.service.E2EEAcceptRestored(ctx); err != nil {
+	if _, err := c.accept(t, ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, client := range []*e2eeClient{b, c} {
@@ -1153,7 +1171,6 @@ func TestE2EEAcceptRestored(t *testing.T) {
 
 // The restored server has everything this device would upload, but still has to continue its history.
 func TestE2EEAcceptRestoredWithoutChanges(t *testing.T) {
-	ctx := context.Background()
 	w := newE2EEWorld(t)
 	a := w.firstDevice(t)
 	backup := w.backup(t)
@@ -1162,7 +1179,7 @@ func TestE2EEAcceptRestoredWithoutChanges(t *testing.T) {
 	version := a.saved(t).pin.Version()
 	w.restore(t, backup)
 	a.stopped(t, w, E2EEStateRestored)
-	if _, err := a.service.E2EEAcceptRestored(ctx); err != nil {
+	if _, err := a.accept(t, ""); err != nil {
 		t.Fatal(err)
 	}
 	if saved := a.saved(t); saved.pin.Version() <= version || len(saved.state.Members()) != 2 || len(w.serverLog(t)) != 2 {
@@ -1184,7 +1201,7 @@ func TestE2EEAcceptRestoredRefusesAnotherAccount(t *testing.T) {
 		}
 	})
 	before := a.dump(t, settingLink)
-	if _, err := a.service.E2EEAcceptRestored(context.Background()); e2eeStateOf(err) != E2EEStateRollback {
+	if _, err := a.accept(t, ""); e2eeStateOf(err) != E2EEStateRollback {
 		t.Fatalf("accept = %v", err)
 	}
 	if a.dump(t, settingLink) != before {
@@ -1238,7 +1255,7 @@ func TestE2EEDisabledNeedsConfirmation(t *testing.T) {
 	if err := a.service.E2EEConfirmDisabled(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if rows := must(a.db.SettingListPrefix(ctx, settingE2EEPrefix)); len(rows) != 0 {
+	if rows := must(a.db.SettingListPrefix(ctx, settingE2EEPrefix)); len(rows) != 1 || rows[settingE2EEOrdinary] == "" {
 		t.Fatalf("%d rows left", len(rows))
 	}
 	if report := a.round(t); report.Pushed != 1 {
@@ -1723,7 +1740,7 @@ func TestE2EEPasswordChangesSendNoKeys(t *testing.T) {
 		instance := newTestInstance(t, true)
 		client := &e2eeClient{testDevice: &testDevice{db: instance.db, vault: instance.vault, engine: instance.service.engine}, service: instance.service}
 		if mode == "" {
-			if err := client.engine.rememberE2EEAccount(ctx, w.config(), w.account.userID); err != nil {
+			if _, err := client.engine.rememberEncrypted(ctx, must(client.engine.loadE2EERecords(ctx)), w.config(), w.account.userID); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -1805,7 +1822,8 @@ func TestOrdinaryAccountRequestsAreUnchanged(t *testing.T) {
 	if got := fields([]byte(must(device.vault.DecryptSecret(ctx, raw)))); got != " cookieToken,credentialHash,csrfToken,dek,envelopeHash,url,userId,username" {
 		t.Fatalf("saved session has%s", got)
 	}
-	if rows := must(device.db.SettingListPrefix(ctx, settingE2EEPrefix)); len(rows) != 0 {
+	// Only the note that this link is an ordinary account.
+	if rows := must(device.db.SettingListPrefix(ctx, settingE2EEPrefix)); len(rows) != 1 || rows[settingE2EEOrdinary] == "" {
 		t.Fatalf("%d encrypted account rows", len(rows))
 	}
 }
