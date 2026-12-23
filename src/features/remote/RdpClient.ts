@@ -2,6 +2,7 @@ import type { IronError, UserInteraction } from "@devolutions/iron-remote-deskto
 import { prepareRdpTransport, remoteProxyAddress } from "./remoteSocket";
 import { RemoteEngineError, type ClientCallbacks, type ClipboardOutcome, type ClientOptions, type EngineFailure, type RemoteClient, type RemoteSecret, type ScaleMode } from "./remoteTypes";
 import { stripBuildPaths } from "./rdpFailure";
+import { onThumbnailDemandChange, thumbnailsWanted } from "./remoteStatus";
 import { drawThumbnail } from "./thumbnail";
 import { WHEEL_STEP_UNITS, WheelAccumulator } from "./wheelSteps";
 import { pasteUploadFiles } from "../terminal/imagePaste";
@@ -130,6 +131,10 @@ const OVERRIDE_CSS = `
   .capturing-inputs { outline: none !important; }
 `;
 
+// How long a tab may be off screen before the server stops drawing for it: a quick switch between tabs then costs no
+// repaint of the whole desktop, and a session that comes up in the background has time for a first picture.
+const BACKGROUND_PAUSE_DELAY_MS = 1500;
+
 // RotationUnit.Pixel of the component, which passes the amount through unchanged.
 const ROTATION_UNIT_RDP = 0;
 
@@ -254,7 +259,8 @@ export class RdpClient implements RemoteClient {
   private readonly held = new Set<string>();
   private readonly wheel = new WheelAccumulator();
   private releasePermissionPatch: (() => void) | null = null;
-  private stopVisibilityWatch: (() => void) | null = null;
+  private syncDisplayUpdates: (() => void) | null = null;
+  private stopDisplayWatch: (() => void) | null = null;
 
   private readonly options: ClientOptions;
 
@@ -330,7 +336,7 @@ export class RdpClient implements RemoteClient {
       // The handshake is over: the password is no longer held; the ticket stays for later reports.
       this.redact = this.redact.slice(1);
       this.connected = true;
-      this.watchVisibility(rdp.displayUpdates);
+      this.watchDisplay(rdp.displayUpdates);
       this.guardFocus();
       const canvas = this.canvas();
       if (canvas) {
@@ -350,11 +356,13 @@ export class RdpClient implements RemoteClient {
         .then((info) => {
           if (this.closed) return;
           this.connected = false;
+          this.stopDisplayWatch?.();
           this.callbacks.onDisconnected({ protocol: "rdp", stage: "closed", clean: true, wasConnected: true, message: redactSecrets(info.reason(), this.redact) || ownText(t("The remote desktop is disconnected")) });
         })
         .catch((error: unknown) => {
           if (this.closed) return;
           this.connected = false;
+          this.stopDisplayWatch?.();
           this.callbacks.onDisconnected({ ...engineFailureOf(error, this.redact), stage: "closed", wasConnected: true });
         });
     } catch (error) {
@@ -595,30 +603,51 @@ export class RdpClient implements RemoteClient {
     this.teardown();
   }
 
-  // While the page is hidden the server stops sending the desktop, as for a minimized desktop client, and repaints all
-  // of it once the page is shown. Besides the bandwidth, this covers H.264: a browser may reclaim the WebCodecs decoder
-  // of a hidden page, and the session then drops pictures until the next key frame, which the repaint brings.
-  private watchVisibility(displayUpdates: (allow: boolean) => unknown): void {
-    this.stopVisibilityWatch?.();
+  // While nobody sees the picture the server stops sending the desktop, as for a minimized desktop client, and repaints
+  // all of it on resume. The picture is seen in a tab in front, and on the overview, which shows small pictures of the
+  // tabs it covers. Besides the bandwidth, this covers H.264: a browser may reclaim the WebCodecs decoder of a hidden
+  // page, and the session then drops pictures until the next key frame, which the repaint brings.
+  private watchDisplay(displayUpdates: (allow: boolean) => unknown): void {
+    this.stopDisplayWatch?.();
     let allowed = true;
-    const apply = () => {
-      const visible = document.visibilityState !== "hidden";
-      if (visible === allowed || !this.wasmSession?.invokeExtension) return;
+    let pause: number | null = null;
+    const pageVisible = () => document.visibilityState !== "hidden";
+    const wanted = () => pageVisible() && (this.foreground || thumbnailsWanted());
+    const cancelPause = () => {
+      if (pause !== null) window.clearTimeout(pause);
+      pause = null;
+    };
+    const send = (allow: boolean) => {
+      cancelPause();
+      if (allow === allowed || !this.wasmSession?.invokeExtension) return;
       try {
-        this.wasmSession.invokeExtension(displayUpdates(visible));
-        allowed = visible;
+        // IronRDP ignores the call when the server does not support Suppress Output.
+        this.wasmSession.invokeExtension(displayUpdates(allow));
+        allowed = allow;
       } catch (error) {
         console.warn("rdp: display updates", error);
       }
     };
-    document.addEventListener("visibilitychange", apply);
-    this.stopVisibilityWatch = () => document.removeEventListener("visibilitychange", apply);
-    apply();
+    const sync = () => {
+      // A hidden page stops at once: a phone suspends the app, so a timer might not run any more.
+      if (wanted() || !pageVisible()) send(wanted());
+      else if (allowed && pause === null) pause = window.setTimeout(() => send(wanted()), BACKGROUND_PAUSE_DELAY_MS);
+    };
+    document.addEventListener("visibilitychange", sync);
+    const stopDemandWatch = onThumbnailDemandChange(sync);
+    this.syncDisplayUpdates = sync;
+    this.stopDisplayWatch = () => {
+      cancelPause();
+      document.removeEventListener("visibilitychange", sync);
+      stopDemandWatch();
+      this.syncDisplayUpdates = null;
+      this.stopDisplayWatch = null;
+    };
+    sync();
   }
 
   private teardown(): void {
-    this.stopVisibilityWatch?.();
-    this.stopVisibilityWatch = null;
+    this.stopDisplayWatch?.();
     this.releasePermissionPatch?.();
     this.releasePermissionPatch = null;
     this.observer?.disconnect();
@@ -950,6 +979,7 @@ export class RdpClient implements RemoteClient {
 
   setForeground(foreground: boolean): void {
     this.foreground = foreground;
+    this.syncDisplayUpdates?.();
   }
 
   async fetchClipboard(): Promise<ClipboardOutcome> {
