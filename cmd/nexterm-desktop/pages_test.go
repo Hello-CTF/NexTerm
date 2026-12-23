@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,9 +17,9 @@ import (
 )
 
 const (
-	firstEpoch  = "aaaaaaaaaaaaaaaa"
-	secondEpoch = "bbbbbbbbbbbbbbbb"
-	thirdEpoch  = "cccccccccccccccc"
+	firstEpoch  = "aaaaaaaaaaaaaaaaaaa"
+	secondEpoch = "bbbbbbbbbbbbbbbbbbb"
+	thirdEpoch  = "ccccccccccccccccccc"
 )
 
 func openPageStream(t *testing.T, factory *desktopStreamFactory, epoch, name string) *desktopStream {
@@ -209,7 +211,69 @@ func TestPageRelaysCloseStreamsWithoutAWindow(t *testing.T) {
 	relays.add(1, own)
 	relays.add(0, unnamed)
 	relays.add(2, other)
-	if got := relays.closeWindow(1); got != 2 || own.ctx.Err() == nil || unnamed.ctx.Err() == nil || other.ctx.Err() != nil {
+	if got := relays.closeBefore(1, time.Now()); got != 2 || own.ctx.Err() == nil || unnamed.ctx.Err() == nil || other.ctx.Err() != nil {
 		t.Fatalf("closed %d streams, want the window's own and the unnamed one", got)
+	}
+}
+
+func TestDelayedPageStartLeavesTheNewerPageAlone(t *testing.T) {
+	factory := newDesktopStreamFactory()
+	defer factory.Close()
+	factory.SetWindow(&recordingStreamWindow{})
+	factory.startPage(1, secondEpoch)
+	live := openPageStream(t, factory, secondEpoch, "c1")
+	if start := factory.startPage(1, firstEpoch); start.started {
+		t.Fatalf("delayed start = %+v, want ignored", start)
+	}
+	if live.PageReplaced() {
+		t.Fatal("a delayed page start ended the newer page")
+	}
+	openPageStream(t, factory, secondEpoch, "c2")
+	// After a step back of the clock the live page looks older too: it must keep working.
+	openPageStream(t, factory, firstEpoch, "c1")
+}
+
+func TestPageStartEndsUnannouncedPagesOfItsWindow(t *testing.T) {
+	factory := newDesktopStreamFactory()
+	defer factory.Close()
+	factory.SetWindow(&recordingStreamWindow{})
+	call := func(window uint, epoch string) *desktopStream {
+		factory.notePage(window, "page-"+epoch+"-client-c1")
+		return openPageStream(t, factory, epoch, "c1")
+	}
+	factory.startPage(1, firstEpoch)
+	unannounced := call(1, secondEpoch)
+	other := call(2, "bbbbbbbbbbbcccccccc")
+	newer := call(1, "ddddddddddddddddddd")
+	if start := factory.startPage(1, thirdEpoch); !start.started || start.streams != 1 {
+		t.Fatalf("start = %+v, want one ended stream", start)
+	}
+	if !unannounced.PageReplaced() {
+		t.Fatal("the page whose announcement failed was kept")
+	}
+	if other.PageReplaced() || newer.PageReplaced() {
+		t.Fatal("a page start ended another window's page or a newer one")
+	}
+	if _, err := factory.OpenJSON(t.Context(), ipc.ChannelRef{ID: "page-" + secondEpoch + "-client-c2"}); !errors.Is(err, ipc.ErrPageReplaced) {
+		t.Fatalf("late open of the unannounced page = %v, want ErrPageReplaced", err)
+	}
+}
+
+func TestDelayedPageStartKeepsItsOwnRemoteDesktop(t *testing.T) {
+	var relays pageRelays
+	conn := newFakeStreamConn(1)
+	defer conn.Close()
+	loaded := time.Now().Add(-time.Second)
+	relays.add(1, conn)
+	if got := relays.closeBefore(1, loaded); got != 0 || conn.ctx.Err() != nil {
+		t.Fatalf("closed %d streams that the page opened after it loaded", got)
+	}
+}
+
+func TestPageLoadTimeReadsTheEpoch(t *testing.T) {
+	want := time.UnixMicro(1_800_000_000_123_456)
+	epoch := fmt.Sprintf("%011s", strconv.FormatInt(want.UnixMicro(), 36)) + "00000000"
+	if got := pageLoadTime(epoch); !pageEpochPattern.MatchString(epoch) || !got.Equal(want) {
+		t.Fatalf("load time of %s = %v, want %v", epoch, got, want)
 	}
 }

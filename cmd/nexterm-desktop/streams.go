@@ -47,6 +47,8 @@ type desktopStreamFactory struct {
 	// dispatch can return.
 	closing chan struct{}
 	pages   map[uint]string
+	// epochs holds the window of every page that opened a channel or announced itself and was not replaced.
+	epochs map[string]uint
 	// replaced holds the epochs of the pages that a newer page took the place of.
 	replaced map[string]bool
 }
@@ -77,6 +79,7 @@ func newDesktopStreamFactory() *desktopStreamFactory {
 		channels: make(map[string]*desktopStream),
 		closing:  make(chan struct{}),
 		pages:    make(map[uint]string),
+		epochs:   make(map[string]uint),
 		replaced: make(map[string]bool),
 	}
 }

@@ -786,7 +786,7 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 						FromSeq: input.FromSeq, FromEpoch: input.FromEpoch,
 					})
 					if err == nil {
-						s.bridge.attached(input.TabID)
+						s.bridge.attached(input.TabID, call.Channel.ID)
 						return attachedSessionTab(info), nil
 					}
 					if bridged {
@@ -1424,7 +1424,7 @@ func (s *terminalCommandService) attachExistingDurableTab(ctx context.Context, c
 		}
 		return attachedTabDTO{}, err
 	}
-	s.bridge.attached(input.TabID)
+	s.bridge.attached(input.TabID, call.Channel.ID)
 	return attachedSessionTab(info), nil
 }
 
@@ -1464,7 +1464,7 @@ func (s *terminalCommandService) recoverRemoteDurable(ctx context.Context, call 
 		}
 		return attachedTabDTO{}, err
 	}
-	s.bridge.attached(tabID)
+	s.bridge.attached(tabID, call.Channel.ID)
 	return attachedSessionTab(info), nil
 }
 

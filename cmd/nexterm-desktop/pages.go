@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,11 +19,13 @@ import (
 
 const (
 	channelPagePrefix = "page-"
+	// An epoch is the load time of the page in microseconds, in base 36 at this width, and a random part.
+	pageGenerationWidth = 11
 	// replacedPageWait bounds how long the new page waits for the streams of the previous one to end.
 	replacedPageWait = 2 * time.Second
 )
 
-var pageEpochPattern = regexp.MustCompile(`^[a-z0-9]{8,64}$`)
+var pageEpochPattern = regexp.MustCompile(`^[0-9a-z]{19}$`)
 
 // channelPageEpoch returns the page epoch at the start of a channel id, or "" for a channel of no page.
 func channelPageEpoch(channelID string) string {
@@ -34,31 +37,72 @@ func channelPageEpoch(channelID string) string {
 	return epoch
 }
 
+// pageGeneration returns the part of an epoch that grows with each load of the page in a window; two of them compare
+// as text.
+func pageGeneration(epoch string) string {
+	return epoch[:min(len(epoch), pageGenerationWidth)]
+}
+
+func pageLoadTime(epoch string) time.Time {
+	micros, err := strconv.ParseInt(pageGeneration(epoch), 36, 64)
+	if err != nil {
+		return time.Now()
+	}
+	return time.UnixMicro(micros)
+}
+
 type pageStart struct {
 	started  bool
 	previous string
 	streams  int
 }
 
-// startPage makes epoch the page of a window and ends the streams of the page before it. The same epoch again, and an
-// epoch that was already replaced, change nothing.
+// notePage remembers the window a channel's page belongs to, so the next page ends it even when its own announcement
+// failed.
+func (f *desktopStreamFactory) notePage(window uint, channelID string) {
+	epoch := channelPageEpoch(channelID)
+	if epoch == "" {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, known := f.epochs[epoch]; !known && !f.replaced[epoch] {
+		f.epochs[epoch] = window
+	}
+}
+
+// startPage makes epoch the page of a window and ends the streams of the window's older pages. It ignores the same
+// epoch again, one that was replaced, and one older than the current page: that announcement was delayed, or the clock
+// stepped back, and then the page works without an epoch, as pages did before there was one.
 func (f *desktopStreamFactory) startPage(window uint, epoch string) pageStart {
 	f.mu.Lock()
 	previous := f.pages[window]
-	if previous == epoch || f.replaced[epoch] {
+	if previous == epoch || f.replaced[epoch] || pageGeneration(epoch) < pageGeneration(previous) {
 		f.mu.Unlock()
 		return pageStart{}
 	}
-	f.pages[window] = epoch
+	older := func(other string) bool {
+		owner, known := f.epochs[other]
+		return other != "" && other != epoch && (!known || owner == window) &&
+			(other == previous || pageGeneration(other) < pageGeneration(epoch))
+	}
 	var streams []*desktopStream
-	if previous != "" {
-		f.replaced[previous] = true
-		for _, stream := range f.channels {
-			if stream.epoch == previous {
-				streams = append(streams, stream)
-			}
+	for _, stream := range f.channels {
+		if older(stream.epoch) {
+			streams = append(streams, stream)
 		}
 	}
+	for other := range f.epochs {
+		if older(other) {
+			f.replaced[other] = true
+			delete(f.epochs, other)
+		}
+	}
+	for _, stream := range streams {
+		f.replaced[stream.epoch] = true
+	}
+	f.pages[window] = epoch
+	f.epochs[epoch] = window
 	f.mu.Unlock()
 
 	var ending sync.WaitGroup
@@ -114,20 +158,25 @@ func (s *desktopStream) OnPageReplaced(fn func()) func() {
 	}
 }
 
-// pageRelays holds the open remote desktop streams of each window. They carry no page epoch, but a page opens its
-// first one only after it announced itself, so every stream open at an announcement belongs to the previous page.
+// pageRelays holds the open remote desktop streams of each window. They carry no page epoch, so the time they opened
+// tells whose they are: a page can open streams before its delayed announcement arrives.
 type pageRelays struct {
 	mu    sync.Mutex
-	conns map[wailsStreamConn]uint
+	conns map[wailsStreamConn]pageRelay
+}
+
+type pageRelay struct {
+	window uint
+	opened time.Time
 }
 
 func (r *pageRelays) add(window uint, conn wailsStreamConn) (remove func()) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.conns == nil {
-		r.conns = make(map[wailsStreamConn]uint)
+		r.conns = make(map[wailsStreamConn]pageRelay)
 	}
-	r.conns[conn] = window
+	r.conns[conn] = pageRelay{window: window, opened: time.Now()}
 	return func() {
 		r.mu.Lock()
 		delete(r.conns, conn)
@@ -135,13 +184,13 @@ func (r *pageRelays) add(window uint, conn wailsStreamConn) (remove func()) {
 	}
 }
 
-// closeWindow closes the streams of a window and those of no known window: Android names the window of a call but not
-// that of a stream.
-func (r *pageRelays) closeWindow(window uint) int {
+// closeBefore closes the streams that a window opened before the page loaded, and those of no known window: Android
+// names the window of a call but not that of a stream.
+func (r *pageRelays) closeBefore(window uint, loaded time.Time) int {
 	r.mu.Lock()
 	var conns []wailsStreamConn
-	for conn, owner := range r.conns {
-		if owner == window || owner == 0 {
+	for conn, relay := range r.conns {
+		if (relay.window == window || relay.window == 0) && !relay.opened.After(loaded) {
 			conns = append(conns, conn)
 			delete(r.conns, conn)
 		}
@@ -170,7 +219,7 @@ func (s *Service) StartPage(ctx context.Context, epoch, reason string) error {
 	if !start.started {
 		return nil
 	}
-	relays := s.relays.closeWindow(window)
+	relays := s.relays.closeBefore(window, pageLoadTime(epoch))
 	switch {
 	case start.previous == "":
 		reason = "first page"

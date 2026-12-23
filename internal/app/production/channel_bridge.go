@@ -143,9 +143,14 @@ func (b *terminalBridge) sweepReplaced(channelID string, channel *terminalBridge
 	}
 }
 
-// attached drops the views that replaced pages left on a terminal, now that a live view holds it.
-func (b *terminalBridge) attached(tabID string) {
+// attached drops the views that replaced pages left on a terminal, after a view on channelID attached. When that view
+// closed again meanwhile, a temporary terminal ends with the old ones.
+func (b *terminalBridge) attached(tabID, channelID string) {
 	b.mu.Lock()
+	if view := b.channels[channelID]; view != nil && ipc.PageReplaced(view.stream) {
+		b.mu.Unlock()
+		return
+	}
 	var replaced []string
 	for channelID, channel := range b.channels {
 		if ipc.PageReplaced(channel.stream) {
@@ -154,7 +159,8 @@ func (b *terminalBridge) attached(tabID string) {
 	}
 	b.mu.Unlock()
 	for _, channelID := range replaced {
-		if b.sessions.ChannelTab(channelID) == tabID && b.sessions.DetachAbandonedChannel(channelID) {
+		if b.sessions.ChannelTab(channelID) == tabID {
+			_ = b.sessions.DetachChannel(channelID)
 			b.Unbridge(channelID)
 		}
 	}

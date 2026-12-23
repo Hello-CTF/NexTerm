@@ -1,7 +1,7 @@
 import { currentDeviceSignals, isAndroidDevice, isMobileDevice } from "../app/device";
 import { installAndroidStreams } from "./androidStreams";
 import { clientId, DESKTOP } from "./env";
-import { PAGE_EPOCH, takeReloadReason } from "./pageEpoch";
+import { pageEpoch, takeReloadReason } from "./pageEpoch";
 import { t } from "../i18n";
 import { decodeBase64 } from "../ui/base64";
 import { appError } from "../ui/errorText";
@@ -39,14 +39,22 @@ function bindings(): Promise<WailsService> {
   return bindingsPromise;
 }
 
+const PAGE_START_TIMEOUT_MS = 5000;
+
 let pageStart: Promise<void> | null = null;
 
 // startPage tells the backend once that this page took over the window, which ends what the page before a reload left
-// open. Channels and remote desktop streams wait for it. A failure must not keep the app from working.
+// open. Channels and remote desktop streams wait for it, but a failure or a missing answer must not keep the app from
+// working.
 export function startPage(): Promise<void> {
   pageStart ??= (async () => {
     const { StartPage } = await bindings();
-    await StartPage(PAGE_EPOCH, takeReloadReason());
+    const answer = Promise.resolve(StartPage(pageEpoch(), takeReloadReason()));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("no answer")), PAGE_START_TIMEOUT_MS);
+    });
+    await Promise.race([answer, timeout]).finally(() => clearTimeout(timer));
   })().catch((error) => console.warn("page start failed", error));
   return pageStart;
 }
@@ -170,7 +178,7 @@ let channelSequence = 0;
 export function newWailsChannel(): WailsChannel {
   channelSequence += 1;
   const random = Math.random().toString(36).slice(2, 10);
-  const id = `page-${PAGE_EPOCH}-${clientId()}-c${channelSequence}-${random}`;
+  const id = `page-${pageEpoch()}-${clientId()}-c${channelSequence}-${random}`;
   const channel = new WailsChannel(id);
   void channel.ready.catch(() => disposeWailsChannel(channel));
   return channel;

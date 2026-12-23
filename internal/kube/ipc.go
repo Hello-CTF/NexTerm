@@ -169,7 +169,8 @@ type jsonSink struct {
 func (s jsonSink) Send(ctx context.Context, event KubeStreamEvent) error {
 	return s.stream.Send(ctx, event)
 }
-func (s jsonSink) Close() error { return s.stream.Close() }
+func (s jsonSink) Close() error      { return s.stream.Close() }
+func (s jsonSink) UnwrapStream() any { return s.stream }
 
 func openSink(ctx context.Context, call *ipc.Call) (Sink, error) {
 	if call == nil || call.Streams == nil || call.Channel.ID == "" {
@@ -182,8 +183,9 @@ func openSink(ctx context.Context, call *ipc.Call) (Sink, error) {
 	return jsonSink{stream: stream}, nil
 }
 
-// streamWith opens the call's channel and starts a stream on it; the channel closes again when starting fails.
-func streamWith(ctx context.Context, call *ipc.Call, start func(Sink) (string, error)) (kubeStreamResult, error) {
+// streamWith opens the call's channel and starts a stream on it; the channel closes again when starting fails. The
+// stream ends with its page: a quiet one would not notice by itself.
+func (s *Service) streamWith(ctx context.Context, call *ipc.Call, start func(Sink) (string, error)) (kubeStreamResult, error) {
 	sink, err := openSink(ctx, call)
 	if err != nil {
 		return kubeStreamResult{}, err
@@ -193,6 +195,8 @@ func streamWith(ctx context.Context, call *ipc.Call, start func(Sink) (string, e
 		_ = sink.Close()
 		return kubeStreamResult{}, err
 	}
+	closeCtx := context.WithoutCancel(ctx)
+	ipc.OnPageReplaced(sink, func() { _ = s.CloseStream(closeCtx, id) })
 	return kubeStreamResult{StreamID: id}, nil
 }
 
@@ -260,7 +264,7 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		},
 		func() error {
 			return ipc.Register(dispatcher, "kube_watch", func(ctx context.Context, call *ipc.Call, input kubeWatchRequest) (kubeStreamResult, error) {
-				return streamWith(ctx, call, func(sink Sink) (string, error) {
+				return s.streamWith(ctx, call, func(sink Sink) (string, error) {
 					return s.Watch(ctx, input.AssetID, input.Resource, input.Namespace, input.LabelSelector, input.ResourceVersion, sink)
 				})
 			})
@@ -322,7 +326,7 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		},
 		func() error {
 			return ipc.Register(dispatcher, "kube_logs", func(ctx context.Context, call *ipc.Call, input kubeLogsRequest) (kubeStreamResult, error) {
-				return streamWith(ctx, call, func(sink Sink) (string, error) {
+				return s.streamWith(ctx, call, func(sink Sink) (string, error) {
 					return s.Logs(ctx, input.AssetID, input.Namespace, input.Pod, LogOptions{
 						Container: input.Container, TailLines: input.TailLines, Follow: input.Follow, Timestamps: input.Timestamps, Previous: input.Previous,
 					}, sink)
@@ -331,7 +335,7 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		},
 		func() error {
 			return ipc.Register(dispatcher, "kube_exec", func(ctx context.Context, call *ipc.Call, input kubeExecRequest) (kubeStreamResult, error) {
-				return streamWith(ctx, call, func(sink Sink) (string, error) {
+				return s.streamWith(ctx, call, func(sink Sink) (string, error) {
 					return s.Exec(ctx, input.AssetID, input.Namespace, input.Pod, ExecOptions{
 						Container: input.Container, Command: input.Command, TTY: true, Cols: input.Cols, Rows: input.Rows,
 					}, input.ProductionConfirmation, sink)

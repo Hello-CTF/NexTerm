@@ -4,12 +4,31 @@
 // The i18n module loads this file before the app settles on a transport, so it must not import ./env.
 
 const RELOAD_REASON_KEY = "nexterm.pageReloadReason";
+const GENERATION_KEY = "nexterm.pageGeneration";
 
+// The epoch starts with the load time in microseconds, which orders the pages of a window: an announcement can reach
+// the backend after that of the next page. The stored value keeps the order when two loads share a time or the clock
+// steps back. The time is read here, after the previous page is gone, so everything that page opened is older.
 function newEpoch(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  let generation = Date.now() * 1000;
+  try {
+    const stored = Number(globalThis.sessionStorage?.getItem(GENERATION_KEY));
+    if (Number.isSafeInteger(stored) && stored >= generation) generation = stored + 1;
+    globalThis.sessionStorage?.setItem(GENERATION_KEY, String(generation));
+  } catch {
+    // Without storage the clock alone orders the pages.
+  }
+  const random = Array.from(crypto.getRandomValues(new Uint8Array(4)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return generation.toString(36).padStart(11, "0") + random;
 }
 
-export const PAGE_EPOCH = newEpoch();
+let epoch = "";
+
+// pageEpoch makes the epoch on first use, so browser mode never stores one.
+export function pageEpoch(): string {
+  epoch ||= newEpoch();
+  return epoch;
+}
 
 let announced = false;
 
