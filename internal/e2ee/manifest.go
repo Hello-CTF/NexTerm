@@ -193,29 +193,38 @@ func (p Pin) Version() uint64 { return p.manifestVersion }
 // alone would let the server show two devices different histories and later continue with one of them, dropping the
 // changes of the other.
 type Chain struct {
-	log     Point // zero when the chain starts from a manifest
-	tag     [hashSize]byte
+	log     Point
 	version uint64
 	hash    [hashSize]byte
 	last    []byte
+	err     error
 }
 
 // Chain starts from the pinned manifest.
 func (p Pin) Chain() *Chain {
-	return &Chain{log: p.log, tag: p.log.Tag, version: p.manifestVersion, hash: p.manifestHash}
+	return &Chain{log: p.log, version: p.manifestVersion, hash: p.manifestHash}
 }
 
-// ChainAfter starts from a manifest that the caller stored itself, such as the newest one on the server.
+// ChainAfter starts from a manifest that the caller has verified and stored before, such as the newest one on the
+// server. Its signature is not checked again. A client starts from its pin instead.
 func ChainAfter(manifest []byte) (*Chain, error) {
 	m, err := parseManifest(manifest)
 	if err != nil {
 		return nil, err
 	}
-	return &Chain{tag: m.log.Tag, version: m.Version, hash: manifestHash(manifest)}, nil
+	return &Chain{log: m.log, version: m.Version, hash: manifestHash(manifest)}, nil
 }
 
-// Add takes the next manifest. The first one may also be the known one again, when nothing changed.
+// Add takes the next manifest. The first one may also be the known one again, when nothing changed. After an error the
+// chain stays broken.
 func (c *Chain) Add(manifest []byte) error {
+	if c.err == nil {
+		c.err = c.add(manifest)
+	}
+	return c.err
+}
+
+func (c *Chain) add(manifest []byte) error {
 	hash := manifestHash(manifest)
 	if c.last == nil && hash == c.hash {
 		c.last = bytes.Clone(manifest)
@@ -225,7 +234,7 @@ func (c *Chain) Add(manifest []byte) error {
 	if err != nil {
 		return err
 	}
-	if m.log.Tag != c.tag || m.Version-1 != c.version || m.previous != c.hash {
+	if m.log.Tag != c.log.Tag || m.Version-1 != c.version || m.previous != c.hash {
 		return ErrRollback
 	}
 	c.version, c.hash, c.last = m.Version, hash, bytes.Clone(manifest)
@@ -235,7 +244,10 @@ func (c *Chain) Add(manifest []byte) error {
 // Finish checks the newest manifest against the state. The earlier ones need no check of their own: its signature covers
 // them, and their signers may have been removed since.
 func (c *Chain) Finish(s *State) (Pin, *Manifest, error) {
-	if c.last == nil || c.tag != s.tag || (c.log != Point{} && !s.Contains(c.log)) {
+	if c.err != nil {
+		return Pin{}, nil, c.err
+	}
+	if c.last == nil || !s.Contains(c.log) {
 		return Pin{}, nil, ErrRollback
 	}
 	return s.Trust(c.last)

@@ -538,6 +538,7 @@ func TestRestoredServer(t *testing.T) {
 func TestChainFromStoredManifest(t *testing.T) {
 	a, first := newAccount(t)
 	d1, p1 := a.sign(first, nil, nil)
+	before := a.state
 	a.take(a.state.ReplaceAccountKey(first.Signer(), a.ring, NewAccountKey(), 1))
 	d2, p2 := a.sign(first, &p1, nil)
 	c := must[*Chain](t)(ChainAfter(d1))
@@ -547,9 +548,20 @@ func TestChainFromStoredManifest(t *testing.T) {
 	if got, _, err := c.Finish(a.state); err != nil || got != p2 {
 		t.Fatalf("chain over an epoch change: %v", err)
 	}
-	c = must[*Chain](t)(ChainAfter(d2))
+	c = must[*Chain](t)(ChainAfter(d1))
+	if err := c.Add(d2); err != nil {
+		t.Fatal(err)
+	}
 	wantErr(t, c.Add(d1), ErrRollback)
 	_, _, err := c.Finish(a.state)
+	wantErr(t, err, ErrRollback)
+
+	// The log must continue the one the starting manifest was made for.
+	c = must[*Chain](t)(ChainAfter(d2))
+	if err := c.Add(d2); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = c.Finish(before)
 	wantErr(t, err, ErrRollback)
 }
 
