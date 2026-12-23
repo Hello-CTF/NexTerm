@@ -22,6 +22,12 @@ html[data-nx-keyboard="open"] {
   overflow-y: auto;
 }
 
+/* The account page of an encrypted account scrolls as a whole and has no shell around it. */
+.nx-account-page {
+  padding: calc(12px + var(--nx-safe-top)) calc(12px + var(--nx-safe-right))
+    calc(12px + var(--nx-safe-bottom)) calc(12px + var(--nx-safe-left));
+}
+
 .nx-app {
   padding-bottom: var(--nx-safe-bottom);
 }

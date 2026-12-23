@@ -7,6 +7,7 @@ import { WEB } from "./env";
 import { httpUrl } from "./env";
 import type { AppError } from "./commands";
 import { advanceAuthSessionEpoch, currentAuthSessionEpoch } from "./authSessionEpoch";
+import { noteAccountRefusal } from "./encryptedAccount";
 import { t } from "../i18n";
 import { ownText } from "../ui/errorText";
 
@@ -41,6 +42,13 @@ export interface AccountSession {
   session_tag: string;
   /** mfa_required policy: when enabled and user.mfa_enabled is false, the session is locked to completing TOTP enrollment only. */
   mfa_required: boolean;
+  /** Present only for an end-to-end encrypted account; read it through isEncryptedSession. */
+  e2ee_mode?: string;
+}
+
+/** Any mode counts, also one this version does not know: only an absent field means an ordinary account. */
+export function isEncryptedSession(session: AccountSession): boolean {
+  return Boolean(session.e2ee_mode);
 }
 
 // MfaChallenge is the intermediate state an account with TOTP bound gets after the password passes: exchange the ticket for a session.
@@ -229,12 +237,14 @@ function ensureAuthEpoch(startedEpoch: number): void {
   }
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, options: { csrf?: boolean; client?: boolean } = {}): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, options: { csrf?: boolean; client?: boolean; signIn?: boolean } = {}): Promise<T> {
   const startedEpoch = currentAuthSessionEpoch();
   const headers: Record<string, string> = { accept: "application/json" };
   if (body !== undefined) headers["content-type"] = "application/json";
   if (options.csrf && csrfToken) headers["X-NexTerm-CSRF"] = csrfToken;
-  if (options.client) headers["X-NexTerm-Client"] = browserClientKind();
+  if (options.client || options.signIn) headers["X-NexTerm-Client"] = browserClientKind();
+  // Says that this page knows end-to-end encrypted accounts; without it the server refuses to sign one in.
+  if (options.signIn) headers["X-NexTerm-E2EE"] = "1";
   let response: Response;
   try {
     response = await fetch(httpUrl(path), {
@@ -267,6 +277,7 @@ export async function request<T>(method: string, path: string, body?: unknown, o
     if (code === "mfa_enrollment_required") {
       window.dispatchEvent(new CustomEvent(MFA_ENROLLMENT_REQUIRED_EVENT));
     }
+    noteAccountRefusal({ code, message });
     throw new AuthApiError(code, message, response.status);
   }
   return payload as T;
@@ -323,11 +334,11 @@ export const authApi = {
       username,
       password,
       ...(deviceId ? { device_id: deviceId } : {}),
-    }, { client: true }),
+    }, { signIn: true }),
 
   // totpLogin exchanges the login ticket + dynamic code (or a one-time recovery code) for a session; establishes a cookie session like login.
   totpLogin: (ticket: string, code: string) =>
-    rememberedSessionRequest(request<AccountSession>("POST", "/auth/totp/login", { ticket, code }, { client: true })),
+    rememberedSessionRequest(request<AccountSession>("POST", "/auth/totp/login", { ticket, code }, { signIn: true })),
 
   totpStatus: () => request<TotpStatus>("GET", "/auth/totp"),
 
@@ -353,17 +364,18 @@ export const authApi = {
 
   // Handshake under platform-hosted mode (--auth=platform). The front gateway has already authenticated; only the
   // "platform owner" session needs to be exchanged here. Without this, users would see the init/login screens, neither of which should appear behind the gateway.
-  platformSession: () => rememberedSessionRequest(request<AccountSession>("POST", "/auth/platform-session", undefined, { client: true })),
+  platformSession: () => rememberedSessionRequest(request<AccountSession>("POST", "/auth/platform-session", undefined, { signIn: true })),
 
   logout: () => request<{ ok: boolean }>("POST", "/auth/logout", {}, { csrf: true }),
 
   logoutAll: () => request<{ revoked: number }>("POST", "/auth/logout-all", {}, { csrf: true }),
 
-  changePassword: (input: { oldPassword: string; newPassword: string } & Parameters<typeof envelopesBody>[0]) =>
+  // An end-to-end encrypted account has no key envelopes on the server, which refuses them.
+  changePassword: (input: { oldPassword: string; newPassword: string } & (Parameters<typeof envelopesBody>[0] | { dekEnvelope?: undefined })) =>
     request<{ ok: boolean }>("POST", "/auth/password", {
       old_password: input.oldPassword,
       new_password: input.newPassword,
-      ...envelopesBody(input),
+      ...(input.dekEnvelope ? envelopesBody(input) : {}),
     }, { csrf: true }),
 
   recoveryReset: (input: { username: string; recoveryKey: string; newPassword: string } & Parameters<typeof envelopesBody>[0]) =>

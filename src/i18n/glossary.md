@@ -69,6 +69,9 @@ and SSH software).
 | Account and sync | 账号与同步 | 帳號與同步 | アカウントと同期 | 계정 및 동기화 | Konto und Synchronisierung | Compte et synchronisation | Cuenta y sincronización | Учётная запись и синхронизация |
 | super administrator | 超级管理员 | 超級管理員 | スーパー管理者 | 최고 관리자 | Superadministrator | super-administrateur | superadministrador | суперадминистратор |
 | two-factor authentication | 两步验证 | 兩步驗證 | 二要素認証 | 2단계 인증 | Zwei-Faktor-Authentifizierung | authentification à deux facteurs | autenticación de dos factores | двухфакторная аутентификация |
+| end-to-end encryption | 端到端加密 | 端對端加密 | エンドツーエンド暗号化 | 종단 간 암호화 | Ende-zu-Ende-Verschlüsselung | chiffrement de bout en bout | cifrado de extremo a extremo | сквозное шифрование |
+| encryption key | 加密密钥 | 加密金鑰 | 暗号化キー | 암호화 키 | Verschlüsselungsschlüssel | clé de chiffrement | clave de cifrado | ключ шифрования |
+| account key | 账号密钥 | 帳號金鑰 | アカウントキー | 계정 키 | Kontoschlüssel | clé du compte | clave de la cuenta | ключ учётной записи |
 | audit | 审计 | 稽核 | 監査 | 감사 | Audit | audit | auditoría | аудит |
 | Tools | 工具 | 工具 | ツール | 도구 | Werkzeuge | Outils | Herramientas | Инструменты |
 | Settings | 设置 | 設定 | 設定 | 설정 | Einstellungen | Paramètres | Configuración | Настройки |

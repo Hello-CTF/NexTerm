@@ -1,5 +1,6 @@
 // Account gate: first-time init / login / register / reset_required forced password change / one-time recovery key display.
-// Renders a fullscreen overlay only under WEB and when the gate state is not ready.
+// Mounted by WebRoot, so only in the browser. Renders a fullscreen overlay while the gate asks for something; the
+// "ready" and "account" states show their own page.
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth, type RecoveryKeyIssue } from "./store";
@@ -69,7 +70,7 @@ export function AuthGate() {
       </div>
     );
   }
-  if (gate === "ready" || screen === null) return null;
+  if (gate === "ready" || gate === "account" || screen === null) return null;
 
   return (
     <div className="nx-auth-gate fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/85 p-4 backdrop-blur-sm">
@@ -284,6 +285,7 @@ function TotpChallengeForm() {
 // MfaEnrollForm is the forced enrollment gate for unenrolled sessions under the mfa_required policy:
 // the server locks such sessions to enrollment only; TOTP binding (and saving the recovery codes) must complete before entering the app.
 function MfaEnrollForm() {
+  const encrypted = useAuth((s) => s.encrypted);
   const finishMfaEnrollment = useAuth((s) => s.finishMfaEnrollment);
   const logout = useAuth((s) => s.logout);
   const [setup, setSetup] = useState<TotpSetup | null>(null);
@@ -392,7 +394,7 @@ function MfaEnrollForm() {
         {error && <GateError error={appError("internal", error)} />}
         <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !confirmed} onClick={() => void finish()}>
           <IconCheckCircle size={12} />
-          {t("Saved, enter the app")}
+          {encrypted ? t("Continue") : t("Saved, enter the app")}
         </button>
         {!confirmed && <p className="nx-hint mt-2 text-center text-[11px]">{t("Copy or manually save the recovery code first")}</p>}
       </div>
@@ -518,6 +520,7 @@ function RegisterForm({ onBack }: { onBack: () => void }) {
 }
 
 function ResetRequiredForm() {
+  const encrypted = useAuth((s) => s.encrypted);
   const completeResetRequired = useAuth((s) => s.completeResetRequired);
   const error = useAuth((s) => s.error);
   const clearError = useAuth((s) => s.clearError);
@@ -555,7 +558,11 @@ function ResetRequiredForm() {
         <IconShield size={15} className="text-amber-300" />
         <span className="nx-card-title">{t("You must set a new password first")}</span>
       </div>
-      <p className="nx-hint">{t("The current temporary password is for this verification only. The data key, sessions and two-factor authentication have been cleared; sync again from a device that still holds the data.")}</p>
+      <p className="nx-hint">
+        {encrypted
+          ? t("The current temporary password is for this verification only. Sessions and two-factor authentication have been cleared; your encrypted data is kept.")
+          : t("The current temporary password is for this verification only. The data key, sessions and two-factor authentication have been cleared; sync again from a device that still holds the data.")}
+      </p>
       <Field label={t("Current temporary password")} value={tempPassword} onChange={setTempPassword} type="password" autoComplete="current-password" />
       <Field label={t("New password")} value={newPassword} onChange={setNewPassword} type="password" placeholder={t("At least 8 characters")} autoComplete="new-password" />
       <Field label={t("Confirm new password")} value={confirm} onChange={setConfirm} type="password" placeholder={t("Enter again")} autoComplete="new-password" />
@@ -609,6 +616,9 @@ function RecoveryForm({ onBack }: { onBack: () => void }) {
       </div>
       <p className="nx-hint">
         {t("After the reset, the old password, data key, all sessions, and the two-factor authentication binding become invalid. Resync the server ciphertext from a device that still holds the data.")}
+      </p>
+      <p className="nx-hint mt-2">
+        {t("This does not work for an end-to-end encrypted account: set its new password in the NexTerm app with the account key.")}
       </p>
       <Field label={t("Username")} value={username} onChange={setUsername} autoComplete="username" />
       <Field label={t("Recovery key")} value={recoveryKey} onChange={setRecoveryKey} mono secret placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autoComplete="off" />
