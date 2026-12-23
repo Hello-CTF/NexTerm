@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
@@ -21,7 +22,7 @@ var encryptedStoredModes = []string{string(E2EEActive), string(E2EEDisabling), "
 
 func setStoredE2EEMode(t *testing.T, db *gorm.DB, userID, mode string) {
 	t.Helper()
-	if err := db.Save(&store.UserE2EE{UserID: userID, Mode: mode, ResetTokenHash: e2eeResetTokenHash("reset-token-" + userID), CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
+	if err := db.Save(&store.UserE2EE{UserID: userID, Mode: mode, ResetTokenHash: e2ee.ResetTokenHash("reset-token-" + userID), CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 }
@@ -218,7 +219,7 @@ func TestDatabaseE2EEReset(t *testing.T) {
 	setStoredE2EEMode(t, a.db, userID, string(E2EEActive))
 	refused("token-user", "wrong")
 	refused("token-user", "")
-	refused("token-user", e2eeResetTokenHash(token))
+	refused("token-user", e2ee.ResetTokenHash(token))
 	refused("nobody", token)
 	// An account without a stored hash has no token, not the empty one.
 	if err := a.db.Model(&store.UserE2EE{}).Where("user_id = ?", userID).Update("reset_token_hash", "").Error; err != nil {
@@ -265,7 +266,7 @@ func TestDatabaseE2EEReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.db.Model(&store.UserE2EE{}).Where("user_id = ?", userID).Update("reset_token_hash", e2eeResetTokenHash("replaced")).Error; err != nil {
+	if err := a.db.Model(&store.UserE2EE{}).Where("user_id = ?", userID).Update("reset_token_hash", e2ee.ResetTokenHash("replaced")).Error; err != nil {
 		t.Fatal(err)
 	}
 	requireCode(t, a.CommitE2EEReset(ctx, stale), ipc.CodeForbidden)
@@ -279,7 +280,7 @@ func TestDatabaseE2EEReset(t *testing.T) {
 
 func TestE2EEResetTokenHash(t *testing.T) {
 	// SHA-256 of "nexterm/e2ee/reset-token-hash/v1", a zero byte and "token", computed with another tool.
-	if got, want := e2eeResetTokenHash("token"), "cd7cf0f77f0e2a67daa36604d9d1d2593af7b7f6388fae554834ed116c407852"; got != want {
+	if got, want := e2ee.ResetTokenHash("token"), "cd7cf0f77f0e2a67daa36604d9d1d2593af7b7f6388fae554834ed116c407852"; got != want {
 		t.Fatalf("hash = %s, want %s", got, want)
 	}
 }
