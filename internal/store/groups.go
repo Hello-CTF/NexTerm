@@ -126,6 +126,9 @@ func (s *Store) GroupUpdate(ctx context.Context, id string, patch GroupPatch) (A
 		}
 	}
 	values := map[string]any{"name": row.Name, "parent_id": row.ParentID, "sort": row.Sort, "updated_at": ids.NowMS()}
+	if row.ParentID != nil {
+		values["pending_parent_id"] = nil
+	}
 	// Only the defaults that actually change are written, so an unrelated edit (or a stale read) cannot put back a
 	// reference that a credential delete cleared in the meantime.
 	if patch.Defaults != nil {
@@ -139,6 +142,13 @@ func (s *Store) GroupUpdate(ctx context.Context, id string, patch GroupPatch) (A
 			if trimmed(change[0]) != trimmed(change[1]) {
 				values[column] = change[1]
 			}
+		}
+		// Another credential, or another way to authenticate, replaces a credential that is still to arrive.
+		if _, changed := values["default_auth_kind"]; changed || row.DefaultCredID != nil {
+			values["pending_default_cred_id"] = nil
+		}
+		if row.DefaultJumpAssetID != nil {
+			values["pending_default_jump_asset_id"] = nil
 		}
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

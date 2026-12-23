@@ -39,6 +39,9 @@ func newAssetGroupRow(db *gorm.DB, opts ...gen.DOOption) assetGroupRow {
 	_assetGroupRow.DefaultKeyPath = field.NewString(tableName, "default_key_path")
 	_assetGroupRow.DefaultCredID = field.NewString(tableName, "default_cred_id")
 	_assetGroupRow.DefaultJumpAssetID = field.NewString(tableName, "default_jump_asset_id")
+	_assetGroupRow.PendingParentID = field.NewString(tableName, "pending_parent_id")
+	_assetGroupRow.PendingDefaultCredID = field.NewString(tableName, "pending_default_cred_id")
+	_assetGroupRow.PendingDefaultJumpAssetID = field.NewString(tableName, "pending_default_jump_asset_id")
 	_assetGroupRow.Parent = assetGroupRowBelongsToParent{
 		db: db.Session(&gorm.Session{}),
 
@@ -58,20 +61,23 @@ func newAssetGroupRow(db *gorm.DB, opts ...gen.DOOption) assetGroupRow {
 type assetGroupRow struct {
 	assetGroupRowDo assetGroupRowDo
 
-	ALL                field.Asterisk
-	ID                 field.String
-	ParentID           field.String
-	Name               field.String
-	Sort               field.Int64
-	CreatedAt          field.Int64
-	UpdatedAt          field.Int64
-	OwnerID            field.String
-	DefaultUsername    field.String
-	DefaultAuthKind    field.String
-	DefaultKeyPath     field.String
-	DefaultCredID      field.String
-	DefaultJumpAssetID field.String
-	Parent             assetGroupRowBelongsToParent
+	ALL                       field.Asterisk
+	ID                        field.String
+	ParentID                  field.String
+	Name                      field.String
+	Sort                      field.Int64
+	CreatedAt                 field.Int64
+	UpdatedAt                 field.Int64
+	OwnerID                   field.String
+	DefaultUsername           field.String
+	DefaultAuthKind           field.String
+	DefaultKeyPath            field.String
+	DefaultCredID             field.String
+	DefaultJumpAssetID        field.String
+	PendingParentID           field.String
+	PendingDefaultCredID      field.String
+	PendingDefaultJumpAssetID field.String
+	Parent                    assetGroupRowBelongsToParent
 
 	fieldMap map[string]field.Expr
 }
@@ -100,6 +106,9 @@ func (a *assetGroupRow) updateTableName(table string) *assetGroupRow {
 	a.DefaultKeyPath = field.NewString(table, "default_key_path")
 	a.DefaultCredID = field.NewString(table, "default_cred_id")
 	a.DefaultJumpAssetID = field.NewString(table, "default_jump_asset_id")
+	a.PendingParentID = field.NewString(table, "pending_parent_id")
+	a.PendingDefaultCredID = field.NewString(table, "pending_default_cred_id")
+	a.PendingDefaultJumpAssetID = field.NewString(table, "pending_default_jump_asset_id")
 
 	a.fillFieldMap()
 
@@ -128,7 +137,7 @@ func (a *assetGroupRow) GetFieldByName(fieldName string) (field.OrderExpr, bool)
 }
 
 func (a *assetGroupRow) fillFieldMap() {
-	a.fieldMap = make(map[string]field.Expr, 13)
+	a.fieldMap = make(map[string]field.Expr, 16)
 	a.fieldMap["id"] = a.ID
 	a.fieldMap["parent_id"] = a.ParentID
 	a.fieldMap["name"] = a.Name
@@ -141,6 +150,9 @@ func (a *assetGroupRow) fillFieldMap() {
 	a.fieldMap["default_key_path"] = a.DefaultKeyPath
 	a.fieldMap["default_cred_id"] = a.DefaultCredID
 	a.fieldMap["default_jump_asset_id"] = a.DefaultJumpAssetID
+	a.fieldMap["pending_parent_id"] = a.PendingParentID
+	a.fieldMap["pending_default_cred_id"] = a.PendingDefaultCredID
+	a.fieldMap["pending_default_jump_asset_id"] = a.PendingDefaultJumpAssetID
 
 }
 

@@ -169,6 +169,9 @@ export type AssetGroupDTO = {
   defaultKeyPath: string | null;
   defaultCredId: string | null;
   defaultJumpAssetId: string | null;
+  pendingParentId?: string | null;
+  pendingDefaultCredId?: string | null;
+  pendingDefaultJumpAssetId?: string | null;
 };
 
 export type AssetGroupInputRequest = {
@@ -3739,6 +3742,7 @@ export type SnippetDTO = {
   updatedAt: number;
   description: string;
   steps: SnippetStep[];
+  pendingGroupId?: string | null;
 };
 
 export type SnippetInputRequest = {

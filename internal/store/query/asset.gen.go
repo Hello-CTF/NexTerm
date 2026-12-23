@@ -46,6 +46,8 @@ func newAssetRow(db *gorm.DB, opts ...gen.DOOption) assetRow {
 	_assetRow.DeletedAt = field.NewInt64(tableName, "deleted_at")
 	_assetRow.Builtin = field.NewBool(tableName, "builtin")
 	_assetRow.OwnerID = field.NewString(tableName, "owner_id")
+	_assetRow.PendingGroupID = field.NewString(tableName, "pending_group_id")
+	_assetRow.PendingCredID = field.NewString(tableName, "pending_cred_id")
 	_assetRow.Group = assetRowBelongsToGroup{
 		db: db.Session(&gorm.Session{}),
 
@@ -71,27 +73,29 @@ func newAssetRow(db *gorm.DB, opts ...gen.DOOption) assetRow {
 type assetRow struct {
 	assetRowDo assetRowDo
 
-	ALL         field.Asterisk
-	ID          field.String
-	GroupID     field.String
-	Kind        field.String
-	Name        field.String
-	Host        field.String
-	Port        field.Int32
-	Username    field.String
-	AuthKind    field.String
-	KeyPath     field.String
-	CredID      field.String
-	OptionsJSON field.String
-	Tags        field.String
-	Note        field.String
-	Sort        field.Int64
-	CreatedAt   field.Int64
-	UpdatedAt   field.Int64
-	DeletedAt   field.Int64
-	Builtin     field.Bool
-	OwnerID     field.String
-	Group       assetRowBelongsToGroup
+	ALL            field.Asterisk
+	ID             field.String
+	GroupID        field.String
+	Kind           field.String
+	Name           field.String
+	Host           field.String
+	Port           field.Int32
+	Username       field.String
+	AuthKind       field.String
+	KeyPath        field.String
+	CredID         field.String
+	OptionsJSON    field.String
+	Tags           field.String
+	Note           field.String
+	Sort           field.Int64
+	CreatedAt      field.Int64
+	UpdatedAt      field.Int64
+	DeletedAt      field.Int64
+	Builtin        field.Bool
+	OwnerID        field.String
+	PendingGroupID field.String
+	PendingCredID  field.String
+	Group          assetRowBelongsToGroup
 
 	Credential assetRowBelongsToCredential
 
@@ -129,6 +133,8 @@ func (a *assetRow) updateTableName(table string) *assetRow {
 	a.DeletedAt = field.NewInt64(table, "deleted_at")
 	a.Builtin = field.NewBool(table, "builtin")
 	a.OwnerID = field.NewString(table, "owner_id")
+	a.PendingGroupID = field.NewString(table, "pending_group_id")
+	a.PendingCredID = field.NewString(table, "pending_cred_id")
 
 	a.fillFieldMap()
 
@@ -153,7 +159,7 @@ func (a *assetRow) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (a *assetRow) fillFieldMap() {
-	a.fieldMap = make(map[string]field.Expr, 21)
+	a.fieldMap = make(map[string]field.Expr, 23)
 	a.fieldMap["id"] = a.ID
 	a.fieldMap["group_id"] = a.GroupID
 	a.fieldMap["kind"] = a.Kind
@@ -173,6 +179,8 @@ func (a *assetRow) fillFieldMap() {
 	a.fieldMap["deleted_at"] = a.DeletedAt
 	a.fieldMap["builtin"] = a.Builtin
 	a.fieldMap["owner_id"] = a.OwnerID
+	a.fieldMap["pending_group_id"] = a.PendingGroupID
+	a.fieldMap["pending_cred_id"] = a.PendingCredID
 
 }
 
