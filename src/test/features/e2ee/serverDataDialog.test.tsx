@@ -263,6 +263,62 @@ describe("the readable data on the server", () => {
     expect(text()).not.toContain("something they refer to");
   });
 
+  it("settles copies without what they refer to for the account, not as lost", async () => {
+    const waiting = [{ kind: "hosts", id: "w", hash: "hash-w", name: "web", missing: [{ kind: "groups", id: "g", name: "Prod", state: "open" }] }];
+    mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 1, unavailable: 0, waiting, replaced: 0, conflicts: [conflict("a")] });
+    mocks.api.workspaceGiveUp.mockResolvedValueOnce({ givenUp: 0, changed: 0, missing: 0, problem: problem("offline", "No connection.") }).mockResolvedValue({ givenUp: 1, changed: 0, missing: 0 });
+    await open();
+    await press("Copy now (4)");
+    await press("Leave the copies as they are (1)");
+    expect(text()).toContain("No connection.");
+    await press("Leave the copies as they are (1)");
+    expect(mocks.api.workspaceGiveUp).toHaveBeenLastCalledWith([{ kind: "hosts", id: "w", hash: "hash-w" }], { keepAccount: true });
+    expect(text()).toContain("Your decisions are noted.");
+    expect(button("Leave the copies as they are (1)")).toBeUndefined();
+    expect(text()).toContain("host a");
+  });
+
+  it.each([["a problem", { transferred: 0, unavailable: 0, conflicts: [], waiting: [], replaced: 0, problem: problem("offline", "No connection.") }], ["an error", null]])("warns that versions may be replaced after %s", async (_, answer) => {
+    mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 0, unavailable: 0, waiting: [], replaced: 0, conflicts: [conflict("a")] });
+    await open();
+    await press("Copy now (4)");
+    await tick("Version of the server");
+    if (answer) mocks.api.workspaceTransfer.mockResolvedValue(answer);
+    else mocks.api.workspaceTransfer.mockRejectedValue(new Error("lost"));
+    await press("Apply (1)");
+    await press("Replace in the encrypted account (1)");
+    expect(text()).toContain("Some versions may already be replaced.");
+  });
+
+  it("does not speak of replaced versions when only deleted items were to come back", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 0, unavailable: 0, waiting: [], replaced: 0, conflicts: [conflict("a", { accountDeleted: true })] })
+      .mockResolvedValue({ transferred: 0, unavailable: 0, conflicts: [], waiting: [], replaced: 0, problem: problem("offline", "No connection.") });
+    await open();
+    await press("Copy now (4)");
+    await tick("Bring back the version of the server");
+    await press("Apply (1)");
+    expect(text()).toContain("No connection.");
+    expect(text()).not.toContain("may already be replaced");
+  });
+
+  it("shows a changed conflict once, without the old choice, and one line per result", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 0, unavailable: 0, waiting: [], replaced: 0, conflicts: [conflict("a"), conflict("b"), conflict("c"), conflict("d"), conflict("x", { kind: "groups" })] })
+      .mockResolvedValue({ transferred: 1, unavailable: 0, waiting: [], replaced: 1, conflicts: [conflict("b", { hash: "newer", name: "host b2" }), conflict("c", { hash: "newer" })] });
+    await open();
+    await press("Copy now (4)");
+    const rows = () => [...dialog().querySelectorAll("fieldset")];
+    await tick("Version of the server", rows()[0]);
+    await tick("Version of the server", rows()[1]);
+    await press("Apply (2)");
+    await press("Replace in the encrypted account (2)");
+    // b was chosen, c was not; both changed. d no longer differs, and x is of a kind that was not asked for.
+    expect(rows().map((row) => row.querySelector("legend")!.textContent)).toEqual(["Hosts: host c", "Groups: host x", "Hosts: host b2"]);
+    expect(dialog().querySelectorAll("input:checked")).toHaveLength(0);
+    const lines = [...dialog().querySelectorAll("li")].map((line) => line.textContent);
+    expect(lines).toContain("Copied into the encrypted account and compared: 1");
+    expect(lines).toContain("Replaced in the encrypted account by the version of the server: 1");
+  });
+
   it("shows open and lost references before an item is given up, and what a list stands for", async () => {
     const item = (id: string, more = {}) => ({ kind: "forwards", id, hash: `h-${id}`, name: `rule ${id}`, bytes: 5, records: 1, state: "open", ...more });
     mocks.api.workspaceInventory.mockResolvedValue({ ...OPEN, entries: [entry("forwards", "transfer", { items: 2, open: 2 })] });
@@ -447,7 +503,7 @@ describe("the readable data on the server", () => {
     await press("Apply (1)");
     await press("Replace in the encrypted account (1)");
     expect(text()).toContain("could not be used for these items: 1");
-    expect(dialog().querySelectorAll("li")).toHaveLength(1);
+    expect(dialog().querySelectorAll("fieldset")).toHaveLength(1);
   });
 
   it("does not blame a change of the encryption when a copy is still running", async () => {
@@ -475,7 +531,7 @@ describe("the deletion", () => {
     mocks.api.workspaceInventory.mockResolvedValue(READY);
     await open();
     await press("Delete from the server…");
-    for (const part of ["Records that will be deleted from the server: 10", "copied into the encrypted account: 4", "only in the files you saved: 3", "no copy: 2", "kept in the encrypted account: 1", "Credentials: 1", "Records of AI actions"]) expect(text()).toContain(part);
+    for (const part of ["Records that will be deleted from the server: 10", "copied into the encrypted account: 4", "only in the files you saved: 3", "no copy: 2", "where you kept the version in the encrypted account: 1", "Credentials: 1", "Records of AI actions"]) expect(text()).toContain(part);
     expect(button(DELETE)!.disabled).toBe(true);
     await tick("I still have all saved files");
     await tick("Delete the data for good, also what has no copy (2).");

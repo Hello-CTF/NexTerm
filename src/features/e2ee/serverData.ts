@@ -217,6 +217,8 @@ export function referenceText(reference: E2EEWorkspaceReference): string {
 
 /** What names one decision: an item that changed since is another one. */
 export const itemKey = (item: E2EEWorkspaceItemRef) => `${item.kind}\u0000${item.id}\u0000${item.hash}`;
+/** The same item with whatever content. */
+export const itemPlace = (item: E2EEWorkspaceItemRef) => `${item.kind}\u0000${item.id}`;
 export const itemRef = ({ kind, id, hash }: E2EEWorkspaceItemRef): E2EEWorkspaceItemRef => ({ kind, id, hash });
 
 /** The number the overview counts: an item can stand for a whole kind, such as the command history. */

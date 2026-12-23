@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
 import type {
-  E2EEProblem, E2EEWorkspaceConflict, E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceProgress, E2EEWorkspaceStatus, E2EEWorkspaceWaiting,
+  E2EEProblem, E2EEWorkspaceConflict, E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef, E2EEWorkspaceProgress, E2EEWorkspaceStatus, E2EEWorkspaceWaiting,
 } from "../../ipc/generated/types";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { useUi } from "../../app/store";
@@ -14,15 +14,18 @@ import { ANDROID_PUBLIC_FOLDER, canShareDownload, isAndroidShell, shareDownload,
 import { t, translateMessage } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { Notice, ProblemNotice, useGuardedPress } from "./parts";
-import { dataKindLabel, dataKindWhat, deletionBlocked, isWholeList, itemKey, itemName, itemRef, recordsOf, referenceText, unavailableText, viewOf, type DataView } from "./serverData";
+import { dataKindLabel, dataKindWhat, deletionBlocked, isWholeList, itemKey, itemName, itemPlace, itemRef, recordsOf, referenceText, unavailableText, viewOf, type DataView } from "./serverData";
 import { SignInAgain } from "./switchParts";
 
 type Step = "look" | "run" | "conflicts" | "items" | "export" | "confirm" | "deleting" | "ended" | "unknown" | "done";
 
+type NamedItem = E2EEWorkspaceItemRef & { name: string };
+
 /** What the last action did, shown above the numbers that were read after it. */
 interface Report {
   tone?: "success" | "info" | "warning";
-  text?: string;
+  /** Several notes are shown as a list. */
+  text?: string | readonly string[];
   problem?: E2EEProblem | null;
   error?: string;
   /** A saved file that only NexTerm can reach; passing it on is the way to get it. */
@@ -30,7 +33,7 @@ interface Report {
   /** Copied items that stay open, because the account lacks something they refer to. */
   waiting?: readonly E2EEWorkspaceWaiting[];
   /** Items that were to keep the version of the account, which has none that this device can use. */
-  missing?: readonly E2EEWorkspaceConflict[];
+  missing?: readonly NamedItem[];
   /** The refused export with a free path next to the file that is in its way. */
   saveAs?: { path: string; again: boolean };
 }
@@ -43,7 +46,7 @@ interface Decisions {
 }
 
 /** The items of these that are still open with the same content. */
-async function stillOpen(items: readonly E2EEWorkspaceConflict[]): Promise<E2EEWorkspaceConflict[]> {
+async function stillOpen(items: readonly NamedItem[]): Promise<NamedItem[]> {
   const open = new Set<string>();
   for (const kind of new Set(items.map((item) => item.kind))) {
     let after = "";
@@ -56,6 +59,9 @@ async function stillOpen(items: readonly E2EEWorkspaceConflict[]): Promise<E2EEW
   }
   return items.filter((item) => open.has(itemKey(item)));
 }
+
+const notKeptText = (n: number) =>
+  t("Not decided, because the encrypted account has no version of them that this device can use: {n}. If you do not need the version of the server either, give them up.", { n });
 
 /** Refusals that leave the confirmation open: the same numbers can be confirmed again. */
 const ASK_AGAIN = new Set(["wrong_password", "two_factor_code_required", "wrong_two_factor_code", "throttled", "workspace_in_use"]);
@@ -185,14 +191,21 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
     let settled = 0;
     const notes: string[] = [];
     const warnings: string[] = [];
-    let missing: readonly E2EEWorkspaceConflict[] = [];
+    let missing: readonly NamedItem[] = [];
     let waiting: readonly E2EEWorkspaceWaiting[] = [];
     const summary = (): Report => ({
       tone: warnings.length > 0 ? "warning" : "success",
-      text: joinSentences([...notes, ...(settled > 0 && notes.length === 0 ? [t("Your decisions are noted.")] : []), ...warnings]),
+      text: [...notes, ...(settled > 0 && notes.length === 0 ? [t("Your decisions are noted.")] : []), ...warnings],
       missing,
       waiting,
     });
+    // The device learns the number only after the account took all of them, so a problem in between says 0.
+    const replacing = take.some((item) => !item.accountDeleted);
+    let sent = false;
+    const failed = (cause: Report) => {
+      if (sent && replacing) warnings.push(t("Some versions may already be replaced."));
+      finish({ ...(settled + notes.length + warnings.length > 0 ? summary() : {}), ...cause });
+    };
     try {
       let changed = 0;
       if (keep.length > 0) {
@@ -201,38 +214,71 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
         changed += result.changed;
         settled += result.givenUp;
         if (result.missing > 0) {
-          warnings.push(t("Not decided, because the encrypted account has no version of them that this device can use: {n}. If you do not need the version of the server either, give them up.", { n: result.missing }));
+          warnings.push(notKeptText(result.missing));
           missing = await stillOpen(keep).catch(() => []);
         }
       }
       if (drop.length > 0) {
         const result = await e2eeApi.workspaceGiveUp(drop.map(itemRef));
-        if (result.problem) return finish({ ...summary(), problem: result.problem });
+        if (result.problem) return failed({ problem: result.problem });
         changed += result.changed;
         settled += result.givenUp;
       }
       if (changed > 0) warnings.push(t("Changed on the server in the meantime, so they still need a decision: {n}", { n: changed }));
       if (take.length > 0 || waited) {
+        sent = true;
         const result = await e2eeApi.workspaceTransfer({ ...(waited ? {} : { kinds: [...new Set(take.map((item) => item.kind))] }), useServer: take.map(itemRef) });
         // The versions replaced before a stop or an error stay replaced.
         if (result.replaced > 0) notes.push(t("Replaced in the encrypted account by the version of the server: {n}", { n: result.replaced }));
-        if (result.problem) return finish({ ...(settled + notes.length + warnings.length > 0 ? summary() : {}), problem: result.problem });
+        if (result.problem) return failed({ problem: result.problem });
         notes.unshift(copiedText(result.transferred));
         waiting = result.waiting;
         // Only what the account holds in a form that must not be replaced comes back unchanged.
         const asked = new Set(take.map(itemKey));
         const refused = result.conflicts.filter((item) => asked.has(itemKey(item))).length;
         if (refused > 0) warnings.push(t("The version of the server could not be used for these items: {n}. The encrypted account holds something here that this version of NexTerm cannot read. Update NexTerm, or give up the version of the server.", { n: refused }));
-        const known = new Set([...open, ...missing].map(itemKey));
-        open = [...open, ...result.conflicts.filter((item) => !known.has(itemKey(item)))];
+        // The answer names every conflict of the kinds it was asked for. An item that changed takes the place of its old
+        // row, and one that no longer differs is gone.
+        const fresh = new Map(result.conflicts.map((item) => [itemPlace(item), item]));
+        const kinds = new Set(take.map((item) => item.kind));
+        const unchanged = (item: NamedItem) => {
+          const now = fresh.get(itemPlace(item));
+          return !now || itemKey(now) === itemKey(item);
+        };
+        missing = missing.filter(unchanged);
+        for (const item of missing) fresh.delete(itemPlace(item));
+        open = open.flatMap((item) => {
+          const now = fresh.get(itemPlace(item));
+          fresh.delete(itemPlace(item));
+          return now ? [now] : waited || kinds.has(item.kind) ? [] : [item];
+        });
+        open = [...open, ...fresh.values()];
       }
       finish(summary(), open);
     } catch (cause) {
-      finish({ ...(settled + notes.length + warnings.length > 0 ? summary() : {}), error: describeError(cause) });
+      failed({ error: describeError(cause) });
     }
   };
 
-  const giveUpMissing = async (items: readonly E2EEWorkspaceConflict[]) => {
+  /** The copies are in the account, so these items are settled for it instead of being given up. */
+  const keepCopies = async (items: readonly E2EEWorkspaceWaiting[]) => {
+    const open = step === "conflicts" ? conflicts : [];
+    begin();
+    try {
+      const result = await e2eeApi.workspaceGiveUp(items.map(itemRef), { keepAccount: true });
+      if (result.problem) return finish({ problem: result.problem, waiting: items }, open);
+      const warnings = [
+        ...(result.missing > 0 ? [notKeptText(result.missing)] : []),
+        ...(result.changed > 0 ? [t("Changed on the server in the meantime, so they still need a decision: {n}", { n: result.changed })] : []),
+      ];
+      const missing = result.missing > 0 ? await stillOpen(items).catch(() => []) : [];
+      finish({ tone: warnings.length > 0 ? "warning" : "success", text: [...(result.givenUp > 0 ? [t("Your decisions are noted.")] : []), ...warnings], missing }, open);
+    } catch (cause) {
+      finish({ error: describeError(cause), waiting: items }, open);
+    }
+  };
+
+  const giveUpMissing = async (items: readonly NamedItem[]) => {
     const open = step === "conflicts" ? conflicts : [];
     begin();
     try {
@@ -274,10 +320,10 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
         : t("The file is at {path} and is not encrypted.", { path: where });
       if (result.problem) {
         // The file is complete, but the server did not note it, or its answer was lost.
-        const unnoted = joinSentences([place, LOST_ANSWER.has(result.problem.reason)
+        const unnoted = [place, LOST_ANSWER.has(result.problem.reason)
           ? t("It is not known whether its records count as saved. The numbers show it once the server answers.")
-          : t("Records that were not saved before do not count as saved. Save again before you delete the data.")]);
-        if (!live.current) return pushToast("error", unnoted);
+          : t("Records that were not saved before do not count as saved. Save again before you delete the data.")];
+        if (!live.current) return pushToast("error", joinSentences(unnoted));
         return finish({ problem: result.problem, text: unnoted, share });
       }
       const text = hidden ? place : t("Saved to {path}, read back and compared. Records: {n}, size: {size}. The file is not encrypted.", { path: where, n: result.saved, size: formatBytes(result.bytes) });
@@ -287,7 +333,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
         // Saved again, the difference is what counted as saved before.
         ...(!again && result.saved > result.exported ? [t("Changed on the server in the meantime, so they still need a decision: {n}", { n: result.saved - result.exported })] : []),
       ];
-      finish({ tone: hidden || left.length > 0 ? "warning" : "success", text: joinSentences([text, ...left]), share });
+      finish({ tone: hidden || left.length > 0 ? "warning" : "success", text: [text, ...left], share });
     } catch (cause) {
       if (!live.current) return pushToast("error", t("Export failed: {value}", { value: describeError(cause) }));
       finish({ error: describeError(cause) });
@@ -356,7 +402,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
   const back = <button type="button" className="nx-btn nx-btn-outline" disabled={busy} onClick={() => { setReport(null); setStep("look"); }}>{t("Back")}</button>;
   const close = <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>{t("Close")}</button>;
   const again = (label: string) => <button type="button" className="nx-btn nx-btn-primary" disabled={busy} onClick={guarded(() => void look())}>{label}</button>;
-  const top = report && <ReportNotice report={report} onGiveUp={(missing) => guarded(() => void giveUpMissing(missing))()} onSaveAs={(target) => guarded(() => void save(target.again, target.path))()} />;
+  const top = report && <ReportNotice report={report} onKeepCopies={(waiting) => guarded(() => void keepCopies(waiting))()} onGiveUp={(missing) => guarded(() => void giveUpMissing(missing))()} onSaveAs={(target) => guarded(() => void save(target.again, target.path))()} />;
   const frame = { title: t("Readable data on the server"), step, onClose };
 
   if (step === "conflicts") return <Conflicts key={conflicts.map(itemKey).join()} frame={frame} top={top} items={conflicts} onLater={() => void look()} onApply={(decisions) => void settleConflicts(decisions)} />;
@@ -487,9 +533,10 @@ interface Frame {
   onClose: () => void;
 }
 
-function ReportNotice({ report, onGiveUp, onSaveAs }: {
+function ReportNotice({ report, onKeepCopies, onGiveUp, onSaveAs }: {
   report: Report;
-  onGiveUp?: (items: readonly E2EEWorkspaceConflict[]) => void;
+  onKeepCopies?: (items: readonly E2EEWorkspaceWaiting[]) => void;
+  onGiveUp?: (items: readonly NamedItem[]) => void;
   onSaveAs?: (target: { path: string; again: boolean }) => void;
 }) {
   const { share, saveAs, waiting = [], missing = [] } = report;
@@ -511,7 +558,7 @@ function ReportNotice({ report, onGiveUp, onSaveAs }: {
       )}
       {waiting.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <Notice tone="warning">{t("Copied, but still without a decision, because something they refer to is missing in the encrypted account: {n}. Copy what is missing or give it up, then copy again. If that is not possible, give up the items below; their copies stay in the encrypted account.", { n: waiting.length })}</Notice>
+          <Notice tone="warning">{t("Copied, but still without a decision, because something they refer to is missing in the encrypted account: {n}. Copy what is missing or give it up, then copy again. Or leave the copies in the encrypted account as they are, without what is missing.", { n: waiting.length })}</Notice>
           <ul className="nx-e2ee-lost">
             {waiting.map((item) => (
               <li key={itemKey(item)} className="[overflow-wrap:anywhere]">
@@ -520,19 +567,26 @@ function ReportNotice({ report, onGiveUp, onSaveAs }: {
               </li>
             ))}
           </ul>
+          {onKeepCopies && <button type="button" className="nx-btn nx-btn-outline self-start" onClick={() => onKeepCopies(waiting)}>{t("Leave the copies as they are ({n})", { n: waiting.length })}</button>}
         </div>
       )}
     </>
   );
 }
 
+function Notes({ text = [] }: { text?: Report["text"] }) {
+  const notes = typeof text === "string" ? [text] : text;
+  if (notes.length < 2) return notes.length > 0 ? <p className="break-words">{notes[0]}</p> : null;
+  return <ul className="flex list-disc flex-col gap-1 pl-4">{notes.map((note) => <li key={note} className="break-words">{note}</li>)}</ul>;
+}
+
 function ReportText({ report }: { report: Report }) {
   // A stop can come after the file was written, so the text with its place stays.
-  if (report.problem?.reason === "cancelled") return <Notice tone="info"><p>{t("Stopped. What was finished before stays finished.")}</p>{report.text && <p className="break-words">{report.text}</p>}</Notice>;
+  if (report.problem?.reason === "cancelled") return <Notice tone="info"><p>{t("Stopped. What was finished before stays finished.")}</p><Notes text={report.text} /></Notice>;
   // The backend uses this reason for a change of the encryption too; here it is always a copy, an export or a decision.
   if (report.problem?.reason === "switch_running") return <Notice tone="warning">{t("This device is still working on the data on the server. Wait until that is done, then try again.")}</Notice>;
-  if (report.problem || report.error) return <><ProblemNotice problem={report.problem} error={report.error} />{report.text && <p className="break-words">{report.text}</p>}</>;
-  return report.text ? <Notice tone={report.tone ?? "info"}><span className="break-words">{report.text}</span></Notice> : null;
+  if (report.problem || report.error) return <><ProblemNotice problem={report.problem} error={report.error} /><Notes text={report.text} /></>;
+  return report.text?.length ? <Notice tone={report.tone ?? "info"}><Notes text={report.text} /></Notice> : null;
 }
 
 function Progress({ text, done, total }: { text: string; done: number; total: number }) {
@@ -914,7 +968,7 @@ function Confirm({ frame, top, inventory, view, busy, back, onDelete }: {
       <ul className="nx-e2ee-data">
         <li>{t("Records that will be deleted from the server: {n}", { n: inventory.deletable })}</li>
         {copied > 0 && <li>{t("Of these, copied into the encrypted account: {n}", { n: copied })}</li>}
-        {inventory.accountKept > 0 && <li>{t("Of these, with another version that you kept in the encrypted account: {n}", { n: inventory.accountKept })}</li>}
+        {inventory.accountKept > 0 && <li>{t("Of these, where you kept the version in the encrypted account: {n}", { n: inventory.accountKept })}</li>}
         {saved > 0 && <li>{t("Of these, only in the files you saved: {n}", { n: saved })}</li>}
         <li className={inventory.lost > 0 ? "text-amber-300" : ""}>
           {t("Of these, lost because there is no copy: {n}", { n: inventory.lost })}
