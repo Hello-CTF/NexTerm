@@ -222,8 +222,8 @@ type accountThrottles struct {
 	init      *account.LoginThrottle
 	register  *account.LoginThrottle
 	mfa       *account.LoginThrottle
-	// approval bounds the device approval requests an account can open.
-	approval *account.LoginThrottle
+	// approvalSession and approvalAccount bound the device approval requests one session and one account can open.
+	approvalSession, approvalAccount *account.LoginThrottle
 	// mcpBearer bounds MCP requests per client address whose bearer secret opens no token.
 	mcpBearer *account.LoginThrottle
 	// mcpBad remembers secrets that opened no token, so a throttled address repeating one costs no database lookup.
@@ -358,15 +358,16 @@ func New(config Config) (*Server, error) {
 		forwardTargetsChanged: config.ForwardTargetsChanged,
 		egressTargetsChanged:  config.EgressTargetsChanged,
 		accountThrottle: accountThrottles{
-			login:     account.NewLoginThrottle(),
-			loginIP:   account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
-			loginUser: account.NewLoginThrottleWithPolicy(account.LoginUserThrottlePolicy),
-			recovery:  account.NewLoginThrottle(),
-			init:      account.NewLoginThrottle(),
-			register:  account.NewLoginThrottle(),
-			mfa:       account.NewLoginThrottle(),
-			mcpBearer: account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
-			approval:  account.NewLoginThrottleWithPolicy(approvalThrottlePolicy),
+			login:           account.NewLoginThrottle(),
+			loginIP:         account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
+			loginUser:       account.NewLoginThrottleWithPolicy(account.LoginUserThrottlePolicy),
+			recovery:        account.NewLoginThrottle(),
+			init:            account.NewLoginThrottle(),
+			register:        account.NewLoginThrottle(),
+			mfa:             account.NewLoginThrottle(),
+			mcpBearer:       account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
+			approvalSession: account.NewLoginThrottleWithPolicy(approvalSessionPolicy),
+			approvalAccount: account.NewLoginThrottleWithPolicy(approvalAccountPolicy),
 		},
 		mfaTickets:        newMFATicketStore(),
 		mfaLock:           newMFALockout(),

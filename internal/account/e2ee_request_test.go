@@ -39,8 +39,13 @@ func TestDatabaseE2EERequestsAreClaimedOnce(t *testing.T) {
 	id := func(n int) string { return fmt.Sprintf("%032x", n) }
 	joiner := session()
 	members := []*Identity{session(), session(), session(), session()}
+	for _, member := range members {
+		if err := a.db.Model(&store.UserSession{}).Where("id = ?", member.SessionID).Update("e2ee_member", "device").Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	for round := range 5 {
-		if _, err := a.CreateE2EERequest(ctx, joiner, id(round), E2EERequestCode, []byte("commitment")); err != nil {
+		if _, err := a.CreateE2EERequest(ctx, joiner, id(round), E2EERequestCode, []byte("commitment"), func() bool { return true }); err != nil {
 			t.Fatal(err)
 		}
 		var group sync.WaitGroup
@@ -72,7 +77,7 @@ func TestDatabaseE2EERequestsAreClaimedOnce(t *testing.T) {
 	}
 	for i, asker := range askers {
 		group.Go(func() {
-			switch _, err := a.CreateE2EERequest(ctx, asker, id(100+i), E2EERequestCode, []byte("c")); {
+			switch _, err := a.CreateE2EERequest(ctx, asker, id(100+i), E2EERequestCode, []byte("c"), func() bool { return true }); {
 			case err == nil:
 				opened.Add(1)
 			case errors.Is(err, ErrE2EERequestLimit):

@@ -2,20 +2,23 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
-	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/msg"
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
 )
 
 // Routes for approving a device of an end-to-end encrypted account. They relay messages the server cannot read; see
 // internal/account/e2ee_request.go for the rules.
 
-// approvalThrottlePolicy bounds the requests an account opens. Nothing is a failure here, so there is no backoff.
-var approvalThrottlePolicy = account.ThrottlePolicy{Window: time.Minute, WindowLimit: 20}
+// The requests one session opens and those of the whole account are bounded. The account's limit is higher, so that one
+// session cannot use it up. Nothing is a failure here, so there is no backoff.
+var (
+	approvalSessionPolicy = account.ThrottlePolicy{Window: time.Minute, WindowLimit: 10}
+	approvalAccountPolicy = account.ThrottlePolicy{Window: time.Minute, WindowLimit: 60}
+)
 
 type approvalRequestView struct {
 	ID    string `json:"id"`
@@ -66,6 +69,9 @@ func writeApprovalFailure(w http.ResponseWriter, err error) {
 		writeAccountError(w, http.StatusConflict, account.ErrE2EERequestUsed)
 	case errors.Is(err, account.ErrE2EERequestLimit):
 		writeAccountError(w, http.StatusTooManyRequests, account.ErrE2EERequestLimit)
+	case errors.Is(err, account.ErrE2EERequestMember):
+		// Its own status: the app states which device it is and asks again.
+		writeAccountError(w, http.StatusPreconditionFailed, account.ErrE2EERequestMember)
 	default:
 		writeAccountFailure(w, err)
 	}
@@ -82,11 +88,13 @@ func (s *Server) serveApprovalCreate(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
-	if !s.accountThrottle.approval.Allow("u|" + identity.UserID) {
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later")))
-		return
-	}
-	request, err := s.accounts.CreateE2EERequest(r.Context(), identity, body.ID, body.Kind, body.Message)
+	request, err := s.accounts.CreateE2EERequest(r.Context(), identity, body.ID, body.Kind, body.Message, func() bool {
+		if !s.accountThrottle.approvalSession.Allow(identity.SessionID) {
+			return false
+		}
+		// Devices that show a code as members have an account limit of their own.
+		return s.accountThrottle.approvalAccount.Allow(fmt.Sprint(identity.UserID, "|", body.Kind == account.E2EERequestMemberShown))
+	})
 	if err != nil {
 		writeApprovalFailure(w, err)
 		return

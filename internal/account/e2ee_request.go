@@ -40,6 +40,8 @@ const (
 	// become a member without learning it.
 	E2EERequestGrace = store.E2EERequestGrace
 
+	// The limits for devices that ask to be approved and for approved devices that show a code are separate: whoever only
+	// knows the password can use up the first, but never keeps an approved device from showing its code.
 	maxE2EERequests     = 8
 	maxE2EERequestBytes = 8 << 10
 	e2eeRequestIDBytes  = 16
@@ -50,6 +52,8 @@ var (
 	ErrE2EERequestGone = ipc.NewError(ipc.CodeNotFound, msg.T("This approval request has expired or does not exist. Start again on the new device."))
 	// ErrE2EERequestUsed answers a message that is not the next one, or not this session's turn.
 	ErrE2EERequestUsed = ipc.NewError(ipc.CodeForbidden, msg.T("This approval request was already used. Start again on the new device."))
+	// ErrE2EERequestMember refuses a session that is not linked to a device of the key log.
+	ErrE2EERequestMember = ipc.NewError(ipc.CodeForbidden, msg.T("Only an approved device of this account can do this."))
 	// ErrE2EERequestLimit answers one request too many.
 	ErrE2EERequestLimit = ipc.NewError(ipc.CodeForbidden, msg.T("Too many devices are waiting for approval. Try again in a few minutes."))
 )
@@ -168,15 +172,22 @@ func validE2EERequestID(id string) bool {
 }
 
 // CreateE2EERequest opens a request. The device chooses the id, because its first message already covers it. A session
-// has one request at a time: a new one takes the place of the last.
-func (a *Accounts) CreateE2EERequest(ctx context.Context, identity *Identity, id, kind string, message []byte) (*E2EERequest, error) {
+// has one request at a time: a new one takes the place of the last. Only an approved device shows a code as a member.
+// admit is asked once, for a valid request that is not a repetition.
+func (a *Accounts) CreateE2EERequest(ctx context.Context, identity *Identity, id, kind string, message []byte, admit func() bool) (*E2EERequest, error) {
 	if _, known := e2eeRequestSteps[kind]; !known || !validE2EERequestID(id) || len(message) > maxE2EERequestBytes || (len(message) == 0) != (kind == E2EERequestMemberShown) {
 		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The approval request is invalid"))
 	}
 	now := a.now()
 	row := store.UserE2EERequest{ID: id, UserID: identity.UserID, Kind: kind, SessionID: identity.SessionID, Payload: append([]byte{}, message...),
 		State: E2EERequestOpen, CreatedAt: now, ExpiresAt: now + E2EERequestTTL.Milliseconds()}
+	admitted := false
 	err := a.changeE2EERequests(ctx, identity, func(tx *gorm.DB) error {
+		if kind == E2EERequestMemberShown {
+			if err := a.requireE2EEMember(ctx, tx, identity); err != nil {
+				return err
+			}
+		}
 		request := a.q.UserE2EERequest
 		known, err := store.QueryOn(a.db, tx, request.WithContext(ctx)).Where(request.ID.Eq(id)).First()
 		if err == nil {
@@ -191,13 +202,20 @@ func (a *Accounts) CreateE2EERequest(ctx context.Context, identity *Identity, id
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
+		if admitted = admitted || admit(); !admitted {
+			return ErrE2EERequestLimit
+		}
 		if _, err := store.QueryOn(a.db, tx, request.WithContext(ctx)).Where(request.UserID.Eq(row.UserID), request.SessionID.Eq(row.SessionID)).Delete(); err != nil {
 			return err
 		}
 		if _, err := store.QueryOn(a.db, tx, request.WithContext(ctx)).Where(request.UserID.Eq(row.UserID), request.ExpiresAt.Lte(now-E2EERequestGrace.Milliseconds())).Delete(); err != nil {
 			return err
 		}
-		waiting, err := store.QueryOn(a.db, tx, request.WithContext(ctx)).Where(request.UserID.Eq(row.UserID)).Count()
+		sameSide := request.Kind.Eq(E2EERequestMemberShown)
+		if kind != E2EERequestMemberShown {
+			sameSide = request.Kind.Neq(E2EERequestMemberShown)
+		}
+		waiting, err := store.QueryOn(a.db, tx, request.WithContext(ctx)).Where(request.UserID.Eq(row.UserID), sameSide).Count()
 		if err != nil {
 			return err
 		}
@@ -288,6 +306,11 @@ func (a *Accounts) AnswerE2EERequest(ctx context.Context, identity *Identity, id
 		if maker != next.maker || !maker && row.PeerSessionID != "" && row.PeerSessionID != identity.SessionID {
 			return ErrE2EERequestUsed
 		}
+		if !maker && row.Kind != E2EERequestMemberShown {
+			if err := a.requireE2EEMember(ctx, tx, identity); err != nil {
+				return err
+			}
+		}
 		if bytes.Equal(next.field(row), message) {
 			view = a.e2eeRequestView(row, identity.SessionID)
 			return nil
@@ -330,6 +353,18 @@ func (a *Accounts) AnswerE2EERequest(ctx context.Context, identity *Identity, id
 	return view, nil
 }
 
+// requireE2EEMember refuses a session that no device has signed for; see UserSession.E2EEMember. Removing a device ends
+// its sessions, so a link is always one to a current member.
+func (a *Accounts) requireE2EEMember(ctx context.Context, tx *gorm.DB, identity *Identity) error {
+	session := a.q.UserSession
+	count, err := store.QueryOn(a.db, tx, session.WithContext(ctx)).Where(session.ID.Eq(identity.SessionID), session.UserID.Eq(identity.UserID),
+		session.RevokedAt.IsNull(), session.E2EEMember.Neq("")).Count()
+	if err == nil && count == 0 {
+		return ErrE2EERequestMember
+	}
+	return err
+}
+
 func (a *Accounts) liveSession(ctx context.Context, tx *gorm.DB, userID, sessionID string) (bool, error) {
 	session, now := a.q.UserSession, a.now()
 	count, err := store.QueryOn(a.db, tx, session.WithContext(ctx)).Where(session.ID.Eq(sessionID), session.UserID.Eq(userID),
@@ -337,7 +372,7 @@ func (a *Accounts) liveSession(ctx context.Context, tx *gorm.DB, userID, session
 	return count == 1, err
 }
 
-// CloseE2EERequest ends a request: the session that made it cancels it, any other one refuses it. Once a session has
+// CloseE2EERequest ends a request: the session that made it cancels it, an approved device refuses it. Once a session has
 // answered, only that one may. Closing a request that is already over changes nothing.
 func (a *Accounts) CloseE2EERequest(ctx context.Context, identity *Identity, id string) error {
 	return a.changeE2EERequests(ctx, identity, func(tx *gorm.DB) error {
@@ -350,6 +385,10 @@ func (a *Accounts) CloseE2EERequest(ctx context.Context, identity *Identity, id 
 			state = E2EERequestCancelled
 		} else if row.PeerSessionID != "" && row.PeerSessionID != identity.SessionID {
 			return ErrE2EERequestUsed
+		} else if row.PeerSessionID == "" {
+			if err := a.requireE2EEMember(ctx, tx, identity); err != nil {
+				return err
+			}
 		}
 		if !e2eeRequestRunning(row.State) {
 			return nil

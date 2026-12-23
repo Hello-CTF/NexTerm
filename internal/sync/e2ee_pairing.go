@@ -178,6 +178,8 @@ func (s *Service) approvalCall(ctx context.Context, link, userID, method, path s
 			return e2eeFail(E2EEReasonUsed)
 		case status == http.StatusTooManyRequests:
 			return e2eeFail(E2EEReasonTooManyRequests)
+		case status == http.StatusPreconditionFailed:
+			return e2eeFail(E2EEReasonNotMember) // the server knows no device behind this session
 		}
 		return remoteAPIError(status, rpcErr)
 	})

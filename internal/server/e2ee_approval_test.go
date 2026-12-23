@@ -458,6 +458,7 @@ func TestApprovalRequestRules(t *testing.T) {
 	}
 	joiner, member, other := sessions[0], sessions[1], sessions[2]
 	bob := w.loginAs(t, "bob", "desktop")
+	w.linkSessions(t, first.memberID(t), member, other)
 	create := func(session *accountTestSession, id, kind string, message []byte) int {
 		return w.call(t, "POST", "/auth/e2ee/requests", map[string]any{"id": id, "kind": kind, "message": message}, session, session.csrf, nil).status
 	}
@@ -478,6 +479,8 @@ func TestApprovalRequestRules(t *testing.T) {
 	expect("the same again", create(joiner, id, "code", []byte("c")), 200)
 	expect("another session takes the id", create(member, id, "code", []byte("c")), 409)
 	expect("the maker answers itself", answer(joiner, id, "offer", "o"), 409)
+	expect("offer of a session without a device", answer(sessions[3], id, "offer", "o"), 412)
+	expect("refusal of a session without a device", w.call(t, "DELETE", "/auth/e2ee/requests/"+id, nil, sessions[3], sessions[3].csrf, nil).status, 412)
 	expect("reveal before an offer", answer(joiner, id, "reveal", "r"), 409)
 	expect("approve before the reveal", answer(member, id, "approve", "a"), 409)
 	expect("offer", answer(member, id, "offer", "o"), 200)
@@ -535,16 +538,59 @@ func TestApprovalRequestRules(t *testing.T) {
 		}
 	}
 	expect("one request too many", create(member, newID(), "code", []byte("c")), 429)
+	expect("an approved device shows its code all the same", create(member, newID(), "member_shown", nil), 200)
+	expect("a session without a device shows a code as a member", create(sessions[3], newID(), "member_shown", nil), 412)
 	if err := db.Where("1 = 1").Delete(&store.UserE2EERequest{}).Error; err != nil {
 		t.Fatal(err)
 	}
 	statuses := []int{}
-	for range approvalThrottlePolicy.WindowLimit + 1 {
+	for range approvalSessionPolicy.WindowLimit + 1 {
 		statuses = append(statuses, create(member, newID(), "code", []byte("c")))
 	}
 	if statuses[len(statuses)-1] != 429 {
 		t.Fatalf("requests in a row = %v, want a limit", statuses)
 	}
+}
+
+// linkSessions records that the sessions belong to a device, as its signature would.
+func (w *approvalWorld) linkSessions(t *testing.T, member string, sessions ...*accountTestSession) {
+	t.Helper()
+	for _, session := range sessions {
+		if err := w.database.GORM().Model(&store.UserSession{}).Where("id = ?", currentAccountSessionID(t, w.accountFixture, session)).Update("e2ee_member", member).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Somebody who only knows the password cannot keep the devices of the account from approving each other.
+func TestPasswordAloneDoesNotBlockApprovals(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first, joiner := w.firstApp(t), w.app(t, "alice")
+	thief := w.loginAs(t, "alice", "desktop")
+	post := func(session *accountTestSession, body map[string]any) int {
+		return w.call(t, http.MethodPost, "/auth/e2ee/requests", body, session, session.csrf, nil).status
+	}
+	for range approvalAccountPolicy.WindowLimit + 5 {
+		if status := post(thief, map[string]any{"id": "bad"}); status != http.StatusBadRequest {
+			t.Fatalf("invalid request = %d", status)
+		}
+	}
+	for i := range approvalAccountPolicy.WindowLimit + 5 {
+		post(thief, map[string]any{"id": fmt.Sprintf("%032x", i), "kind": "code", "message": []byte("c")})
+	}
+	expectPair(t, "waiting", "")(joiner.E2EEPairShow(ctx, "new"))
+	need(joiner.E2EEPairCancel(ctx))
+	// Enough sessions to use up what is there for new devices.
+	for i := range 10 {
+		w.server.accountThrottle.login = account.NewLoginThrottle()
+		post(w.loginAs(t, "alice", "desktop"), map[string]any{"id": fmt.Sprintf("%032x", 1000+i), "kind": "code", "message": []byte("c")})
+	}
+	w.server.accountThrottle.login = account.NewLoginThrottle()
+	expectPair(t, "", "too_many_requests")(w.app(t, "alice").E2EEPairShow(ctx, "late"))
+	shown := expectPair(t, "waiting", "")(first.E2EEPairShow(ctx, ""))
+	w.approveScan(t, first, joiner, shown.QRText, "new")
+	joiner.sync(t)
 }
 
 func TestApprovalCodesAndRefusals(t *testing.T) {
