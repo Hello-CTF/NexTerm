@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/ai/skills"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -51,6 +52,8 @@ func workspacePartial(kind string) []string {
 	switch kind {
 	case "known_hosts":
 		return []string{msg.T("The full public keys. The fingerprints are transferred.")}
+	case "ai_profiles":
+		return []string{msg.T("Which model profile is the active one")}
 	case "scheduled_jobs":
 		return []string{msg.T("The times and the last error of earlier runs")}
 	case "voice_profiles":
@@ -95,17 +98,19 @@ func (o *workspaceStore) sources(ctx context.Context, engine *Engine, userID str
 				if item.kind != kind {
 					continue
 				}
-				source, err := workspaceSourceOf(ctx, view, item, collection, userID, migrated)
-				if err != nil {
-					return err
+				for _, unit := range item.units() {
+					source, err := workspaceSourceOf(ctx, view, unit, collection, userID, migrated)
+					if err != nil {
+						return err
+					}
+					if source.unavailable == workspaceNoSecret && collector.requireVault(ctx) != nil {
+						source.unavailable = workspaceLocked
+					}
+					if source.unavailable != "" {
+						source.objects = nil
+					}
+					sources[workspaceKey(kind.name, unit.id)] = source
 				}
-				if source.unavailable == workspaceNoSecret && collector.requireVault(ctx) != nil {
-					source.unavailable = workspaceLocked
-				}
-				if source.unavailable != "" {
-					source.objects = nil
-				}
-				sources[workspaceKey(kind.name, item.id)] = source
 			}
 		}
 		return nil
@@ -134,6 +139,21 @@ func workspaceSourceOf(ctx context.Context, view *store.Store, item *workspaceIt
 		}
 		slices.SortFunc(source.objects, func(a, b E2EEWorkspaceObject) int { return strings.Compare(a.ID, b.ID) })
 	}
+	entry := func(key, id string) {
+		if object, ok := workspaceEntryObject(collected, key, id); ok {
+			source.objects = append(source.objects, object)
+		} else {
+			source.unavailable = workspaceDamaged
+		}
+	}
+	missing := workspaceDamaged
+	if item.secret {
+		missing = workspaceNoSecret
+	}
+	if item.unreadable {
+		source.unavailable = workspaceDamaged
+		return source, nil
+	}
 	switch item.kind.name {
 	case "hosts":
 		add(KindAsset, item.id, workspaceUnsupported)
@@ -159,7 +179,7 @@ func workspaceSourceOf(ctx context.Context, view *store.Store, item *workspaceIt
 			}
 		}
 	case "forwards":
-		add(KindPreference, preferenceObjectPrefix+account.ForwardRulesKey, workspaceDamaged)
+		entry(account.ForwardRulesKey, item.id)
 	case "recognition_rules":
 		add(KindStateRule, item.id, workspaceUnsupported)
 	case "known_hosts":
@@ -169,11 +189,13 @@ func workspaceSourceOf(ctx context.Context, view *store.Store, item *workspaceIt
 	case "scheduled_jobs":
 		add(KindCron, item.id, workspaceUnsupported)
 	case "ai_profiles":
-		all(KindAIProfile)
+		add(KindAIProfile, item.id, missing)
 	case "ai_skills":
-		all(KindSkill)
+		add(KindSkill, skills.SyncObjectID(item.id), missing)
 	case "voice_profiles":
-		if item.id == "user.voice."+userID {
+		if item.setting != "user.voice."+userID {
+			add(KindVoiceProfile, item.id, missing)
+		} else {
 			if migrated { // it was converted before, and nothing says whether the result is still there
 				source.unavailable = workspaceUnsupported
 				return source, nil
@@ -181,14 +203,20 @@ func workspaceSourceOf(ctx context.Context, view *store.Store, item *workspaceIt
 			if object, ok := collected.objects[voicePreferencesObjectID]; ok {
 				source.objects = append(source.objects, E2EEWorkspaceObject{ID: voicePreferencesObjectID, Kind: object.kind, Payload: object.plaintext})
 			}
+			all(KindVoiceProfile)
 		}
-		all(KindVoiceProfile)
 	case "preferences":
+		if item.entry != "" {
+			key, found := strings.CutPrefix(item.setting, account.PreferenceUserKeyPrefix(userID))
+			if !found {
+				key = account.ProductionEnvironmentsKey
+			}
+			entry(key, item.entry)
+			return source, nil
+		}
 		switch item.id {
 		case "user.voice_prefs." + userID:
 			add(KindVoicePreferences, voicePreferencesObjectID, workspaceDamaged)
-		case "ai.production_environments.user." + userID, "ai.production_environments_shared.user." + userID:
-			add(KindPreference, preferenceObjectPrefix+account.ProductionEnvironmentsKey, workspaceDamaged)
 		case "ai.max_turns.user." + userID:
 			return workspaceRunSetting(ctx, view, item, collected, "ai.maxTurns")
 		case "ai.record_evidence.user." + userID:

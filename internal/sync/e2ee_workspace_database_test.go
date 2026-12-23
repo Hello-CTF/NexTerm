@@ -315,7 +315,7 @@ func (f *workspaceFixture) view(t *testing.T) *workspaceView {
 func (f *workspaceFixture) decide(t *testing.T) {
 	t.Helper()
 	view, refs := f.view(t), map[E2EEWorkspaceItemState][]E2EEWorkspaceItemRef{}
-	for _, item := range view.items {
+	for _, item := range view.units {
 		if view.stateOf(item) != E2EEWorkspaceOpen {
 			continue
 		}
@@ -336,7 +336,7 @@ func (f *workspaceFixture) decide(t *testing.T) {
 }
 
 func (f *workspaceFixture) request(view *workspaceView) workspaceConfirm {
-	return workspaceConfirm{Digest: view.digest, Deletable: view.deletable, Lost: view.lost, SessionID: f.session, PasswordHash: f.hash}
+	return workspaceConfirm{Digest: view.digest, Deletable: view.deletable, Lost: view.lost, AccountKept: view.accountKept, SessionID: f.session, PasswordHash: f.hash}
 }
 
 func requireWorkspaceRefusal(t *testing.T, err error, reason E2EEReason) {

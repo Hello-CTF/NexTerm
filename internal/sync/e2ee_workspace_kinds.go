@@ -30,7 +30,7 @@ type workspaceKind struct {
 	// undecided marks data the user has not decided about. It stays on the server and the inventory names it. Changing the
 	// fate of such a line needs the user's decision, and the change in TestE2EEWorkspaceFates that goes with it.
 	undecided bool
-	// whole makes the kind one item, for data that nobody decides about row by row.
+	// whole makes the kind one item for the deletion. When it is a list of entries, the user still decides about each one.
 	whole bool
 	// tables are named with their content. The first one holds the items, the others are parts of them.
 	tables []string
@@ -49,9 +49,9 @@ var workspaceKinds = []workspaceKind{
 	{name: "forwards", fate: E2EEWorkspaceTransfer, whole: true, tables: []string{"forward_rule"}, settings: []string{"forward.rules_shared.user.<id>"}},
 	{name: "recognition_rules", fate: E2EEWorkspaceTransfer, tables: []string{"state_rule"}},
 	{name: "known_hosts", fate: E2EEWorkspaceTransfer, tables: []string{"known_host"}},
-	{name: "ai_profiles", fate: E2EEWorkspaceTransfer, settings: []string{"user.ai.models.<id>"}},
-	{name: "voice_profiles", fate: E2EEWorkspaceTransfer, settings: []string{"user.voice_profiles.<id>", "user.voice.<id>"}},
-	{name: "ai_skills", fate: E2EEWorkspaceTransfer, settings: []string{"user.ai.skills.<id>"}},
+	{name: "ai_profiles", fate: E2EEWorkspaceTransfer, whole: true, settings: []string{"user.ai.models.<id>"}},
+	{name: "voice_profiles", fate: E2EEWorkspaceTransfer, whole: true, settings: []string{"user.voice_profiles.<id>", "user.voice.<id>"}},
+	{name: "ai_skills", fate: E2EEWorkspaceTransfer, whole: true, settings: []string{"user.ai.skills.<id>"}},
 	{name: "ai_memory", fate: E2EEWorkspaceTransfer, tables: []string{"memory_entry"}},
 	{name: "scheduled_jobs", fate: E2EEWorkspaceTransfer, tables: []string{"cron_job"}},
 	{name: "preferences", fate: E2EEWorkspaceTransfer, settings: []string{"prefs.user.<id>.*", "user.voice_prefs.<id>", "ai.production_environments.user.<id>",

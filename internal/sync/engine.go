@@ -62,7 +62,7 @@ type SyncReport struct {
 	Warnings      []string `json:"warnings,omitempty"`
 
 	unresolvedRefs map[string]bool
-	// degraded holds the pulled groups and assets applied with a reference cleared because its target had not
+	// degraded holds the pulled groups, assets and snippets applied with a reference cleared because its target had not
 	// arrived yet; settleDegradedRefs re-applies them once a later object of the same round supplies it.
 	degraded map[string]degradedObject
 	// leftPending marks an object this round deliberately left unreconciled

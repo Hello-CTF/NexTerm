@@ -140,7 +140,7 @@ func (w *workspaceWorld) transfer(t *testing.T, request E2EEWorkspaceTransferReq
 
 func (w *workspaceWorld) confirmation(t *testing.T) E2EEWorkspaceDeleteRequest {
 	inventory, _ := w.inventory(t)
-	return E2EEWorkspaceDeleteRequest{Digest: inventory.Digest, Deletable: inventory.Deletable, Lost: inventory.Lost, Password: e2eeTestPassword}
+	return E2EEWorkspaceDeleteRequest{Digest: inventory.Digest, Deletable: inventory.Deletable, Lost: inventory.Lost, AccountKept: inventory.AccountKept, Password: e2eeTestPassword}
 }
 
 func (w *workspaceWorld) finished(t *testing.T) E2EEWorkspaceStatus {

@@ -64,12 +64,14 @@ type workspaceStore struct {
 type workspaceView struct {
 	entries  []E2EEWorkspaceEntry
 	items    []*workspaceItem // of the kinds a deletion may reach
+	units    []*workspaceItem // the items, with the entries of a list in place of the list
+	targets  map[string][]*workspaceItem
 	status   map[string]E2EEWorkspaceItemState
 	digest   string
 	revision int64
 	state    string
 
-	deletable, lost, open int64
+	deletable, lost, accountKept, open int64
 }
 
 func workspaceKey(kind, id string) string { return kind + "\x00" + id }
@@ -184,7 +186,15 @@ func (o *workspaceStore) viewIn(ctx context.Context, tx *gorm.DB, userID string)
 			if err != nil {
 				return nil, err
 			}
+			var units []*workspaceItem
 			for _, item := range items {
+				units = append(units, item.units()...)
+				if item.entries != nil {
+					fmt.Fprintf(digest, "list %q %q %x\n", kind.name, item.id, item.hash)
+				}
+			}
+			view.units = append(view.units, units...)
+			for _, item := range units {
 				key, status := workspaceKey(kind.name, item.id), E2EEWorkspaceOpen
 				if row := decided[key]; row != nil && bytes.Equal(row.Hash, item.hash) {
 					status = E2EEWorkspaceItemState(row.Status)
@@ -200,6 +210,8 @@ func (o *workspaceStore) viewIn(ctx context.Context, tx *gorm.DB, userID string)
 					entry.Exported += item.records
 				case E2EEWorkspaceGivenUp:
 					entry.GivenUp += item.records
+				case E2EEWorkspaceAccountKept:
+					entry.AccountKept += item.records
 				case store.E2EEWorkspaceItemLost:
 					view.lost += item.records
 				default:
@@ -211,6 +223,7 @@ func (o *workspaceStore) viewIn(ctx context.Context, tx *gorm.DB, userID string)
 			}
 			view.items = append(view.items, items...)
 			view.lost += entry.GivenUp
+			view.accountKept += entry.AccountKept
 			view.open += entry.Open
 			view.deletable += entry.Items
 		} else {
@@ -289,7 +302,7 @@ func (o *workspaceStore) updateWorkspace(ctx context.Context, tx *gorm.DB, userI
 
 func workspaceStatusAllowed(kind *workspaceKind, status E2EEWorkspaceItemState) bool {
 	switch status {
-	case E2EEWorkspaceTransferred:
+	case E2EEWorkspaceTransferred, E2EEWorkspaceAccountKept:
 		return kind.fate == E2EEWorkspaceTransfer
 	case E2EEWorkspaceExported:
 		return kind.fate == E2EEWorkspaceExport
@@ -300,7 +313,8 @@ func workspaceStatusAllowed(kind *workspaceKind, status E2EEWorkspaceItemState) 
 }
 
 // settle records what a device did with items, or that the user gives them up. An item that has another content by now
-// is not settled and counts as changed. With the status open, items that were given up need a decision again. The result
+// is not settled and counts as changed. With the status open, items whose copy on the server the user gave up need a
+// decision again. The result
 // counts records per kind.
 func (o *workspaceStore) settle(ctx context.Context, userID, sessionID string, status E2EEWorkspaceItemState, refs []E2EEWorkspaceItemRef) (settled map[string]int64, changed int64, err error) {
 	if err := validWorkspaceUser(userID); err != nil {
@@ -324,7 +338,9 @@ func (o *workspaceStore) settle(ctx context.Context, userID, sessionID string, s
 		if err := o.snapshot(ctx, func(tx *gorm.DB) error {
 			items, err := o.itemsOf(ctx, tx, userID, kind, "", false)
 			for _, item := range items {
-				current[workspaceKey(kind.name, item.id)] = item
+				for _, unit := range item.units() {
+					current[workspaceKey(kind.name, unit.id)] = unit
+				}
 			}
 			return err
 		}); err != nil {
@@ -354,7 +370,7 @@ func (o *workspaceStore) settle(ctx context.Context, userID, sessionID string, s
 			if status == E2EEWorkspaceOpen {
 				q := o.q.UserE2EEWorkspaceItem
 				result, err := store.QueryOn(o.db, tx, q.WithContext(ctx)).Where(q.UserID.Eq(userID), q.Kind.Eq(ref.Kind), q.ItemID.Eq(ref.ID),
-					q.Status.Eq(string(E2EEWorkspaceGivenUp))).Delete()
+					q.Status.In(string(E2EEWorkspaceGivenUp), string(E2EEWorkspaceAccountKept))).Delete()
 				if err != nil {
 					return err
 				}
@@ -386,6 +402,7 @@ func (o *workspaceStore) settle(ctx context.Context, userID, sessionID string, s
 type workspaceConfirm struct {
 	Digest          string
 	Deletable, Lost int64
+	AccountKept     int64
 	SessionID       string
 	PasswordHash    string // as it was verified before
 }
@@ -400,7 +417,7 @@ func (o *workspaceStore) confirm(ctx context.Context, userID string, request wor
 	switch {
 	case view.state == store.E2EEWorkspaceDeleting:
 		return switchRefused(E2EEReasonWorkspaceDeleting)
-	case view.digest != request.Digest || view.deletable != request.Deletable || view.lost != request.Lost:
+	case view.digest != request.Digest || view.deletable != request.Deletable || view.lost != request.Lost || view.accountKept != request.AccountKept:
 		return switchRefused(E2EEReasonWorkspaceChanged)
 	case view.open > 0:
 		return switchRefused(E2EEReasonWorkspaceOpen)
@@ -430,8 +447,12 @@ func (o *workspaceStore) confirm(ctx context.Context, userID string, request wor
 		}
 		rows := make([]store.UserE2EEWorkspaceItem, 0, len(view.items))
 		for _, item := range view.items {
+			status := view.stateOf(item)
+			if item.entries != nil {
+				status = E2EEWorkspaceTransferred // every entry has a decision, or view.open would not be 0
+			}
 			rows = append(rows, store.UserE2EEWorkspaceItem{UserID: userID, Kind: item.kind.name, ItemID: item.id, Hash: item.hash,
-				Status: string(view.stateOf(item)), Records: item.records, UpdatedAt: now})
+				Status: string(status), Records: item.records, UpdatedAt: now})
 		}
 		if len(rows) > 0 {
 			if err := tx.WithContext(ctx).Omit(clause.Associations).CreateInBatches(rows, e2eeWriteBatchRows).Error; err != nil {

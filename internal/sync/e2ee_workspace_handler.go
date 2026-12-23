@@ -92,6 +92,7 @@ type E2EEWorkspaceConfirmRequest struct {
 	Digest    string `json:"digest"`
 	Deletable int64  `json:"deletable"`
 	Lost      int64  `json:"lost"`
+	Account   int64  `json:"account_kept"`
 	Password  string `json:"password"`
 	Code      string `json:"code,omitempty"`
 }
@@ -272,11 +273,11 @@ func (h *ObjectHandler) confirmWorkspace(r *http.Request, userID string, session
 		h.logger.Warn("deletion of readable server data refused: work is still running", "user", userID, "error", err)
 		return switchRefused(E2EEReasonWorkspaceInUse)
 	}
-	if err := h.workspace.confirm(r.Context(), userID, workspaceConfirm{Digest: request.Digest, Deletable: request.Deletable, Lost: request.Lost,
+	if err := h.workspace.confirm(r.Context(), userID, workspaceConfirm{Digest: request.Digest, Deletable: request.Deletable, Lost: request.Lost, AccountKept: request.Account,
 		SessionID: session.ID, PasswordHash: hash}); err != nil {
 		return err
 	}
-	session.Switch.audit("e2ee_workspace_delete", map[string]any{"digest": request.Digest, "items": request.Deletable, "items_lost": request.Lost})
+	session.Switch.audit("e2ee_workspace_delete", map[string]any{"digest": request.Digest, "items": request.Deletable, "items_lost": request.Lost, "items_account_kept": request.Account})
 	return nil
 }
 
@@ -315,7 +316,7 @@ func (w *workspaceServer) inventory(ctx context.Context, userID string) (E2EEWor
 		return E2EEWorkspaceInventory{}, err
 	}
 	unavailable, locked := map[string]int64{}, map[string]int64{}
-	for _, item := range view.items {
+	for _, item := range view.units {
 		key := workspaceKey(item.kind.name, item.id)
 		if view.stateOf(item) == E2EEWorkspaceOpen && (sources[key].unavailable != "" || files[key]) {
 			unavailable[item.kind.name] += item.records
@@ -332,7 +333,7 @@ func (w *workspaceServer) inventory(ctx context.Context, userID string) (E2EEWor
 		}
 	}
 	return E2EEWorkspaceInventory{Digest: view.digest, Entries: slices.Clip(append([]E2EEWorkspaceEntry{}, view.entries...)),
-		Deletable: view.deletable, Lost: view.lost, Open: view.open}, nil
+		Deletable: view.deletable, Lost: view.lost, AccountKept: view.accountKept, Open: view.open}, nil
 }
 
 // irregular names the kept files that cannot be read as files.
@@ -371,7 +372,9 @@ func (w *workspaceServer) page(ctx context.Context, userID string, request E2EEW
 			return nil, "", err
 		}
 		for _, item := range items {
-			current[item.id] = item.ref().Hash
+			for _, unit := range item.units() {
+				current[unit.id] = unit.ref().Hash
+			}
 		}
 	}
 	files, err := w.irregular(userID)
@@ -379,7 +382,7 @@ func (w *workspaceServer) page(ctx context.Context, userID string, request E2EEW
 		return nil, "", err
 	}
 	size := 0
-	for _, item := range view.items {
+	for _, item := range view.units {
 		if item.kind != kind || item.id <= request.After {
 			continue
 		}
@@ -396,6 +399,7 @@ func (w *workspaceServer) page(ctx context.Context, userID string, request E2EEW
 		key := workspaceKey(kind.name, item.id)
 		entry := E2EEWorkspacePageItem{E2EEWorkspaceItem: E2EEWorkspaceItem{E2EEWorkspaceItemRef: item.ref(), Name: item.name, Bytes: item.bytes,
 			Records: item.records, UpdatedAt: item.updated, State: state, Unavailable: sources[key].unavailable}}
+		entry.References = view.references(item, sources[key].objects)
 		if files[key] {
 			entry.Unavailable = workspaceDamaged
 		}

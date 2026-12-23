@@ -69,9 +69,10 @@ type E2EEWorkspaceInventory struct {
 	Digest  string               `json:"digest"`
 	Entries []E2EEWorkspaceEntry `json:"entries"`
 	// Deletable counts the items the deletion removes, Lost those of them that nobody has a copy of: given up, or of a
-	// kind with the fate lost.
-	Deletable int64 `json:"deletable"`
-	Lost      int64 `json:"lost"`
+	// kind with the fate lost. AccountKept counts those the user settled for the version of the encrypted account.
+	Deletable   int64 `json:"deletable"`
+	Lost        int64 `json:"lost"`
+	AccountKept int64 `json:"accountKept"`
 	// Open counts the items without a decision. The deletion is refused until it is 0.
 	Open    int64        `json:"open"`
 	Problem *E2EEProblem `json:"problem,omitempty"`
@@ -85,12 +86,13 @@ type E2EEWorkspaceEntry struct {
 	Undecided bool  `json:"undecided"`
 	Items     int64 `json:"items"`
 	Bytes     int64 `json:"bytes"`
-	// All counts are records, so the command history counts its commands and not one item. Transferred, Exported, GivenUp and
-	// Open add up to Items for the fates transfer and export. Unavailable is the part of
+	// All counts are records, so the command history counts its commands and not one item. Transferred, Exported, GivenUp,
+	// AccountKept and Open add up to Items for the fates transfer and export. Unavailable is the part of
 	// Open that cannot be transferred, such as a secret the server cannot decrypt: it can only be given up.
 	Transferred int64 `json:"transferred"`
 	Exported    int64 `json:"exported"`
 	GivenUp     int64 `json:"givenUp"`
+	AccountKept int64 `json:"accountKept"`
 	Open        int64 `json:"open"`
 	Unavailable int64 `json:"unavailable"`
 	// Locked is the part of Unavailable that is only locked away: the operator of the server started it without the master
@@ -107,7 +109,10 @@ const (
 	E2EEWorkspaceOpen        E2EEWorkspaceItemState = "open"
 	E2EEWorkspaceTransferred E2EEWorkspaceItemState = "transferred"
 	E2EEWorkspaceExported    E2EEWorkspaceItemState = "exported"
-	E2EEWorkspaceGivenUp     E2EEWorkspaceItemState = "given_up"
+	// E2EEWorkspaceGivenUp: the user agreed to lose the item. Nobody has a copy.
+	E2EEWorkspaceGivenUp E2EEWorkspaceItemState = "given_up"
+	// E2EEWorkspaceAccountKept: the account has another version, and the user chose that one.
+	E2EEWorkspaceAccountKept E2EEWorkspaceItemState = "account_kept"
 )
 
 // E2EEWorkspaceItemsRequest asks for one page of a kind. OnlyOpen leaves out what has a decision.
@@ -124,7 +129,8 @@ type E2EEWorkspaceItemsResult struct {
 	Problem *E2EEProblem `json:"problem,omitempty"`
 }
 
-// E2EEWorkspaceItemRef names an item with its content: a changed item is another one.
+// E2EEWorkspaceItemRef names an item with its content: a changed item is another one. An entry of a list, such as one
+// port forwarding rule, is an item of its own.
 type E2EEWorkspaceItemRef struct {
 	Kind string `json:"kind"`
 	ID   string `json:"id"`
@@ -142,6 +148,8 @@ type E2EEWorkspaceItem struct {
 	// Unavailable is why the item cannot be transferred or exported: secret, damaged, unsupported or locked, which
 	// E2EEWorkspaceEntry.Locked explains. Such an item can still be given up.
 	Unavailable string `json:"unavailable,omitempty"`
+	// References are the items of the server that this one refers to, with their state.
+	References []E2EEWorkspaceReference `json:"references,omitempty"`
 }
 
 // E2EEWorkspaceTransferRequest copies every open item of the kinds, or of all kinds. Items that differ from the encrypted
@@ -155,11 +163,22 @@ type E2EEWorkspaceTransferResult struct {
 	Transferred int64                   `json:"transferred"`
 	Unavailable int64                   `json:"unavailable"`
 	Conflicts   []E2EEWorkspaceConflict `json:"conflicts"`
-	Problem     *E2EEProblem            `json:"problem,omitempty"`
+	// Waiting are items whose copy is in the account but does not count, because something they refer to is neither there
+	// nor given up. They stay open.
+	Waiting []E2EEWorkspaceWaiting `json:"waiting"`
+	// Replaced counts the versions of the account that UseServer replaced. No device can get them back.
+	Replaced int64        `json:"replaced"`
+	Problem  *E2EEProblem `json:"problem,omitempty"`
+}
+
+type E2EEWorkspaceWaiting struct {
+	E2EEWorkspaceItemRef
+	Name    string                   `json:"name"`
+	Missing []E2EEWorkspaceReference `json:"missing"`
 }
 
 // E2EEWorkspaceConflict is an item whose version in the encrypted account differs. The user keeps the one of the account
-// by giving the item up, or takes the one of the server with E2EEWorkspaceTransferRequest.UseServer.
+// with E2EEWorkspaceGiveUpRequest.KeepAccount, or takes the one of the server with E2EEWorkspaceTransferRequest.UseServer.
 type E2EEWorkspaceConflict struct {
 	E2EEWorkspaceItemRef
 	Name            string `json:"name"`
@@ -174,12 +193,19 @@ type E2EEWorkspaceConflict struct {
 type E2EEWorkspaceExportRequest struct {
 	Path  string   `json:"path"`
 	Kinds []string `json:"kinds,omitempty"`
+	// Again also saves what was exported before. Those items stay exported whatever happens to this file.
+	Again bool `json:"again,omitempty"`
 }
 
 type E2EEWorkspaceExportResult struct {
 	// Path is where the file is. It was read back and compared before an item counted as exported.
-	Path     string `json:"path,omitempty"`
-	Exported int64  `json:"exported"`
+	Path string `json:"path,omitempty"`
+	// Saved counts the records in the file, Exported those that count as exported since this export.
+	Saved    int64 `json:"saved"`
+	Exported int64 `json:"exported"`
+	// Suggested is a free path in the same folder. It is set with the problem workspace_file_exists: an earlier file may
+	// hold the only copy of what counts as exported, so an export never replaces a file.
+	Suggested string `json:"suggested,omitempty"`
 	// Unavailable counts records that cannot be exported and stay open.
 	Unavailable int64        `json:"unavailable"`
 	Bytes       int64        `json:"bytes"`
@@ -191,24 +217,29 @@ type E2EEWorkspaceExportResult struct {
 type E2EEWorkspaceGiveUpRequest struct {
 	Items []E2EEWorkspaceItemRef `json:"items"`
 	Undo  bool                   `json:"undo,omitempty"`
+	// KeepAccount settles items for the version of the encrypted account. Items without one there are left alone.
+	KeepAccount bool `json:"keepAccount,omitempty"`
 }
 
 type E2EEWorkspaceGiveUpResult struct {
 	// GivenUp counts the records given up, or with Undo those that are open again.
 	GivenUp int64 `json:"givenUp"`
 	// Changed counts items that were left alone because their content is not the one the request named.
-	Changed int64        `json:"changed"`
+	Changed int64 `json:"changed"`
+	// Missing counts items that KeepAccount left alone, because the account has no version of them.
+	Missing int64        `json:"missing"`
 	Problem *E2EEProblem `json:"problem,omitempty"`
 }
 
-// E2EEWorkspaceDeleteRequest confirms the deletion of what one inventory showed. Digest, Deletable and Lost repeat its
-// values; Password and Code are those of the account, as for a switch.
+// E2EEWorkspaceDeleteRequest confirms the deletion of what one inventory showed. Digest, Deletable, Lost and AccountKept
+// repeat its values; Password and Code are those of the account, as for a switch.
 type E2EEWorkspaceDeleteRequest struct {
-	Digest    string `json:"digest"`
-	Deletable int64  `json:"deletable"`
-	Lost      int64  `json:"lost"`
-	Password  string `json:"password"`
-	Code      string `json:"code,omitempty"`
+	Digest      string `json:"digest"`
+	Deletable   int64  `json:"deletable"`
+	Lost        int64  `json:"lost"`
+	AccountKept int64  `json:"accountKept"`
+	Password    string `json:"password"`
+	Code        string `json:"code,omitempty"`
 }
 
 func (s *Service) registerE2EEWorkspaceCommands(dispatcher *ipc.Dispatcher) error {
