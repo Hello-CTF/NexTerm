@@ -21,6 +21,11 @@ function apply(on: boolean): void {
   }
 }
 
+/** A page that crashed could not take its protection back, so a new page starts without any. */
+export function resetScreenProtect(): void {
+  apply(false);
+}
+
 let holders = 0;
 
 function release(): void {

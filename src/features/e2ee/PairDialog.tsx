@@ -60,9 +60,10 @@ function WaitingStep({ flow, pairing, way }: { flow: PairingFlow; pairing: E2EEP
         <ol className="nx-e2ee-steps">
           <li>{t("Open NexTerm on a device that already syncs this account.")}</li>
           <li>{t("Go to \"Settings > Account and sync\" and find \"Encrypted account\".")}</li>
-          <li>{t("Under \"Waiting for approval\", choose the newest entry. It shows the kind of app, its address and how long it has been waiting.")}</li>
+          <li>{pairing.label
+            ? t("Under \"Waiting for approval\", choose \"{name}\". If the list shows no such name, choose the last entry: the newest one is at the bottom.", { name: pairing.label })
+            : t("Under \"Waiting for approval\", choose the last entry: the newest one is at the bottom.")}</li>
         </ol>
-        {pairing.label && <p className="nx-hint">{t("If the list shows names, this device calls itself \"{name}\".", { name: pairing.label })}</p>}
         <p className="nx-hint" role="status">{t("Waiting for the other device. A code appears here next.")}</p>
         <Countdown until={flow.until} />
       </>
