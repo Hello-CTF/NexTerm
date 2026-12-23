@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
@@ -34,6 +35,7 @@ type Session struct {
 	ExpiresAt  int64
 	RevokedAt  int64
 	NativeApp  bool
+	Platform   string
 }
 
 type SessionMetadata struct {
@@ -42,6 +44,18 @@ type SessionMetadata struct {
 	// NativeApp is the client's own statement at sign-in, not proof. It keeps the features that only native apps may
 	// use on an encrypted account out of the shipped web page; it does not stop a client that lies.
 	NativeApp bool
+	// Platform is what SessionPlatform made of the app's own statement.
+	Platform string
+}
+
+// SessionPlatform returns the operating system a native app named at sign-in, as Go calls it, or "" for one that is not
+// known. Nothing proves it: it helps the user to tell their devices apart and must not decide anything.
+func SessionPlatform(name string) string {
+	switch name = strings.ToLower(strings.TrimSpace(name)); name {
+	case "windows", "darwin", "linux", "android", "ios":
+		return name
+	}
+	return ""
 }
 
 type SessionInfo struct {
@@ -55,6 +69,8 @@ type SessionInfo struct {
 	ExpiresAt  int64
 	// NativeApp is the session's SessionMetadata.NativeApp.
 	NativeApp bool
+	// Platform is the session's SessionMetadata.Platform.
+	Platform string
 	// E2EEMember is the member of the encrypted account the session is linked to, or empty; no proof.
 	E2EEMember string
 }
@@ -87,7 +103,7 @@ func (a *Accounts) IssueSessionWithMetadata(ctx context.Context, userID, deviceI
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	now := a.now()
 	session := &Session{
-		ID: ids.New(), UserID: userID, DeviceID: deviceID, ClientName: metadata.ClientName, Origin: metadata.Origin, NativeApp: metadata.NativeApp, CreatedAt: now, TouchedAt: now,
+		ID: ids.New(), UserID: userID, DeviceID: deviceID, ClientName: metadata.ClientName, Origin: metadata.Origin, NativeApp: metadata.NativeApp, Platform: metadata.Platform, CreatedAt: now, TouchedAt: now,
 		ExpiresAt: now + SessionSlidingTTL.Milliseconds(),
 	}
 	err := a.withBusyRetry(ctx, func() error {
@@ -121,7 +137,7 @@ func (a *Accounts) IssueSessionWithMetadata(ctx context.Context, userID, deviceI
 			}
 			row := store.UserSession{
 				ID: session.ID, UserID: session.UserID, TokenHash: sessionTokenHash(token),
-				ClientName: session.ClientName, Origin: session.Origin, NativeApp: session.NativeApp,
+				ClientName: session.ClientName, Origin: session.Origin, NativeApp: session.NativeApp, Platform: session.Platform,
 				CreatedAt: session.CreatedAt, TouchedAt: session.TouchedAt, ExpiresAt: session.ExpiresAt,
 			}
 			if session.DeviceID != "" {
@@ -165,7 +181,7 @@ func (a *Accounts) ListUserSessions(ctx context.Context, userID string) ([]Sessi
 	for _, row := range rows {
 		info := SessionInfo{
 			ID: row.ID, ClientName: row.ClientName, Origin: row.Origin,
-			CreatedAt: row.CreatedAt, LastSeenAt: row.TouchedAt, ExpiresAt: row.ExpiresAt, NativeApp: row.NativeApp, E2EEMember: row.E2EEMember,
+			CreatedAt: row.CreatedAt, LastSeenAt: row.TouchedAt, ExpiresAt: row.ExpiresAt, NativeApp: row.NativeApp, Platform: row.Platform, E2EEMember: row.E2EEMember,
 		}
 		if row.DeviceID != nil {
 			info.DeviceID = *row.DeviceID

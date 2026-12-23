@@ -30,6 +30,9 @@ func validName(name string) bool {
 		strings.ContainsFunc(name, func(r rune) bool { return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) })
 }
 
+// ValidDeviceLabel reports whether a name may be shown as it is and fits the key log.
+func ValidDeviceLabel(label string) bool { return len(label) <= e2ee.MaxLabelBytes && validName(label) }
+
 // cleanName is the part of a name that may be shown, or "".
 func cleanName(name string) string {
 	name = strings.Map(func(r rune) rune {

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"runtime"
 	"strings"
 	stdsync "sync"
 	"sync/atomic"
@@ -129,6 +130,13 @@ type loginOutcome struct {
 	mfaExpiresAt  int64
 }
 
+// setClientHeaders says at sign-in what kind of client this is. X-NexTerm-Client is "desktop" for every native app,
+// phones included: servers up to 2.0 know no other one. They ignore the platform.
+func setClientHeaders(request *http.Request) {
+	request.Header.Set("X-NexTerm-Client", "desktop")
+	request.Header.Set("X-NexTerm-Platform", runtime.GOOS)
+}
+
 func (c *remoteClient) login(ctx context.Context, username, password string) (*loginOutcome, error) {
 	body, err := json.Marshal(map[string]string{"username": username, "password": password})
 	if err != nil {
@@ -140,7 +148,7 @@ func (c *remoteClient) login(ctx context.Context, username, password string) (*l
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("X-NexTerm-Client", "desktop")
+	setClientHeaders(request)
 	if c.e2ee {
 		request.Header.Set(e2eeSupportHeader, "1")
 	}
@@ -187,7 +195,7 @@ func (c *remoteClient) loginTOTP(ctx context.Context, ticket, code string) error
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("X-NexTerm-Client", "desktop")
+	setClientHeaders(request)
 	if c.e2ee {
 		request.Header.Set(e2eeSupportHeader, "1")
 	}

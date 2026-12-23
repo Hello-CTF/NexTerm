@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -36,8 +37,8 @@ type E2EEMember struct {
 	// AddedAt comes from the verified key log, in Unix milliseconds. The device that added this one signed it, so it is as
 	// right as that device's clock.
 	AddedAt int64 `json:"addedAt,omitempty"`
-	// Platform is the operating system as Go names it. Only this device's own is known: neither the key log nor the
-	// server records it for the others.
+	// Platform is the operating system as Go names it: windows, darwin, linux, android or ios. Of this device it is a
+	// fact, of any other one the server's word for what its last sign-in said, and empty when that is not known.
 	Platform string `json:"platform,omitempty"`
 	// Sessions and LastSeenAt describe the sign-ins the server links to the device. They are the server's word.
 	Sessions   int   `json:"sessions"`
@@ -82,6 +83,7 @@ func (s *Service) E2EEDevices(ctx context.Context) (E2EEDevicesResult, error) {
 		Sessions []struct {
 			LastSeenAt int64  `json:"last_seen_at"`
 			NativeApp  bool   `json:"native_app"`
+			Platform   string `json:"platform"`
 			Member     string `json:"e2ee_member"`
 		} `json:"sessions"`
 	}
@@ -92,8 +94,12 @@ func (s *Service) E2EEDevices(ctx context.Context) (E2EEDevicesResult, error) {
 	for _, session := range answer.Sessions {
 		i := slices.IndexFunc(result.Members, func(member E2EEMember) bool { return member.ID == session.Member })
 		if i >= 0 {
-			result.Members[i].Sessions++
-			result.Members[i].LastSeenAt = max(result.Members[i].LastSeenAt, session.LastSeenAt)
+			member := &result.Members[i]
+			member.Sessions++
+			if platform := account.SessionPlatform(session.Platform); platform != "" && !member.ThisDevice && (member.Platform == "" || session.LastSeenAt > member.LastSeenAt) {
+				member.Platform = platform
+			}
+			member.LastSeenAt = max(member.LastSeenAt, session.LastSeenAt)
 		} else if session.NativeApp {
 			result.UnlinkedSessions++
 		}
@@ -101,10 +107,14 @@ func (s *Service) E2EEDevices(ctx context.Context) (E2EEDevicesResult, error) {
 	return result, nil
 }
 
-// E2EEWaiting is a device that waits to be picked. Name and Origin are what its sign-in said, not proof: only the code
-// identifies it.
+// E2EEWaiting is a device that waits to be picked. Everything here is the word of the server and of whoever asks, not
+// proof: only the code identifies the device, and E2EEPairing.Label is its proven name.
 type E2EEWaiting struct {
-	ID          string `json:"id"`
+	ID string `json:"id"`
+	// Label is the name typed on the new device; empty when it sent none or one that must not be shown.
+	Label string `json:"label,omitempty"`
+	// Platform is the operating system as Go names it, or empty; see E2EEMember.Platform.
+	Platform    string `json:"platform,omitempty"`
 	Name        string `json:"name"`
 	Origin      string `json:"origin"`
 	CreatedAt   int64  `json:"createdAt"`
@@ -129,7 +139,10 @@ func (s *Service) E2EERequests(ctx context.Context) (E2EERequestsResult, error) 
 	}
 	err := s.approvalCall(ctx, e2eeTarget{}, http.MethodGet, approvalPath, nil, &answer)
 	for _, request := range answer.Requests {
-		result.Requests = append(result.Requests, E2EEWaiting{ID: request.ID, Name: request.Name, Origin: request.Origin,
+		if !ValidDeviceLabel(request.Label) {
+			request.Label = ""
+		}
+		result.Requests = append(result.Requests, E2EEWaiting{ID: request.ID, Label: request.Label, Platform: account.SessionPlatform(request.Platform), Name: request.Name, Origin: request.Origin,
 			CreatedAt: request.CreatedAt, ExpiresInMS: request.ExpiresInMS})
 	}
 	result.Problem, err = e2eeResult(err)

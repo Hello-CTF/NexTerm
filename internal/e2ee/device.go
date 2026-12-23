@@ -14,7 +14,7 @@ const (
 
 	deviceIDSize  = 16
 	sealPublicLen = 1216
-	maxLabelBytes = 128
+	MaxLabelBytes = 128
 )
 
 type publicKeys struct {
@@ -63,7 +63,7 @@ func (m Member) encode(w *writer) {
 
 func decodeMember(r *reader) (m Member) {
 	copy(m.id[:], r.raw(deviceIDSize))
-	m.Label = string(r.bytes(maxLabelBytes))
+	m.Label = string(r.bytes(MaxLabelBytes))
 	if !utf8.ValidString(m.Label) {
 		r.fail(ErrMalformed)
 	}
@@ -107,7 +107,7 @@ func (d *Device) ID() string { return hex.EncodeToString(d.id[:]) }
 // Member returns the public side under the given label, which is cut to the size the format allows.
 func (d *Device) Member(label string) Member {
 	label = string(bytes.ToValidUTF8([]byte(label), nil))
-	for len(label) > maxLabelBytes {
+	for len(label) > MaxLabelBytes {
 		_, size := utf8.DecodeLastRuneInString(label)
 		label = label[:len(label)-size]
 	}

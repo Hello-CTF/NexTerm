@@ -1289,6 +1289,8 @@ export type E2EETypedKeyRequest = {
 
 export type E2EEWaiting = {
   id: string;
+  label?: string;
+  platform?: string;
   name: string;
   origin: string;
   createdAt: number;

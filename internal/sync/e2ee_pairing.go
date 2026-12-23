@@ -142,7 +142,9 @@ type approvalRequestView struct {
 	Offer       []byte `json:"offer"`
 	Reveal      []byte `json:"reveal"`
 	Reply       []byte `json:"reply"`
+	Label       string `json:"label"`
 	Name        string `json:"name"`
+	Platform    string `json:"platform"`
 	Origin      string `json:"origin"`
 	CreatedAt   int64  `json:"created_at"`
 	ExpiresInMS int64  `json:"expires_in_ms"`
@@ -316,7 +318,11 @@ func (s *Service) pairStep(ctx context.Context, needOp bool, fn func(ctx context
 // never take the place of the one the user is looking at.
 func (s *Service) startPairing(ctx context.Context, p *e2eePairing, message []byte) error {
 	var view approvalRequestView
-	if err := s.approvalCall(ctx, p.e2eeTarget, http.MethodPost, approvalPath, map[string]any{"id": p.id, "kind": p.kind, "message": message}, &view); err != nil {
+	request := map[string]any{"id": p.id, "kind": p.kind, "message": message}
+	if p.kind == account.E2EERequestCode {
+		request["label"] = p.label // the user picks this device from a list; with a QR code only the code leads to it
+	}
+	if err := s.approvalCall(ctx, p.e2eeTarget, http.MethodPost, approvalPath, request, &view); err != nil {
 		return err
 	}
 	s.openPairing(p, view)

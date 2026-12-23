@@ -162,7 +162,19 @@ func declaresNativeApp(r *http.Request) bool {
 	return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-NexTerm-Client")), "desktop")
 }
 
+// sessionPlatform is the operating system a native app names in a header of its own, next to X-NexTerm-Client, which
+// stays "desktop" for all of them because servers up to 2.0 know no other native app.
+func sessionPlatform(r *http.Request) string {
+	if !declaresNativeApp(r) {
+		return ""
+	}
+	return account.SessionPlatform(r.Header.Get("X-NexTerm-Platform"))
+}
+
 func sessionClientName(r *http.Request) string {
+	if platform := sessionPlatform(r); platform == "android" || platform == "ios" {
+		return msg.T("NexTerm mobile")
+	}
 	switch strings.ToLower(strings.TrimSpace(r.Header.Get("X-NexTerm-Client"))) {
 	case "desktop":
 		return msg.T("NexTerm desktop")

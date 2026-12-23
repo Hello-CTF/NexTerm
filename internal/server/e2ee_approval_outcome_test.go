@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -509,7 +510,7 @@ func TestDeviceListDetails(t *testing.T) {
 	if members[0].AddedAt != 1 || members[1].AddedAt < before || members[2].AddedAt < members[1].AddedAt || members[2].AddedAt > time.Now().UnixMilli() {
 		t.Fatalf("added at = %d, %d, %d", members[0].AddedAt, members[1].AddedAt, members[2].AddedAt)
 	}
-	if members[0].Platform != runtime.GOOS || members[1].Platform != "" {
+	if members[0].Platform != runtime.GOOS || members[1].Platform != runtime.GOOS {
 		t.Fatalf("platforms = %q, %q", members[0].Platform, members[1].Platform)
 	}
 }
@@ -546,5 +547,103 @@ func TestResetPasswordSaysThatItWasChanged(t *testing.T) {
 	result = reset(app, "another-password-2", func() { _ = app.db.Close() })
 	if result.Problem.Reason != "sign_in_failed" || result.Link != nil {
 		t.Fatalf("not saved = %+v", result.Problem)
+	}
+}
+
+// signsInAs changes the platform the apps name at sign-in.
+func (w *approvalWorld) signsInAs(t *testing.T, platform string) {
+	w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if r.URL.Path == "/auth/login" {
+			r.Header.Set("X-NexTerm-Platform", platform)
+		}
+		return next()
+	})
+}
+
+// A waiting device and a member are told apart by what they say about themselves, which a server can change but not turn
+// into text that must not be shown.
+func TestDevicesSayWhatTheyAre(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first := w.firstApp(t)
+	waiting := func() syncservice.E2EEWaiting {
+		t.Helper()
+		list := need(first.E2EERequests(ctx))
+		if list.Problem != nil || len(list.Requests) != 1 {
+			t.Fatalf("requests = %+v", list)
+		}
+		return list.Requests[0]
+	}
+	w.signsInAs(t, "ios")
+	phone := w.app(t, "alice")
+	w.honest()
+	long := strings.Repeat("机", 60)
+	for typed, want := range map[string]string{"my\n\u200bphone": "my phone", long: long[:126]} {
+		expectPair(t, "waiting", "")(phone.E2EEPairCode(ctx, "", typed))
+		if got := waiting(); got.Label != want || got.Platform != "ios" || got.Name != "NexTerm mobile" || got.CreatedAt == 0 {
+			t.Fatalf("waiting = %+v", got)
+		}
+		need(phone.E2EEPairCancel(ctx))
+	}
+
+	w.approveByCode(t, first, phone, "my phone")
+	phone.sync(t) // links its sign-in to the device
+	if members := first.members(t); members[1].Platform != "ios" || members[0].Platform != runtime.GOOS {
+		t.Fatalf("members = %+v", members)
+	}
+
+	// An app or a server from before, or one that sends anything else.
+	w.signsInAs(t, "<b>beos</b>")
+	other := w.app(t, "alice")
+	w.honest()
+	expectPair(t, "waiting", "")(other.E2EEPairCode(ctx, "", "other"))
+	if got := waiting(); got.Platform != "" || got.Name != "NexTerm desktop" || got.Label != "other" {
+		t.Fatalf("waiting = %+v", got)
+	}
+	for _, label := range []string{"a\u202eb", strings.Repeat("x", 200), " "} {
+		w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+			answer := next()
+			if r.URL.Path == "/auth/e2ee/requests" {
+				quoted := string(need(json.Marshal(label)))
+				answer.Body = bytes.NewBufferString(strings.Replace(answer.Body.String(), `"label":"other"`, `"platform":"\u202e","label":`+quoted, 1))
+			}
+			return answer
+		})
+		if got := waiting(); got.Label != "" || got.Platform != "" {
+			t.Fatalf("label %q = %+v", label, got)
+		}
+	}
+	need(other.E2EEPairCancel(ctx))
+
+	// The label of a device that shows a QR code is part of its proof only.
+	w.tamper(t, func(r *http.Request, body []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if r.Method == http.MethodPost && bytes.Contains(body, []byte("label")) {
+			t.Errorf("the server learns a label: %s", body)
+		}
+		return next()
+	})
+	expectPair(t, "waiting", "")(other.E2EEPairShow(ctx, "other"))
+}
+
+func TestApprovalRequestLabelIsChecked(t *testing.T) {
+	w := newApprovalWorld(t)
+	w.firstApp(t)
+	asker := w.loginAs(t, "alice", "desktop")
+	create := func(id, kind, label string, message []byte) int {
+		return w.call(t, http.MethodPost, "/auth/e2ee/requests", map[string]any{"id": strings.Repeat(id, 32), "kind": kind, "label": label, "message": message}, asker, asker.csrf, nil).status
+	}
+	for _, label := range []string{"a\u202eb", "a\nb", " ", strings.Repeat("x", 129)} {
+		if status := create("a", "code", label, []byte("m")); status != http.StatusBadRequest {
+			t.Errorf("label %q = %d", label, status)
+		}
+	}
+	if status := create("a", "joiner_shown", "phone", []byte("m")); status != http.StatusBadRequest {
+		t.Errorf("label of a QR code = %d", status)
+	}
+	if status := create("a", "code", strings.Repeat("x", 128), []byte("m")); status != http.StatusOK {
+		t.Errorf("good label = %d", status)
+	}
+	if status := create("b", "code", "", []byte("m")); status != http.StatusOK {
+		t.Errorf("no label = %d", status)
 	}
 }
