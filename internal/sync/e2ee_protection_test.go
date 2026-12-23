@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,6 +16,8 @@ import (
 	gosync "sync"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
@@ -96,6 +100,21 @@ func (c *e2eeClient) barred(t *testing.T, w *e2eeWorld, want E2EEState) {
 	c.stopped(t, w, want)
 	if _, err := c.service.Remote().ListDevices(context.Background()); e2eeStateOf(err) != want {
 		t.Fatalf("remote call = %v", err)
+	}
+	paths := w.takePaths()
+	requireNoOrdinaryRequests(t, paths)
+	if slices.Contains(paths, "/sync/e2ee/commit") {
+		t.Fatalf("requests = %v", paths)
+	}
+}
+
+// barredByKeys is barred for an account that both sides call encrypted.
+func (c *e2eeClient) barredByKeys(t *testing.T, w *e2eeWorld, want E2EEState) {
+	t.Helper()
+	w.takeRequests()
+	for range 2 {
+		c.stopped(t, w, want)
+		c.restart(t)
 	}
 	paths := w.takePaths()
 	requireNoOrdinaryRequests(t, paths)
@@ -228,6 +247,9 @@ func TestE2EESwitchPhases(t *testing.T) {
 		if err := a.service.E2EEPrepare(ctx, keys); err != nil {
 			t.Fatalf("prepared again: %v", err)
 		}
+		if rows := a.rows(settingE2EEOrdinary); len(rows) != 0 {
+			t.Fatal("a link was recorded as ordinary without a decision")
+		}
 	})
 	t.Run("nothing readable is sent until the outcome is known", func(t *testing.T) {
 		w, a, encrypted := begun(t)
@@ -270,6 +292,10 @@ func TestE2EESwitchPhases(t *testing.T) {
 		if status := must(a.service.Status(ctx)); status.Encryption != E2EEStateActive {
 			t.Fatalf("status = %q", status.Encryption)
 		}
+		w.takeRequests()
+		if err := a.service.E2EESwitchRequest(ctx, "/auth/login", nil, nil); err == nil || len(w.takePaths()) != 0 {
+			t.Fatalf("switch request after the switch = %v", err)
+		}
 	})
 	t.Run("cancelled, and the request lands later", func(t *testing.T) {
 		w, a, encrypted := begun(t)
@@ -299,9 +325,38 @@ func TestE2EESwitchPhases(t *testing.T) {
 			t.Fatal(err)
 		}
 		w.encrypt(t, w.account.userID)
-		a.stopped(t, w, E2EEStateRollback)
+		a.stopped(t, w, E2EEStateSwitchedElsewhere)
+		a.barredByKeys(t, w, E2EEStateSwitchedElsewhere)
 		if len(a.rows(settingE2EEDevice)) != 1 {
 			t.Fatal("the keys were removed on the word of the server")
+		}
+		// The approval of the other device leads out.
+		if err := a.service.E2EEInstallDevice(ctx, w.firstKeys(w.serverLog(t))); err != nil {
+			t.Fatal(err)
+		}
+		if a.deviceID(t) != w.first.device.ID() {
+			t.Fatal("the prepared keys are still used")
+		}
+		a.round(t)
+	})
+	t.Run("cancelled, and other keys prepared", func(t *testing.T) {
+		w, a, encrypted := begun(t)
+		if err := a.service.E2EECancelSwitch(ctx); err != nil {
+			t.Fatal(err)
+		}
+		other := newE2EEWorld(t)
+		if err := a.service.E2EEPrepare(ctx, other.firstKeys(other.serverLog(t))); err == nil {
+			t.Fatal("keys that can still take effect were replaced")
+		}
+		w.makeEncrypted(t, encrypted)
+		a.round(t)
+		w.makeOrdinary(t)
+		a.barred(t, w, E2EEStateDowngraded)
+		if err := a.service.E2EEForget(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.service.E2EEPrepare(ctx, other.firstKeys(other.serverLog(t))); err != nil {
+			t.Fatalf("fresh start: %v", err)
 		}
 	})
 	t.Run("cancelled and begun again", func(t *testing.T) {
@@ -345,10 +400,10 @@ func TestE2EESwitchPhases(t *testing.T) {
 	t.Run("a foreign account after the request", func(t *testing.T) {
 		w, a, _ := begun(t)
 		w.encrypt(t, w.account.userID)
-		if done, err := a.service.E2EEResumeSwitch(ctx); done || e2eeStateOf(err) != E2EEStateRollback {
+		if done, err := a.service.E2EEResumeSwitch(ctx); done || e2eeStateOf(err) != E2EEStateSwitchedElsewhere {
 			t.Fatalf("resume = %v, %v", done, err)
 		}
-		a.stopped(t, w, E2EEStateRollback)
+		a.stopped(t, w, E2EEStateSwitchedElsewhere)
 		if err := a.service.E2EEForget(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -466,26 +521,229 @@ func TestE2EEOrdinaryNextToEncrypted(t *testing.T) {
 		a.signInAgain()
 		a.barred(t, ordinary, E2EEStateUnconfirmed)
 	})
-	for _, recorded := range []bool{true, false} {
-		t.Run(map[bool]string{true: "synced before", false: "synced by an older version before"}[recorded], func(t *testing.T) {
-			encrypted, ordinary := newE2EEWorld(t), ordinaryWorld(t)
-			a := ordinary.newcomer(t)
+	t.Run("synced before", func(t *testing.T) {
+		encrypted, ordinary := newE2EEWorld(t), ordinaryWorld(t)
+		a := ordinary.newcomer(t)
+		a.round(t)
+		encrypted.link(t, a)
+		if err := a.service.E2EEInstallDevice(ctx, encrypted.firstKeys(encrypted.serverLog(t))); err != nil {
+			t.Fatal(err)
+		}
+		a.put(t, "of the encrypted account")
+		a.round(t)
+		ordinary.link(t, a)
+		a.barred(t, ordinary, E2EEStateUnconfirmed)
+		if err := a.service.E2EEConfirmOrdinary(ctx); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
 			a.round(t)
-			if !recorded {
-				if err := a.db.SettingDelete(ctx, settingE2EEOrdinary); err != nil {
-					t.Fatal(err)
-				}
-				a.restart(t)
-			}
 			encrypted.link(t, a)
-			if err := a.service.E2EEInstallDevice(ctx, encrypted.firstKeys(encrypted.serverLog(t))); err != nil {
-				t.Fatal(err)
-			}
 			a.round(t)
 			ordinary.link(t, a)
+		}
+	})
+	t.Run("another name of the server before", func(t *testing.T) {
+		w, a, keys, encrypted := ordinaryWithKeys(t)
+		address, alias := w.URL, strings.Replace(w.URL, "127.0.0.1", "localhost", 1)
+		w.setAnswer(renameUser(t, "planted"))
+		w.URL = alias
+		w.link(t, a)
+		a.round(t)
+		w.setAnswer(nil)
+		w.URL = address
+		w.link(t, a)
+		w.makeEncrypted(t, encrypted)
+		a.signInAgain()
+		if err := a.service.E2EEInstallDevice(ctx, keys); err != nil {
+			t.Fatal(err)
+		}
+		a.round(t)
+		w.makeOrdinary(t)
+		w.setAnswer(renameUser(t, "planted"))
+		w.URL = alias
+		w.link(t, a)
+		a.barred(t, w, E2EEStateUnconfirmed)
+	})
+	t.Run("only ordinary accounts", func(t *testing.T) {
+		first, second := ordinaryWorld(t), ordinaryWorld(t)
+		a := first.newcomer(t)
+		for range 2 {
+			for _, w := range []*e2eeWorld{first, second} {
+				w.link(t, a)
+				a.put(t, "x")
+				a.round(t)
+				a.restart(t)
+				a.round(t)
+			}
+		}
+		if rows := a.rows(settingE2EEPrefix); len(rows) != 0 {
+			t.Fatalf("%d rows for encrypted accounts", len(rows))
+		}
+	})
+}
+
+// The database fails right after the keys and the mark were stored.
+func TestE2EEInstallFailsAfterTheSave(t *testing.T) {
+	ctx := context.Background()
+	w, a, keys, _ := ordinaryWithKeys(t)
+	a.put(t, "secret")
+	stored, failed := false, false
+	see := func(tx *gorm.DB) {
+		stored = stored || strings.Contains(fmt.Sprintf("%+v %v", tx.Statement.Dest, tx.Statement.Vars), settingE2EEPin)
+	}
+	fail := func(tx *gorm.DB) {
+		if stored && !failed {
+			failed = true
+			_ = tx.AddError(errors.New("database is locked"))
+		}
+	}
+	callbacks := a.db.GORM().Callback()
+	if err := errors.Join(callbacks.Create().After("gorm:create").Register("test:see", see),
+		callbacks.Query().Before("gorm:query").Register("test:fail", fail),
+		callbacks.Row().Before("gorm:row").Register("test:fail", fail)); err != nil {
+		t.Fatal(err)
+	}
+	w.takeRequests()
+	installErr := a.service.E2EEInstallDevice(ctx, keys)
+	if !failed || len(a.rows(settingE2EEAccount)) != 1 {
+		t.Fatalf("no error was injected after the save: %v", installErr)
+	}
+	a.stopped(t, w, E2EEStateDowngraded)
+	for _, request := range w.takeRequests() {
+		if strings.HasPrefix(request.path, "/sync/v2/") {
+			t.Fatalf("request to %s", request.path)
+		}
+	}
+	a.barred(t, w, E2EEStateDowngraded)
+}
+
+// The marks change under a cached ordinary session.
+func TestE2EEOrdinarySessionChecksTheRecords(t *testing.T) {
+	ctx := context.Background()
+	w, a, keys, _ := ordinaryWithKeys(t)
+	other := New(a.db, a.vault, WithMetadata("test", true))
+	if !other.probeSavedLinkLocked(ctx) {
+		t.Fatal("no saved link")
+	}
+	if err := other.E2EEInstallDevice(ctx, keys); e2eeStateOf(err) != E2EEStateDowngraded {
+		t.Fatalf("install = %v", err)
+	}
+	a.put(t, "secret")
+	w.takeRequests()
+	a.stopped(t, w, E2EEStateDowngraded)
+	requireNoOrdinaryRequests(t, w.takePaths())
+}
+
+// Another server names the user id of the encrypted account.
+func TestE2EEForgetAtAnotherServer(t *testing.T) {
+	ctx := context.Background()
+	for _, encrypted := range []bool{false, true} {
+		t.Run(fmt.Sprintf("encrypted=%v", encrypted), func(t *testing.T) {
+			good, evil := newE2EEWorld(t), newE2EEWorld(t)
+			a := good.firstDevice(t)
 			a.round(t)
+			log := evil.serverLog(t)
+			mark, device := a.rows(settingE2EEAccount), a.saved(t).device.ID()
+			first, second := E2EEStateDowngraded, E2EEStateUnconfirmed
+			if encrypted {
+				first, second = E2EEStateRollback, E2EEStateNeedsApproval
+			} else {
+				evil.makeOrdinary(t)
+			}
+			evil.setAnswer(renameUser(t, good.account.userID))
+			evil.link(t, a)
+			a.barredByKeys(t, evil, first)
+			if !maps.Equal(a.rows(settingE2EEAccount), mark) {
+				t.Fatal("the claim of the server changed the mark")
+			}
+			if err := a.service.E2EEForget(ctx); err != nil {
+				t.Fatal(err)
+			}
+			a.barredByKeys(t, evil, second)
+			if err := a.service.E2EEInstallDevice(ctx, evil.firstKeys(log)); err == nil {
+				t.Fatal("the keys of the other account were replaced")
+			}
+			if a.saved(t).device.ID() != device {
+				t.Fatal("the keys are gone")
+			}
+			if !encrypted {
+				if err := a.service.E2EEConfirmOrdinary(ctx); err != nil {
+					t.Fatal(err)
+				}
+				a.round(t)
+			}
+			for range 2 {
+				good.link(t, a)
+				a.round(t)
+				evil.link(t, a)
+				if encrypted {
+					a.stopped(t, evil, second)
+				} else {
+					a.round(t)
+				}
+			}
+			good.link(t, a)
+			a.put(t, "still encrypted")
+			if report := a.round(t); report.Pushed != 1 {
+				t.Fatalf("report = %+v", report)
+			}
 		})
 	}
+	t.Run("another address of the same account", func(t *testing.T) {
+		w := newE2EEWorld(t)
+		a := w.firstDevice(t)
+		b := w.approve(t, a, "second")
+		a.round(t)
+		w.URL = strings.Replace(w.URL, "127.0.0.1", "localhost", 1)
+		w.link(t, a)
+		a.round(t)
+		for _, mark := range must(a.engine.loadE2EERecords(ctx)).marks {
+			if len(mark.Links) != 2 {
+				t.Fatalf("links = %v", mark.Links)
+			}
+		}
+		if err := a.service.E2EEForget(ctx); err != nil {
+			t.Fatal(err)
+		}
+		a.barredByKeys(t, w, E2EEStateNeedsApproval)
+		// A new approval in the same account replaces the keys and takes the address back.
+		keys := must(e2ee.NewDevice())
+		if err := b.service.E2EEChangeLog(ctx, func(state *e2ee.State, ring *e2ee.Keyring, device *e2ee.Device) (*e2ee.Change, string, error) {
+			change, err := state.Add(device.Signer(), ring, keys.Member("again"), 5)
+			return change, "", err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		_, _, pin, err := b.service.E2EESnapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.service.E2EEInstallDevice(ctx, E2EEDevice{Keys: keys, Pin: pin, Log: w.serverLog(t)}); err != nil {
+			t.Fatal(err)
+		}
+		a.round(t)
+	})
+}
+
+// A server that invents a user id with every sign-in does not fill the settings.
+func TestE2EEKeylessMarksAreReplaced(t *testing.T) {
+	w := newE2EEWorld(t)
+	a := w.newcomer(t)
+	last := ""
+	for range 4 {
+		last = ids.New()
+		w.setAnswer(renameUser(t, last))
+		a.signInAgain()
+		a.stopped(t, w, E2EEStateNeedsApproval)
+	}
+	if rows := a.rows(settingE2EEAccount); len(rows) != 1 || rows[settingE2EEAccount+last] == "" {
+		t.Fatalf("%d marks", len(rows))
+	}
+	w.setAnswer(nil)
+	w.makeOrdinary(t)
+	a.signInAgain()
+	a.barred(t, w, E2EEStateDowngraded)
 }
 
 // The user id of an account this device has keys for changes, while the server still calls it encrypted.
@@ -594,8 +852,10 @@ func TestE2EEForget(t *testing.T) {
 		if err := a.service.E2EEForget(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if rows := a.rows(settingE2EEPrefix); len(rows) != 0 {
-			t.Fatalf("%d rows left", len(rows))
+		// The keys belong to the first address as well, and stay there.
+		a.barred(t, w, E2EEStateUnconfirmed)
+		if err := a.service.E2EEConfirmOrdinary(ctx); err != nil {
+			t.Fatal(err)
 		}
 		a.round(t)
 		if err := a.service.E2EEForget(ctx); err == nil {

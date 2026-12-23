@@ -68,6 +68,16 @@ type ordinaryAccount struct {
 // verify prevents an old in-memory or persisted DEK from writing new cloud state
 // after the account envelope changes. Unwrapping is needed only for a changed envelope.
 func (a *ordinaryAccount) verify(ctx context.Context, config RemoteConfig, session *remoteSession) error {
+	if a.engine.native {
+		// The records can change under a cached session, also through another process.
+		records, err := a.engine.loadE2EERecords(ctx)
+		if err != nil {
+			return err
+		}
+		if records.bar(e2eeLink(config), session.userID, false) != "" {
+			return a.engine.replaceSession(ctx, config, session)
+		}
+	}
 	envelopes, err := a.client.dekEnvelopes(ctx)
 	if err != nil {
 		return a.engine.encryptedMeanwhile(ctx, config, session, err)

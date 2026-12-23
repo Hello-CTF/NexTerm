@@ -1740,7 +1740,7 @@ func TestE2EEPasswordChangesSendNoKeys(t *testing.T) {
 		instance := newTestInstance(t, true)
 		client := &e2eeClient{testDevice: &testDevice{db: instance.db, vault: instance.vault, engine: instance.service.engine}, service: instance.service}
 		if mode == "" {
-			if _, err := client.engine.rememberEncrypted(ctx, must(client.engine.loadE2EERecords(ctx)), w.config(), w.account.userID); err != nil {
+			if _, _, err := client.engine.rememberEncrypted(ctx, must(client.engine.loadE2EERecords(ctx)), w.config(), w.account.userID); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -1822,8 +1822,7 @@ func TestOrdinaryAccountRequestsAreUnchanged(t *testing.T) {
 	if got := fields([]byte(must(device.vault.DecryptSecret(ctx, raw)))); got != " cookieToken,credentialHash,csrfToken,dek,envelopeHash,url,userId,username" {
 		t.Fatalf("saved session has%s", got)
 	}
-	// Only the note that this link is an ordinary account.
-	if rows := must(device.db.SettingListPrefix(ctx, settingE2EEPrefix)); len(rows) != 1 || rows[settingE2EEOrdinary] == "" {
+	if rows := must(device.db.SettingListPrefix(ctx, settingE2EEPrefix)); len(rows) != 0 {
 		t.Fatalf("%d encrypted account rows", len(rows))
 	}
 }

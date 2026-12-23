@@ -31,7 +31,7 @@ func (e *Engine) encryptionState(ctx context.Context, link Link, session *remote
 		return ""
 	}
 	marks := records.others(e2eeLink(config), userID)
-	if own := records.marks[userID]; own != nil && own.protects() {
+	if own := records.own(e2eeLink(config), userID); own != nil && own.protects() {
 		marks = append(marks, own)
 	}
 	if len(marks) == 0 {
@@ -145,32 +145,44 @@ func (s *Service) storeKeys(ctx context.Context, config RemoteConfig, session *r
 	if err != nil {
 		return err
 	}
-	known := records.phase(session.userID)
-	if phase == e2eePhaseActive && known == e2eePhaseSwitching {
-		return e2eeStopError(E2EEStateSwitching)
+	own, known := records.marks[session.userID], records.phase(link, session.userID)
+	replace := known == e2eePhasePrepared || known == e2eePhaseClaimed
+	switch {
+	case phase == e2eePhasePrepared && known == e2eePhaseCancelled:
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The encryption keys of the cancelled attempt can still take effect on the server. Turn on end-to-end encryption with them again, or remove them from this device first."))
+	case phase == e2eePhaseActive && known == e2eePhaseSwitching:
+		// Only a verified look at the server tells that the keys here are not the ones of the account.
+		if err := session.verify(ctx, config, session); e2eeStateOf(err) != E2EEStateSwitchedElsewhere {
+			if err == nil { // the keys here are the ones of the account after all
+				return s.storeKeys(ctx, config, session, next, phase)
+			}
+			return err
+		}
+		replace = true
+	case known == e2eePhaseCancelled:
+		replace = true
+	}
+	if previous != nil && !own.names(link) && (phase != e2eePhaseActive || !pinContinues(previous.pin, next, false)) {
+		// The keys belong to an account at another address, and the server here only claims its user id.
+		return ipc.NewError(ipc.CodeForbidden, msg.T("This device already holds encryption keys for this account ID at another server address. Link that address and remove its keys first."))
 	}
 	if previous != nil && next.resetTokenHash == "" && !replacedKeySince(previous.pin, next.log) {
 		next.resetTokenHash = previous.resetTokenHash
 	}
-	marks, err := e.markRows(ctx, records, link, session.userID, phase)
-	if err != nil {
-		return err
+	marks := map[string]string{}
+	if previous == nil || own.names(link) || own.excepts(link) {
+		if marks, err = records.markRows(link, session.userID, phase); err != nil {
+			return err
+		}
 	}
-	e.ordinaryKnown = ordinaryLink{}
-	err = e.saveE2EEDevice(ctx, session.userID, e2eeSave{previous: previous, next: next, keys: true, log: true, marks: marks,
-		replace: known == e2eePhasePrepared || known == e2eePhaseCancelled || known == e2eePhaseClaimed})
-	if errors.Is(err, errE2EEPinBackwards) {
-		return ipc.WrapError(ipc.CodeForbidden, msg.T("The encryption keys belong to an older or different state of this account than the one this device already knows"), err)
+	if previous != nil && !replace && !pinContinues(previous.pin, next, false) {
+		return ipc.WrapError(ipc.CodeForbidden, msg.T("The encryption keys belong to an older or different state of this account than the one this device already knows"), errE2EEPinBackwards)
 	}
-	if err != nil {
-		return err
-	}
-	a, err := e.openEncrypted(ctx, config, session.client, session.userID)
-	if err != nil || a == nil {
-		return err
-	}
-	e.adoptEncrypted(ctx, config, a)
-	return nil
+	// Whatever fails from here on, the next request signs in under the stored marks.
+	e.dropSession(session)
+	err = e.saveE2EEDevice(ctx, session.userID, e2eeSave{previous: previous, next: next, keys: true, log: true, marks: marks, replace: replace})
+	e.reopen(ctx, config, session)
+	return err
 }
 
 // E2EEInstallDevice stores the keys this device got from an approval or with the typed account key, and starts to use
@@ -222,7 +234,8 @@ func (e *Engine) reopen(ctx context.Context, config RemoteConfig, session *remot
 // phase ends in a round, or in E2EEResumeSwitch, when the server's verified log holds the prepared keys, or with
 // E2EECancelSwitch. RemoteProxy is closed in between; E2EESwitchRequest sends the request.
 
-// E2EEPrepare stores the keys for turning encryption on, or replaces the ones prepared before.
+// E2EEPrepare stores the keys for turning encryption on, or replaces the ones prepared before. It does not replace the
+// keys of a cancelled switch, which may still become the only ones of the account.
 func (s *Service) E2EEPrepare(ctx context.Context, device E2EEDevice) error {
 	next, err := device.check()
 	if err != nil {
@@ -270,7 +283,7 @@ func (s *Service) E2EEBeginSwitch(ctx context.Context, pin e2ee.Pin) error {
 		if err != nil {
 			return err
 		}
-		if prepared == nil || prepared.state == nil || !slices.Contains([]e2eePhase{e2eePhasePrepared, e2eePhaseCancelled}, records.phase(session.userID)) || !pinInLog(pin, prepared.state) {
+		if prepared == nil || prepared.state == nil || !slices.Contains([]e2eePhase{e2eePhasePrepared, e2eePhaseCancelled}, records.phase(e2eeLink(config), session.userID)) || !pinInLog(pin, prepared.state) {
 			return ipc.NewError(ipc.CodeBadParam, msg.T("The encryption keys do not belong to this account"))
 		}
 		next := *prepared
@@ -283,12 +296,12 @@ func (s *Service) E2EEBeginSwitch(ctx context.Context, pin e2ee.Pin) error {
 // between E2EEBeginSwitch and the end of that phase, and is the only request to an ordinary account route then. Whatever
 // it returns, E2EEResumeSwitch tells the outcome.
 func (s *Service) E2EESwitchRequest(ctx context.Context, path string, request, response any) error {
-	return s.withEncrypted(ctx, func(_ RemoteConfig, session *remoteSession, a *encryptedAccount) error {
+	return s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
 		records, err := s.engine.loadE2EERecords(ctx)
 		if err != nil {
 			return err
 		}
-		if records.phase(session.userID) != e2eePhaseSwitching {
+		if records.phase(e2eeLink(config), session.userID) != e2eePhaseSwitching {
 			return ipc.NewError(ipc.CodeBadParam, msg.T("End-to-end encryption is not being turned on for this account"))
 		}
 		return a.client.api(ctx, http.MethodPost, path, request, response)
@@ -314,7 +327,7 @@ func (s *Service) E2EEResumeSwitch(ctx context.Context) (done bool, err error) {
 // E2EECancelSwitch goes back to an ordinary account while the outcome of the switch is unknown. Nothing proves that the
 // server did not switch, so it may only be called after the user decided that readable data may be sent again. The keys
 // stay: if the request still takes effect later, this device recognizes its own account. E2EEBeginSwitch tries again with
-// them, E2EEPrepare replaces them.
+// them; E2EEPrepare refuses to replace them, and E2EEForget is the way to a fresh start.
 func (s *Service) E2EECancelSwitch(ctx context.Context) error {
 	err := s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
 		if err := session.accountID(ctx); err != nil {
@@ -327,10 +340,10 @@ func (s *Service) E2EECancelSwitch(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if records.phase(session.userID) != e2eePhaseSwitching {
+		if records.phase(e2eeLink(config), session.userID) != e2eePhaseSwitching {
 			return ipc.NewError(ipc.CodeBadParam, msg.T("End-to-end encryption is not being turned on for this account"))
 		}
-		rows, err := s.engine.markRows(ctx, records, e2eeLink(config), session.userID, e2eePhaseCancelled)
+		rows, err := records.markRows(e2eeLink(config), session.userID, e2eePhaseCancelled)
 		if err != nil {
 			return err
 		}
@@ -461,7 +474,7 @@ func (s *Service) E2EEConfirmDisabled(ctx context.Context) error {
 		if encryptedMode(session.client.accountMode()) {
 			return e2eeChanging()
 		}
-		if err := s.engine.forgetE2EE(ctx, config, session.userID); err != nil {
+		if err := s.engine.forgetE2EE(ctx, config, true, session.userID); err != nil {
 			return err
 		}
 		if err := s.engine.rememberOrdinary(ctx, config, session.userID); err != nil {
@@ -478,7 +491,8 @@ func (s *Service) E2EEConfirmDisabled(ctx context.Context) error {
 
 // E2EEForget removes the keys of the linked account and the memory that it is encrypted. It is the way out for an account
 // that was created anew under the same name, or whose end of encryption this device can no longer verify. The caller has
-// to warn the user: afterwards the server decides again whether the account is encrypted.
+// to warn the user: afterwards the server decides again whether the account is encrypted. An account that this device also
+// knows at another address keeps its keys and only loses this link, because any server can claim its user id.
 func (s *Service) E2EEForget(ctx context.Context) error {
 	if err := s.requireDesktop(); err != nil {
 		return err
@@ -499,7 +513,7 @@ func (s *Service) E2EEForget(ctx context.Context) error {
 	} else {
 		session = nil
 	}
-	if err := s.engine.forgetE2EE(ctx, config, userIDs...); err != nil {
+	if err := s.engine.forgetE2EE(ctx, config, false, userIDs...); err != nil {
 		return err
 	}
 	if session != nil {
@@ -509,29 +523,37 @@ func (s *Service) E2EEForget(ctx context.Context) error {
 	return nil
 }
 
-// forgetE2EE removes everything this device remembers about the encrypted accounts behind the link or the user ids, also
-// keys without a mark and prepared ones. The caller holds opMu and opens the session again.
-func (e *Engine) forgetE2EE(ctx context.Context, config RemoteConfig, userIDs ...string) error {
+// forgetE2EE removes what this device remembers about the encrypted accounts behind the link or the user ids, also keys
+// without a mark and prepared ones. Accounts at other links lose only this one unless everywhere is set. The caller holds
+// opMu and opens the session again.
+func (e *Engine) forgetE2EE(ctx context.Context, config RemoteConfig, everywhere bool, userIDs ...string) error {
 	records, err := e.loadE2EERecords(ctx)
 	if err != nil {
 		return err
 	}
 	link := e2eeLink(config)
-	rows := []string{settingLinkSession}
+	rows, removed := map[string]string{}, []string{}
 	for _, mark := range records.marks {
 		// Another account whose mark is damaged goes only when it stands in the way of this one.
 		inTheWay := slices.ContainsFunc(userIDs, func(userID string) bool { return slices.Contains(records.others(link, userID), mark) })
-		if !inTheWay && !slices.Contains(userIDs, mark.UserID) && (mark.damaged || !mark.names(link)) {
+		if mark.excepts(link) || !inTheWay && !slices.Contains(userIDs, mark.UserID) && (mark.damaged || !mark.names(link)) {
+			continue
+		}
+		row, kept, err := mark.separate(link, true)
+		if err != nil {
+			return err
+		}
+		if kept && !everywhere {
+			rows[settingE2EEAccount+mark.UserID] = row
 			continue
 		}
 		if err := e.resetSyncProgress(ctx, mark.UserID); err != nil {
 			return err
 		}
-		rows = append(rows, append(e2eeKeyRows(mark.UserID), settingE2EEAccount+mark.UserID)...)
+		removed = append(removed, append(e2eeKeyRows(mark.UserID), settingE2EEAccount+mark.UserID)...)
 	}
-	if len(rows) == 1 {
+	if len(rows)+len(removed) == 0 {
 		return ipc.NewError(ipc.CodeNotFound, msg.T("This device holds no encryption keys for this account"))
 	}
-	e.ordinaryKnown = ordinaryLink{}
-	return e.store.SettingSetManyDelete(ctx, nil, rows...)
+	return e.store.SettingSetManyDelete(ctx, rows, append(removed, settingLinkSession)...)
 }

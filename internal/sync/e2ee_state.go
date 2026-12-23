@@ -30,11 +30,15 @@ const (
 	// E2EEStateSwitching: this device may have asked the server to turn encryption on and does not know the outcome. The
 	// flow goes on with E2EEResumeSwitch; E2EECancelSwitch needs the user's decision.
 	E2EEStateSwitching E2EEState = "switching"
+	// E2EEStateSwitchedElsewhere: this device asked, or may have asked, to turn encryption on, and the account is encrypted
+	// with the keys of another device. The keys stay here until E2EEInstallDevice replaces them after an approval, or
+	// E2EEForget removes them.
+	E2EEStateSwitchedElsewhere E2EEState = "switched_elsewhere"
 	// E2EEStateOtherAccount: this device holds keys for the linked account, and the server presents another account under
 	// the same address and name. Only E2EEForget leads out.
 	E2EEStateOtherAccount E2EEState = "other_account"
-	// E2EEStateUnconfirmed: this device knows an encrypted account, and the linked one is an ordinary account it has not
-	// synced before. Readable data is sent only after E2EEConfirmOrdinary.
+	// E2EEStateUnconfirmed: this device knows an encrypted account, and the linked one is an ordinary account the user has
+	// not decided about since. Readable data is sent only after E2EEConfirmOrdinary.
 	E2EEStateUnconfirmed E2EEState = "unconfirmed_ordinary"
 	// E2EEStateUnreadable: the keys or the pin saved on this device are missing in part or damaged.
 	E2EEStateUnreadable E2EEState = "unreadable_keys"
@@ -60,6 +64,8 @@ func e2eeStopError(state E2EEState) error {
 		text = msg.T("End-to-end encryption was turned off for this account. Sync has stopped until you confirm this on this device.")
 	case E2EEStateSwitching:
 		text = msg.T("Turning on end-to-end encryption was interrupted, and it is not known whether the server finished it. Sync has stopped until this is settled.")
+	case E2EEStateSwitchedElsewhere:
+		text = msg.T("Another device turned on end-to-end encryption for this account, and this device has to be approved there. The encryption keys prepared on this device are kept until then. Sync has stopped.")
 	case E2EEStateOtherAccount:
 		text = msg.T("This device holds encryption keys for this sign-in, but the server presents a different account. Sync has stopped.")
 	case E2EEStateUnconfirmed:
