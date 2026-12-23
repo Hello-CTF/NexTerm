@@ -87,9 +87,9 @@ function FlowStep({ flow, pairing, way, compared, onCompared }: {
   onCompared: (compared: boolean) => void;
 }) {
   const enter = (code: string) => void flow.run(() => e2eeApi.pairEnterCode(pairing.id, code));
-  // Typed codes belong to the short code only; the QR code has none.
+  // Typed codes belong to the short code only; the QR code has none, and where Approve is the comparison is the check.
   const byCode = way === "code" || pairing.state === "enter_code" || !!pairing.code;
-  const characters = pairing.fingerprint ? <CheckCharacters value={pairing.fingerprint} afterCode={byCode} /> : null;
+  const characters = pairing.fingerprint ? <CheckCharacters value={pairing.fingerprint} afterCode={byCode && pairing.state !== "confirm_device"} /> : null;
   const own = pairing.approver ? null : characters;
   switch (pairing.state) {
     case "waiting":

@@ -196,7 +196,7 @@ describe("states", () => {
   });
 
   it("has a text for every reason", () => {
-    for (const reason of ["expired", "used", "refused", "cancelled", "wrong_code", "too_many_attempts", "not_verified", "invalid_qr", "wrong_role", "invalid_key", "wrong_key", "key_not_prepared", "members_changed", "busy", "no_request", "too_many_requests", "too_many_devices", "already_member", "already_added", "not_member", "unknown_device", "invalid_name", "this_device", "not_encrypted", "update_required", "offline", "syncing", "unconfirmed", "vault_locked", "conflict", "stopped", "later"]) {
+    for (const reason of ["expired", "used", "refused", "cancelled", "wrong_code", "too_many_attempts", "not_verified", "sign_in_failed", "invalid_qr", "wrong_role", "invalid_key", "wrong_key", "key_not_prepared", "members_changed", "busy", "no_request", "too_many_requests", "too_many_devices", "already_member", "already_added", "not_member", "unknown_device", "invalid_name", "this_device", "not_encrypted", "update_required", "offline", "syncing", "unconfirmed", "vault_locked", "conflict", "stopped", "later"]) {
       expect(problemText(problem(reason, { message: "From the backend" })).length).toBeGreaterThan(10);
       expect(problemText(problem(reason)).length).toBeGreaterThan(10);
     }
@@ -303,6 +303,8 @@ describe("approving a device", () => {
     mocks.api.pairPoll.mockResolvedValue({ pairing: flow({ state: "confirm_device", label: "Pixel", fingerprint: FINGERPRINT }) });
     await advance(2000);
     expect(footer()).toEqual(["Approve", "Refuse"]);
+    expect(text()).toContain("Compare all 12");
+    expect(text()).not.toContain("typed codes");
     click(dialog()!.querySelector('input[type="checkbox"]')!);
     await press("Approve");
     expect(mocks.api.pairConfirm).not.toHaveBeenCalled();

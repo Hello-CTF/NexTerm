@@ -126,7 +126,8 @@ static void nxCoverWindow(UIWindow *window) {
     if (!nxCoverWanted || !window || [window viewWithTag:nxCoverTag]) return;
     UIView *cover = [[[UIView alloc] initWithFrame:window.bounds] autorelease];
     cover.tag = nxCoverTag;
-    cover.backgroundColor = window.backgroundColor;
+    // A clear cover would hide nothing.
+    cover.backgroundColor = window.backgroundColor ?: [UIColor blackColor];
     cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [window addSubview:cover];
 }
