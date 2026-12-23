@@ -130,8 +130,8 @@ type Service struct {
 	cronAdoptMu    stdsync.Mutex
 	blockedNoticed bool
 
-	// pairMu guards the device flows of an encrypted account (e2ee_pairing.go, e2ee_devices.go). It is taken before
-	// engine.opMu.
+	// pairMu guards the device flows of an encrypted account (e2ee_pairing.go, e2ee_devices.go). It is taken after
+	// engine.opMu; see e2ee_steps.go.
 	pairMu  stdsync.Mutex
 	pairing *e2eePairing
 	keyJoin *e2eeKeyJoin

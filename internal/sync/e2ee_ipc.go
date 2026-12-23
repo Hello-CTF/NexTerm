@@ -212,7 +212,7 @@ func (s *Service) registerE2EECommands(dispatcher *ipc.Dispatcher) error {
 				if err := s.requireDesktop(); err != nil {
 					return E2EEActionResult{}, err
 				}
-				return E2EEActionResult{}, s.E2EEKeyJoinCancel()
+				return e2eeAction(s.E2EEKeyJoinCancel(ctx))
 			})
 		},
 		func() error {

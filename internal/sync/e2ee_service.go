@@ -48,13 +48,16 @@ func (e *Engine) encryptionState(ctx context.Context, link Link, session *remote
 	return E2EEStateNeedsApproval
 }
 
-// withLinkedSession runs fn for the saved link under engine.opMu.
+// withLinkedSession runs fn for the saved link under engine.opMu, which a flow step may hold already.
 func (s *Service) withLinkedSession(ctx context.Context, fn func(config RemoteConfig, session *remoteSession) error) error {
 	if err := s.requireDesktop(); err != nil {
 		return err
 	}
-	s.engine.opMu.Lock()
-	defer s.engine.opMu.Unlock()
+	release, err := s.engine.holdOp(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	secret, err := s.readLinkSecret(ctx)
 	if err != nil {
 		return err

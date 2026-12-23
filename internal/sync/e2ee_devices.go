@@ -50,6 +50,8 @@ func membersOf(state *e2ee.State, own string) []E2EEMember {
 
 // E2EEDevices lists the verified members. A failure to read the sign-ins leaves them at zero.
 func (s *Service) E2EEDevices(ctx context.Context) (E2EEDevicesResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, e2eePairStepTimeout)
+	defer cancel()
 	place, err := s.memberPlace(ctx)
 	if err != nil {
 		problem, err := e2eeResult(err)
@@ -100,6 +102,8 @@ func (s *Service) E2EERequests(ctx context.Context) (E2EERequestsResult, error) 
 	if err := s.requireDesktop(); err != nil {
 		return result, err
 	}
+	ctx, cancel := context.WithTimeout(ctx, e2eePairStepTimeout)
+	defer cancel()
 	var answer struct {
 		Requests []approvalRequestView `json:"requests"`
 	}
@@ -133,20 +137,23 @@ type E2EENewKeyResult struct {
 // and lets the user save it before it calls either of them, because the change can take effect although its answer is
 // lost. A new call drops the previous unused key.
 func (s *Service) E2EENewAccountKey(ctx context.Context) (E2EENewKeyResult, error) {
-	s.pairMu.Lock()
-	defer s.pairMu.Unlock()
-	place, err := s.memberPlace(ctx)
-	if err != nil {
-		problem, err := e2eeResult(err)
-		return E2EENewKeyResult{Problem: problem}, err
-	}
-	id, err := newApprovalID()
-	if err != nil {
-		return E2EENewKeyResult{}, err
-	}
-	s.dropNewKey()
-	s.newKey = &e2eeNewKey{id: id, link: place.link, userID: place.userID, key: e2ee.NewAccountKey(), expires: time.Now().Add(e2eeKeyTTL)}
-	return E2EENewKeyResult{ID: id, AccountKey: s.newKey.key.Text()}, nil
+	result := E2EENewKeyResult{}
+	err := s.flowStep(ctx, e2eePairStepTimeout, true, func(ctx context.Context) error {
+		place, err := s.memberPlace(ctx)
+		if err != nil {
+			return err
+		}
+		id, err := newApprovalID()
+		if err != nil {
+			return err
+		}
+		s.dropNewKey()
+		s.newKey = &e2eeNewKey{id: id, link: place.link, userID: place.userID, key: e2ee.NewAccountKey(), expires: time.Now().Add(e2eeKeyTTL)}
+		result.ID, result.AccountKey = id, s.newKey.key.Text()
+		return nil
+	})
+	result.Problem, err = e2eeResult(err)
+	return result, err
 }
 
 func (s *Service) dropNewKey() {
@@ -169,8 +176,6 @@ func (s *Service) preparedKey(place *e2eePlace, id string) (*e2ee.AccountKey, er
 // E2EEReplaceKey makes a prepared account key valid instead of the current one. After a problem the same call goes on
 // or finds out that it is done.
 func (s *Service) E2EEReplaceKey(ctx context.Context, keyID string) (*E2EEProblem, error) {
-	s.pairMu.Lock()
-	defer s.pairMu.Unlock()
 	return e2eeResult(s.changeMembers(ctx, "", keyID))
 }
 
@@ -182,8 +187,6 @@ func (s *Service) E2EEReplaceKey(ctx context.Context, keyID string) (*E2EEProble
 // The device keeps the data it already has, and its saved sign-in password still works. After losing a device the user
 // has to change that password too; the interface says so.
 func (s *Service) E2EERemoveDevice(ctx context.Context, memberID, keyID string, keepAccountKey bool) (*E2EEProblem, error) {
-	s.pairMu.Lock()
-	defer s.pairMu.Unlock()
 	switch {
 	case memberID == "":
 		return e2eeResult(e2eeFail(E2EEReasonNotMember))
@@ -198,6 +201,12 @@ func (s *Service) E2EERemoveDevice(ctx context.Context, memberID, keyID string, 
 // changeMembers removes a member, replaces the account key, or both in one step of the server: a manifest signed after
 // the last entry covers them together, so no failure leaves a lost device removed under the old key.
 func (s *Service) changeMembers(ctx context.Context, memberID, keyID string) error {
+	return s.flowStep(ctx, e2eeChangeTimeout, true, func(ctx context.Context) error {
+		return s.changeMembersLocked(ctx, memberID, keyID)
+	})
+}
+
+func (s *Service) changeMembersLocked(ctx context.Context, memberID, keyID string) error {
 	place, err := s.memberPlace(ctx)
 	if err != nil {
 		return err
@@ -266,6 +275,8 @@ type E2EEKeyCheckResult struct {
 // E2EECheckKey tells whether a typed account key is the current one, against the verified key log. It answers which of
 // two saved keys counts after an interrupted replacement.
 func (s *Service) E2EECheckKey(ctx context.Context, typed string) (E2EEKeyCheckResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, e2eePairStepTimeout)
+	defer cancel()
 	result := E2EEKeyCheckResult{}
 	key, err := parseTypedKey(typed)
 	if err == nil {
@@ -314,10 +325,8 @@ func (s *Service) dropKeyJoin() {
 // E2EEKeyJoinCheck opens the account with the typed key and returns its devices. It sends nothing but reads: the key
 // proves the log only up to its own introduction, so a stranger among the later devices shows only in this list.
 func (s *Service) E2EEKeyJoinCheck(ctx context.Context, typed string) (E2EEKeyJoinResult, error) {
-	s.pairMu.Lock()
-	defer s.pairMu.Unlock()
 	result := E2EEKeyJoinResult{Members: []E2EEMember{}}
-	err := func() error {
+	err := s.flowStep(ctx, e2eePairStepTimeout, true, func(ctx context.Context) error {
 		key, err := parseTypedKey(typed)
 		if err != nil {
 			return err
@@ -349,7 +358,7 @@ func (s *Service) E2EEKeyJoinCheck(ctx context.Context, typed string) (E2EEKeyJo
 		s.dropKeyJoin()
 		s.keyJoin, result.ID = join, join.id
 		return nil
-	}()
+	})
 	result.Problem, err = e2eeResult(err)
 	return result, err
 }
@@ -382,17 +391,15 @@ func (j *e2eeKeyJoin) open(ctx context.Context, config RemoteConfig, session *re
 // E2EEKeyJoinConfirm adds this device after the user recognized the devices of E2EEKeyJoinCheck. When the list changed
 // since, it returns the new one and adds nothing. After a problem the same call goes on.
 func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2EEKeyJoinResult, error) {
-	s.pairMu.Lock()
-	defer s.pairMu.Unlock()
-	if s.keyJoin != nil && time.Now().After(s.keyJoin.expires) {
-		s.dropKeyJoin()
-	}
-	join := s.keyJoin
 	result := E2EEKeyJoinResult{ID: id, Members: []E2EEMember{}}
-	err := func() error {
+	err := s.flowStep(ctx, e2eeChangeTimeout, true, func(ctx context.Context) error {
 		if err := s.requireDesktop(); err != nil {
 			return err
 		}
+		if s.keyJoin != nil && time.Now().After(s.keyJoin.expires) {
+			s.dropKeyJoin()
+		}
+		join := s.keyJoin
 		if join == nil || id == "" || join.id != id {
 			return e2eeFail(E2EEReasonNoRequest)
 		}
@@ -421,13 +428,14 @@ func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2E
 		}); err != nil {
 			return err
 		}
-		return s.E2EEInstallDevice(ctx, joined)
-	}()
-	if err == nil {
+		if err := s.E2EEInstallDevice(ctx, joined); err != nil {
+			return err
+		}
 		s.dropKeyJoin()
 		result.ID, result.Joined = "", true
 		s.statusChanged(ctx)
-	}
+		return nil
+	})
 	result.Problem, err = e2eeResult(err)
 	return result, err
 }
@@ -455,11 +463,11 @@ func (j *e2eeKeyJoin) add(ctx context.Context, a *encryptedAccount, answer *e2ee
 }
 
 // E2EEKeyJoinCancel forgets a typed key that was not used.
-func (s *Service) E2EEKeyJoinCancel() error {
-	s.pairMu.Lock()
-	defer s.pairMu.Unlock()
-	s.dropKeyJoin()
-	return nil
+func (s *Service) E2EEKeyJoinCancel(ctx context.Context) (*E2EEProblem, error) {
+	return e2eeResult(s.flowStep(ctx, e2eePairStepTimeout, false, func(context.Context) error {
+		s.dropKeyJoin()
+		return nil
+	}))
 }
 
 // E2EEResetPasswordRequest names the account by the saved link unless URL and Username are given.

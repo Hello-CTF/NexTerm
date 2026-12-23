@@ -43,6 +43,8 @@ const (
 	E2EEReasonNotEncrypted    E2EEReason = "not_encrypted"
 	E2EEReasonUpdateRequired  E2EEReason = "update_required"
 	E2EEReasonOffline         E2EEReason = "offline"
+	// E2EEReasonSyncing: sync or another step is still running on this device. Nothing was done.
+	E2EEReasonSyncing E2EEReason = "syncing"
 	// E2EEReasonUnconfirmed: the server's answer to a change was lost. The same call again settles it. Until then a new
 	// account key may or may not be the valid one, so the user keeps both.
 	E2EEReasonUnconfirmed E2EEReason = "unconfirmed"
@@ -112,6 +114,8 @@ func e2eeFail(reason E2EEReason) error {
 		code, text = ipc.CodeNotFound, msg.T("This device is not part of the end-to-end encrypted account.")
 	case E2EEReasonThisDevice:
 		text = msg.T("A device cannot remove itself. Sign out here, then remove it on another device.")
+	case E2EEReasonSyncing:
+		text = msg.T("NexTerm is still syncing on this device. Try again in a moment.")
 	case E2EEReasonNotEncrypted:
 		text = msg.T("This account is not end-to-end encrypted.")
 	}

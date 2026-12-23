@@ -1,0 +1,87 @@
+package sync
+
+import (
+	"context"
+	"errors"
+	stdsync "sync"
+	"time"
+)
+
+// Every step of the device flows has a time limit that covers the wait for locks. A step that signs in, reads the
+// verified account or changes it holds engine.opMu to its end, so that neither a sync round nor another link comes in
+// between; it takes opMu before pairMu and so never keeps the others from pairMu while it waits. Polling and cancelling
+// start with pairMu alone and use the open session. When they turn out to need more, they run again with both locks.
+
+var (
+	// e2eePairStepTimeout bounds one call, so that a server that does not answer cannot hold a flow.
+	e2eePairStepTimeout = 30 * time.Second
+	// e2eeChangeTimeout is the limit of the calls that change the account key or the devices.
+	e2eeChangeTimeout = 2 * time.Minute
+)
+
+type opMode int
+
+const (
+	opFree    opMode = iota // the caller holds no lock: take opMu where it is needed
+	opHeld                  // the caller holds opMu
+	opAvoided               // the caller holds pairMu, so opMu must not be waited for: errNeedOp
+)
+
+type opModeKey struct{}
+
+// errNeedOp tells flowStep to run the step again with opMu.
+var errNeedOp = errors.New("sync: the step needs the sync lock")
+
+func withOpMode(ctx context.Context, mode opMode) context.Context {
+	return context.WithValue(ctx, opModeKey{}, mode)
+}
+
+// holdOp makes sure that opMu is held and returns the function that ends it.
+func (e *Engine) holdOp(ctx context.Context) (func(), error) {
+	mode, _ := ctx.Value(opModeKey{}).(opMode)
+	switch mode {
+	case opHeld:
+		return func() {}, nil
+	case opAvoided:
+		return nil, errNeedOp
+	}
+	if err := lockStep(ctx, &e.opMu); err != nil {
+		return nil, err
+	}
+	return e.opMu.Unlock, nil
+}
+
+// lockStep is lockContext with the user's reason: running out of time here says nothing about the server.
+func lockStep(ctx context.Context, mu *stdsync.Mutex) error {
+	err := lockContext(ctx, mu)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return e2eeFail(E2EEReasonSyncing)
+	}
+	return err
+}
+
+// flowStep runs fn under pairMu, and under opMu as well when needOp is set or fn asks for it with errNeedOp.
+func (s *Service) flowStep(ctx context.Context, limit time.Duration, needOp bool, fn func(ctx context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	run := func(mode opMode) error {
+		if mode == opHeld {
+			release, err := s.engine.holdOp(ctx)
+			if err != nil {
+				return err
+			}
+			defer release()
+		}
+		if err := lockStep(ctx, &s.pairMu); err != nil {
+			return err
+		}
+		defer s.pairMu.Unlock()
+		return fn(withOpMode(ctx, mode))
+	}
+	if !needOp {
+		if err := run(opAvoided); !errors.Is(err, errNeedOp) {
+			return err
+		}
+	}
+	return run(opHeld)
+}
