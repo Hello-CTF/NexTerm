@@ -376,7 +376,11 @@ type E2EEKeyJoinResult struct {
 	// Members are the devices the account lists now. The user has to recognize all of them before this device joins.
 	Members []E2EEMember `json:"members"`
 	Joined  bool         `json:"joined"`
-	Problem *E2EEProblem `json:"problem,omitempty"`
+	// UnconfirmedIDs are the member ids of earlier attempts with a typed key whose answer was lost. Members may list them,
+	// and a dishonest server can hide them; the user should remove them. An id stays here until a problem named it, this
+	// device joined, or the key log shows that the device was removed.
+	UnconfirmedIDs []string     `json:"unconfirmedIds,omitempty"`
+	Problem        *E2EEProblem `json:"problem,omitempty"`
 }
 
 func (s *Service) dropKeyJoin() {
@@ -384,19 +388,56 @@ func (s *Service) dropKeyJoin() {
 		s.keyJoin.timer.Stop()
 		s.keyJoin.key.Wipe()
 		if s.keyJoin.sent {
-			s.leftJoin = leftJoin{s.keyJoin.id, s.keyJoin.device.ID()}
+			s.leftJoins = append(s.leftJoins, leftJoin{s.keyJoin.id, s.keyJoin.device.ID(), s.keyJoin.e2eeTarget})
 		}
 		s.keyJoin = nil
 	}
 }
 
-// leftJoin names the device that may be listed although its keys are gone, until the interface was told.
-type leftJoin struct{ id, memberID string }
+// leftJoin names a device that may be listed although its keys are gone, until the interface was told. id is the check it
+// was confirmed with.
+type leftJoin struct {
+	id, memberID string
+	e2eeTarget
+}
 
-func (s *Service) takeLeftJoin() string {
-	memberID := s.leftJoin.memberID
-	s.leftJoin = leftJoin{}
+// takeLeftJoin returns the member id that was left behind under the given check id, or "".
+func (s *Service) takeLeftJoin(id string) string {
+	i := slices.IndexFunc(s.leftJoins, func(left leftJoin) bool { return left.id == id })
+	if i < 0 {
+		return ""
+	}
+	memberID := s.leftJoins[i].memberID
+	s.leftJoins = slices.Delete(s.leftJoins, i, i+1)
 	return memberID
+}
+
+// unconfirmedJoins returns what was left behind in this account and forgets the devices that were removed since.
+func (s *Service) unconfirmedJoins(target e2eeTarget, state *e2ee.State) (ids []string) {
+	s.leftJoins = slices.DeleteFunc(s.leftJoins, func(left leftJoin) bool {
+		if left.e2eeTarget != target {
+			return false
+		}
+		if state.Removed(left.memberID) {
+			return true
+		}
+		ids = append(ids, left.memberID)
+		return false
+	})
+	return ids
+}
+
+// renew gives the join new keys when its device was added and removed since: the log never takes a removed one again.
+func (j *e2eeKeyJoin) renew(state *e2ee.State) error {
+	if !state.Removed(j.device.ID()) {
+		return nil
+	}
+	device, err := e2ee.NewDevice()
+	if err != nil {
+		return err
+	}
+	j.device, j.sent = device, false
+	return nil
 }
 
 // E2EEKeyJoinCheck opens the account with the typed key and returns its devices. It sends nothing but reads: the key
@@ -437,8 +478,12 @@ func (s *Service) E2EEKeyJoinCheck(ctx context.Context, typed string) (E2EEKeyJo
 			if err != nil {
 				return err
 			}
+			if err := join.renew(answer.state); err != nil {
+				return err
+			}
 			join.shown = answer.state.Point()
 			result.Members = membersOf(answer.state, join.device.ID())
+			result.UnconfirmedIDs = s.unconfirmedJoins(join.e2eeTarget, answer.state)
 			return nil
 		})
 		if err != nil {
@@ -495,15 +540,15 @@ func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2E
 		}
 		join := s.keyJoin
 		if join == nil || id == "" || join.id != id {
-			if id != "" && s.leftJoin.id == id {
-				memberID = s.takeLeftJoin()
+			if id != "" {
+				memberID = s.takeLeftJoin(id)
 			}
 			return e2eeFail(E2EEReasonNoRequest)
 		}
 		defer func() {
 			if problem := e2eeProblemOf(err); problem != nil && !problem.Reason.passing() {
 				s.dropKeyJoin()
-				memberID = s.takeLeftJoin()
+				memberID = s.takeLeftJoin(join.id)
 			}
 		}()
 		var joined E2EEDevice
@@ -512,7 +557,11 @@ func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2E
 			if err != nil {
 				return err
 			}
+			if err := join.renew(answer.state); err != nil {
+				return err
+			}
 			result.Members = membersOf(answer.state, join.device.ID())
+			result.UnconfirmedIDs = s.unconfirmedJoins(join.e2eeTarget, answer.state)
 			if answer.state.Has(join.device) {
 				if !answer.state.Contains(join.shown) {
 					return e2eeStopError(E2EEStateRollback)
@@ -541,6 +590,8 @@ func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2E
 		}
 		join.sent = false // it is settled
 		s.dropKeyJoin()
+		// The answer names what was left behind here, and from now on this device lists it.
+		s.leftJoins = slices.DeleteFunc(s.leftJoins, func(left leftJoin) bool { return left.e2eeTarget == join.e2eeTarget })
 		result.ID, result.Joined = "", true
 		s.statusChanged(ctx)
 		return nil
@@ -576,11 +627,14 @@ func (j *e2eeKeyJoin) add(ctx context.Context, a *encryptedAccount, answer *e2ee
 }
 
 // E2EEKeyJoinCancel forgets the typed key. When the answer to adding this device was lost, it reports
-// E2EEReasonUnconfirmed with the member id: the account may list a device whose keys are gone now.
+// E2EEReasonUnconfirmed with the member id: the account may list a device whose keys are gone now. Earlier ones, which
+// E2EEKeyJoinResult.UnconfirmedIDs has named, stay for the next call.
 func (s *Service) E2EEKeyJoinCancel(ctx context.Context) (*E2EEProblem, error) {
 	return e2eeResult(s.flowStep(ctx, e2eePairStepTimeout, false, func(context.Context) error {
 		s.dropKeyJoin()
-		if memberID := s.takeLeftJoin(); memberID != "" {
+		if last := len(s.leftJoins) - 1; last >= 0 {
+			memberID := s.leftJoins[last].memberID
+			s.leftJoins = s.leftJoins[:last]
 			return approvalUnknown(memberID)
 		}
 		return nil
