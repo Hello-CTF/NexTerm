@@ -2709,6 +2709,9 @@ func (m *Manager) runPump(ctx context.Context, tab *Tab, channel *channelHandle,
 		tab.exitConfirmed = hasExitCode || durableTab && !durableFault
 		durableEnded = durableTab && tab.exitConfirmed
 		if tab.channel == channel {
+			if tab.channel != nil {
+				tab.channel.abandon()
+			}
 			tab.channel = nil
 		}
 		if tab.grid != nil {
