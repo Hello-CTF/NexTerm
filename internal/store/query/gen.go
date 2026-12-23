@@ -77,6 +77,7 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		UserDevice:             newUserDevice(db, opts...),
 		UserE2EE:               newUserE2EE(db, opts...),
 		UserE2EELog:            newUserE2EELog(db, opts...),
+		UserE2EEManifest:       newUserE2EEManifest(db, opts...),
 		UserE2EEObject:         newUserE2EEObject(db, opts...),
 		UserE2EERequest:        newUserE2EERequest(db, opts...),
 		UserSession:            newUserSession(db, opts...),
@@ -150,6 +151,7 @@ type Query struct {
 	UserDevice             userDevice
 	UserE2EE               userE2EE
 	UserE2EELog            userE2EELog
+	UserE2EEManifest       userE2EEManifest
 	UserE2EEObject         userE2EEObject
 	UserE2EERequest        userE2EERequest
 	UserSession            userSession
@@ -226,6 +228,7 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		UserDevice:             q.UserDevice.clone(db),
 		UserE2EE:               q.UserE2EE.clone(db),
 		UserE2EELog:            q.UserE2EELog.clone(db),
+		UserE2EEManifest:       q.UserE2EEManifest.clone(db),
 		UserE2EEObject:         q.UserE2EEObject.clone(db),
 		UserE2EERequest:        q.UserE2EERequest.clone(db),
 		UserSession:            q.UserSession.clone(db),
@@ -307,6 +310,7 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		UserDevice:             q.UserDevice.replaceDB(db),
 		UserE2EE:               q.UserE2EE.replaceDB(db),
 		UserE2EELog:            q.UserE2EELog.replaceDB(db),
+		UserE2EEManifest:       q.UserE2EEManifest.replaceDB(db),
 		UserE2EEObject:         q.UserE2EEObject.replaceDB(db),
 		UserE2EERequest:        q.UserE2EERequest.replaceDB(db),
 		UserSession:            q.UserSession.replaceDB(db),
@@ -378,6 +382,7 @@ type queryCtx struct {
 	UserDevice             *userDeviceDo
 	UserE2EE               *userE2EEDo
 	UserE2EELog            *userE2EELogDo
+	UserE2EEManifest       *userE2EEManifestDo
 	UserE2EEObject         *userE2EEObjectDo
 	UserE2EERequest        *userE2EERequestDo
 	UserSession            *userSessionDo
@@ -449,6 +454,7 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		UserDevice:             q.UserDevice.WithContext(ctx),
 		UserE2EE:               q.UserE2EE.WithContext(ctx),
 		UserE2EELog:            q.UserE2EELog.WithContext(ctx),
+		UserE2EEManifest:       q.UserE2EEManifest.WithContext(ctx),
 		UserE2EEObject:         q.UserE2EEObject.WithContext(ctx),
 		UserE2EERequest:        q.UserE2EERequest.WithContext(ctx),
 		UserSession:            q.UserSession.WithContext(ctx),

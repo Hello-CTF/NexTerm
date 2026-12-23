@@ -238,7 +238,12 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 			_, err := store.QueryOn(a.db, tx, q.UserSyncHead.WithContext(ctx)).Where(q.UserSyncHead.UserID.Eq(userID)).Delete()
 			return err
 		},
-		// End-to-end encryption: pending approvals, sealed objects, the key log and the mode.
+		// End-to-end encryption. The state row goes first: every write of the other rows holds its lock, so a commit
+		// either finishes before the rows below are deleted or finds no account to write to.
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EE.WithContext(ctx)).Where(q.UserE2EE.UserID.Eq(userID)).Delete()
+			return err
+		},
 		func() error {
 			_, err := store.QueryOn(a.db, tx, q.UserE2EERequest.WithContext(ctx)).Where(q.UserE2EERequest.UserID.Eq(userID)).Delete()
 			return err
@@ -252,7 +257,7 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 			return err
 		},
 		func() error {
-			_, err := store.QueryOn(a.db, tx, q.UserE2EE.WithContext(ctx)).Where(q.UserE2EE.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.UserE2EEManifest.WithContext(ctx)).Where(q.UserE2EEManifest.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {

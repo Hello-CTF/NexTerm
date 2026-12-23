@@ -31,8 +31,8 @@ func newUserE2EEObject(db *gorm.DB, opts ...gen.DOOption) userE2EEObject {
 	_userE2EEObject.Generation = field.NewInt64(tableName, "generation")
 	_userE2EEObject.WireID = field.NewString(tableName, "wire_id")
 	_userE2EEObject.Seq = field.NewInt64(tableName, "seq")
-	_userE2EEObject.Blob = field.NewBytes(tableName, "blob")
 	_userE2EEObject.BlobHash = field.NewBytes(tableName, "blob_hash")
+	_userE2EEObject.Blob = field.NewBytes(tableName, "blob")
 	_userE2EEObject.User = userE2EEObjectBelongsToUser{
 		db: db.Session(&gorm.Session{}),
 
@@ -52,8 +52,8 @@ type userE2EEObject struct {
 	Generation field.Int64
 	WireID     field.String
 	Seq        field.Int64
-	Blob       field.Bytes
 	BlobHash   field.Bytes
+	Blob       field.Bytes
 	User       userE2EEObjectBelongsToUser
 
 	fieldMap map[string]field.Expr
@@ -75,8 +75,8 @@ func (u *userE2EEObject) updateTableName(table string) *userE2EEObject {
 	u.Generation = field.NewInt64(table, "generation")
 	u.WireID = field.NewString(table, "wire_id")
 	u.Seq = field.NewInt64(table, "seq")
-	u.Blob = field.NewBytes(table, "blob")
 	u.BlobHash = field.NewBytes(table, "blob_hash")
+	u.Blob = field.NewBytes(table, "blob")
 
 	u.fillFieldMap()
 
@@ -110,8 +110,8 @@ func (u *userE2EEObject) fillFieldMap() {
 	u.fieldMap["generation"] = u.Generation
 	u.fieldMap["wire_id"] = u.WireID
 	u.fieldMap["seq"] = u.Seq
-	u.fieldMap["blob"] = u.Blob
 	u.fieldMap["blob_hash"] = u.BlobHash
+	u.fieldMap["blob"] = u.Blob
 
 }
 
