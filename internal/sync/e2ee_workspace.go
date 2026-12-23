@@ -2,44 +2,210 @@ package sync
 
 import (
 	"context"
+	"errors"
+	"slices"
+	stdsync "sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
-// The commands exist for the interface and are not built yet.
-func errWorkspaceNotBuilt() error {
-	return ipc.NewError(ipc.CodeUnsupported, msg.T("This version of NexTerm cannot do this yet"))
+// The device side of the readable data that the browser workspace of an encrypted account left on the server. The server
+// decides what may be deleted; the device copies, compares, exports and asks.
+
+// workspaceStatusWait bounds a status request, which waits for a running sync round.
+const workspaceStatusWait = 20 * time.Second
+
+// workspaceRun is the transfer, export or request for a deletion of this process; there is at most one.
+type workspaceRun struct {
+	mu       stdsync.Mutex
+	progress atomic.Pointer[E2EEWorkspaceProgress]
+	cancel   atomic.Pointer[context.CancelFunc]
 }
 
-func (s *Service) E2EEWorkspaceStatus(_ context.Context) (E2EEWorkspaceStatus, error) {
-	return E2EEWorkspaceStatus{}, errWorkspaceNotBuilt()
+func (r *workspaceRun) report(step E2EEWorkspaceStep, kind string, done, total int64) {
+	r.progress.Store(&E2EEWorkspaceProgress{Step: step, Kind: kind, Done: done, Total: max(done, total)})
 }
 
-func (s *Service) E2EEWorkspaceInventory(_ context.Context) (E2EEWorkspaceInventory, error) {
-	return E2EEWorkspaceInventory{}, errWorkspaceNotBuilt()
+func (s *Service) workspaceRun(ctx context.Context, fn func(ctx context.Context) error) error {
+	if err := s.requireDesktop(); err != nil {
+		return err
+	}
+	run := &s.workspacing
+	if !run.mu.TryLock() {
+		return e2eeFail(E2EEReasonSwitchRunning)
+	}
+	defer run.mu.Unlock()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	run.cancel.Store(&cancel)
+	defer func() {
+		run.cancel.Store(nil)
+		run.progress.Store(nil)
+	}()
+	err := fn(ctx)
+	if errors.Is(err, context.Canceled) && ctx.Err() != nil {
+		return e2eeFail(E2EEReasonCancelled)
+	}
+	return err
 }
 
-func (s *Service) E2EEWorkspaceItems(_ context.Context, _ E2EEWorkspaceItemsRequest) (E2EEWorkspaceItemsResult, error) {
-	return E2EEWorkspaceItemsResult{}, errWorkspaceNotBuilt()
+// workspaceSession runs fn on the verified account. The server answers only a session that is linked to a device of the
+// account, which verify takes care of.
+func (s *Service) workspaceSession(ctx context.Context, fn func(session *remoteSession, a *encryptedAccount) error) error {
+	return s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
+		if err := a.verify(ctx, config, session); err != nil {
+			return err
+		}
+		return fn(session, a)
+	})
 }
 
-func (s *Service) E2EEWorkspaceTransfer(_ context.Context, _ E2EEWorkspaceTransferRequest) (E2EEWorkspaceTransferResult, error) {
-	return E2EEWorkspaceTransferResult{}, errWorkspaceNotBuilt()
+// workspacePost asks without anything of the objects of the account.
+func (s *Service) workspacePost(ctx context.Context, path string, request, response any) error {
+	return s.workspaceSession(ctx, func(session *remoteSession, _ *encryptedAccount) error {
+		return workspaceCall(ctx, session, path, request, response)
+	})
 }
 
-func (s *Service) E2EEWorkspaceExport(_ context.Context, _ E2EEWorkspaceExportRequest) (E2EEWorkspaceExportResult, error) {
-	return E2EEWorkspaceExportResult{}, errWorkspaceNotBuilt()
+func workspaceCall(ctx context.Context, session *remoteSession, path string, request, response any) error {
+	return switchPost(ctx, session.client, e2eePathPrefix+path, request, response)
 }
 
-func (s *Service) E2EEWorkspaceGiveUp(_ context.Context, _ E2EEWorkspaceGiveUpRequest) (E2EEWorkspaceGiveUpResult, error) {
-	return E2EEWorkspaceGiveUpResult{}, errWorkspaceNotBuilt()
+func (s *Service) workspaceStatus(ctx context.Context) (status E2EEWorkspaceStatus, err error) {
+	ctx, cancel := context.WithTimeout(ctx, workspaceStatusWait)
+	defer cancel()
+	var response E2EEWorkspaceStatusResponse
+	err = s.workspacePost(ctx, e2eeWorkspaceStatusPath, E2EEWorkspacePlainRequest{Protocol: E2EEProtocolVersion}, &response)
+	if err != nil {
+		status.State = E2EEWorkspaceUnclear
+		status.Problem, err = e2eeResult(err)
+		return status, err
+	}
+	return E2EEWorkspaceStatus{State: E2EEWorkspaceState(response.State), Digest: response.Digest, Total: response.Total,
+		Deleted: response.Deleted, Left: response.Left}, nil
 }
 
-func (s *Service) E2EEWorkspaceDelete(_ context.Context, _ E2EEWorkspaceDeleteRequest) (E2EEWorkspaceStatus, error) {
-	return E2EEWorkspaceStatus{}, errWorkspaceNotBuilt()
+// E2EEWorkspaceStatus answers at once while this device works on the data, without asking the server.
+func (s *Service) E2EEWorkspaceStatus(ctx context.Context) (E2EEWorkspaceStatus, error) {
+	if progress := s.workspacing.progress.Load(); progress != nil {
+		return E2EEWorkspaceStatus{State: E2EEWorkspaceUnclear, Progress: progress}, nil
+	}
+	return s.workspaceStatus(ctx)
 }
 
-func (s *Service) E2EEWorkspaceStop(_ context.Context) (E2EEWorkspaceStatus, error) {
-	return E2EEWorkspaceStatus{}, errWorkspaceNotBuilt()
+func (s *Service) E2EEWorkspaceInventory(ctx context.Context) (inventory E2EEWorkspaceInventory, err error) {
+	var response E2EEWorkspaceInventoryResponse
+	if err = s.workspacePost(ctx, e2eeWorkspaceInventoryPath, E2EEWorkspacePlainRequest{Protocol: E2EEProtocolVersion}, &response); err == nil {
+		inventory = response.Inventory
+	}
+	if inventory.Entries == nil {
+		inventory.Entries = []E2EEWorkspaceEntry{}
+	}
+	inventory.Problem, err = e2eeResult(err)
+	return inventory, err
+}
+
+func (s *Service) E2EEWorkspaceItems(ctx context.Context, request E2EEWorkspaceItemsRequest) (result E2EEWorkspaceItemsResult, err error) {
+	result.Items = []E2EEWorkspaceItem{}
+	var page E2EEWorkspacePageResponse
+	if err = s.workspacePost(ctx, e2eeWorkspaceItemsPath, E2EEWorkspacePageRequest{Protocol: E2EEProtocolVersion, Kind: request.Kind, After: request.After,
+		OnlyOpen: request.OnlyOpen}, &page); err == nil {
+		for _, item := range page.Items {
+			result.Items = append(result.Items, item.E2EEWorkspaceItem)
+		}
+		result.Next = page.Next
+	}
+	result.Problem, err = e2eeResult(err)
+	return result, err
+}
+
+// settleItems records decisions in portions the server takes.
+func (s *Service) settleItems(ctx context.Context, status E2EEWorkspaceItemState, items []E2EEWorkspaceItemRef) (settled, changed int64, err error) {
+	for part := range slices.Chunk(items, maxWorkspaceSettle) {
+		var response E2EEWorkspaceSettleResponse
+		if err := s.workspacePost(ctx, e2eeWorkspaceSettlePath, E2EEWorkspaceSettleRequest{Protocol: E2EEProtocolVersion, Status: status, Items: part}, &response); err != nil {
+			return settled, changed, err
+		}
+		settled, changed = settled+response.Settled, changed+response.Changed
+	}
+	return settled, changed, nil
+}
+
+func (s *Service) E2EEWorkspaceGiveUp(ctx context.Context, request E2EEWorkspaceGiveUpRequest) (result E2EEWorkspaceGiveUpResult, err error) {
+	status := E2EEWorkspaceGivenUp
+	if request.Undo {
+		status = E2EEWorkspaceOpen
+	}
+	err = s.workspaceRun(ctx, func(ctx context.Context) error {
+		result.GivenUp, result.Changed, err = s.settleItems(ctx, status, request.Items)
+		return err
+	})
+	result.Problem, err = e2eeResult(err)
+	return result, err
+}
+
+// E2EEWorkspaceDelete asks for the deletion of what the user saw. The server goes on by itself then.
+func (s *Service) E2EEWorkspaceDelete(ctx context.Context, request E2EEWorkspaceDeleteRequest) (status E2EEWorkspaceStatus, err error) {
+	var response E2EEWorkspaceStatusResponse
+	sent := false
+	err = s.workspaceRun(ctx, func(ctx context.Context) error {
+		s.workspacing.report(E2EEWorkspaceChecking, "", 0, 0)
+		return s.workspaceSession(ctx, func(session *remoteSession, _ *encryptedAccount) error {
+			sent = true
+			return workspaceCall(ctx, session, e2eeWorkspaceDeletePath, E2EEWorkspaceConfirmRequest{Protocol: E2EEProtocolVersion, Digest: request.Digest,
+				Deletable: request.Deletable, Lost: request.Lost, Password: request.Password, Code: request.Code}, &response)
+		})
+	})
+	if err == nil {
+		return E2EEWorkspaceStatus{State: E2EEWorkspaceState(response.State), Digest: response.Digest, Total: response.Total,
+			Deleted: response.Deleted, Left: response.Left}, nil
+	}
+	var refused *e2eeReasonError
+	lost := sent && (!errors.As(err, &refused) || refused.reason == E2EEReasonCancelled)
+	status, _ = s.workspaceStatus(context.WithoutCancel(ctx))
+	confirmed := (status.State == E2EEWorkspaceDeleting || status.State == E2EEWorkspaceDone) && status.Digest == request.Digest
+	switch {
+	case confirmed && (lost || refused != nil && refused.reason == E2EEReasonWorkspaceDeleting):
+		return status, nil // this request, or an earlier one with the same confirmation, took effect
+	case lost:
+		status = E2EEWorkspaceStatus{State: E2EEWorkspaceUnclear} // the request may still arrive
+	}
+	status.Problem, err = e2eeResult(err)
+	return status, err
+}
+
+// E2EEWorkspaceStop ends the transfer or the export of this device. It does not touch a deletion on the server.
+func (s *Service) E2EEWorkspaceStop(ctx context.Context) (E2EEWorkspaceStatus, error) {
+	if cancel := s.workspacing.cancel.Load(); cancel != nil {
+		(*cancel)()
+	}
+	if err := lockStep(ctx, &s.workspacing.mu); err != nil {
+		problem, err := e2eeResult(err)
+		return E2EEWorkspaceStatus{State: E2EEWorkspaceUnclear, Problem: problem}, err
+	}
+	s.workspacing.mu.Unlock()
+	return s.workspaceStatus(ctx)
+}
+
+// workspaceOpenKinds reads the inventory and returns the open records of each kind with the fate, limited to the kinds
+// that are asked for.
+func (s *Service) workspaceOpenKinds(ctx context.Context, fate E2EEWorkspaceFate, only []string) (kinds []E2EEWorkspaceEntry, total int64, err error) {
+	for _, name := range only {
+		if kind := workspaceKindNamed(name); kind == nil || kind.fate != fate {
+			return nil, 0, ipc.BadParam(msg.Errorf("This data cannot be marked like that"))
+		}
+	}
+	var response E2EEWorkspaceInventoryResponse
+	if err := s.workspacePost(ctx, e2eeWorkspaceInventoryPath, E2EEWorkspacePlainRequest{Protocol: E2EEProtocolVersion}, &response); err != nil {
+		return nil, 0, err
+	}
+	for _, entry := range response.Inventory.Entries {
+		if entry.Fate == fate && entry.Open > 0 && (len(only) == 0 || slices.Contains(only, entry.Kind)) {
+			kinds, total = append(kinds, entry), total+entry.Open
+		}
+	}
+	return kinds, total, nil
 }
