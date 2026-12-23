@@ -215,6 +215,45 @@ func TestReferencesAreNotTakenFromAStrippedEcho(t *testing.T) {
 	w.intact(t, w.author, old)
 }
 
+// An older release stored objects without their references and was updated before its next round. It takes the complete
+// form back, whatever the hash of the two says, and does not push its own.
+func TestReferencesStrippedByAnOlderReleaseComeBackAfterTheUpdate(t *testing.T) {
+	w := newReferenceWorld(t)
+	w.fill(t)
+	w.sync(t, w.author)
+	before, device := w.blobs(t), newTestDevice(t)
+	w.sync(t, device)
+	w.strip(t, device)
+	// v2.0.0 records no such object as synced, but calls the round complete. Its cursor lacks the ignored objects, which
+	// is why the next round lists everything once more.
+	var state store.SyncState
+	if err := device.db.GORM().First(&state).Error; err != nil {
+		t.Fatal(err)
+	}
+	cursor, err := device.engine.loadCursor(context.Background(), state.UserID)
+	if err != nil || cursor.ReconciledFor == "" {
+		t.Fatalf("the test expects a complete round: %+v, %v", cursor, err)
+	}
+	cursor.Ignored = nil
+	if err := device.engine.saveCursor(context.Background(), state.UserID, cursor); err != nil {
+		t.Fatal(err)
+	}
+	if err := device.db.GORM().Where("object_id IN ?", append(append([]string{}, w.hosts...), w.snippets...)).Delete(&store.SyncState{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if local, _ := w.stripped(t, device); local != 2*referenceCount {
+		t.Fatalf("%d objects are stripped, the test expects all", local)
+	}
+	w.sync(t, device)
+	w.intact(t, device)
+	for id, blob := range w.blobs(t) {
+		if blob != before[id] {
+			t.Fatalf("the updated device pushed %s", id)
+		}
+	}
+	requireDeviceQuiescent(t, device, w.server, "alice", "alice-pw-123")
+}
+
 // Removing a reference and deleting its target stay possible.
 func TestReferencesCanBeRemoved(t *testing.T) {
 	ctx := context.Background()
