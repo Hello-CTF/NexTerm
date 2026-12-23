@@ -296,6 +296,7 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
               {hosts.map((host) => {
                 const result = resultFor(host.asset.id);
                 const skipped = overflow.has(host.asset.id);
+                const notChecked = !!result?.notChecked;
                 return (
                   <tr key={host.asset.id} data-asset-id={host.asset.id}>
                     <td data-label="">
@@ -304,13 +305,14 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
                       {!host.target.sessionId && <div className="mt-1 text-[10px] text-neutral-500">{t("SSH not connected")}</div>}
                     </td>
                     <td data-label="Reachability">
-                      <span className={result?.reachable ? "text-green-300" : result || skipped ? "text-red-300" : "text-neutral-500"}>
-                        {skipped ? t("Not probed") : running && !result ? t("Probing…") : !result ? t("Not probed") : result.reachable ? t("Reachable") : t("Unreachable / failed")}
+                      <span className={result?.reachable ? "text-green-300" : notChecked ? "text-neutral-500" : result || skipped ? "text-red-300" : "text-neutral-500"}>
+                        {skipped ? t("Not probed") : running && !result ? t("Probing…") : !result || notChecked ? t("Not probed") : result.reachable ? t("Reachable") : t("Unreachable / failed")}
                       </span>
                       {skipped && <div className="mt-1 text-[10px] text-amber-300">{t("Exceeds the per-batch limit")}</div>}
+                      {notChecked && <div className="mt-1 max-w-52 whitespace-normal break-words text-[10px] text-neutral-500">{t("Not checked automatically: reaching this host runs a command or signs in to a jump host.")} {t("Open the host and choose Check to check it.")}</div>}
                       {result?.error && <div className="mt-1 max-w-52 whitespace-normal break-words text-[10px] text-red-300">{translateMessage(result.error)}</div>}
                     </td>
-                    <td data-label="Latency" className="nx-mono">{result ? `${result.latencyMs} ms` : "—"}</td>
+                    <td data-label="Latency" className="nx-mono">{result && !notChecked ? `${result.latencyMs} ms` : "—"}</td>
                     <td data-label="Uptime">
                       {result?.uptimeSeconds != null ? formatUptime(result.uptimeSeconds) : "—"}
                       <MetricError result={result} metric="uptime" />

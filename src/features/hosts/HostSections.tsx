@@ -344,6 +344,7 @@ export function SshHealthSection({
         targets: [{ assetId, ...(sessionId ? { sessionId } : {}) }],
         timeoutMs: HEALTH_TIMEOUT_MS,
         maxConcurrent: 1,
+        userStarted: true,
       });
       if (pending.current !== request) return;
       setResult(batch.results.find((item) => item.assetId === assetId) ?? null);
@@ -390,6 +391,8 @@ export function SshHealthSection({
           </SectionHint>
           {viaJump && !sessionId && <SectionHint>{t("This host connects through a jump host, so checking will sign in to the jump host.")}</SectionHint>}
         </>
+      ) : result.notChecked ? (
+        <SectionHint>{t("Not checked automatically: reaching this host runs a command or signs in to a jump host.")}</SectionHint>
       ) : !result.reachable ? (
         <p className="m-0 text-[12px] text-red-300">{result.error ? t("Host unreachable: {error}", { error: translateMessage(result.error) }) : t("Host unreachable")}</p>
       ) : result.error ? (

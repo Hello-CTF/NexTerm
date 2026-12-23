@@ -414,6 +414,47 @@ func TestProductionAssetProbeBatchNeverRunsACommandOrSignsIn(t *testing.T) {
 	}
 }
 
+func TestProductionStartedAssetProbeGoesThroughJump(t *testing.T) {
+	jump := newSSHConnectorServer(t, nil)
+	target := newSSHConnectorServer(t, nil)
+	production := newHostKeyTestProduction(t)
+	initConnectorTestVault(t, production)
+	credID := createConnectorTestCredential(t, production, "batch-jump-password", "secret")
+
+	jumpAssetID := createConnectorTestAsset(t, production, "jump-batch", "127.0.0.1", jump.port(), "password", credID,
+		`{"autoAcceptUnknownHost":true}`)
+	targetAssetID := createConnectorTestAsset(t, production, "target-batch", "127.0.0.1", target.port(), "password", credID,
+		`{"jumpAssetId":"`+jumpAssetID+`","autoAcceptUnknownHost":true}`)
+	deadAssetID := createConnectorTestAsset(t, production, "target-batch-dead", "127.0.0.1", closedProbePort(t), "password", credID,
+		`{"jumpAssetId":"`+jumpAssetID+`","autoAcceptUnknownHost":true}`)
+
+	payload, err := json.Marshal(map[string]any{"assetIds": []string{targetAssetID, deadAssetID}, "userStarted": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := dispatchHostKeyTest(t, production, "asset_probe_batch", `{"args":`+string(payload)+`}`)
+	var pending assetProbeBatchDTO
+	requireStoreTestResponse(t, response, &pending)
+	if len(pending.Results) != 2 || pending.Results[0].Kind != "host_key_pending" || pending.Results[1].Kind != "host_key_pending" {
+		t.Fatalf("batch through unconfirmed jump = %+v", pending.Results)
+	}
+
+	connected := connectHostKeyTestAsset(t, production, targetAssetID)
+	requireProductionNullHostKey(t, dispatchHostKeyTest(t, production, "session_disconnect", `{"sessionId":"`+connected.ID+`"}`))
+	response = dispatchHostKeyTest(t, production, "asset_probe_batch", `{"args":`+string(payload)+`}`)
+	var batch assetProbeBatchDTO
+	requireStoreTestResponse(t, response, &batch)
+	if len(batch.Results) != 2 {
+		t.Fatalf("batch results = %+v", batch.Results)
+	}
+	if result := batch.Results[0]; !result.Reachable || result.AssetID != targetAssetID {
+		t.Fatalf("reachable through jump = %+v", result)
+	}
+	if result := batch.Results[1]; result.Reachable || result.Kind != "refused" || !strings.Contains(result.Error, "via jump host") {
+		t.Fatalf("unreachable through jump = %+v", result)
+	}
+}
+
 func testProductionAssetProbeBatchValidation(t *testing.T, production *Production) {
 	response := dispatchHostKeyTest(t, production, "asset_probe_batch", `{"args":{"assetIds":[]}}`)
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {

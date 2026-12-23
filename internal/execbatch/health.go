@@ -20,6 +20,9 @@ type ExecBatchHealthRequest struct {
 	Targets       []ExecBatchHealthTarget `json:"targets"`
 	TimeoutMS     int64                   `json:"timeoutMs,omitempty"`
 	MaxConcurrent int                     `json:"maxConcurrent,omitempty"`
+	// UserStarted says that the user asked to check exactly these hosts, so a host that is not connected may be reached
+	// through its ProxyCommand or jump host.
+	UserStarted bool `json:"userStarted,omitempty"`
 }
 
 type ExecBatchHealthMetricError struct {
@@ -38,6 +41,7 @@ type ExecBatchHealthResult struct {
 	AssetID                string                       `json:"assetId"`
 	SessionID              string                       `json:"sessionId,omitempty"`
 	Reachable              bool                         `json:"reachable"`
+	NotChecked             bool                         `json:"notChecked,omitempty"`
 	LatencyMS              int64                        `json:"latencyMs"`
 	Status                 Status                       `json:"status"`
 	Error                  string                       `json:"error,omitempty"`

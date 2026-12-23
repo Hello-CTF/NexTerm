@@ -394,3 +394,26 @@ func TestExecBatchHealthIPCProbeAdmitsSameBatchIDForDifferentOwners(t *testing.T
 		}
 	}
 }
+
+func TestExecBatchHealthTellsAHostThatWasNotChecked(t *testing.T) {
+	service := &execBatchHealthIPCService{}
+	var asked assetProbeBatchRequest
+	service.probeAssets = func(_ context.Context, request assetProbeBatchRequest) (assetProbeBatchDTO, error) {
+		asked = request
+		if request.UserStarted {
+			return assetProbeBatchDTO{Results: []assetProbeResultDTO{{AssetID: "behind-jump", Reachable: true, DurationMS: 7}}}, nil
+		}
+		return assetProbeBatchDTO{Results: []assetProbeResultDTO{{AssetID: "behind-jump", Kind: assetProbeNotChecked}}}, nil
+	}
+	for _, started := range []bool{false, true} {
+		batch := execbatch.ExecBatchHealth{Results: []execbatch.ExecBatchHealthResult{{AssetID: "behind-jump"}}}
+		service.probeDisconnected(t.Context(), execbatch.ExecBatchHealthRequest{UserStarted: started}, &batch)
+		result := batch.Results[0]
+		if asked.UserStarted != started || result.NotChecked == started || result.Reachable != started {
+			t.Fatalf("started=%v asked=%+v result=%+v", started, asked, result)
+		}
+		if !started && result.Error != "" {
+			t.Fatalf("a host that was not checked has the error %q", result.Error)
+		}
+	}
+}

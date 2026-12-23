@@ -4025,6 +4025,7 @@
   "Open the Releases page": "Releases 페이지 열기",
   "Open the global AI workbench to see conversations across all hosts": "전역 AI 워크벤치를 열어 모든 호스트의 대화를 봅니다",
   "Open the global terminal history in the tools workspace": "도구 작업 공간에서 전체 터미널 기록 열기",
+  "Open the host and choose Check to check it.": "호스트를 열고 “확인”을 선택하면 확인합니다.",
   "Open the panel you need from the left sidebar or the jump palette.": "왼쪽 사이드바나 이동 패널에서 필요한 패널을 여세요.",
   "Open the target host from the asset tree first to see its background sessions": "먼저 자산 트리에서 대상 호스트를 열어야 그 호스트의 백그라운드 세션을 볼 수 있습니다",
   "Open this asset with NexTerm": "NexTerm으로 이 자산 열기",
