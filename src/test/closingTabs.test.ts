@@ -45,3 +45,23 @@ it("stays marked when a failed kill is followed by a detach at once", async () =
   expect(tabIsClosing("k", vi.fn())).toBe(true);
   expect(retry).not.toHaveBeenCalled();
 });
+
+it("brings a stream back after a failed close although another view attached the tab meanwhile", async () => {
+  const retry = vi.fn();
+  await whileClosingTab("k", async () => {
+    tabIsClosing("k", retry);
+    forgetTabClosing("k");
+    throw new Error("refused");
+  }).catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(retry).toHaveBeenCalledTimes(1);
+});
+
+it("does not wait for a close that is never answered", async () => {
+  const retry = vi.fn();
+  void whileClosingTab("k", () => new Promise(() => undefined));
+  expect(tabIsClosing("k", retry)).toBe(true);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(tabIsClosing("k", retry)).toBe(false);
+});

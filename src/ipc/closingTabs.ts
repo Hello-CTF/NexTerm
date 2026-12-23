@@ -2,9 +2,10 @@
 
 // The stream's end can arrive a moment after the answer to the close.
 const SETTLE_MS = 10_000;
+// A close that is not answered for this long no longer explains a lost stream.
+const MAX_CLOSE_MS = 60_000;
 
 interface Closing {
-  timer?: ReturnType<typeof setTimeout>;
   // What to do about streams that ended meanwhile, should the tab stay open after all.
   onFailed: Set<() => void>;
 }
@@ -12,26 +13,39 @@ interface Closing {
 const closing = new Map<string, Closing>();
 
 export function forgetTabClosing(tabId: string): void {
-  clearTimeout(closing.get(tabId)?.timer);
   closing.delete(tabId);
+}
+
+// stayedOpen attaches the streams that ended meanwhile, or leaves that to a newer close of the same tab.
+function stayedOpen(tabId: string, entry: Closing): void {
+  const current = closing.get(tabId);
+  if (current && current !== entry) {
+    entry.onFailed.forEach((retry) => current.onFailed.add(retry));
+    return;
+  }
+  forgetTabClosing(tabId);
+  const retries = [...entry.onFailed];
+  entry.onFailed.clear();
+  retries.forEach((retry) => retry());
 }
 
 // whileClosingTab marks the tab as closing while close runs and shortly after it succeeded; a failed close undoes it.
 export async function whileClosingTab<T>(tabId: string, close: () => Promise<T>): Promise<T> {
   const entry: Closing = { onFailed: closing.get(tabId)?.onFailed ?? new Set() };
-  forgetTabClosing(tabId);
   closing.set(tabId, entry);
+  const overdue = setTimeout(() => stayedOpen(tabId, entry), MAX_CLOSE_MS);
   try {
     const result = await close();
-    if (closing.get(tabId) === entry) entry.timer = setTimeout(() => forgetTabClosing(tabId), SETTLE_MS);
+    clearTimeout(overdue);
+    setTimeout(() => {
+      if (closing.get(tabId) === entry) forgetTabClosing(tabId);
+    }, SETTLE_MS);
     return result;
   } catch (error) {
     // The caller may close the tab in another way, or drop it because it is gone; only then is the stream wanted back.
-    entry.timer = setTimeout(() => {
-      if (closing.get(tabId) !== entry) return;
-      forgetTabClosing(tabId);
-      entry.onFailed.forEach((retry) => retry());
-    }, 0);
+    // Another view may have attached the tab meanwhile, which removes the mark but does not bring this stream back.
+    clearTimeout(overdue);
+    setTimeout(() => stayedOpen(tabId, entry), 0);
     throw error;
   }
 }
