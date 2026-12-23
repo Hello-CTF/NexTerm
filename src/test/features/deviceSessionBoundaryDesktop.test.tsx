@@ -219,11 +219,12 @@ describe("desktop device session identity resolution", () => {
 			await client!.invalidateQueries({ queryKey: IDENTITY_KEY, refetchType: "none" });
 		});
 		const next = deferred<SyncStatus>();
-		mocks.status.mockImplementationOnce(() => next.promise);
+		// The settings cards read the status themselves too, so every reader waits.
+		mocks.status.mockImplementation(() => next.promise);
 		act(() => {
 			mounted!.root.render(tree(true));
 		});
-		await flushUntil(() => mocks.status.mock.calls.length === 2);
+		await flushUntil(() => mocks.status.mock.calls.length >= 2);
 		await flush();
 		expectDevicePreserved();
 		expect(mounted!.container.textContent ?? "").not.toContain("Alice");
@@ -335,10 +336,11 @@ describe("desktop device session identity resolution", () => {
 		await flushUntil(() => (mounted!.container.textContent ?? "").includes("Alice"));
 		const failed = deferred<SyncStatus>();
 		mocks.status.mockImplementationOnce(() => failed.promise);
+		const before = mocks.status.mock.calls.length; // The settings cards have read it as well.
 		mocks.linkGet.mockResolvedValue(accountLink(USER, "https://server-b.example"));
 		const invalidation = beginInvalidation();
 		await flushUntil(() =>
-			mocks.status.mock.calls.length === 2 &&
+			mocks.status.mock.calls.length === before + 1 &&
 			client!.getQueryData<{ url: string }>(ACCOUNT_SCOPE_KEY)?.url === "https://server-b.example"
 		);
 		await flush();
@@ -358,7 +360,7 @@ describe("desktop device session identity resolution", () => {
 		const recovered = deferred<SyncStatus>();
 		mocks.status.mockImplementationOnce(() => recovered.promise);
 		const recovery = beginInvalidation();
-		await flushUntil(() => mocks.status.mock.calls.length === 3);
+		await flushUntil(() => mocks.status.mock.calls.length === before + 2);
 		await flush();
 		expectDevicePreserved();
 		expect(mounted!.container.textContent ?? "").not.toContain("Alice");

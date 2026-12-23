@@ -392,6 +392,7 @@ func (m *Manager) RetryReconnectNowFor(ctx context.Context, id string) (SessionI
 		return SessionInfo{}, err
 	}
 	session.mu.Lock()
+	session.pendingRelease = nil
 	if session.reconnecting {
 		if session.reconnectRetry != nil {
 			select {

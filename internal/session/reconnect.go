@@ -69,6 +69,10 @@ func (m *Manager) reconnectPreflight(id string, expectedGeneration uint64, refre
 	if session.closed {
 		return ErrSessionClosed
 	}
+	if expectedGeneration == 0 {
+		// Asked for by the user or another caller, not by the loss of the connection: the session is wanted.
+		session.pendingRelease = nil
+	}
 	if expectedGeneration != 0 && (session.generation != expectedGeneration || session.status != StatusConnected) {
 		return ErrStaleGeneration
 	}
@@ -165,6 +169,9 @@ func (m *Manager) reconnectWith(ctx context.Context, id string, expectedGenerati
 		return fmt.Errorf("%w: %s", ErrAssetSessionConflict, session.asset.ID)
 	}
 
+	if expectedGeneration == 0 {
+		session.pendingRelease = nil
+	}
 	generation := session.generation + 1
 	oldCancel := session.cancel
 	oldTransport := session.transport
@@ -195,7 +202,7 @@ func (m *Manager) reconnectWith(ctx context.Context, id string, expectedGenerati
 	oldCancel()
 	closeChannels(channels)
 	if oldTransport != nil {
-		_ = oldTransport.Close()
+		_ = m.closeTransport(oldTransport)
 	}
 	m.emit(context.Background(), TopicSessionStatus, reconnectingEvent)
 	m.transcriptEnded(session)

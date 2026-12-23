@@ -57,14 +57,29 @@ export function clearRemoteStatus(tabId: string): void {
 
 // The overview asks for pictures only while it is on screen; panes capture only while somebody asks.
 let thumbnailDemand = 0;
+const thumbnailDemandListeners = new Set<() => void>();
+
+function changeThumbnailDemand(next: number): void {
+  const before = thumbnailsWanted();
+  thumbnailDemand = next;
+  if (thumbnailsWanted() !== before) for (const listener of [...thumbnailDemandListeners]) listener();
+}
 
 export function acquireThumbnailDemand(): () => void {
-  thumbnailDemand += 1;
+  changeThumbnailDemand(thumbnailDemand + 1);
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    thumbnailDemand -= 1;
+    changeThumbnailDemand(thumbnailDemand - 1);
+  };
+}
+
+// Calls the listener whenever the answer of thumbnailsWanted() changes.
+export function onThumbnailDemandChange(listener: () => void): () => void {
+  thumbnailDemandListeners.add(listener);
+  return () => {
+    thumbnailDemandListeners.delete(listener);
   };
 }
 
@@ -73,6 +88,6 @@ export function thumbnailsWanted(): boolean {
 }
 
 export function resetRemoteStatusForTest(): void {
-  thumbnailDemand = 0;
+  changeThumbnailDemand(0);
   useRemoteStatus.setState({ entries: {} });
 }

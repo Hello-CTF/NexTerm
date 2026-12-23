@@ -109,6 +109,7 @@ func (s *terminalCommandService) registerDockerMaintenance(dispatcher *ipc.Dispa
 					return "", terminalIPCError(err)
 				}
 				s.watchDockerStream(id, stream)
+				s.endWithPage(id, stream)
 				return id, nil
 			})
 		},
@@ -131,7 +132,7 @@ func (s *terminalCommandService) registerDockerMaintenance(dispatcher *ipc.Dispa
 				id, err := s.docker.AttachCompose(ctx, docker.ComposeAttachRequest{
 					SessionID: input.SessionID, AssetID: connected.Asset().ID, Source: "user", Project: input.Project,
 					Action: docker.ComposeActionUp, ContentHash: ticket.operation.ContentHash,
-					ExpectedCommand: ticket.command, Sink: sink,
+					ExpectedCommand: ticket.command, Sink: unattendedSink{sink},
 				})
 				if err != nil {
 					_ = stream.Close()

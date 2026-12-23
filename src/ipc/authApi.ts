@@ -25,6 +25,8 @@ export interface AccountUser {
   created_at: number;
   updated_at: number;
   last_login_at: number;
+  /** account.E2EEMode ("ordinary", "enabling", "active", "disabling"), in the list of the administrator. Older servers leave it out. */
+  e2ee_mode?: string;
   // deleting marks an account whose deletion has not finished on the server; its state stays "disabled".
   deleting?: boolean;
 }
@@ -109,6 +111,8 @@ export interface AdminSettings {
   // mcp_available is false where the server offers no MCP endpoint; mcp_enabled is the administrator's switch.
   mcp_available?: boolean;
   mcp_enabled?: boolean;
+  // e2ee_allowed lets accounts turn on end-to-end encryption; the ones that have it are not touched. Older servers leave it out.
+  e2ee_allowed?: boolean;
   // forward_private_targets lets remote forwards connect from the server to private network addresses.
   forward_private_targets?: boolean;
   // forward_denied_targets lists addresses and CIDRs no connection from the server may reach, remote forwards and the
@@ -409,8 +413,9 @@ export const adminApi = {
   disableUser: (id: string) =>
     request<{ ok: boolean }>("POST", `/admin/users/${encodeURIComponent(id)}/disable`, {}, { csrf: true }),
 
+  // encrypted_data_kept: the account is end-to-end encrypted, so its data was not deleted. Older servers leave it out.
   resetUser: (id: string) =>
-    request<{ ok: boolean }>("POST", `/admin/users/${encodeURIComponent(id)}/reset`, {}, { csrf: true }),
+    request<{ ok: boolean; encrypted_data_kept?: boolean }>("POST", `/admin/users/${encodeURIComponent(id)}/reset`, {}, { csrf: true }),
 
   // Irreversibly deletes the account and all of its server-side data; warnings lists cleanup steps that did not finish.
   deleteUser: (id: string) =>
@@ -422,6 +427,7 @@ export const adminApi = {
     registrationOpen: boolean;
     mfaRequired?: boolean;
     mcpEnabled?: boolean;
+    e2eeAllowed?: boolean;
     forwardPrivateTargets?: boolean;
     forwardDeniedTargets?: string[];
     egressServerHost?: boolean;
@@ -433,6 +439,7 @@ export const adminApi = {
       registration_open: settings.registrationOpen,
       ...(settings.mfaRequired === undefined ? {} : { mfa_required: settings.mfaRequired }),
       ...(settings.mcpEnabled === undefined ? {} : { mcp_enabled: settings.mcpEnabled }),
+      ...(settings.e2eeAllowed === undefined ? {} : { e2ee_allowed: settings.e2eeAllowed }),
       ...(settings.forwardPrivateTargets === undefined ? {} : { forward_private_targets: settings.forwardPrivateTargets }),
       ...(settings.forwardDeniedTargets === undefined ? {} : { forward_denied_targets: settings.forwardDeniedTargets }),
       ...(settings.egressServerHost === undefined ? {} : { egress_server_host: settings.egressServerHost }),

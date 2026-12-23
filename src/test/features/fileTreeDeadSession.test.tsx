@@ -340,7 +340,7 @@ describe("FileTree deleted session", () => {
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("a.txt"));
     expect(mocks.connect).toHaveBeenCalledWith("asset-1");
     expect(mocks.connect).toHaveBeenCalledTimes(1);
-    expect(mocks.list).toHaveBeenCalledWith("s2", "~");
+    expect(mocks.list).toHaveBeenCalledWith("s2", "~", expect.any(AbortSignal));
     expect(workspaceSessionId()).toBe("s2");
     const st = useUi.getState();
     expect(st.workspaces).toHaveLength(1);
@@ -646,7 +646,7 @@ describe("FileTree Windows roots and navigation", () => {
     expect(input).not.toBeNull();
     setInputValue(input!, "D:");
     pressEnter(input!);
-    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "D:/"));
+    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "D:/", expect.any(AbortSignal)));
 
     click(toolbarButton("Parent directory This PC")!);
     click(toolbarButton("Go to path")!);
@@ -654,7 +654,7 @@ describe("FileTree Windows roots and navigation", () => {
     setInputValue(input!, "D:relative");
     pressEnter(input!);
     await waitForRendered(() => expect(toastTexts()).toContain("an absolute path is required"));
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "D:relative");
+    expect(mocks.list.mock.calls.map((call) => call[1])).not.toContain("D:relative");
   });
 
   it("treats an unclassified not_found as an ordinary error without automatic or manual reconnect", async () => {
@@ -717,13 +717,13 @@ describe("FileTree Windows roots and navigation", () => {
     const input = mounted.container.querySelector<HTMLInputElement>(".nx-pathbar input");
     setInputValue(input!, String.raw`\\server\share\dir`);
     pressEnter(input!);
-    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "//server/share/dir"));
+    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "//server/share/dir", expect.any(AbortSignal)));
 
     click(toolbarButton("Parent directory //server/share")!);
-    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "//server/share"));
+    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "//server/share", expect.any(AbortSignal)));
     click(toolbarButton("Parent directory This PC")!);
     await waitForRendered(() => expect(treeItem("D:/")).toBeDefined());
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "//server");
+    expect(mocks.list.mock.calls.map((call) => call[1])).not.toContain("//server");
   });
 
   it.each([
@@ -756,6 +756,60 @@ describe("FileTree Windows roots and navigation", () => {
 
     expect(mocks.lineExec).toHaveBeenCalledWith("k1", command);
     expect(mocks.termWrite).not.toHaveBeenCalled();
+  });
+});
+
+describe("FileTree without an answer", () => {
+  const setStatus = (status: "connected" | "connecting" | "reconnecting" | "disconnected" | "failed" | undefined) =>
+    act(() =>
+      useUi.setState((state) => ({
+        sessions: status === undefined ? [] : state.sessions.map((session) => ({ ...session, status })),
+      })),
+    );
+  const loading = () => mounted!.container.querySelector('[role="status"][aria-label="Loading"]') !== null;
+
+  it.each(["listing", "roots"] as const)("refresh gives up on a %s the host never answers and reads again", async (hung) => {
+    seedWorkspace({ assetId: "asset-1" });
+    let signal: AbortSignal | undefined;
+    const never = (...args: unknown[]) => {
+      signal = args[args.length - 1] as AbortSignal;
+      return new Promise(() => undefined);
+    };
+    mocks.list.mockResolvedValue(ENTRIES);
+    (hung === "roots" ? mocks.roots : mocks.list).mockImplementationOnce(never);
+    mounted = mountTree();
+    await waitForRendered(() => expect(signal).toBeDefined());
+    expect(loading()).toBe(true);
+
+    click(toolbarButton("Refresh file list")!);
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("a.txt"));
+    expect(signal!.aborted).toBe(true);
+    expect(loading()).toBe(false);
+  });
+
+  it.each(["disconnected", "failed"] as const)("offers to reconnect a %s session whose roots never loaded, without doing it by itself", async (status) => {
+    seedWorkspace({ assetId: "asset-1" });
+    setStatus(status);
+    mounted = mountTree();
+    await flush();
+    expect(loading()).toBe(false);
+    expect(mounted.container.textContent).toContain("The connection is no longer valid");
+    expect(mounted.container.textContent).not.toContain("This directory is empty");
+    expect(mocks.connect).not.toHaveBeenCalled();
+
+    mocks.list.mockResolvedValue(ENTRIES);
+    click(button("Reconnect to this host")!);
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("a.txt"));
+    expect(mocks.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([undefined, "connecting", "reconnecting"] as const)("keeps loading while the session is %s", async (status) => {
+    seedWorkspace({ assetId: "asset-1" });
+    setStatus(status);
+    mounted = mountTree();
+    await flush();
+    expect(loading()).toBe(true);
+    expect(button("Reconnect to this host")).toBeUndefined();
   });
 });
 

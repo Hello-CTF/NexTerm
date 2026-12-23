@@ -148,6 +148,9 @@ public class WailsJSBridge implements WebViewCompat.WebMessageListener {
                 // Dark system bar icons for a light page theme (true), light icons for a dark one.
                 bridge.setSystemBarsLight(args.getBoolean(0));
                 return true;
+            case "setScreenProtect":
+                bridge.setScreenProtect(args.getBoolean(0) ? 1 : 0);
+                return true;
             case "openExternal":
                 return openExternal(args.getString(0));
             case "publishDownload":

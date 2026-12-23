@@ -689,7 +689,7 @@ describe("drag-and-drop upload (FileTree)", () => {
   it("automatically keeps both case-variant names in one winrm batch without a conflict prompt or error", async () => {
     act(() => useUi.setState({ sessions: [sessionOfKind("winrm")] }));
     // WinRM trees start at "/" instead of "~".
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/"));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/", expect.any(AbortSignal)));
     const list = mounted!.container.querySelector("[role='tree']")!;
     dropOn(list, [new File(["1"], "x.txt"), new File(["2"], "X.TXT")]);
 

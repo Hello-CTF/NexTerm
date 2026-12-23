@@ -24,6 +24,8 @@ func (m *Manager) Transport(ctx context.Context, sessionID string) (base.Transpo
 	if session.closed || session.status != StatusConnected || session.transport == nil {
 		return nil, ErrDisconnected
 	}
+	// Work on the connection means it is still wanted; the idle sweep releases it later if that was the last use.
+	session.pendingRelease = nil
 	return session.transport.Transport, nil
 }
 

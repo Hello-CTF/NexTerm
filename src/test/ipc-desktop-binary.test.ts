@@ -181,6 +181,7 @@ describe("desktop binary channel wire compatibility", () => {
       runtime.Call.ByName.mockResolvedValue({ ok: true, data: "attached" });
       const { callDesktop } = await import("../ipc/wails");
       const { channel, release } = await pendingChannel();
+      runtime.Call.ByName.mockClear(); // the page start
 
       const attach = callDesktop("terminal_attach", { tabId: "t1", channel });
       await new Promise((resolve) => setTimeout(resolve, 20));

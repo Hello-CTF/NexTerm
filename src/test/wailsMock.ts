@@ -3,6 +3,7 @@ import { vi } from "vitest";
 const bindingNames: Record<number, string> = {
   2349242617: "main.Service.Call",
   3490772380: "main.Service.ConsumeDeepLinks",
+  2616235956: "main.Service.StartPage",
 };
 
 export function createWailsMock() {

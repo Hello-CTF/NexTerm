@@ -51,9 +51,20 @@ func writeFleetFailure(w http.ResponseWriter, err error) {
 }
 
 func decodeFleetJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	return decodeFleetBody(w, r, dst, true)
+}
+
+// decodeAgentJSON ignores fields it does not know: a device may run a later release than its server.
+func decodeAgentJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	return decodeFleetBody(w, r, dst, false)
+}
+
+func decodeFleetBody(w http.ResponseWriter, r *http.Request, dst any, strict bool) error {
 	r.Body = http.MaxBytesReader(w, r.Body, maxFleetBody)
 	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
+	if strict {
+		decoder.DisallowUnknownFields()
+	}
 	if err := decoder.Decode(dst); err != nil {
 		return ipc.BadParam(msg.Errorf("The request body is not valid JSON: %w", err))
 	}

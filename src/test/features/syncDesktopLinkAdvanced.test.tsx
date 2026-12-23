@@ -107,7 +107,7 @@ describe("Desktop login address", () => {
     setInputValue(input("sync-url"), "http://192.168.1.10:8080");
     setInputValue(input("sync-pass"), "alice-pw-123");
     await submit();
-    expect(mocks.linkSet.mock.calls[0][0]).toMatchObject({ url: "http://192.168.1.10:8080" });
+    expect(mocks.linkSet.mock.calls[0][0]).toMatchObject({ url: "http://192.168.1.10:8080", insecure: false });
   });
 });
 

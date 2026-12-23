@@ -190,7 +190,7 @@ func ConnectHelper(ctx context.Context, config HelperConfig) (*Helper, error) {
 		spawnTimeout = defaultHelperSpawnTimeout
 	}
 	logPath := filepath.Join(stateDir, "helper.log")
-	process, err := spawnDetached(executable, helperSpawnArgs(stateDir, config), logPath)
+	process, err := spawnDetached(helperLaunchPath(stateDir, executable), helperSpawnArgs(stateDir, config), logPath)
 	if err != nil {
 		return nil, fmt.Errorf("spawn supervisor helper: %w", err)
 	}

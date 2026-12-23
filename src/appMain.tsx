@@ -12,7 +12,7 @@ import { mountApi, syncApi, systemApi } from "./ipc/commands";
 import { DESKTOP, WEB } from "./ipc/env";
 import { setInputFailureHandler } from "./ipc/inputFailure";
 import { describeError } from "./ui/errorText";
-import { listenWailsEvent } from "./ipc/wails";
+import { listenWailsEvent, startPage } from "./ipc/wails";
 import { installDeepLinks } from "./app/deepLinkInbox";
 import { applySessionStatusEvent, noteHelperProgress, probeForegroundSessions, useUi } from "./app/store";
 import { installForegroundResume } from "./app/foregroundResume";
@@ -20,6 +20,7 @@ import { onRemoteChange } from "./app/layout";
 import { applyBackendPlatform, setLocalWindowsBuild } from "./app/platform";
 import { isMobileShell } from "./app/shell";
 import { installFoldPosture } from "./app/foldPosture";
+import { resetScreenProtect } from "./app/screenProtect";
 import { installDisabledReasonTap } from "./app/disabledReason";
 import { installLongPressContextMenu } from "./app/longPress";
 import { installAndroidBack, isAndroidUserAgent } from "./app/androidBack";
@@ -43,6 +44,7 @@ const queryClient = new QueryClient({
 });
 
 bindTransferQueryClient(queryClient);
+resetScreenProtect();
 
 const eventVersions = new EventVersionGate();
 
@@ -168,6 +170,7 @@ async function startWorkspace(): Promise<void> {
 }
 
 async function bootstrapApp(): Promise<void> {
+  if (DESKTOP) void startPage();
   if (!WEB) await startWorkspace();
   mount(
     <QueryClientProvider client={queryClient}>

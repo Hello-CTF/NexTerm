@@ -79,7 +79,7 @@ const DEFAULT_OPTIONS = readRemoteDesktopOptions("", undefined);
 // useRemoteSession owns one connection of one remote desktop tab: the connect flow, the live client, the automatic
 // reconnect after a network drop, and the status the overview reads. It connects when the pane mounts; a restored
 // workspace never mounts the pane until the user reconnects it, so nothing here dials on its own after a reload.
-export function useRemoteSession(tabId: string, assetId: string, viewportRef: RefObject<HTMLElement | null>): RemoteSession {
+export function useRemoteSession(tabId: string, assetId: string, viewportRef: RefObject<HTMLElement | null>, viewOnlyRef?: RefObject<boolean | null>): RemoteSession {
   const [status, setStatus] = useState<RemoteStatus>("connecting");
   const [failure, setFailure] = useState<Failure | null>(null);
   const [retryIn, setRetryIn] = useState<number | null>(null);
@@ -230,7 +230,8 @@ export function useRemoteSession(tabId: string, assetId: string, viewportRef: Re
               {
                 prepared,
                 secret,
-                viewOnly: parsed.viewOnly,
+                // The toolbar's choice holds from the first moment of a reconnect.
+                viewOnly: viewOnlyRef?.current ?? parsed.viewOnly,
                 clipboard: parsed.clipboard,
                 clipboardAutoSync: parsed.clipboardAutoSync,
                 h264: parsed.h264,
@@ -264,7 +265,7 @@ export function useRemoteSession(tabId: string, assetId: string, viewportRef: Re
       clientRef.current = null;
       fail(result.failure, result.prompted, gen);
     })();
-  }, [assetId, clearTimers, dropClient, fail, settle, viewportRef]);
+  }, [viewOnlyRef, assetId, clearTimers, dropClient, fail, settle, viewportRef]);
   connectRef.current = connect;
 
   const manualConnect = useCallback(() => {
