@@ -9,20 +9,29 @@ import (
 // logField is one key=value pair of the text log format.
 var logField = regexp.MustCompile(`([^\s="]+)=("(?:\\.|[^"\\])*"|[^\s"]*)`)
 
+var (
+	logTime  = regexp.MustCompile(`^time=\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d)(?:\s|$)`)
+	logLevel = regexp.MustCompile(`^(?:DEBUG|INFO|WARN|ERROR)(?:[+-]\d+)?$`)
+)
+
 // LogLine masks one line of a text log that was written without masking.
 func (m *Masker) LogLine(line string) string {
 	return m.guard(line, func(line string) string {
-		if !strings.HasPrefix(line, "time=") {
+		if !logTime.MatchString(line) {
 			return m.text(line)
 		}
 		var b strings.Builder
 		end := 0
-		for _, at := range logField.FindAllStringSubmatchIndex(line, -1) {
+		for i, at := range logField.FindAllStringSubmatchIndex(line, -1) {
 			b.WriteString(m.gap(line[end:at[0]]))
 			end = at[1]
 			key, raw := line[at[2]:at[3]], line[at[4]:at[5]]
 			b.WriteString(key)
 			b.WriteByte('=')
+			if i == 0 || i == 1 && logLevel.MatchString(raw) {
+				b.WriteString(raw) // time and level; an attribute may have the same name
+				continue
+			}
 			b.WriteString(m.field(key, raw))
 		}
 		b.WriteString(m.gap(line[end:]))
@@ -49,8 +58,6 @@ func (m *Masker) field(key, raw string) string {
 	}
 	var masked string
 	switch key {
-	case "time", "level":
-		return raw
 	case "msg":
 		masked = m.Message(value)
 	default:
