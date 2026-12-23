@@ -307,7 +307,11 @@ func (a *encryptedAccount) refresh(ctx context.Context, config RemoteConfig) err
 	if err != nil || manifest.Version != uint64(answer.last.ManifestVersion) {
 		return a.classify(ctx)
 	}
-	return a.advance(ctx, answer, pin, manifest, false)
+	if err := a.advance(ctx, answer, pin, manifest, false); err != nil {
+		return err
+	}
+	a.nameSession(ctx, answer.last.SessionMember)
+	return nil
 }
 
 // save stores a step of this device and starts over from the stored state when something else changed it.

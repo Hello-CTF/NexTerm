@@ -356,6 +356,8 @@ type e2eeCommit struct {
 	Deletes        []string
 	ResetTokenHash string
 	Restore        bool
+	// SessionID is the login session that sent the commit.
+	SessionID string
 }
 
 type e2eeCommitResult struct {
@@ -365,6 +367,7 @@ type e2eeCommitResult struct {
 	Applied         int
 	Skipped         int
 	Deleted         int
+	Membership      E2EEMembership
 }
 
 // e2eeChanges are the object changes of a request after the checks that need no database.
@@ -454,6 +457,8 @@ func (o *e2eeStore) commit(ctx context.Context, userID string, request e2eeCommi
 		now := o.now().UnixMilli()
 		update := map[string]any{"updated_at": now}
 		result = e2eeCommitResult{LogLength: row.LogLength + int64(len(entries)), ManifestVersion: row.ManifestVersion, MaxSeq: row.MaxSeq}
+		result.Membership = membershipChange(before, after, replacedKey)
+		signer := ""
 		var plan *e2eePlan
 		if len(request.Manifest) == 0 {
 			if after.Epoch() != before.Epoch() || len(changes.objects)+len(changes.deletes) > 0 {
@@ -474,6 +479,7 @@ func (o *e2eeStore) commit(ctx context.Context, userID string, request e2eeCommi
 			if plan, err = o.plan(ctx, tx, userID, row.Generation, row.MaxSeq, changes, manifest); err != nil {
 				return err
 			}
+			signer = manifest.Signer
 			result.ManifestVersion, result.MaxSeq = int64(manifest.Version), plan.maxSeq
 			result.Applied, result.Skipped, result.Deleted = len(plan.upserts), len(changes.objects)-len(plan.upserts), len(plan.deletes)
 		}
@@ -501,8 +507,10 @@ func (o *e2eeStore) commit(ctx context.Context, userID string, request e2eeCommi
 			}
 			update["manifest"], update["manifest_version"], update["max_seq"] = request.Manifest, result.ManifestVersion, result.MaxSeq
 		}
-		_, err = store.QueryOn(o.db, tx, state.WithContext(ctx)).Where(state.UserID.Eq(userID)).UpdateColumns(update)
-		return err
+		if _, err = store.QueryOn(o.db, tx, state.WithContext(ctx)).Where(state.UserID.Eq(userID)).UpdateColumns(update); err != nil {
+			return err
+		}
+		return o.settleSessions(ctx, tx, userID, request.SessionID, signer, after, &result.Membership)
 	})
 	if err != nil {
 		return e2eeCommitResult{}, err

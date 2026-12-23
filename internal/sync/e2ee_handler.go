@@ -45,6 +45,8 @@ type E2EEStateResponse struct {
 	LogMore        bool           `json:"log_more"`
 	Manifests      []E2EEManifest `json:"manifests"`
 	ManifestsMore  bool           `json:"manifests_more"`
+	// SessionMember is the member the server links the asking session to; see E2EESession.
+	SessionMember *string `json:"session_member,omitempty"`
 }
 
 type E2EEIDsRequest struct {
@@ -131,6 +133,8 @@ func (h *ObjectHandler) serveE2EE(w http.ResponseWriter, r *http.Request, userID
 		h.serveE2EECommit(w, r, userID)
 	case "wait":
 		h.serveE2EEWait(w, r, userID)
+	case "session":
+		h.serveE2EESession(w, r, userID)
 	default:
 		http.NotFound(w, r)
 	}
@@ -165,7 +169,12 @@ func (h *ObjectHandler) serveE2EEState(w http.ResponseWriter, r *http.Request, u
 		h.e2eeFailed(w, "state", userID, err)
 		return
 	}
-	writeSyncJSON(w, http.StatusOK, E2EEStateResponse{Protocol: E2EEProtocolVersion, Mode: state.Mode, Generation: state.Generation,
+	member, err := h.e2ee.sessionMember(r.Context(), userID, e2eeSessionFrom(r.Context()).ID)
+	if err != nil {
+		h.e2eeFailed(w, "state", userID, err)
+		return
+	}
+	writeSyncJSON(w, http.StatusOK, E2EEStateResponse{SessionMember: member, Protocol: E2EEProtocolVersion, Mode: state.Mode, Generation: state.Generation,
 		LogLength: state.LogLength, ManifestVersion: state.ManifestVersion, MaxSeq: state.MaxSeq, ResetTokenHash: state.ResetToken,
 		Log: state.Log, LogMore: state.LogMore, Manifests: state.Manifests, ManifestsMore: state.ManifestsMore})
 }
@@ -213,7 +222,8 @@ func (h *ObjectHandler) serveE2EECommit(w http.ResponseWriter, r *http.Request, 
 	if !decodeSyncRequest(w, r, &request) || !e2eeProtocolOK(w, request.Protocol) {
 		return
 	}
-	result, err := h.e2ee.commit(r.Context(), userID, e2eeCommit{Generation: request.Generation, Log: request.Log, Manifest: request.Manifest,
+	session := e2eeSessionFrom(r.Context())
+	result, err := h.e2ee.commit(r.Context(), userID, e2eeCommit{SessionID: session.ID, Generation: request.Generation, Log: request.Log, Manifest: request.Manifest,
 		Objects: request.Objects, Deletes: request.Deletes, ResetTokenHash: request.ResetTokenHash, Restore: request.Restore})
 	if err != nil {
 		h.e2eeFailed(w, "commit", userID, err)
@@ -221,6 +231,9 @@ func (h *ObjectHandler) serveE2EECommit(w http.ResponseWriter, r *http.Request, 
 	}
 	h.logger.Info("encrypted sync commit", "user", userID, "log_entries", len(request.Log), "received", len(request.Objects),
 		"applied", result.Applied, "skipped", result.Skipped, "deleted", result.Deleted, "max_seq", result.MaxSeq, "restore", request.Restore)
+	if session.Committed != nil && !result.Membership.empty() {
+		session.Committed(result.Membership)
+	}
 	notifyHeadChanged(userID)
 	_ = ipc.Emit(r.Context(), h.events, ipc.TopicSyncStatus, ipc.SyncStatusEvent{OwnerID: userID})
 	writeSyncJSON(w, http.StatusOK, E2EECommitResponse{Protocol: E2EEProtocolVersion, LogLength: result.LogLength,

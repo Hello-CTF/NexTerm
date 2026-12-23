@@ -44,7 +44,7 @@ func (r *E2EEWaitResponse) e2eeProtocol() int   { return r.Protocol }
 
 // e2eePost sends one /sync/e2ee request. A changed server is errHeadMismatch, as in the ordinary protocol.
 func e2eePost(ctx context.Context, c *remoteClient, action string, payload any, out interface{ e2eeProtocol() int }) error {
-	status, rpcErr, err := c.post(ctx, e2eePathPrefix+action, payload, out, action == "commit")
+	status, rpcErr, err := c.post(ctx, e2eePathPrefix+action, payload, out, action == "commit" || action == "session")
 	if err != nil {
 		return err
 	}
