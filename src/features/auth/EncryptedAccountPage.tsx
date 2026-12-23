@@ -44,8 +44,11 @@ function EncryptionCard() {
       <p className="nx-hint">
         {t("Your data is encrypted and decrypted only on your devices. This server stores it but cannot read it; it still knows your account name, your devices and when they sign in.")}
       </p>
-      <p className="nx-hint mb-3 mt-2">
+      <p className="nx-hint my-2">
         {t("The browser has no key for your data, so hosts, terminals, files and the AI assistant are used in the NexTerm app. On this page you manage the account.")}
+      </p>
+      <p className="nx-hint mb-3">
+        {t("What you created in the browser before encryption was turned on may still be on the server in readable form. In the app you can copy or save it and then delete it: Settings, \"Data from the browser\".")}
       </p>
       <a className="nx-btn nx-btn-primary nx-btn-sm" href={RELEASES_PAGE_URL} target="_blank" rel="noreferrer">
         {t("Download the NexTerm app")}

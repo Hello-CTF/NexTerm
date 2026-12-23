@@ -19,6 +19,8 @@ import { ForgotPasswordDialog } from "./ForgotPassword";
 import { CheckKeyDialog, RemoveDeviceDialog, ReplaceKeyDialog, useChange } from "./KeyDialogs";
 import { PairDialog } from "./PairDialog";
 import { DeviceList, Notice, ProblemNotice } from "./parts";
+import { ServerDataDialog } from "./ServerDataDialog";
+import { ServerDataSection } from "./ServerDataSection";
 import { pairingOver } from "./usePairing";
 import { useSyncEncryption } from "./useSyncEncryption";
 import { WaitingRequests } from "./WaitingRequests";
@@ -32,7 +34,7 @@ type Open =
   | { kind: "ask-join" };
 
 /** The windows that outlive the state they started in: the account is another kind of account when they end. */
-type Change = { kind: "enable" } | { kind: "disable"; begin?: "cancel" | "resume" } | { kind: "decide"; decision: Decision };
+type Change = { kind: "enable" } | { kind: "disable"; begin?: "cancel" | "resume" } | { kind: "decide"; decision: Decision } | { kind: "server-data" };
 
 function showPasswordCard(): void {
   const card = document.querySelector<HTMLElement>('[data-setting="account-password"]');
@@ -121,7 +123,8 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
           reload={reload}
         />
       ) : null}
-      {change?.kind === "enable" && <EnableDialog account={account} onRefused={setRefused} onForget={() => setChange({ kind: "decide", decision: "forget-attempt" })} onClose={close} />}
+      {change?.kind === "enable" && <EnableDialog account={account} onRefused={setRefused} onForget={() => setChange({ kind: "decide", decision: "forget-attempt" })} onServerData={() => { setChange({ kind: "server-data" }); reload(); }} onClose={close} />}
+      {change?.kind === "server-data" && <ServerDataDialog onClose={close} />}
       {change?.kind === "disable" && (
         <DisableDialog
           key={change.begin}
@@ -335,10 +338,7 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
         <Devices version={version} leftover={leftover} paused={open !== null || changing} onOpen={setOpen} />
       )}
       {active && (
-        <div className="mt-4 flex flex-col gap-1">
-          <h3 className="text-[12.5px] font-medium text-neutral-200">{t("Data from the browser")}</h3>
-          <p className="nx-hint">{t("What you created in the browser before encryption was turned on, such as hosts, conversations and recordings, is still on the server in readable form. NexTerm cannot show or delete it here yet.")}</p>
-        </div>
+        <ServerDataSection paused={changing} ending={disabling || elsewhere} onOpen={() => onChange({ kind: "server-data" })} />
       )}
       {active && !disabling && !elsewhere && (
         <div className="mt-4 flex flex-col items-start gap-1">

@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => {
   (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
   const names = [
     "devices", "requests", "refuseRequest", "pairShow", "pairScan", "pairCode", "pairPoll", "pairEnterCode", "pairConfirm", "pairCancel",
-    "keyNew", "keyReplace", "keyCheck", "keyJoinCheck", "keyJoinConfirm", "keyJoinCancel", "removeDevice", "resetPassword", "switchStatus",
+    "keyNew", "keyReplace", "keyCheck", "keyJoinCheck", "keyJoinConfirm", "keyJoinCancel", "removeDevice", "resetPassword", "switchStatus", "workspaceStatus",
   ] as const;
   return {
     api: Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>,

@@ -1,0 +1,344 @@
+/** @vitest-environment jsdom */
+
+import { act, createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { click, clickButton, deferred, mountWithClient, setInputValue, type MountedView } from "../reactTestUtils";
+
+const mocks = vi.hoisted(() => {
+  (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
+  const names = ["workspaceStatus", "workspaceInventory", "workspaceItems", "workspaceTransfer", "workspaceExport", "workspaceGiveUp", "workspaceDelete", "workspaceStop"] as const;
+  return {
+    api: Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>,
+    savePath: vi.fn(), finish: vi.fn(), toast: vi.fn(), mobile: false,
+  };
+});
+
+vi.mock("../../../ipc/e2eeApi", () => ({ e2eeApi: mocks.api }));
+vi.mock("../../../ui/dialogs", () => ({
+  pickSavePath: mocks.savePath, finishSave: mocks.finish, isNativeMobileShell: () => mocks.mobile, registerDialogEpochSource: vi.fn(), ask: vi.fn(),
+}));
+
+import { useUi } from "../../../app/store";
+import { ServerDataDialog } from "../../../features/e2ee/ServerDataDialog";
+import { ServerDataSection } from "../../../features/e2ee/ServerDataSection";
+
+const entry = (kind: string, fate: string, more = {}) =>
+  ({ kind, fate, undecided: false, items: 1, bytes: 10, transferred: 0, exported: 0, givenUp: 0, open: 0, unavailable: 0, ...more });
+const STAYS = [entry("ai_action_records", "keep", { undecided: true, items: 6 }), entry("audit_log", "keep", { items: 40 })];
+const OPEN = {
+  digest: "d1", deletable: 9, lost: 1, open: 8,
+  entries: [entry("hosts", "transfer", { items: 3, open: 3 }), entry("credentials", "transfer", { items: 2, open: 2, unavailable: 1 }), entry("conversations", "export", { items: 3, open: 3 }), entry("web_layout", "lost"), ...STAYS],
+};
+const READY = {
+  digest: "d2", deletable: 9, lost: 2, open: 0,
+  entries: [entry("hosts", "transfer", { items: 3, transferred: 3 }), entry("credentials", "transfer", { items: 2, transferred: 1, givenUp: 1 }), entry("conversations", "export", { items: 3, exported: 3 }), entry("web_layout", "lost"), ...STAYS],
+};
+const conflict = (id: string, more = {}) => ({ kind: "hosts", id, hash: `hash-${id}`, name: `host ${id}`, serverUpdatedAt: 1_700_000_000_000, accountUpdatedAt: 1_700_000_100_000, accountDeleted: false, ...more });
+const idle = { state: "", total: 0, deleted: 0, left: 0 };
+const problem = (reason: string, message = "") => ({ reason, message });
+
+let view: MountedView | undefined;
+const onClose = vi.fn();
+const text = () => document.body.textContent ?? "";
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+const button = (name: string) => [...dialog().querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === name);
+
+async function advance(ms = 0): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+async function press(name: string): Promise<void> {
+  await advance(1000);
+  clickButton(dialog(), name);
+  await advance();
+}
+async function tick(label: string, scope: ParentNode = dialog()): Promise<void> {
+  const found = [...scope.querySelectorAll("label")].find((item) => item.textContent?.includes(label));
+  if (!found) throw new Error(`Choice not found: ${label}`);
+  click(found.querySelector("input")!);
+  await advance();
+}
+async function open(): Promise<void> {
+  view = mountWithClient(createElement(ServerDataDialog, { onClose }));
+  await advance();
+}
+const passwordField = () => dialog().querySelector<HTMLInputElement>('input[autocomplete="current-password"]')!;
+async function toConfirm(): Promise<void> {
+  mocks.api.workspaceInventory.mockResolvedValue(READY);
+  await open();
+  await press("Delete from the server…");
+  await tick("I still have the saved file");
+  await tick("Delete the data for good, also what has no copy (2).");
+  setInputValue(passwordField(), "secret");
+}
+const DELETE = "Delete for good (9)";
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date"] });
+  for (const mock of Object.values(mocks.api)) mock.mockReset().mockResolvedValue({});
+  mocks.api.workspaceStatus.mockResolvedValue(idle);
+  mocks.api.workspaceInventory.mockResolvedValue(OPEN);
+  mocks.savePath.mockReset().mockResolvedValue("/home/me/data.zip");
+  mocks.finish.mockReset().mockImplementation(async (path: string) => path);
+  mocks.toast.mockReset();
+  mocks.mobile = false;
+  onClose.mockReset();
+  useUi.setState({ pushToast: mocks.toast });
+});
+
+afterEach(async () => {
+  view?.unmount();
+  view = undefined;
+  await advance();
+});
+
+describe("the readable data on the server", () => {
+  it("shows every group with its numbers and names what stays", async () => {
+    await open();
+    for (const part of ["Hosts: 3", "Credentials: 2", "AI conversations: 3", "Window layout of the browser: 1", "its operator can read it", "Records of AI actions: 6",
+      "complete commands and arguments", "Audit log: 40", "backups of the server", "what AI providers received", "Some items cannot be copied or saved (1)"]) expect(text()).toContain(part);
+    expect(button("Delete from the server…")!.disabled).toBe(true);
+    expect(button("Delete from the server…")!.title).toContain("8");
+    expect(mocks.api.workspaceTransfer).not.toHaveBeenCalled();
+  });
+
+  it("cannot delete anything while there is data it does not know", async () => {
+    mocks.api.workspaceInventory.mockResolvedValue({ ...READY, entries: [...READY.entries, entry("future_table", "unknown", { items: 2 })] });
+    await open();
+    expect(text()).toContain("future_table: 2");
+    expect(button("Delete from the server…")!.title).toContain("Update NexTerm first");
+  });
+
+  it("copies with progress and shows the numbers of the server afterwards", async () => {
+    const run = deferred<unknown>();
+    mocks.api.workspaceTransfer.mockReturnValue(run.promise);
+    await open();
+    mocks.api.workspaceStatus.mockResolvedValue({ ...idle, progress: { step: "sending", kind: "hosts", done: 2, total: 4 } });
+    await press("Copy now (4)");
+    await advance(1500);
+    expect(text()).toContain("2 of 4");
+    mocks.api.workspaceStatus.mockResolvedValue(idle);
+    mocks.api.workspaceInventory.mockResolvedValue(READY);
+    run.resolve({ transferred: 4, unavailable: 1, conflicts: [] });
+    await advance();
+    expect(text()).toContain("compared: 4");
+    expect(button("Delete from the server…")!.disabled).toBe(false);
+  });
+
+  it("goes on showing a run that another window started, and reads the result", async () => {
+    mocks.api.workspaceStatus.mockResolvedValue({ ...idle, progress: { step: "saving", done: 1, total: 3 } });
+    await open();
+    expect(text()).toContain("Saving to the file: 1 of 3");
+    expect(mocks.api.workspaceInventory).not.toHaveBeenCalled();
+    mocks.api.workspaceStatus.mockResolvedValue(idle);
+    await advance(1500);
+    expect(text()).toContain("Hosts: 3");
+  });
+
+  it("stops a run only for this device", async () => {
+    const run = deferred<unknown>();
+    mocks.api.workspaceTransfer.mockReturnValue(run.promise);
+    await open();
+    await press("Copy now (4)");
+    await press("Stop");
+    expect(mocks.api.workspaceStop).toHaveBeenCalledOnce();
+    run.resolve({ transferred: 1, unavailable: 0, conflicts: [], problem: problem("cancelled") });
+    await advance();
+    expect(text()).toContain("What was finished before stays finished.");
+  });
+
+  it("asks about each conflict, preselects nothing, and sends exactly the choice", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 2, unavailable: 0, conflicts: [conflict("a"), conflict("b", { accountDeleted: true }), conflict("c")] });
+    await open();
+    await press("Copy now (4)");
+    expect(dialog().querySelectorAll("input:checked")).toHaveLength(0);
+    expect(button("Apply (0)")!.disabled).toBe(true);
+    const [a, b] = dialog().querySelectorAll("li");
+    await tick("Version of the encrypted account", a);
+    await tick("Bring back the version of the server", b);
+    mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 1, changed: 0 });
+    mocks.api.workspaceTransfer.mockResolvedValue({ transferred: 1, unavailable: 0, conflicts: [conflict("c")] });
+    await press("Apply (2)");
+    expect(mocks.api.workspaceGiveUp).toHaveBeenCalledExactlyOnceWith([{ kind: "hosts", id: "a", hash: "hash-a" }]);
+    expect(mocks.api.workspaceTransfer).toHaveBeenLastCalledWith({ kinds: ["hosts"], useServer: [{ kind: "hosts", id: "b", hash: "hash-b" }] });
+    expect(dialog().querySelectorAll("li")).toHaveLength(1);
+    expect(text()).toContain("host c");
+  });
+
+  it("gives up only what is ticked, and the wide tick covers only the list it names", async () => {
+    const item = (id: string, more = {}) => ({ kind: "credentials", id, hash: `h-${id}`, name: `key ${id}`, bytes: 5, state: "open", ...more });
+    mocks.api.workspaceItems.mockResolvedValueOnce({ items: [item("1", { unavailable: "secret" }), item("2", { unavailable: "locked" }), item("3")], next: "3" }).mockResolvedValue({ items: [item("4", { unavailable: "damaged" })] });
+    mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 2, changed: 0 });
+    await open();
+    click(dialog().querySelector('[aria-label="Give up items: Credentials"]')!);
+    await advance();
+    expect(dialog().querySelectorAll("input:checked")).toHaveLength(0);
+    expect(text()).toContain("After it is unlocked");
+    await tick("that cannot be copied or saved (2)");
+    await press("Show more");
+    expect(mocks.api.workspaceItems).toHaveBeenLastCalledWith({ kind: "credentials", onlyOpen: true, after: "3" });
+    await press("Give up (2)");
+    expect(mocks.api.workspaceGiveUp).toHaveBeenCalledExactlyOnceWith([{ kind: "credentials", id: "1", hash: "h-1" }, { kind: "credentials", id: "2", hash: "h-2" }]);
+    expect(text()).toContain("Given up: 2. Nothing is deleted yet.");
+  });
+
+  it("says that the file is not encrypted and where it goes, and finishes it after the window is closed", async () => {
+    const run = deferred<unknown>();
+    mocks.api.workspaceExport.mockReturnValue(run.promise);
+    await open();
+    await press("Save to a file (3)…");
+    expect(text()).toContain("The file is not encrypted.");
+    expect(text()).toContain("synchronized with a cloud");
+    await press("Save without encryption…");
+    expect(mocks.api.workspaceExport).toHaveBeenCalledExactlyOnceWith({ path: "/home/me/data.zip" });
+    view!.unmount();
+    view = undefined;
+    run.resolve({ path: "/home/me/data.zip", exported: 3, bytes: 2048 });
+    await advance();
+    expect(mocks.finish).toHaveBeenCalledOnce();
+    expect(mocks.toast.mock.calls[0][1]).toContain("/home/me/data.zip");
+  });
+
+  it("does not export when no place was chosen, and names the place of a phone", async () => {
+    mocks.mobile = true;
+    mocks.savePath.mockResolvedValue(null);
+    await open();
+    await press("Save to a file (3)…");
+    expect(text()).toContain("Files app");
+    await press("Save without encryption…");
+    expect(mocks.api.workspaceExport).not.toHaveBeenCalled();
+  });
+});
+
+describe("the deletion", () => {
+  it("shows the counts, needs the ticks and the password, and repeats what was shown", async () => {
+    mocks.api.workspaceDelete.mockResolvedValue({ state: "deleting", total: 9, deleted: 0, left: 0 });
+    mocks.api.workspaceInventory.mockResolvedValue(READY);
+    await open();
+    await press("Delete from the server…");
+    for (const part of ["Deleted from the server: 9", "copied into the encrypted account: 4", "only in the file you saved: 3", "no copy: 2", "Credentials: 1", "Records of AI actions"]) expect(text()).toContain(part);
+    expect(button(DELETE)!.disabled).toBe(true);
+    await tick("I still have the saved file");
+    await tick("Delete the data for good, also what has no copy (2).");
+    expect(button(DELETE)!.title).toContain("password");
+    setInputValue(passwordField(), "secret");
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "deleting", total: 9, deleted: 0, left: 0 });
+    await press(DELETE);
+    expect(mocks.api.workspaceDelete).toHaveBeenCalledExactlyOnceWith({ digest: "d2", deletable: 9, lost: 2, password: "secret" });
+    expect(text()).toContain("cannot be stopped here");
+    expect(button("Stop")).toBeUndefined();
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "done", total: 9, deleted: 8, left: 1 });
+    await advance(1500);
+    expect(text()).toContain("8 of 9");
+    expect(text()).toContain("after you confirmed: 1");
+  });
+
+  it("ignores a press within the first second of the question", async () => {
+    await toConfirm();
+    await press("Back");
+    await press("Delete from the server…");
+    await tick("I still have the saved file");
+    await tick("Delete the data for good, also what has no copy (2).");
+    setInputValue(passwordField(), "secret");
+    clickButton(dialog(), DELETE);
+    await advance();
+    expect(mocks.api.workspaceDelete).not.toHaveBeenCalled();
+  });
+
+  it("shows changed numbers again and never confirms them by itself", async () => {
+    mocks.api.workspaceDelete.mockResolvedValue({ ...idle, problem: problem("workspace_changed", "It changed.") });
+    await toConfirm();
+    mocks.api.workspaceInventory.mockResolvedValue(OPEN);
+    await press(DELETE);
+    expect(mocks.api.workspaceDelete).toHaveBeenCalledOnce();
+    expect(text()).toContain("It changed.");
+    expect(button("Delete from the server…")!.disabled).toBe(true);
+  });
+
+  it.each(["wrong_password", "workspace_in_use"])("keeps the question open after %s, without the password", async (reason) => {
+    mocks.api.workspaceDelete.mockResolvedValue({ ...idle, problem: problem(reason, "Refused.") });
+    await toConfirm();
+    await press(DELETE);
+    expect(text()).toContain("Refused.");
+    expect(passwordField().value).toBe("");
+    expect(button(DELETE)!.disabled).toBe(true);
+  });
+
+  it("shows a deletion that already runs", async () => {
+    mocks.api.workspaceDelete.mockResolvedValue({ ...idle, problem: problem("workspace_deleting") });
+    await toConfirm();
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "deleting", total: 9, deleted: 5, left: 0 });
+    await press(DELETE);
+    expect(text()).toContain("5 of 9");
+  });
+
+  it("does not claim an outcome after a lost answer", async () => {
+    mocks.api.workspaceDelete.mockResolvedValue({ ...idle, problem: problem("offline", "No connection.") });
+    await toConfirm();
+    mocks.api.workspaceStatus.mockResolvedValue({ ...idle, problem: problem("offline", "No connection.") });
+    await press(DELETE);
+    expect(text()).toContain("It is not known whether the deletion has started.");
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "deleting", total: 9, deleted: 1, left: 0 });
+    await press("Ask the server again");
+    expect(text()).toContain("1 of 9");
+  });
+
+  it("says that nothing was started when the server knows of no deletion", async () => {
+    mocks.api.workspaceDelete.mockRejectedValue(new Error("lost"));
+    await toConfirm();
+    await press(DELETE);
+    expect(text()).toContain("The server has not started to delete anything.");
+  });
+
+  it("goes on after a restart, and does not call a called-off deletion done", async () => {
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "deleting", total: 9, deleted: 2, left: 0 });
+    await open();
+    expect(text()).toContain("2 of 9");
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "deleting", total: 0, deleted: 0, left: 0, problem: problem("offline", "No connection.") });
+    await advance(1500);
+    expect(text()).toContain("No connection.");
+    expect(text()).toContain("goes on by itself");
+    mocks.api.workspaceStatus.mockResolvedValue(idle);
+    await advance(1500);
+    expect(text()).toContain("ended before everything was deleted");
+  });
+
+  it.each([["not_encrypted", "Encryption was turned off for this account"], ["not_member", "Removed."]])("explains %s and offers no deletion", async (reason, expected) => {
+    mocks.api.workspaceInventory.mockResolvedValue({ digest: "", entries: [], deletable: 0, lost: 0, open: 0, problem: problem(reason, "Removed.") });
+    await open();
+    expect(text()).toContain(expected);
+    expect(button("Delete from the server…")).toBeUndefined();
+    expect(button("Check again")).toBeDefined();
+  });
+});
+
+describe("the entry in the settings", () => {
+  const show = async (more = {}) => {
+    view = mountWithClient(createElement(ServerDataSection, { paused: false, ending: false, onOpen: onClose, ...more }));
+    await advance();
+  };
+
+  it("stays usable when the server does not answer", async () => {
+    mocks.api.workspaceStatus.mockRejectedValue(new Error("unsupported"));
+    await show();
+    clickButton(document.body, "Look at the data on the server…");
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("follows a deletion that runs, and names what came later", async () => {
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "deleting", total: 9, deleted: 3, left: 0 });
+    await show();
+    expect(text()).toContain("3 of 9");
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "done", total: 9, deleted: 7, left: 2 });
+    await advance(5000);
+    expect(text()).toContain("still there: 2");
+  });
+
+  it("says why it is closed while encryption is being turned off", async () => {
+    await show({ ending: true });
+    const found = [...document.querySelectorAll("button")].find((item) => item.textContent === "Look at the data on the server…")!;
+    expect(found.disabled).toBe(true);
+    expect(found.title).toContain("being turned off");
+  });
+});

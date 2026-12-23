@@ -193,3 +193,17 @@
 .nx-e2ee-progress:not([value]) {
   opacity: 0.6;
 }
+
+.nx-e2ee-data {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+.nx-e2ee-data-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}

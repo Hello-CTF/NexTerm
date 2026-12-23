@@ -46,7 +46,7 @@ function About() {
       </div>
       <Notice tone="warning">{t("If you lose the account key and all your devices, your data is gone. Nobody can restore it, not even whoever runs the server.")}</Notice>
       <p>{t("This is a preview. It has not been reviewed by outside cryptography experts yet. Try it with a test account first.")}</p>
-      <p>{t("What you created in the browser, such as hosts, conversations and recordings, stays on the server in readable form for now. NexTerm cannot delete it yet.")}</p>
+      <p>{t("What you created in the browser, such as hosts, conversations and recordings, stays on the server in readable form at first. After the switch you can copy or save it and then have most of it deleted.")}</p>
       <p>{t("Copies made before the switch can stay readable: backups and logs of the server, what AI providers received, and data on other devices. After the switch, change important passwords and keys.")}</p>
       <p className="nx-hint">{t("At the switch all other sign-ins of the account end, and so do its MCP tokens and preview links. Every other device then needs your approval.")}</p>
     </>
@@ -57,12 +57,14 @@ function About() {
  * Turns encryption on: explain, check, show and confirm the account key, ask for the password, copy, switch. Until the
  * switch the account stays an ordinary one and syncs as before.
  */
-export function EnableDialog({ account, onRefused, onForget, onClose }: {
+export function EnableDialog({ account, onRefused, onForget, onServerData, onClose }: {
   account: string;
   /** The server does not allow it for a reason that stays. */
   onRefused: (text: string) => void;
   /** The user no longer has the account key of the given up attempt. */
   onForget: () => void;
+  /** Offered once, at the end: the readable data the server still holds. */
+  onServerData: () => void;
   onClose: () => void;
 }) {
   const [step, setStep] = useState<Step>("about");
@@ -334,7 +336,12 @@ export function EnableDialog({ account, onRefused, onForget, onClose }: {
       case "watch":
         return <button type="button" className="nx-btn nx-btn-outline" onClick={guarded(() => void stop())} {...disabledReasonProps(!stopping && !atSwitch, stopping ? t("Stopping…") : t("The switch itself cannot be stopped."))}>{stopping ? t("Stopping…") : t("Stop")}</button>;
       default:
-        return <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button>;
+        return (
+          <>
+            <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button>
+            <button type="button" className="nx-btn nx-btn-ghost" onClick={guarded(onServerData)}>{t("Look at the data on the server…")}</button>
+          </>
+        );
     }
   };
 
@@ -434,7 +441,7 @@ export function EnableDialog({ account, onRefused, onForget, onClose }: {
           {result && <CopiedCounts result={result} />}
           <p>{t("On each of your other devices, sign in again and choose \"Get this device approved\". Then approve it here.")}</p>
           <p>{t("Copies made before the switch can still be readable: backups and logs of the server, what AI providers received, and data on other devices. Change important passwords and keys now.")}</p>
-          <p className="nx-hint">{t("What you created in the browser before stays on the server in readable form for now. NexTerm cannot delete it yet.")}</p>
+          <p className="nx-hint">{t("If you used the browser before, that data is still on the server in readable form. You can look at it now, or at any time later in the settings under \"Data from the browser\".")}</p>
         </>
       )}
     </E2eeDialog>

@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => {
   const names = [
     "devices", "requests", "pairPoll", "enableCheck", "enableRetired", "enablePrepare", "enableConfirmKey", "enableStart", "enableCancel", "disableCheck",
     "disablePrepare", "disableStart", "disableCancel", "switchStatus", "switchResume", "switchGiveUp", "acceptRestored", "confirmDisabled", "confirmOrdinary",
-    "forget", "forgetEverywhere", "rejoin",
+    "forget", "forgetEverywhere", "rejoin", "workspaceStatus", "workspaceInventory",
   ] as const;
   return {
     api: Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>,
@@ -137,7 +137,7 @@ describe("turning encryption on", () => {
     await mountCard(undefined);
     expect(document.querySelector('[data-encryption="off"]')!.textContent).toContain("Preview feature");
     await press("Turn on end-to-end encryption…");
-    for (const part of ["your data is gone", "test account", "outside cryptography experts", "stays on the server in readable form", "MCP tokens", "Copies made before the switch"]) expect(text()).toContain(part);
+    for (const part of ["your data is gone", "test account", "outside cryptography experts", "stays on the server in readable form at first", "MCP tokens", "Copies made before the switch"]) expect(text()).toContain(part);
     expect(mocks.api.enableCheck).not.toHaveBeenCalled();
   });
 
@@ -154,6 +154,10 @@ describe("turning encryption on", () => {
     expect(mocks.api.enableStart).toHaveBeenCalledExactlyOnceWith({ password: "secret", giveUp: [] });
     expect(text()).toContain("End-to-end encryption is on.");
     expect(text()).toContain("Change important passwords and keys now.");
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "", total: 0, deleted: 0, left: 0 });
+    mocks.api.workspaceInventory.mockResolvedValue({ digest: "d", entries: [], deletable: 0, lost: 0, open: 0 });
+    await press("Look at the data on the server…");
+    expect(text()).toContain("There is nothing left that can be deleted here.");
   });
 
   it("shows no second key while the confirmed one is stored", async () => {
