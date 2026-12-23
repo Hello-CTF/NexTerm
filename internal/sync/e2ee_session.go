@@ -94,7 +94,7 @@ func (e *Engine) openEncrypted(ctx context.Context, config RemoteConfig, client 
 		return nil, nil
 	}
 	if !e.native {
-		return nil, account.ErrE2EEAccount
+		return nil, account.ErrE2EEAccountBrowser
 	}
 	a := &encryptedAccount{engine: e, client: client, userID: userID, link: e2eeLink(config), secret: make([]byte, 32), excepted: records.excepted(e2eeLink(config), userID)}
 	if _, err := rand.Read(a.secret); err != nil {

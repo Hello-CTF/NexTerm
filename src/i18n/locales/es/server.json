@@ -2968,6 +2968,7 @@
   "This account is end-to-end encrypted and needs NexTerm 2.1 or newer. Update NexTerm on this device.": "Esta cuenta está cifrada de extremo a extremo y requiere NexTerm 2.1 o posterior. Actualiza NexTerm en este dispositivo.",
   "This account is end-to-end encrypted and this device has not been approved yet. The data on this device is kept.": "Esta cuenta está cifrada de extremo a extremo y este dispositivo aún no se ha aprobado. Los datos de este dispositivo se conservan.",
   "This account is end-to-end encrypted, but the server says that it is not. Sync has stopped.": "Esta cuenta está cifrada de extremo a extremo, pero el servidor indica que no lo está. La sincronización se ha detenido.",
+  "This account is end-to-end encrypted, so a browser cannot open its data. Use the NexTerm app instead.": "Esta cuenta está cifrada de extremo a extremo, por lo que un navegador no puede abrir sus datos. Usa la aplicación NexTerm en su lugar.",
   "This account is managed by the platform the server runs on and has no password of its own, so it cannot use end-to-end encryption.": "Esta cuenta la gestiona la plataforma en la que se ejecuta el servidor y no tiene contraseña propia, por lo que no puede usar el cifrado de extremo a extremo.",
   "This account is not end-to-end encrypted.": "Esta cuenta no está cifrada de extremo a extremo.",
   "This approval request has expired or does not exist. Start again on the new device.": "Esta solicitud de aprobación ha caducado o no existe. Empieza de nuevo en el dispositivo nuevo.",

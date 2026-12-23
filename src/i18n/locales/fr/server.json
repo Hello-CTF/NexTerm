@@ -2968,6 +2968,7 @@
   "This account is end-to-end encrypted and needs NexTerm 2.1 or newer. Update NexTerm on this device.": "Ce compte est chiffré de bout en bout et nécessite NexTerm 2.1 ou une version plus récente. Mettez NexTerm à jour sur cet appareil.",
   "This account is end-to-end encrypted and this device has not been approved yet. The data on this device is kept.": "Ce compte est chiffré de bout en bout et cet appareil n'a pas encore été approuvé. Les données de cet appareil sont conservées.",
   "This account is end-to-end encrypted, but the server says that it is not. Sync has stopped.": "Ce compte est chiffré de bout en bout, mais le serveur affirme le contraire. La synchronisation est arrêtée.",
+  "This account is end-to-end encrypted, so a browser cannot open its data. Use the NexTerm app instead.": "Ce compte est chiffré de bout en bout : un navigateur ne peut donc pas ouvrir ses données. Utilisez plutôt l'application NexTerm.",
   "This account is managed by the platform the server runs on and has no password of its own, so it cannot use end-to-end encryption.": "Ce compte est géré par la plateforme sur laquelle le serveur s'exécute et n'a pas de mot de passe propre ; il ne peut donc pas utiliser le chiffrement de bout en bout.",
   "This account is not end-to-end encrypted.": "Ce compte n'est pas chiffré de bout en bout.",
   "This approval request has expired or does not exist. Start again on the new device.": "Cette demande d'approbation a expiré ou n'existe pas. Recommencez sur le nouvel appareil.",

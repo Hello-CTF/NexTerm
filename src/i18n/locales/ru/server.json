@@ -2968,6 +2968,7 @@
   "This account is end-to-end encrypted and needs NexTerm 2.1 or newer. Update NexTerm on this device.": "Эта учётная запись защищена сквозным шифрованием и требует NexTerm 2.1 или новее. Обновите NexTerm на этом устройстве.",
   "This account is end-to-end encrypted and this device has not been approved yet. The data on this device is kept.": "Эта учётная запись защищена сквозным шифрованием, а это устройство ещё не одобрено. Данные на этом устройстве сохранены.",
   "This account is end-to-end encrypted, but the server says that it is not. Sync has stopped.": "Эта учётная запись защищена сквозным шифрованием, но сервер сообщает, что это не так. Синхронизация остановлена.",
+  "This account is end-to-end encrypted, so a browser cannot open its data. Use the NexTerm app instead.": "Эта учётная запись защищена сквозным шифрованием, поэтому браузер не может открыть её данные. Используйте приложение NexTerm.",
   "This account is managed by the platform the server runs on and has no password of its own, so it cannot use end-to-end encryption.": "Этой учётной записью управляет платформа, на которой работает сервер, и собственного пароля у неё нет, поэтому сквозное шифрование для неё недоступно.",
   "This account is not end-to-end encrypted.": "Для этой учётной записи сквозное шифрование не включено.",
   "This approval request has expired or does not exist. Start again on the new device.": "Этот запрос на одобрение истёк или не существует. Начните заново на новом устройстве.",

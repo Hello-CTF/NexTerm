@@ -127,9 +127,20 @@ func (s *Server) refuseE2EELogin(r *http.Request, userID string) error {
 		return err
 	}
 	if mode.Encrypted() {
-		return account.ErrE2EEAccount
+		return forClient(r, account.ErrE2EEAccount)
 	}
 	return nil
+}
+
+// forClient chooses the text of ErrE2EEAccount: a page of an older version that is still open in a browser is not helped
+// by an update of this device. It decides about nothing else, so what the request says about itself is enough.
+func forClient(r *http.Request, err error) error {
+	client := strings.ToLower(strings.TrimSpace(r.Header.Get("X-NexTerm-Client")))
+	browser := client == "browser" || client == "mobile" || client == "" && strings.HasPrefix(r.UserAgent(), "Mozilla/")
+	if browser && errors.Is(err, account.ErrE2EEAccount) {
+		return account.ErrE2EEAccountBrowser
+	}
+	return err
 }
 
 func loginErrorResult(err error) string {

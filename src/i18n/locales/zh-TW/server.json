@@ -2968,6 +2968,7 @@
   "This account is end-to-end encrypted and needs NexTerm 2.1 or newer. Update NexTerm on this device.": "此帳號已開啟端對端加密，需要 NexTerm 2.1 或更新版本。請在此裝置上更新 NexTerm。",
   "This account is end-to-end encrypted and this device has not been approved yet. The data on this device is kept.": "此帳號已開啟端對端加密，此裝置尚未獲得核准。此裝置上的資料均已保留。",
   "This account is end-to-end encrypted, but the server says that it is not. Sync has stopped.": "此帳號已開啟端對端加密，但伺服器聲稱未開啟。同步已停止。",
+  "This account is end-to-end encrypted, so a browser cannot open its data. Use the NexTerm app instead.": "此帳號已開啟端對端加密，瀏覽器無法開啟其中的資料，請改用 NexTerm 應用程式。",
   "This account is managed by the platform the server runs on and has no password of its own, so it cannot use end-to-end encryption.": "此帳號由伺服器所在的平台管理，沒有自己的密碼，因此無法使用端對端加密。",
   "This account is not end-to-end encrypted.": "此帳號未開啟端對端加密。",
   "This approval request has expired or does not exist. Start again on the new device.": "此核准要求已過期或不存在。請在新裝置上重新開始。",

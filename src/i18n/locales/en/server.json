@@ -2968,6 +2968,7 @@
   "This account is end-to-end encrypted and needs NexTerm 2.1 or newer. Update NexTerm on this device.": "This account is end-to-end encrypted and needs NexTerm 2.1 or newer. Update NexTerm on this device.",
   "This account is end-to-end encrypted and this device has not been approved yet. The data on this device is kept.": "This account is end-to-end encrypted and this device has not been approved yet. The data on this device is kept.",
   "This account is end-to-end encrypted, but the server says that it is not. Sync has stopped.": "This account is end-to-end encrypted, but the server says that it is not. Sync has stopped.",
+  "This account is end-to-end encrypted, so a browser cannot open its data. Use the NexTerm app instead.": "This account is end-to-end encrypted, so a browser cannot open its data. Use the NexTerm app instead.",
   "This account is managed by the platform the server runs on and has no password of its own, so it cannot use end-to-end encryption.": "This account is managed by the platform the server runs on and has no password of its own, so it cannot use end-to-end encryption.",
   "This account is not end-to-end encrypted.": "This account is not end-to-end encrypted.",
   "This approval request has expired or does not exist. Start again on the new device.": "This approval request has expired or does not exist. Start again on the new device.",

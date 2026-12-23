@@ -2968,6 +2968,7 @@
   "This account is end-to-end encrypted and needs NexTerm 2.1 or newer. Update NexTerm on this device.": "이 계정은 종단 간 암호화되어 있어 NexTerm 2.1 이상이 필요합니다. 이 장치의 NexTerm을 업데이트하세요.",
   "This account is end-to-end encrypted and this device has not been approved yet. The data on this device is kept.": "이 계정은 종단 간 암호화되어 있으며 이 장치는 아직 승인되지 않았습니다. 이 장치의 데이터는 유지됩니다.",
   "This account is end-to-end encrypted, but the server says that it is not. Sync has stopped.": "이 계정은 종단 간 암호화되어 있지만 서버는 그렇지 않다고 응답했습니다. 동기화가 중지되었습니다.",
+  "This account is end-to-end encrypted, so a browser cannot open its data. Use the NexTerm app instead.": "이 계정은 종단 간 암호화되어 있어 브라우저에서 데이터를 열 수 없습니다. 대신 NexTerm 앱을 사용하세요.",
   "This account is managed by the platform the server runs on and has no password of its own, so it cannot use end-to-end encryption.": "이 계정은 서버가 실행되는 플랫폼에서 관리하며 자체 비밀번호가 없으므로 종단 간 암호화를 사용할 수 없습니다.",
   "This account is not end-to-end encrypted.": "이 계정은 종단 간 암호화되어 있지 않습니다.",
   "This approval request has expired or does not exist. Start again on the new device.": "이 승인 요청은 만료되었거나 존재하지 않습니다. 새 장치에서 다시 시작하세요.",

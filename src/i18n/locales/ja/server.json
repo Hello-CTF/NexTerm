@@ -2968,6 +2968,7 @@
   "This account is end-to-end encrypted and needs NexTerm 2.1 or newer. Update NexTerm on this device.": "このアカウントはエンドツーエンドで暗号化されており、NexTerm 2.1 以降が必要です。このデバイスの NexTerm を更新してください。",
   "This account is end-to-end encrypted and this device has not been approved yet. The data on this device is kept.": "このアカウントはエンドツーエンドで暗号化されており、このデバイスはまだ承認されていません。このデバイスのデータは保持されています。",
   "This account is end-to-end encrypted, but the server says that it is not. Sync has stopped.": "このアカウントはエンドツーエンドで暗号化されていますが、サーバーは暗号化されていないと応答しました。同期は停止しました。",
+  "This account is end-to-end encrypted, so a browser cannot open its data. Use the NexTerm app instead.": "このアカウントはエンドツーエンドで暗号化されているため、ブラウザーではデータを開けません。代わりに NexTerm アプリを使用してください。",
   "This account is managed by the platform the server runs on and has no password of its own, so it cannot use end-to-end encryption.": "このアカウントはサーバーが動作するプラットフォームによって管理され、固有のパスワードがないため、エンドツーエンド暗号化を使用できません。",
   "This account is not end-to-end encrypted.": "このアカウントはエンドツーエンドで暗号化されていません。",
   "This approval request has expired or does not exist. Start again on the new device.": "この承認リクエストは期限切れか、存在しません。新しいデバイスでやり直してください。",
