@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm/clause"
 )
@@ -771,6 +772,16 @@ func TestReferencesOfGroupsInACycleSettle(t *testing.T) {
 	if pushed != 0 {
 		t.Fatalf("still %d pushes", pushed)
 	}
+	// It is settled for good, not only until the pause between two answers is over.
+	for _, device := range []*testDevice{w.author, other} {
+		for id, answers := range device.engine.keptReferences {
+			answers.last = answers.last.Add(-keptReferencePause)
+			device.engine.keptReferences[id] = answers
+		}
+	}
+	if pushed := w.sync(t, w.author).Pushed + w.sync(t, other).Pushed; pushed != 0 {
+		t.Fatalf("%d pushes after the pause", pushed)
+	}
 }
 
 // The database was used by an older release for a while: the user chose another group and credential there, and the
@@ -848,5 +859,116 @@ func TestReferencesAreGivenBackWithANewerTime(t *testing.T) {
 	}
 	if len(rows) != 2*referenceCount+1 {
 		t.Fatalf("%d objects", len(rows))
+	}
+}
+
+// What a device sends while it waits for a target names the target, so nobody depends on a later correction.
+func TestReferencesThatWaitAreSent(t *testing.T) {
+	ctx := context.Background()
+	w := newReferenceWorld(t)
+	w.fill(t)
+	child := ids.New()
+	putDeviceGroup(t, w.author, child, &w.group, "child", 100)
+	if err := w.author.db.GORM().Exec("UPDATE asset_group SET default_auth_kind = 'password', default_cred_id = ? WHERE id = ?", w.credential, child).Error; err != nil {
+		t.Fatal(err)
+	}
+	w.sync(t, w.author)
+	w.hold(t, w.group, w.credential)
+	device := newTestDevice(t)
+	w.sync(t, device)
+	for table, id := range map[string]string{"asset": w.hosts[0], "snippet": w.snippets[0], "asset_group": child} {
+		if err := device.db.GORM().Exec("UPDATE "+table+" SET name = 'edited', updated_at = 200 WHERE id = ?", id).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if report := w.sync(t, device); report.Pushed != 3 {
+		t.Fatalf("pushed %d objects", report.Pushed)
+	}
+	dek := mustDEK(t, w.server, "alice", "alice-pw-123")
+	for id, want := range map[string][]string{w.hosts[0]: {w.group, w.credential}, w.snippets[0]: {w.group}, child: {w.group, w.credential}} {
+		var row store.UserSyncObject
+		if err := w.server.db.GORM().Where("id = ?", id).First(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		kind, plaintext, err := tryOpenObject(dek, row.Blob, id)
+		if err != nil || !strings.Contains(string(plaintext), "edited") {
+			t.Fatalf("%s: %s, %v", kind, plaintext, err)
+		}
+		for _, target := range want {
+			if !strings.Contains(string(plaintext), target) {
+				t.Errorf("%s was sent without %s: %s", kind, target, plaintext)
+			}
+		}
+	}
+	if _, err := device.db.GroupGet(ctx, w.group); !isNotFound(err) {
+		t.Fatalf("the test expects the group to be missing: %v", err)
+	}
+}
+
+// A reference to a target that was deleted after the object changed is over. An older deletion says nothing about it.
+func TestReferencesEndOnlyWithALaterDeletion(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	group, credential := ids.New(), ids.New()
+	if err := device.engine.syncTombstonePut(ctx, group, KindGroup, 500); err != nil {
+		t.Fatal(err)
+	}
+	if err := device.db.GORM().Create(&store.CredentialTombstone{ID: credential, OwnerID: ipc.OwnerID(ctx), DeletedAt: 500}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for revision, ended := range map[int64]bool{100: true, 500: true, 600: false} {
+		for name, target := range map[string]reference{
+			"group":      must(device.engine.arrivedGroup(ctx, &group, revision)),
+			"credential": must(device.engine.arrivedCredential(ctx, &credential, revision)),
+		} {
+			if (target.pending == nil) != ended || (target.deletedAt == 500) != ended {
+				t.Errorf("%s of an object from %d = %+v", name, revision, target)
+			}
+		}
+	}
+}
+
+// Somebody can edit the object between the look at its references and the write.
+func TestReferencesAreFilledOnlyIntoTheSameVersion(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	group, host := ids.New(), ids.New()
+	putDeviceAsset(t, device, store.AssetRow{ID: host, PendingGroupID: &group, Kind: "ssh", Name: "host", CreatedAt: 100, UpdatedAt: 100})
+	visited := false
+	if err := device.engine.eachPendingReference(ctx, func(_, _ string, _ map[string]reference, row pendingRow) error {
+		visited = true
+		if err := device.db.GORM().Exec("UPDATE asset SET updated_at = 200 WHERE id = ?", host).Error; err != nil {
+			return err
+		}
+		if changed, err := row.update(map[string]any{"pending_group_id": nil}); err != nil || changed {
+			t.Errorf("changed = %v, %v", changed, err)
+		}
+		return nil
+	}); err != nil || !visited {
+		t.Fatal(visited, err)
+	}
+	if row, err := device.db.AssetGet(ctx, host); err != nil || !sameReference(row.PendingGroupID, &group) {
+		t.Fatalf("%+v, %v", row, err)
+	}
+}
+
+// What the user chooses for a group ends the wait for the old target, so it does not come back when the choice is
+// taken back.
+func TestReferencesOfGroupsFollowTheUser(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	missing, group, parent, credential := ids.New(), ids.New(), ids.New(), ids.New()
+	putDeviceGroup(t, device, parent, nil, "parent", 100)
+	putDeviceGroup(t, device, group, nil, "child", 100)
+	putDeviceCredential(t, device, credential, "root", "s3cret", 100)
+	if err := device.db.GORM().Exec("UPDATE asset_group SET pending_parent_id = ?, pending_default_cred_id = ? WHERE id = ?", missing, missing, group).Error; err != nil {
+		t.Fatal(err)
+	}
+	patch := store.GroupPatch{ParentID: store.Optional[string]{Set: true, Value: &parent}, Defaults: &store.GroupDefaults{AuthKind: "password", CredID: credential}}
+	if _, err := device.db.GroupUpdate(ctx, group, patch); err != nil {
+		t.Fatal(err)
+	}
+	if row, err := device.db.GroupGet(ctx, group); err != nil || !sameReference(row.ParentID, &parent) || !sameReference(row.DefaultCredID, &credential) || row.PendingParentID != nil || row.PendingDefaultCredID != nil {
+		t.Fatalf("%+v, %v", row, err)
 	}
 }
