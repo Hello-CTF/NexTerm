@@ -38,7 +38,8 @@ type Object struct {
 	Content []byte
 }
 
-// WireID hides an object id from the server. It stays the same for the life of the log, across epochs.
+// WireID hides an object id from the server. It stays the same for the life of the log, across epochs, because a new id
+// key would mean uploading every object again. A removed device can therefore still recognize ids it guesses.
 func (k *Keyring) WireID(id string) string {
 	mac := hmac.New(sha256.New, derive(k.idKey[:], labelWireID, k.tag[:]))
 	mac.Write([]byte(id))
@@ -77,14 +78,16 @@ func (k *Keyring) Seal(o Object) (wireID string, blob []byte, err error) {
 	return wireID, slices.Concat(header.buf, sealBox(key, inner.buf, k.objectAAD(header.buf, wireID))), nil
 }
 
-// ObjectEpoch reads the epoch of a sealed object without opening it.
+// ObjectEpoch reads the epoch of a sealed object without opening it. A blob sealed before a device was removed must be
+// sealed again instead of uploaded, or the removed device could read it.
 func ObjectEpoch(blob []byte) (uint32, error) {
 	r := newReader(blob, magicObject)
 	epoch := r.u32()
 	return epoch, r.err
 }
 
-// Open decrypts an object that the server returned under wireID.
+// Open decrypts an object that the server returned under wireID. The caller must have compared the blob's hash with the
+// verified manifest's list: a removed device still has the keys of older epochs and can make blobs that open.
 func (k *Keyring) Open(wireID string, blob []byte) (Object, error) {
 	epoch, err := ObjectEpoch(blob)
 	if err != nil {

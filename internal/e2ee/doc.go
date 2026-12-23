@@ -13,5 +13,9 @@
 //     account key cannot be handed a log that somebody else made up.
 //   - The manifest lists the objects of the account and is signed by a member of the current epoch.
 //
+// Known limits: a removed device, or the holder of a replaced account key, that also sees the server's data can test
+// guesses of object ids, although not read contents. A device that only has the typed account key cannot tell that the
+// log it is shown is not the latest. See State.MatchesAccountKey.
+//
 // Every format starts with a magic value and a suite byte. All decoders accept only the exact bytes the encoder writes.
 package e2ee
