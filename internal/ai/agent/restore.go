@@ -48,6 +48,10 @@ func (r *Runner) RecoverRuns(ctx context.Context) error {
 	}
 	var recoverErrs []error
 	for _, row := range active {
+		if r.refuseOwner(ctx, row.OwnerID) != nil {
+			// A closed account's run stays exactly as it is.
+			continue
+		}
 		if err := r.recoverRun(ctx, row, byID[row.ID]); err != nil {
 			recoverErrs = append(recoverErrs, err)
 		}

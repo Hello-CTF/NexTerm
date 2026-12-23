@@ -27,6 +27,8 @@ var (
 	// still had a task running or waiting for confirmation. It is recorded
 	// and reported but does not count as a failure.
 	ErrRunSkipped = msg.New("The conversation still has a task running or awaiting confirmation; this scheduled run was skipped")
+	// ErrOwnerStopped ends a run because StopOwner closed its account. Like a skip it is not a failure.
+	ErrOwnerStopped = msg.New("Stopped because this server no longer runs tasks for the account")
 )
 
 // ErrOpenJobUnattributed marks Open-mode jobs disabled after switching to
@@ -130,6 +132,8 @@ type Job struct {
 	ForeignDevice bool `json:"foreignDevice,omitempty"`
 	// WaitingForSync marks a job that does not run until the account has confirmed that it still belongs to this device.
 	WaitingForSync bool `json:"waitingForSync,omitempty"`
+	// ClosedReason says why the server does not run the jobs of this account at all; empty when it does.
+	ClosedReason string `json:"closedReason,omitempty"`
 	// ConfigUpdatedAt moves when the configuration changes; run bookkeeping leaves it alone.
 	ConfigUpdatedAt time.Time `json:"configUpdatedAt,omitzero"`
 }
@@ -188,4 +192,7 @@ type Options struct {
 	// MayRun reports whether this device may run the job's occurrence due at dueAt; nil allows every job. A refused
 	// job stays due and is asked about again at the next poll. It must return at once.
 	MayRun func(ctx context.Context, job Job, dueAt time.Time) bool
+	// OwnerClosed reports whether the job's account is closed on this server. Its jobs neither run nor change, not
+	// even an abandoned run is settled, until the account is open again; nil means no account is ever closed.
+	OwnerClosed func(ctx context.Context, ownerID string) bool
 }

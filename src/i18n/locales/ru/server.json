@@ -1594,6 +1594,7 @@
   "Status rule %s: host %s still has not arrived after %d sync rounds, so the rule was skipped. Save the rule again after the host syncs.": "Правило состояния %s: хост %s не появился после %d циклов синхронизации, правило пропущено; после синхронизации хоста сохраните правило заново",
   "Status rules": "Правила состояния",
   "Stop the runtime of this rule before editing it": "Сначала остановите выполнение этого правила, затем редактируйте его",
+  "Stopped because this server no longer runs tasks for the account": "Остановлено, так как этот сервер больше не выполняет задачи для учётной записи",
   "Stopped this turn": "Этот ход остановлен",
   "Streaming is temporarily unavailable": "Потоковая передача временно недоступна",
   "Subchart values are not resolved: the release's global values are too large to pass down": "Значения сабчартов не разрешены: глобальные значения релиза слишком велики для передачи",

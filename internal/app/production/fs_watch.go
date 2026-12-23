@@ -174,6 +174,25 @@ func (h *fsWatchHub) remove(runner *fsWatchRunner) {
 	}
 }
 
+// stopOwner ends the runners of one account.
+func (h *fsWatchHub) stopOwner(owner string) {
+	h.mu.Lock()
+	var runners []*fsWatchRunner
+	for key, runner := range h.runners {
+		if key.owner == owner {
+			runners = append(runners, runner)
+			delete(h.runners, key)
+		}
+	}
+	h.mu.Unlock()
+	for _, runner := range runners {
+		runner.stop()
+	}
+	for _, runner := range runners {
+		<-runner.finished
+	}
+}
+
 func (h *fsWatchHub) close() {
 	h.mu.Lock()
 	h.closed = true

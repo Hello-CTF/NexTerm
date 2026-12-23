@@ -852,6 +852,9 @@ func composeAIRuntime(ctx context.Context, services *ProductionServices) error {
 	if services.Sync != nil {
 		cronOptions.MayRun = services.Sync.MayRunCronJob
 	}
+	if services.gate != nil {
+		cronOptions.OwnerClosed = services.gate.closed
+	}
 	cronScheduler, cronExecutor, err := composeCronScheduler(ctx, services, cronOptions)
 	if err != nil {
 		return err
@@ -958,6 +961,7 @@ func composeAIRuntime(ctx context.Context, services *ProductionServices) error {
 		MemoryScope:    productionMemoryScope,
 		MemoryScopeFor: productionMemoryScopeFor(services.desktop),
 		ServerMode:     !services.desktop,
+		RefuseOwner:    services.gate.refuse,
 
 		HITLAssetResolver:        aiRunAssetResolver(services),
 		HITLRequestAssetResolver: aiRunRequestAssetResolver(services),
@@ -995,6 +999,8 @@ func composeAIRuntime(ctx context.Context, services *ProductionServices) error {
 		services.cron.waiting = services.Sync.CronJobWaiting
 	}
 
+	services.cron.gate = services.gate
+
 	services.aiRelease = takeover.InstallSessionHooks(services.Sessions, takeoverManager)
 
 	// The watch service shares the AI runtime's store: executors
@@ -1004,6 +1010,7 @@ func composeAIRuntime(ctx context.Context, services *ProductionServices) error {
 		_ = ipc.Emit(ctx, services.Events, ipc.TopicAINotification, ipc.AINotificationEvent{OwnerID: ipc.OwnerID(ctx), Text: text})
 	}, nil)
 	services.watches = newWatchService(services.Store, services.Sessions, services.Events, nil, waker)
+	services.watches.gate = services.gate
 	return nil
 }
 

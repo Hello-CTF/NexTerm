@@ -73,6 +73,8 @@ const (
 	transcriptItemChunk
 	transcriptItemDrop
 	transcriptItemEnd
+	// transcriptItemFlush closes its written channel once everything queued before it is in the database.
+	transcriptItemFlush
 )
 
 type transcriptDrop struct {
@@ -99,6 +101,7 @@ type transcriptItem struct {
 	cols, rows uint32
 	info       session.TranscriptInfo
 	drop       transcriptDrop
+	written    chan struct{}
 }
 
 // transcriptPeriod is one tab's recording. Its row is written once the
@@ -318,6 +321,24 @@ func (w *transcriptWriter) Shutdown(ctx context.Context) error {
 		if w.keyframer != nil {
 			w.keyframer.close(ctx)
 		}
+		return ctx.Err()
+	}
+}
+
+// flush waits until everything recorded so far is in the database.
+func (w *transcriptWriter) flush(ctx context.Context) error {
+	w.lifecycleMu.Lock()
+	running := w.cancel != nil
+	w.lifecycleMu.Unlock()
+	if !running {
+		return nil
+	}
+	written := make(chan struct{})
+	w.enqueue(ctx, transcriptItem{kind: transcriptItemFlush, written: written})
+	select {
+	case <-written:
+		return nil
+	case <-ctx.Done():
 		return ctx.Err()
 	}
 }
@@ -544,7 +565,7 @@ func (w *transcriptWriter) takeBatch() ([]transcriptItem, bool) {
 			case transcriptItemChunk:
 				w.queuedChunks--
 				w.queuedBytes -= len(item.data)
-			case transcriptItemStart, transcriptItemEnd:
+			case transcriptItemStart, transcriptItemEnd, transcriptItemFlush:
 				w.queuedControls--
 			}
 		}
@@ -613,6 +634,11 @@ func (w *transcriptWriter) flushBatch(periods map[string]*transcriptPeriod, batc
 	}
 	for _, period := range periods {
 		w.flushPending(period)
+	}
+	for _, item := range batch {
+		if item.kind == transcriptItemFlush {
+			close(item.written)
+		}
 	}
 }
 

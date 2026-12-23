@@ -655,6 +655,21 @@ func (m *Manager) Preempt(tabID string) {
 	m.preemptOwnership(tabID, msg.T("Taken back by user"))
 }
 
+// PreemptOwner ends every takeover of the account.
+func (m *Manager) PreemptOwner(ownerID, reason string) {
+	m.mu.Lock()
+	var tabs []string
+	for tabID, owner := range m.owners {
+		if ownerID != "" && owner.ownerID == ownerID {
+			tabs = append(tabs, tabID)
+		}
+	}
+	m.mu.Unlock()
+	for _, tabID := range tabs {
+		m.preemptOwnership(tabID, reason)
+	}
+}
+
 func (m *Manager) preemptOwnership(tabID, reason string) {
 	operation := m.operationLock(tabID)
 	operation.Lock()

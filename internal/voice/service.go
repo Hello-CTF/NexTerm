@@ -239,6 +239,21 @@ func (s *Service) Cancel(owner, id string) error {
 	return nil
 }
 
+// CancelOwner discards every session of owner.
+func (s *Service) CancelOwner(owner string) {
+	s.mu.Lock()
+	var ids []string
+	for id, entry := range s.sessions {
+		if entry.owner == owner {
+			ids = append(ids, id)
+		}
+	}
+	s.mu.Unlock()
+	for _, id := range ids {
+		_ = s.Cancel(owner, id)
+	}
+}
+
 // Active reports how many sessions are open, for tests and diagnostics.
 func (s *Service) Active() int {
 	s.mu.Lock()

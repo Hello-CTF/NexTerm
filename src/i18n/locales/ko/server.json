@@ -1594,6 +1594,7 @@
   "Status rule %s: host %s still has not arrived after %d sync rounds, so the rule was skipped. Save the rule again after the host syncs.": "상태 규칙 %s의 호스트 %s이(가) %d회 동기화 후에도 도착하지 않아 건너뛰었습니다. 호스트가 동기화된 후 해당 규칙을 다시 저장하세요",
   "Status rules": "상태 규칙",
   "Stop the runtime of this rule before editing it": "규칙을 편집하기 전에 먼저 해당 규칙의 런타임을 중지하세요",
+  "Stopped because this server no longer runs tasks for the account": "이 서버에서 더 이상 이 계정의 작업을 실행하지 않으므로 중지되었습니다",
   "Stopped this turn": "이번 턴을 중지했습니다",
   "Streaming is temporarily unavailable": "스트리밍을 일시적으로 사용할 수 없습니다",
   "Subchart values are not resolved: the release's global values are too large to pass down": "서브차트 값이 해석되지 않았습니다: 릴리스의 전역 값이 너무 커서 전달할 수 없습니다",

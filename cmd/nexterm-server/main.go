@@ -480,6 +480,7 @@ func run(args []string) int {
 		AccountCleanup:        application.CleanupAccount,
 		AccountCleanupPrepare: application.PrepareAccountCleanup,
 		AccountPurge:          accountPurgeFor(application.Services.Sessions, accountForwardsFor(application.Services.Forward)),
+		AccountStop:           application.StopOwner,
 		MCP:                   mcpService,
 		Settings:              settings,
 		AuditFunc:             audit,
