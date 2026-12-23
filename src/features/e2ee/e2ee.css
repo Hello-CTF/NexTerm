@@ -202,8 +202,14 @@
   overflow-wrap: anywhere;
 }
 
+/* Two buttons beside the text would leave it a few letters on a phone, so they go below it. */
 .nx-e2ee-data-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px;
+}
+.nx-e2ee-data-row > span {
+  flex: 1 1 200px;
+  min-width: 0;
 }

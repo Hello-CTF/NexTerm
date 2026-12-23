@@ -442,7 +442,7 @@ function Section({ title, hint, entries, onItems, children }: { title: string; h
           ];
           return (
             <li key={entry.kind} className="nx-e2ee-data-row">
-              <span className="min-w-0 flex-1">
+              <span>
                 <span className="text-neutral-200">{labeled(dataKindLabel(entry.kind), String(entry.items))}</span>
                 <span className="nx-hint block">{joinStats(stats)}</span>
                 {(entry.partial ?? []).map((part) => <span key={part} className="nx-hint block">{t("Not copied: {what}", { what: translateMessage(part) })}</span>)}
