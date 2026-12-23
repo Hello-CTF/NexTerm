@@ -91,7 +91,12 @@ func (o *workspaceStore) sources(ctx context.Context, engine *Engine, userID str
 			for _, name := range workspaceSyncKinds[kind.name] {
 				spec, _ := lookupKind(name)
 				if err := spec.collect(collector, ctx, collection); err != nil {
-					return err
+					// A list in a setting that cannot be read must not hide the rest: its items have no source then, so they
+					// stay open. For everything else a failure says nothing about the data.
+					if len(kind.tables) > 0 || len(kind.settings) == 0 {
+						return err
+					}
+					engine.logger.Warn("server data cannot be read for a transfer", "user", userID, "kind", name, "error", err)
 				}
 			}
 			for _, item := range items {
