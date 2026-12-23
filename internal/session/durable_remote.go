@@ -247,6 +247,21 @@ func isPureCancellation(err error) bool {
 	return err == context.Canceled
 }
 
+// helperErrorClass describes a deployment error for the log. The resolver's error text can quote paths and command
+// output of the host, so only what the resolver declares safe is used.
+func helperErrorClass(err error) string {
+	var classified interface{ LogClass() string }
+	if errors.As(err, &classified) {
+		return classified.LogClass()
+	}
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded, base.ErrDisconnected, base.ErrUnsupported, durable.ErrUnavailable} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
+	return fmt.Sprintf("unclassified %T", err)
+}
+
 func (m *Manager) runBackgroundHelper(entry *backgroundHelperDeployment) {
 	defer entry.endRun()
 	defer entry.cancel()
@@ -260,7 +275,7 @@ func (m *Manager) runBackgroundHelper(entry *backgroundHelperDeployment) {
 	finish := []any{"session", session.ID, "generation", entry.generation, "sequence", entry.sequence,
 		"ok", err == nil && provider != nil, "elapsed_ms", time.Since(deployStart).Milliseconds()}
 	if err != nil {
-		finish = append(finish, "error", err.Error())
+		finish = append(finish, "error", helperErrorClass(err))
 	}
 	if entry.ctx.Err() != nil && errors.Is(err, context.Canceled) {
 		m.logger.Debug("background helper deployment canceled", finish...)
@@ -734,7 +749,11 @@ var remoteDurableRecoveries = struct {
 // RecoverRemoteDurableInSessions restricts discovery to session IDs already
 // authorized by the caller. A nil list searches all manager sessions.
 func (m *Manager) RecoverRemoteDurableInSessions(ctx context.Context, tabID string, options OpenTabOptions, sessionIDs []string) (TabInfo, error) {
-	m.keepSession(options.SessionID)
+	if options.SessionID != "" {
+		if session, err := m.Session(options.SessionID); err == nil {
+			m.keepSession(session)
+		}
+	}
 	key := remoteDurableRecoveryKey{manager: m, sessionID: options.SessionID, tabID: tabID}
 	for {
 		if info, done, err := m.attachSameSessionDurable(ctx, tabID, options, sessionIDs); done {
