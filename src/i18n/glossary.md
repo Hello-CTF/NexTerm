@@ -72,6 +72,11 @@ and SSH software).
 | end-to-end encryption | 端到端加密 | 端對端加密 | エンドツーエンド暗号化 | 종단 간 암호화 | Ende-zu-Ende-Verschlüsselung | chiffrement de bout en bout | cifrado de extremo a extremo | сквозное шифрование |
 | encryption key | 加密密钥 | 加密金鑰 | 暗号化キー | 암호화 키 | Verschlüsselungsschlüssel | clé de chiffrement | clave de cifrado | ключ шифрования |
 | account key | 账号密钥 | 帳號金鑰 | アカウントキー | 계정 키 | Kontoschlüssel | clé du compte | clave de la cuenta | ключ учётной записи |
+| encrypted account | 加密账号 | 加密帳號 | 暗号化アカウント | 암호화된 계정 | verschlüsseltes Konto | compte chiffré | cuenta cifrada | зашифрованная учётная запись |
+| approve (a device) | 批准 | 核准 | 承認 | 승인 | genehmigen | approuver | aprobar | одобрить |
+| code (typed to approve a device) | 配对码 | 配對碼 | コード | 코드 | Code | code | código | код |
+| short code | 短配对码 | 短配對碼 | 短いコード | 짧은 코드 | kurzer Code | code court | código corto | короткий код |
+| check characters (compared, never typed) | 核对码 | 核對碼 | 確認文字 | 확인 문자 | Prüfzeichen | caractères de contrôle | caracteres de comprobación | проверочные символы |
 | audit | 审计 | 稽核 | 監査 | 감사 | Audit | audit | auditoría | аудит |
 | Tools | 工具 | 工具 | ツール | 도구 | Werkzeuge | Outils | Herramientas | Инструменты |
 | Settings | 设置 | 設定 | 設定 | 설정 | Einstellungen | Paramètres | Configuración | Настройки |

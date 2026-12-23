@@ -44,8 +44,11 @@ import { formatTime } from "../../ui/format";
 import { AuthCard } from "./AuthCard";
 import { DesktopAccountSummary } from "./DesktopAccountSummary";
 import { AccountCard } from "./AccountCard";
+import { EncryptionCard } from "../e2ee/EncryptionCard";
+import { ForgotPassword } from "../e2ee/ForgotPassword";
 import { EraseLocalDataCard } from "./EraseLocalDataCard";
 import { ServerSecurityLink } from "./ServerSecurityLink";
+import { withHttps } from "./serverAddress";
 import { showSettingsSection } from "./settingsNavigation";
 import { isImeKeyEvent } from "../../ui/imeKeyEvent";
 import { SYNC_AUTO_BADGE, SYNC_CONSOLE_TITLE, SYNC_INTERVAL_LABEL, SYNC_MERGE_GUIDE, SyncIgnoredNotice, SyncOptInSection, type SyncIgnoredCounts } from "./syncOptIns";
@@ -84,6 +87,7 @@ export function SyncCard() {
   return (
     <>
       <DesktopLinkCard />
+      <EncryptionCard />
       <AuthCard />
       <AccountCard />
       <EraseLocalDataCard />
@@ -120,13 +124,6 @@ const EMPTY_LINK_DRAFT: LinkDraft = {
   url: "", username: "", password: "", insecure: false,
   proxyType: "", proxyHost: "", proxyPort: "", proxyUsername: "", proxyPassword: "",
 };
-
-// withHttps completes an address typed without a scheme as HTTPS; plain HTTP has to be typed out.
-function withHttps(url: string): string {
-  const trimmed = url.trim();
-  if (!trimmed || trimmed.includes("://")) return trimmed;
-  return `https://${trimmed.replace(/^\/+/, "")}`;
-}
 
 function draftFromLink(link: AccountLink): Pick<LinkDraft, "url" | "username" | "insecure" | "proxyType" | "proxyHost" | "proxyPort" | "proxyUsername"> {
   const proxy = link.proxy;
@@ -624,6 +621,14 @@ function DesktopLinkCard() {
           </div>
         </form>
       )}
+      {/* Outside the form, whose submit handler would also get the events of the window. */}
+      <ForgotPassword
+        show={step.kind === "form" && loaded && !status?.loggedIn}
+        url={draft.url}
+        username={draft.username}
+        connection={{ insecure: draft.insecure, proxy: proxyPatch(draft) }}
+        disabled={busy !== null}
+      />
 
       {step.kind === "mfa" && (
         <div className="flex flex-col gap-2">

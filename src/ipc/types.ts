@@ -222,6 +222,8 @@ export type SyncStatus = {
   encryption?: SyncEncryptionState,
   // Set while encryption is "restored": what the server shows, for the question to the user.
   encryptionServer?: SyncEncryptionServer,
+  // Other addresses of this account whose keys this device keeps without using them for the linked one.
+  encryptionElsewhere?: { url: string, username: string }[],
 };
 
 export type SyncEncryptionState =

@@ -9,6 +9,7 @@ import { authApi, authAvailable, type AccountDevice, type AccountLoginSession, t
 import { remoteAccountApi } from "../../ipc/remoteApi";
 import { DESKTOP } from "../../ipc/env";
 import { useAuth } from "../auth/store";
+import { useSyncEncryption } from "../e2ee/useSyncEncryption";
 import { useDesktopAccount, useDesktopAccountScope } from "../auth/desktopAccount";
 import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
@@ -64,8 +65,10 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
   const sessionsRequest = useRef(0);
   const passwordRequest = useRef(0);
   const status = useAuth((s) => s.status);
-  // Browser only: the store holds no user on desktop.
-  const encrypted = useAuth((s) => s.encrypted);
+  // The store knows it in the browser only; an app reads it from the sync status.
+  const webEncrypted = useAuth((s) => s.encrypted);
+  const syncEncryption = useSyncEncryption().status;
+  const encrypted = webEncrypted || (syncEncryption !== null && syncEncryption.encryption !== "unconfirmed_ordinary");
   const gate = useAuth((s) => s.gate);
   const changePassword = useAuth((s) => s.changePassword);
   const logout = useAuth((s) => s.logout);
@@ -406,7 +409,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
       {sync}
 
       {!platformManaged && (
-        <section className="nx-card">
+        <section className="nx-card" data-setting="account-password">
           <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <IconLock size={15} className="text-neutral-400" />
             <span className="nx-card-title">{t("Change password")}</span>
