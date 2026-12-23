@@ -228,6 +228,8 @@ const UNAVAILABLE: Record<string, string> = {
   secret: t("The server cannot decrypt its secret, so it cannot be copied."),
   locked: t("The credential vault of the server is locked. Only whoever runs the server can unlock it; after that this item can be copied."),
   damaged: t("What the server stored is damaged and cannot be read."),
+  safeguard: t("This setting protects you, so NexTerm does not take it over from the server. If you want it, set it yourself in the app, and give up the copy of the server."),
+  redacted: t("This memory entry contains a secret that the copy would hide. It can only be given up."),
   unsupported: t("The encrypted account has no form for this item."),
 };
 

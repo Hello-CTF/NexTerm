@@ -71,6 +71,9 @@ const LOST_ANSWER = new Set(["offline", "unconfirmed", "cancelled"]);
 
 const PAGE = 200;
 
+/** Why a setting that protects the user is not taken over from a server that may be manipulated. */
+const SAFEGUARD = "safeguard";
+
 /** Where a saved file goes, said before the place is chosen. */
 function exportPlace(): string {
   if (isAndroidShell()) return t("The file goes to Downloads/NexTerm on this device. Other apps that may read your files can read it as well.");
@@ -459,10 +462,12 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
   }
   if (step === "done") {
     const left = status?.left ?? 0;
+    const missing = status?.missing ?? 0;
     return (
       <E2eeDialog {...frame} footer={<><button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button><button type="button" className="nx-btn nx-btn-outline" onClick={guarded(() => void look())}>{left > 0 ? t("Look again") : t("Show what stays…")}</button></>}>
-        <Notice tone={left > 0 ? "info" : "success"}>{t("Records deleted from the server: {done} of {total}", { done: status?.deleted ?? 0, total: status?.total ?? 0 })}</Notice>
+        <Notice tone={left + missing > 0 ? "info" : "success"}>{t("Records deleted from the server: {done} of {total}", { done: status?.deleted ?? 0, total: status?.total ?? 0 })}</Notice>
         {left > 0 && <Notice tone="warning">{t("Still there, because it changed or arrived after you confirmed: {n}. Look again and decide about it.", { n: left })}</Notice>}
+        {missing > 0 && <Notice tone="warning">{t("Kept files that the server did not find: {n}. This run did NOT delete them. They may lie in the data directory of another server, where whoever runs it can read them. Ask whoever runs your server.", { n: missing })}</Notice>}
         <p>{t("Some data stays on the server in readable form, such as AI permissions and records of AI actions. The list of what the server holds names all of it.")}</p>
         <NobodyCan />
       </E2eeDialog>
@@ -790,6 +795,7 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
   const [next, setNext] = useState<string | null>(null);
   const [given, setGiven] = useState<ReadonlySet<string>>(new Set());
   const [failed, setFailed] = useState<Report | null>(null);
+  const [done, setDone] = useState<Report | null>(null);
   const [busy, setBusy] = useState(true);
   const live = useRef(true);
 
@@ -829,6 +835,8 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
   }, [load]);
 
   const guarded = useGuardedPress("items");
+  const safeguards = items.filter((item) => item.unavailable === SAFEGUARD);
+  const wideSafeguards = safeguards.filter((item) => !isWholeList(item));
   const chosen = items.filter((item) => given.has(itemKey(item)));
   const apply = async () => {
     setBusy(true);
@@ -846,7 +854,27 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
     }
   };
 
-  const group = (title: string, all: (n: number) => string, list: readonly E2EEWorkspaceItem[]) => {
+  /** Gives up one group at once and stays in the list, so that the ticks of the other items are not lost. */
+  const giveUpAll = async (list: readonly E2EEWorkspaceItem[]) => {
+    setBusy(true);
+    setFailed(null);
+    setDone(null);
+    try {
+      const result = await e2eeApi.workspaceGiveUp(list.map(itemRef));
+      if (!live.current) return;
+      if (result.problem) return onDone({ problem: result.problem });
+      if (result.changed > 0) return onDone(givenUp(result));
+      const gone = new Set(list.map(itemKey));
+      setItems((last) => last.filter((item) => !gone.has(itemKey(item))));
+      setGiven((last) => new Set([...last].filter((key) => !gone.has(key))));
+      setDone(givenUp(result));
+      setBusy(false);
+    } catch (cause) {
+      if (live.current) onDone({ error: describeError(cause) });
+    }
+  };
+
+  const group = (title: string, all: ((n: number) => string) | null, list: readonly E2EEWorkspaceItem[]) => {
     if (list.length === 0) return null;
     // What stands for a whole list is only given up by its own tick: nobody has seen its entries.
     const wide = list.filter((item) => !isWholeList(item));
@@ -862,7 +890,7 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
     return (
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 font-medium text-neutral-200">{title}</legend>
-        {wide.length > 1 && (
+        {all && wide.length > 1 && (
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" disabled={busy} checked={whole} onChange={() => set(wide.map(itemKey), !whole)} />
             <span>{all(recordsOf(wide))}</span>
@@ -879,7 +907,7 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
                   {item.state === "account_kept" && <span className="nx-hint block">{t("You kept the version of the encrypted account.")}</span>}
                   {isWholeList(item) && <span className="nx-hint block">{t("This stands for the whole list, because the server cannot read its entries.")}</span>}
                   {!undo && refersTo(item).length > 0 && <span className="nx-hint block">{t("Refers to: {names}", { names: joinNames(refersTo(item).map(referenceText)) })}</span>}
-                  {item.unavailable && <span className="block text-amber-300">{unavailableText(item.unavailable)}</span>}
+                  {item.unavailable && item.unavailable !== SAFEGUARD && <span className="block text-amber-300">{unavailableText(item.unavailable)}</span>}
                 </span>
               </label>
             </li>
@@ -907,7 +935,15 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
         : t("Items you give up are not copied or saved. The deletion at the end removes them for good; until then they stay on the server, and you can take the decision back.")}</p>
       {failed && <ReportNotice report={failed} />}
       {undo && group(t("Decided"), (n) => t("Take back all items of this list ({n})", { n }), items)}
-      {!undo && group(t("Cannot be copied or saved"), (n) => t("Give up all items of this list that cannot be copied or saved ({n})", { n }), items.filter((item) => item.unavailable))}
+      {done && <ReportNotice report={done} />}
+      {!undo && safeguards.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-amber-300">{unavailableText(SAFEGUARD)}</p>
+          {wideSafeguards.length > 0 && <button type="button" className="nx-btn nx-btn-danger h-auto self-start whitespace-normal py-1.5 text-left" disabled={busy} onClick={guarded(() => void giveUpAll(wideSafeguards))}>{t("Give up the copies of all these settings in the list ({n})", { n: wideSafeguards.length })}</button>}
+          {group(t("Settings that protect you"), null, safeguards)}
+        </div>
+      )}
+      {!undo && group(t("Cannot be copied or saved"), (n) => t("Give up all items of this list that cannot be copied or saved ({n})", { n }), items.filter((item) => item.unavailable && item.unavailable !== SAFEGUARD))}
       {!undo && group(t("Can still be copied or saved"), (n) => t("Give up all items of this list that can still be copied or saved ({n})", { n }), items.filter((item) => !item.unavailable))}
       {busy && <p role="status">{t("Working…")}</p>}
       {!busy && !failed && items.length === 0 && <p>{undo ? t("There is nothing of this kind to take back.") : t("Every item of this kind has a decision.")}</p>}

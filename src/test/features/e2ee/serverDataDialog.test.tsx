@@ -353,6 +353,43 @@ describe("the readable data on the server", () => {
     expect(text()).toContain("Given up: 2. Nothing is deleted yet.");
   });
 
+  it("does not take a protecting setting over, and gives all of them up with one button without losing other ticks", async () => {
+    const item = (id: string, name: string, more = {}) => ({ kind: "preferences", id, hash: `h-${id}`, name, bytes: 5, records: 1, state: "open", ...more });
+    mocks.api.workspaceInventory.mockResolvedValue({ ...OPEN, entries: [entry("preferences", "transfer", { items: 3, open: 3, unavailable: 2 })] });
+    mocks.api.workspaceItems.mockResolvedValue({ items: [
+      item("1", "prefs.user.terminal.confirmMultilinePaste", { unavailable: "safeguard" }), item("2", "ai.max_turns.user", { unavailable: "safeguard" }), item("3", "prefs.user.appearance.accent"),
+    ] });
+    mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 2, changed: 0, missing: 0 });
+    await open();
+    click(dialog().querySelector('[aria-label="Give up items: Preferences"]')!);
+    await advance();
+    expect(text()).toContain("set it yourself in the app");
+    expect(text()).toContain("Multiline paste confirmation");
+    await tick("Accent color");
+    await press("Give up the copies of all these settings in the list (2)");
+    expect(mocks.api.workspaceGiveUp).toHaveBeenCalledExactlyOnceWith([{ kind: "preferences", id: "1", hash: "h-1" }, { kind: "preferences", id: "2", hash: "h-2" }]);
+    expect(text()).toContain("Given up: 2. Nothing is deleted yet.");
+    expect(text()).not.toContain("Multiline paste confirmation");
+    expect(button("Give up (1)")!.disabled).toBe(false);
+  });
+
+  it("says that a memory entry with a secret can only be given up", async () => {
+    mocks.api.workspaceInventory.mockResolvedValue({ ...OPEN, entries: [entry("ai_memory", "transfer", { items: 1, open: 1, unavailable: 1 })] });
+    mocks.api.workspaceItems.mockResolvedValue({ items: [{ kind: "ai_memory", id: "m", hash: "h", name: "Notes", bytes: 5, records: 1, state: "open", unavailable: "redacted" }] });
+    await open();
+    click(dialog().querySelector('[aria-label="Give up items: AI memory"]')!);
+    await advance();
+    expect(text()).toContain("contains a secret that the copy would hide");
+  });
+
+  it("warns of a server that sends something else, and does not just ask to try again", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValue({ transferred: 0, unavailable: 0, waiting: [], replaced: 0, conflicts: [], problem: problem("workspace_unexpected") });
+    await open();
+    await press("Copy now (4)");
+    expect(text()).toContain("faulty or manipulated");
+    expect(text()).toContain("If it happens again, stop");
+  });
+
   it("counts the records behind an item that stands for a whole kind", async () => {
     mocks.api.workspaceInventory.mockResolvedValue({ ...OPEN, entries: [entry("command_history", "export", { items: 1212, open: 1212 })] });
     mocks.api.workspaceItems.mockResolvedValue({ items: [{ kind: "command_history", id: "all", hash: "h", name: "", bytes: 5, records: 1212, state: "open" }] });
@@ -631,6 +668,16 @@ describe("the deletion", () => {
     expect(text()).toContain("The server shows no deletion. Look at the numbers again before you confirm once more.");
   });
 
+  it("names kept files that it did not find as not deleted", async () => {
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "deleting", total: 9, deleted: 2, left: 0, missing: 0 });
+    await open();
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "done", total: 9, deleted: 6, left: 0, missing: 3 });
+    await advance(1500);
+    expect(text()).toContain("6 of 9");
+    expect(text()).toContain("did not find: 3. This run did NOT delete them.");
+    expect(dialog().querySelector(".nx-alert-success")).toBeNull();
+  });
+
   it("goes on after a restart, and does not call a called-off deletion done", async () => {
     mocks.api.workspaceStatus.mockResolvedValue({ state: "deleting", total: 9, deleted: 2, left: 0 });
     await open();
@@ -673,6 +720,12 @@ describe("the entry in the settings", () => {
     mocks.api.workspaceStatus.mockResolvedValue({ state: "done", total: 9, deleted: 7, left: 2 });
     await advance(5000);
     expect(text()).toContain("still there: 2");
+  });
+
+  it("names files that were not found next to a finished deletion", async () => {
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "done", total: 9, deleted: 7, left: 0, missing: 2 });
+    await show();
+    expect(text()).toContain("did not delete: 2");
   });
 
   it("follows a run of this device, although the state of the server is unknown then", async () => {

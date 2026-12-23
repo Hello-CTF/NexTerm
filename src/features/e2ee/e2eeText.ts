@@ -135,6 +135,7 @@ const REASONS: Record<string, string> = {
   members_changed: t("The devices of this account have changed in the meantime. Nothing was done. Look at the new list and decide again."),
   no_request: t("This approval is no longer open. Start again."),
   workspace_open: t("Some data on the server has no decision yet. Copy it, save it or give it up. Nothing was deleted."),
+  workspace_unexpected: t("The server sent something that does not belong to the data NexTerm asked for. NexTerm copied nothing from this answer. The server can be faulty or manipulated. If it happens again, stop, ask whoever runs the server, and delete nothing there until it is explained."),
   wrong_key: t("This is not the current account key. If you have replaced it, use the newest one."),
 };
 
