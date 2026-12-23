@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { flushMacrotask } from "./features/reactTestUtils";
 import { harness } from "./lib/terminalViewHarness";
+import { whileClosingTab } from "../ipc/closingTabs";
 import { attachOk, ctx, feedControl, installTerminalViewHooks, show, term } from "./lib/terminalViewDriver";
 
 vi.mock("@xterm/xterm", async () => (await import("./lib/terminalViewHarness")).xtermModule());
@@ -1827,5 +1828,33 @@ describe("XtermView attachment incarnation and resume", () => {
     expect(resumeCalls).toEqual([{ attachmentId: 11, episodeToken: 1 }]);
     expect(episodeOpen).toBe(false);
     vi.useRealTimers();
+  });
+});
+
+describe("XtermView while its tab is being closed", () => {
+  const loseStream = () => act(async () => {
+    harness.reopenCb?.();
+    await flushMacrotask();
+    await flushMacrotask();
+  });
+
+  it("does not attach a closing tab again, but does once the close failed or for a real loss", async () => {
+    await show();
+    await attachOk();
+    harness.attachTab.mockClear();
+    let refuse: (error: Error) => void = () => undefined;
+    const closing = whileClosingTab("kernel-1", () => new Promise<void>((_resolve, reject) => { refuse = reject; }));
+    await loseStream();
+    expect(harness.attachTab).not.toHaveBeenCalled();
+
+    refuse(new Error("the host refused"));
+    await expect(closing).rejects.toThrow("the host refused");
+    await act(async () => {
+      await flushMacrotask();
+      await flushMacrotask();
+    });
+    expect(harness.attachTab).toHaveBeenCalledTimes(1);
+    await loseStream();
+    expect(harness.attachTab).toHaveBeenCalledTimes(2);
   });
 });
