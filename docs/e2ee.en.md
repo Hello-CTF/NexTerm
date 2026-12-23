@@ -15,8 +15,9 @@ Accounts that do not turn it on stay as they are: the server operator can read t
 
 - **You need** NexTerm 2.1 or newer on the server and in the desktop, Android, iPhone or iPad app. Version 2.1 is at present available as a release candidate, which may contain undiscovered bugs:
   - Desktop and Android: set "Update channel" to RC under "Software update".
-  - iPhone and iPad: through [TestFlight](https://testflight.apple.com/join/ds62pzPz).
-  - Server: the install script installs the latest stable release by default, so add `--version` with the version of the release candidate from [Releases](https://github.com/Hello-CTF/NexTerm/releases). Older apps cannot sign in to an encrypted account. See [Updating from 2.0](#updating-from-20) for the order.
+  - iPhone and iPad: there is no build of the release candidate at present. The feature reaches them with version 2.1 or newer from the App Store or TestFlight. **Until then, an iPhone or iPad on 2.0 stops syncing when its account is encrypted.** If you use one, wait, or try the feature with a test account.
+  - Server: the install script installs the latest stable release by default, so add `--version` with the version of the release candidate from [Releases](https://github.com/Hello-CTF/NexTerm/releases).
+- **Older apps** cannot sign in to an encrypted account. See [Updating from 2.0](#updating-from-20) for the order.
 - **Not possible** in a browser, because a browser cannot keep the keys; on a server without accounts (`--auth off`); for an account that is managed by the platform the server runs on; and where the operator does not allow it.
 - **On this device** the keys are stored with the app's data. Unless saved credentials are protected with a password (Settings → Credential protection), whoever can read the files of NexTerm can also read the keys. The app says so before you continue.
 
@@ -24,7 +25,7 @@ Accounts that do not turn it on stay as they are: the server operator can read t
 
 Update the server first, then every device, and turn on encryption only after that.
 
-- **A device still on 2.0** stops syncing once the account is encrypted. It keeps its data and the changes it has not sent. Update NexTerm there and [get the device approved](#add-a-device); the changes then arrive in the account.
+- **A device still on 2.0** stops syncing once the account is encrypted. It keeps its data and the changes it has not sent. Update NexTerm there and [get the device approved](#add-a-device); the changes then arrive in the account. For an iPhone or iPad there is no such update yet, see [above](#before-you-start).
 - **A browser** cannot open the data of an encrypted account, whatever its version.
 - **Other accounts** on the server are not affected.
 

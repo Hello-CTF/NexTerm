@@ -18,7 +18,7 @@ This is not end-to-end encryption: the password is sent to the server at sign-in
 
 ## End-to-end encrypted accounts (Preview)
 
-Needs version 2.1, at present available as a release candidate. Off by default, turned on per account in the desktop and mobile apps. It has not been reviewed by outside cryptography experts; try it with a test account first. [End-to-end encrypted accounts](e2ee.en.md) explains how to use it.
+Needs version 2.1, at present available as a release candidate, but not yet for iPhone and iPad. Off by default, turned on per account in the desktop and mobile apps. It has not been reviewed by outside cryptography experts; try it with a test account first. [End-to-end encrypted accounts](e2ee.en.md) explains how to use it.
 
 - **Protected**: synced data that approved devices write after the switch. The server operator, a stolen database or an intercepted sign-in cannot open it, because the keys exist only on approved devices and in the account key you keep.
 - **Still visible to the server**: account name, sign-in times and addresses, devices, the number, size and change times of items, and the audit log. Data of managed devices, streams the server relays from them, and terminals shared with registered users are readable by the server.

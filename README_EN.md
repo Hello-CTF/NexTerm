@@ -35,7 +35,7 @@ NexTerm brings SSH, remote desktops, files, containers, databases, Kubernetes an
 - **Self-hosted**: multi-user, two-factor authentication, audit logs, encrypted sync, on SQLite, PostgreSQL, MySQL or MariaDB
 - **Nine interface languages**: Simplified and Traditional Chinese, English, Japanese, Korean, German, French, Spanish, Russian
 
-See [Features](docs/features.en.md) for details. By default, sync is not end-to-end encrypted and the server operator can read it: sign in only to servers you trust, over HTTPS (see [Security](docs/security.en.md)). With version 2.1, at present available as a release candidate ([how to get it](docs/e2ee.en.md#before-you-start)), an account can turn on [end-to-end encryption](docs/e2ee.en.md) in the app. This is a preview without an external cryptographic review; try it with a test account first.
+See [Features](docs/features.en.md) for details. By default, sync is not end-to-end encrypted and the server operator can read it: sign in only to servers you trust, over HTTPS (see [Security](docs/security.en.md)). With version 2.1, at present available as a release candidate but not yet for iPhone and iPad ([how to get it](docs/e2ee.en.md#before-you-start)), an account can turn on [end-to-end encryption](docs/e2ee.en.md) in the app. This is a preview without an external cryptographic review; try it with a test account first.
 
 ## Install
 
