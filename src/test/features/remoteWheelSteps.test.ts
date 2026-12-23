@@ -1,33 +1,56 @@
 import { describe, expect, it } from "vitest";
 import { WheelAccumulator } from "../../features/remote/wheelSteps";
 
-const wheel = (init: { deltaX?: number; deltaY?: number; deltaMode?: number; wheelDeltaX?: number; wheelDeltaY?: number; isTrusted?: boolean }) => ({
-  deltaX: 0,
-  deltaY: 0,
-  deltaMode: 0,
-  isTrusted: true,
-  ...init,
-});
+type Init = { deltaX?: number; deltaY?: number; deltaMode?: number; wheelDeltaX?: number; wheelDeltaY?: number; ctrlKey?: boolean; isTrusted?: boolean; timeStamp?: number };
+const wheel = (init: Init) => ({ deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, isTrusted: true, timeStamp: 0, ...init });
+
+// total sends count equal events, 16 ms apart unless told otherwise, and adds up the steps.
+function total(count: number, init: Init, gap = 16): number {
+  const wheels = new WheelAccumulator();
+  let steps = 0;
+  for (let i = 0; i < count; i += 1) steps += wheels.add(wheel({ ...init, timeStamp: i * gap }))?.steps ?? 0;
+  return steps;
+}
 
 describe("WheelAccumulator", () => {
   it("sends one step per mouse notch whatever distance the browser reports for it", () => {
-    const wheels = new WheelAccumulator();
-    expect(wheels.add(wheel({ deltaY: 100, wheelDeltaY: -120 }))).toEqual({ vertical: true, steps: -1 });
-    expect(wheels.add(wheel({ deltaY: -53, wheelDeltaY: 120 }))).toEqual({ vertical: true, steps: 1 });
-    expect(wheels.add(wheel({ deltaX: 100, wheelDeltaX: -120 }))).toEqual({ vertical: false, steps: 1 });
+    // Chromium on Windows and Linux, WebView2 with another line setting, Chrome on macOS, WebKitGTK.
+    for (const [deltaY, wheelDeltaY] of [[100, -120], [53, -120], [33, -120], [12, -120], [40, -120]]) {
+      expect(total(1, { deltaY, wheelDeltaY })).toBe(-1);
+      expect(total(5, { deltaY, wheelDeltaY })).toBe(-5);
+    }
+    expect(new WheelAccumulator().add(wheel({ deltaX: 100, wheelDeltaX: -120 }))).toEqual({ vertical: false, steps: 1 });
+    expect(new WheelAccumulator().add(wheel({ deltaY: -100, wheelDeltaY: 120 }))).toEqual({ vertical: true, steps: 1 });
   });
 
-  it("loses no trackpad distance", () => {
-    const wheels = new WheelAccumulator();
-    let steps = 0;
-    for (let i = 0; i < 100; i += 1) steps += wheels.add(wheel({ deltaY: 7, wheelDeltaY: -21 }))?.steps ?? 0;
-    expect(steps).toBe(-Math.trunc(2100 / 120));
+  it("scrolls a touchpad by distance on every engine", () => {
+    // 250 px each: macOS counts 3 units per pixel, Chromium elsewhere 1, WebKitGTK on Wayland 48.
+    for (const unitsPerPixel of [3, 1, 48]) {
+      const steps = total(20, { deltaY: 12.5, wheelDeltaY: -12.5 * unitsPerPixel });
+      expect(steps).toBeLessThanOrEqual(-6);
+      expect(steps).toBeGreaterThanOrEqual(-7);
+    }
+  });
+
+  it("does not turn a pinch into a burst of notches", () => {
+    expect(total(10, { deltaY: -2.5, wheelDeltaY: 120, ctrlKey: true })).toBeLessThanOrEqual(1);
+    expect(total(1, { deltaY: 100, wheelDeltaY: -120, ctrlKey: true })).toBe(-1);
+  });
+
+  it("answers every notch of a mouse wheel that macOS reports as a few pixels", () => {
+    expect(total(4, { deltaY: 4, wheelDeltaY: -12 }, 400)).toBe(-4);
+  });
+
+  it("ignores a resting finger", () => {
+    expect(total(3, { deltaY: 1, wheelDeltaY: -3 })).toBe(0);
   });
 
   it("starts from zero when the direction turns", () => {
     const wheels = new WheelAccumulator();
+    expect(wheels.add(wheel({ deltaY: 40 }))?.steps).toBe(-1);
     expect(wheels.add(wheel({ deltaY: 39 }))).toBeNull();
-    expect(wheels.add(wheel({ deltaY: -40 }))).toEqual({ vertical: true, steps: 1 });
+    expect(wheels.add(wheel({ deltaY: -39 }))).toBeNull();
+    expect(wheels.add(wheel({ deltaY: -1 }))).toEqual({ vertical: true, steps: 1 });
   });
 
   it("follows the dominant direction only", () => {
@@ -37,9 +60,9 @@ describe("WheelAccumulator", () => {
   });
 
   it("counts lines, pages and finger distances", () => {
-    expect(new WheelAccumulator().add(wheel({ deltaY: 3, deltaMode: 1 }))).toEqual({ vertical: true, steps: -1 });
-    expect(new WheelAccumulator().add(wheel({ deltaY: 1, deltaMode: 2 }))).toEqual({ vertical: true, steps: -1 });
-    expect(new WheelAccumulator().add(wheel({ deltaY: 40, wheelDeltaY: -40, isTrusted: false }))).toEqual({ vertical: true, steps: -1 });
+    expect(total(1, { deltaY: 3, deltaMode: 1 })).toBe(-1);
+    expect(total(1, { deltaY: 1, deltaMode: 2 })).toBe(-1);
+    expect(total(3, { deltaY: 40, wheelDeltaY: -120, isTrusted: false })).toBe(-3);
   });
 
   it("limits a violent flick instead of queueing it", () => {

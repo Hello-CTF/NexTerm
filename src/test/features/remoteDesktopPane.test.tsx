@@ -637,6 +637,24 @@ describe("RemoteDesktopPane", () => {
     expect(pane().dataset.status).toBe("connected");
   });
 
+  it("starts a reconnected session read-only when the toolbar had it read-only", async () => {
+    vi.useFakeTimers();
+    await mountPane();
+    const first = (await mocks.createClient.mock.results[0].value) as FakeClient;
+    expect(first.options.viewOnly).toBe(false);
+    await act(async () => pane().querySelector<HTMLButtonElement>("button[aria-label='More']")!.click());
+    await act(async () => {
+      [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find((item) => item.textContent?.includes("Read-only mode"))!.click();
+    });
+    await act(async () => {
+      first.callbacks.onDisconnected({ protocol: "vnc", stage: "closed", clean: false, wasConnected: true, message: "interrupted" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    expect(mocks.createClient.mock.calls.map((call) => (call[1] as ClientOptions).viewOnly)).toEqual([false, true]);
+  });
+
   it("offers wake on a failed connect only when the asset has a wake MAC, and says a sent packet is not a woken host", async () => {
     mocks.createClient.mockImplementation(async () => {
       throw new RemoteEngineError({ protocol: "vnc", stage: "connect", message: "Cannot reach the host" });

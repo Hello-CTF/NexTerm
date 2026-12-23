@@ -31,6 +31,7 @@ interface WasmSession {
   onClipboardPaste(content: WasmClipboardData): Promise<void>;
   invokeExtension?(ext: unknown): unknown;
   applyInputs?(transaction: WasmInputTransaction): void;
+  synchronizeLockKeys?(...states: boolean[]): void;
 }
 
 interface WasmInputTransaction {
@@ -453,6 +454,7 @@ export class RdpClient implements RemoteClient {
       holder.appendChild(element);
       sizer.appendChild(holder);
       this.stage.style.overflow = "auto";
+      this.stage.style.overscrollBehavior = "contain";
       this.stage.appendChild(sizer);
       this.sizer = sizer;
       this.holder = holder;
@@ -471,8 +473,15 @@ export class RdpClient implements RemoteClient {
   }
 
   // The component listens to the mouse and the keyboard itself, so read-only mode is enforced where all of its input
-  // meets the session. Releasing held input is a call of its own and still works.
+  // meets the session: input, and the lock key state it sends when the pointer enters. Releasing held input is a call
+  // of its own and still works.
   private guardInput(session: WasmSession): void {
+    const synchronize = session.synchronizeLockKeys;
+    if (typeof synchronize === "function") {
+      session.synchronizeLockKeys = (...states) => {
+        if (!this.viewOnly) synchronize.apply(session, states);
+      };
+    }
     const apply = session.applyInputs;
     if (typeof apply !== "function") return;
     session.applyInputs = (transaction) => {
@@ -489,10 +498,11 @@ export class RdpClient implements RemoteClient {
     const api = this.inputApi;
     if (!api || typeof api.DeviceEvent.wheelRotations !== "function" || typeof session?.applyInputs !== "function") return;
     event.stopPropagation();
-    if (this.viewOnly) return;
     // A picture larger than the pane keeps scrolling in the pane as well; otherwise the page must not move or go back.
     const { scrollWidth, clientWidth, scrollHeight, clientHeight } = this.stage;
-    if (scrollWidth <= clientWidth && scrollHeight <= clientHeight) event.preventDefault();
+    const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+    if (sideways ? scrollWidth <= clientWidth : scrollHeight <= clientHeight) event.preventDefault();
+    if (this.viewOnly || !this.connected) return;
     const turn = this.wheel.add(event);
     if (!turn) return;
     const amount = Math.sign(turn.steps) * WHEEL_STEP_UNITS;

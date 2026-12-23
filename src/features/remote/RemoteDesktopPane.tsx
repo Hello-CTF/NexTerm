@@ -177,7 +177,8 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
   const viewportRef = useRef<HTMLDivElement>(null);
   const pasteInputRef = useRef<HTMLTextAreaElement>(null);
   const keyboardInputRef = useRef<HTMLInputElement>(null);
-  const session = useRemoteSession(tabId, assetId, viewportRef);
+  const viewOnlyRef = useRef<boolean | null>(null);
+  const session = useRemoteSession(tabId, assetId, viewportRef, viewOnlyRef);
   const { clientRef, protocol, options, desktopSize, setResolution: setSessionResolution } = session;
   const touch = isTouchShell();
   const leftDock = useStriplessLeftDockToggle(tabId);
@@ -188,6 +189,7 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
   const [pinned, setPinned] = useState(false);
   const [scale, setScale] = useState<ScaleMode>("fit");
   const [viewOnly, setViewOnly] = useState<boolean | null>(null);
+  viewOnlyRef.current = viewOnly;
   const [resolution, setResolution] = useState<ResolutionChoice | null>(null);
   // A fixed resolution the server could not apply while connected; offers a reconnect that starts at that size.
   const [resolutionNotice, setResolutionNotice] = useState<string | null>(null);
