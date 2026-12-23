@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -32,6 +33,8 @@ type accountUserView struct {
 	LastLoginAt        int64         `json:"last_login_at"`
 	// Deleting marks an account whose deletion has not finished; its state stays disabled for older clients.
 	Deleting bool `json:"deleting,omitempty"`
+	// E2EEMode is an account.E2EEMode, sent in the list of the administrator only.
+	E2EEMode account.E2EEMode `json:"e2ee_mode,omitempty"`
 }
 
 func newAccountUserView(user *account.User) accountUserView {
@@ -1015,10 +1018,16 @@ func (s *Server) serveAdminUserList(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
+	modes, err := s.accounts.E2EEModes(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
 	views := make([]accountUserView, 0, len(users))
 	for _, user := range users {
 		view := newAccountUserView(user)
 		view.MFAEnabled = mfaEnabled[user.ID]
+		view.E2EEMode = cmp.Or(modes[user.ID], account.E2EEOrdinary)
 		views = append(views, view)
 	}
 	writeAccountJSON(w, http.StatusOK, map[string][]accountUserView{"users": views})
@@ -1097,7 +1106,7 @@ func (s *Server) serveAdminUserReset(w http.ResponseWriter, r *http.Request) {
 		noteAdminAudit(r, r.PathValue("id"), "mcp_tokens")
 	}
 	s.closeUserConnections(r.PathValue("id"), "")
-	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true, "encrypted_data_kept": keptEncrypted})
 }
 
 // accountAdminDeleteView reports a completed deletion; Warnings lists the cleanup steps that did not finish.
