@@ -25,7 +25,7 @@ Needs version 2.1, at present available as a release candidate. Off by default, 
 - **Not prevented**: the server can refuse service, hold back changes or delete data. If it hides the switch, a device that has not yet seen the account encrypted keeps sending data the server can read, so approve your other devices soon. Whoever has the sign-in password can still sign in and manage the account.
 - **No recovery by the operator**: without the account key and without an approved device the data is gone. An administrator can end the sessions and clear the two-factor binding, but not open the data.
 - **Older copies**: backups and logs from before the switch, and what AI providers received, are not protected by it. Change important passwords and keys after the switch.
-- **Browser workspace**: what was created in browser mode stays on the server in readable form until the user moves or deletes it<!-- e2ee-server-data -->. Some of it, such as AI permissions and records of AI actions, stays readable even then<!-- e2ee-server-data -->.
+- **Browser workspace**: what was created in browser mode stays on the server in readable form until the user moves or deletes it. Some of it, such as AI permissions and records of AI actions, stays readable even then.
 - **Browser**: it holds no keys and can only manage an encrypted account. Never type an account key on a website.
 - **Keys on the device**: unless saved credentials are protected with a password, whoever can read the app's files can also read the keys.
 - **Turning it off**: the server can read the synced data again.

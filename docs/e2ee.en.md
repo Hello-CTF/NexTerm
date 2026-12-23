@@ -48,7 +48,7 @@ The sign-in password still reaches the server. It no longer opens your data, but
 
 The switch does not reach copies made earlier: backups and logs of the server, what AI providers received, and data on other devices. Change important passwords and keys after the switch.
 
-What you created in the browser also stays on the server in readable form until you [move or delete it](#data-from-the-browser)<!-- e2ee-server-data -->.
+What you created in the browser also stays on the server in readable form until you [move or delete it](#data-from-the-browser).
 
 ## The keys
 
@@ -92,7 +92,6 @@ The removed device gets no new data, but it keeps what it had already received. 
 - **Sign-in password forgotten**: in the app choose "Forgot your password?" at sign-in, then "Use the account key…". Your data does not change, and your devices stay approved. If the account key is lost too, replace it on an approved device that is still signed in, and then use the new one. An administrator cannot set a new password for you.
 - **Account key and all devices lost**: the data cannot be recovered, not even by an administrator.
 
-<!-- e2ee-server-data: this section and the links to it need the server data card (feat/e2ee-workspace, feat/e2ee-workspace-ui) -->
 ## Data from the browser
 
 If you used NexTerm in the browser before, the server still holds that data in readable form: hosts, credentials, AI conversations, recordings and more. The switch does not delete it. In the app, open Settings → Account and sync → "Data from the browser" and choose "Look at the data on the server…".
@@ -105,7 +104,6 @@ If you used NexTerm in the browser before, the server still holds that data in r
 Once every item has a decision, "Delete from the server…" shows the exact counts and asks for your password and, if the account uses one, a two-factor code. A confirmed deletion cannot be stopped from the app and goes on when you close it. What changed or arrived later stays, and you decide about it again.
 
 **What stays on the server, readable by its operator**: AI permissions and switches, records and results of AI actions, interrupted AI runs, bookkeeping of sync and transfers, and settings of old versions. The window lists all of it. Sign-in data, devices and their metrics, and the audit log stay because the account needs them. Backups, logs already written, remains in the database files and what AI providers received cannot be removed from the app.
-<!-- /e2ee-server-data -->
 
 ## Turn off
 
