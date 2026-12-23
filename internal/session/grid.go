@@ -79,10 +79,14 @@ func (m *Manager) applyGrid(ctx context.Context, tab *Tab, channel *channelHandl
 	return nil
 }
 
+// resizeChannel waits for the answer of a resize already sent, even when the
+// tab is hidden or changes its size owner meanwhile: a persistent terminal
+// cannot match a late answer, so giving up on the request closes its stream
+// and reconnects the whole session. The caller discards an outdated result.
 func resizeChannel(ctx context.Context, tab *Tab, channel *channelHandle, desired terminalgrid.Grid) error {
 	result := make(chan error, 1)
 	go func() {
-		result <- channel.Resize(ctx, uint32(desired.Cols), uint32(desired.Rows))
+		result <- channel.Resize(context.WithoutCancel(ctx), uint32(desired.Cols), uint32(desired.Rows))
 	}()
 	select {
 	case err := <-result:

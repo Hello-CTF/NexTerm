@@ -664,3 +664,63 @@ func TestGridRuntimeCloseBoundsNonCooperativeResize(t *testing.T) {
 		}
 	}
 }
+
+// A persistent terminal closes its stream when a request it sent is given up, which reconnects the whole session. So
+// hiding a tab or handing its size over must let a resize on the way finish.
+func TestGridRuntimeSupersededResizeIsNotCancelled(t *testing.T) {
+	for name, supersede := range map[string]func(*testing.T, *Manager, *Tab, *sessionTestClock){
+		"hidden": func(t *testing.T, manager *Manager, tab *Tab, _ *sessionTestClock) {
+			if err := manager.SetVisible(tab.ID, false); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"size handed over": func(t *testing.T, manager *Manager, tab *Tab, clock *sessionTestClock) {
+			clock.Advance(sizeHandoffHold)
+			go func() { _ = manager.Write(context.Background(), tab.ID, "client-b", []byte("b")) }()
+			waitFor(t, func() bool { return tab.Info().SizeOwner == "client-b" })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clock := newSessionTestClock()
+			manager, connector, terminals, session := openGridTestSessionAt(t, make(chan ControlEvent, 32), clock.Now)
+			tab := openTestTab(t, manager, session, "client-a", "a-1")
+			if _, err := manager.AttachTab(context.Background(), tab.ID, AttachOptions{ClientID: "client-b", ChannelID: "b-1"}); err != nil {
+				t.Fatal(err)
+			}
+			started, release := make(chan context.Context, 1), make(chan struct{})
+			connector.transport(0).channel(0).resizeHook = func(ctx context.Context, cols, _ uint32) error {
+				if cols != 90 {
+					return nil
+				}
+				started <- ctx
+				select {
+				case <-release:
+				case <-ctx.Done():
+				}
+				return ctx.Err()
+			}
+			finish := sync.OnceFunc(func() { close(release) })
+			defer finish()
+			result := resizeAsync(manager, tab.ID, "client-a", 90, 30)
+			sent := <-started
+			supersede(t, manager, tab, clock)
+			if err := sent.Err(); err != nil {
+				t.Fatalf("the resize on the way was given up: %v", err)
+			}
+			finish()
+			if err := <-result; err != nil && !errors.Is(err, ErrHidden) {
+				t.Fatalf("superseded resize error = %v", err)
+			}
+			if name != "hidden" {
+				return
+			}
+			if err := manager.SetVisible(tab.ID, true); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, func() bool {
+				cols, rows := fakeTerminalGrid(terminals.terminal(tab.ID))
+				return cols == 90 && rows == 30
+			})
+		})
+	}
+}
