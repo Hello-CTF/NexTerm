@@ -2877,7 +2877,7 @@
   "Idle auto-lock turned off": "Автоблокировка при простое отключена",
   "Idle: no open terminals, disconnects automatically after 30 minutes; Background: background sessions are still running": "Простой: нет открытых терминалов, автоматическое отключение через 30 минут; фон: ещё работают фоновые сеансы",
   "Idle: {join}": "Простаивает: {join}",
-  "If a prompt names nexterm-helper, add that program too. If this notice stays, sign out of the Mac and back in.": "Если в запросе указан nexterm-helper, добавьте и эту программу. Если уведомление не исчезает, выйдите из учётной записи на Mac и войдите снова.",
+  "If a prompt names nexterm-helper, add that program too. If this notice stays, sign out of the Mac and back in; this can end terminals running on it.": "Если в запросе указан nexterm-helper, добавьте и эту программу. Если уведомление не исчезает, выйдите из учётной записи на Mac и войдите снова; это может завершить работающие там терминалы.",
   "If both new password fields are left empty, this will remove the password.": "Если оба поля нового пароля оставить пустыми, пароль будет удалён.",
   "If both new password fields are left empty, this will turn off password protection.": "Если оба поля нового пароля оставить пустыми, защита паролем будет отключена.",
   "If nexterm-agent is already installed on the device, run these two commands in order:": "Если на устройстве уже установлен nexterm-agent, выполните по очереди следующие две команды:",

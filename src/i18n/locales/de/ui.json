@@ -2835,7 +2835,7 @@
   "Idle auto-lock turned off": "Automatische Sperre bei Inaktivität deaktiviert",
   "Idle: no open terminals, disconnects automatically after 30 minutes; Background: background sessions are still running": "Inaktiv: kein offenes Terminal, automatische Trennung nach 30 Minuten; Hintergrund: Hintergrundsitzungen laufen noch",
   "Idle: {join}": "Inaktiv: {join}",
-  "If a prompt names nexterm-helper, add that program too. If this notice stays, sign out of the Mac and back in.": "Nennt eine Abfrage nexterm-helper, fügen Sie auch dieses Programm hinzu. Bleibt dieser Hinweis bestehen, melden Sie sich am Mac ab und wieder an.",
+  "If a prompt names nexterm-helper, add that program too. If this notice stays, sign out of the Mac and back in; this can end terminals running on it.": "Nennt eine Abfrage nexterm-helper, fügen Sie auch dieses Programm hinzu. Bleibt dieser Hinweis bestehen, melden Sie sich am Mac ab und wieder an; dabei können dort laufende Terminals beendet werden.",
   "If both new password fields are left empty, this will remove the password.": "Bleiben beide neuen Passwortfelder leer, wird das Passwort entfernt.",
   "If both new password fields are left empty, this will turn off password protection.": "Bleiben beide neuen Passwortfelder leer, wird der Passwortschutz deaktiviert.",
   "If nexterm-agent is already installed on the device, run these two commands in order:": "Ist auf dem Gerät nexterm-agent installiert, führen Sie nacheinander die folgenden zwei Befehle aus:",

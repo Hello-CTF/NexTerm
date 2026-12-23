@@ -428,7 +428,7 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
                   path: <code className="nx-code break-all font-mono">{permissionPath}</code>,
                 })}
               </div>
-              <div className="mt-1">{t("If a prompt names nexterm-helper, add that program too. If this notice stays, sign out of the Mac and back in.")}</div>
+              <div className="mt-1">{t("If a prompt names nexterm-helper, add that program too. If this notice stays, sign out of the Mac and back in; this can end terminals running on it.")}</div>
               <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs mt-1" onClick={() => copyText(permissionPath, pushToast, t("Path"))}>
                 {t("Copy path")}
               </button>
