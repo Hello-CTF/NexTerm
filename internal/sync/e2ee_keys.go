@@ -233,8 +233,9 @@ func replacedKeySince(pin e2ee.Pin, log [][]byte) bool {
 	return false
 }
 
+// e2eeKeyRows also names the operation that used the keys.
 func e2eeKeyRows(userID string) []string {
-	return []string{settingE2EEDevice + userID, settingE2EEPin + userID, settingE2EELog + userID}
+	return []string{settingE2EEDevice + userID, settingE2EEPin + userID, settingE2EELog + userID, settingE2EEOperation + userID}
 }
 
 // clearE2EE removes the keys, pins, logs and marks of every encrypted account.

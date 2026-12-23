@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -209,7 +210,7 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 			return s.registerBundleCommands(dispatcher)
 		},
 		func() error {
-			return s.registerE2EECommands(dispatcher)
+			return errors.Join(s.registerE2EECommands(dispatcher), s.registerE2EESwitchCommands(dispatcher))
 		},
 		// Browser collect reads: offline shared workspaces (no account) stay anonymously usable; session and CSRF are enforced by the /rpc transport layer in account mode.
 		func() error {

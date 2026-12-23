@@ -61,6 +61,36 @@ const (
 	E2EEReasonConflict E2EEReason = "conflict"
 	// E2EEReasonStopped: sync is stopped; E2EEProblem.State says why.
 	E2EEReasonStopped E2EEReason = "stopped"
+
+	// The reasons below belong to turning encryption on or off.
+
+	// E2EEReasonForbidden: the operator of the server does not allow turning it on. E2EEReasonPlatformAccount: the account
+	// belongs to the platform and has no password. E2EEReasonPasswordReset: a password reset has to be completed first.
+	E2EEReasonForbidden       E2EEReason = "forbidden_by_operator"
+	E2EEReasonPlatformAccount E2EEReason = "platform_account"
+	E2EEReasonPasswordReset   E2EEReason = "password_reset"
+	E2EEReasonWrongPassword   E2EEReason = "wrong_password"
+	// E2EEReasonCodeRequired: the account has a second factor and the call named no code.
+	E2EEReasonCodeRequired       E2EEReason = "two_factor_code_required"
+	E2EEReasonWrongTwoFactorCode E2EEReason = "wrong_two_factor_code"
+	// E2EEReasonThrottled: too many wrong passwords or codes; the user has to wait.
+	E2EEReasonThrottled E2EEReason = "throttled"
+	// E2EEReasonSwitchBusy: another device runs a switch. Any device may cancel it.
+	E2EEReasonSwitchBusy E2EEReason = "switch_busy"
+	// E2EEReasonSwitchExpired: the server no longer knows the attempt, because somebody cancelled it or it was idle for days.
+	E2EEReasonSwitchExpired E2EEReason = "switch_expired"
+	// E2EEReasonSwitchMoved: another device changed the account in the moment of the switch, and nothing was switched.
+	E2EEReasonSwitchMoved E2EEReason = "switch_moved"
+	E2EEReasonAlreadyOn   E2EEReason = "already_on"
+	// E2EEReasonUnreadableObjects: objects on the server cannot be opened. The result lists them; the user repairs them,
+	// updates the app, or gives each of them up.
+	E2EEReasonUnreadableObjects E2EEReason = "unreadable_objects"
+	// E2EEReasonServerOutdated: the server does not know how to turn end-to-end encryption on or off.
+	E2EEReasonServerOutdated E2EEReason = "server_outdated"
+	// E2EEReasonKeyNotConfirmed: the user has not typed back the asked parts of the new key, or typed them wrongly.
+	E2EEReasonKeyNotConfirmed E2EEReason = "key_not_confirmed"
+	// E2EEReasonSwitchRunning: this device is turning encryption on or off right now.
+	E2EEReasonSwitchRunning E2EEReason = "switch_running"
 )
 
 // passing reports whether the same call can succeed later without anything new from the user.
@@ -145,6 +175,36 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("NexTerm is still syncing on this device. Try again in a moment.")
 	case E2EEReasonNotEncrypted:
 		text = msg.T("This account is not end-to-end encrypted.")
+	case E2EEReasonForbidden:
+		text = msg.T("The operator of this server does not allow turning on end-to-end encryption.")
+	case E2EEReasonPlatformAccount:
+		text = msg.T("This account is managed by the platform the server runs on and has no password of its own, so it cannot use end-to-end encryption.")
+	case E2EEReasonPasswordReset:
+		text = msg.T("The password of this account has to be reset first.")
+	case E2EEReasonWrongPassword:
+		text = msg.T("Incorrect current password")
+	case E2EEReasonCodeRequired:
+		text = msg.T("Enter the two-factor code of this account.")
+	case E2EEReasonWrongTwoFactorCode:
+		text = msg.T("The two-factor code is not correct.")
+	case E2EEReasonThrottled:
+		text = msg.T("Too many attempts; try again later")
+	case E2EEReasonSwitchBusy:
+		text = msg.T("Another device is changing the end-to-end encryption of this account right now. Finish or cancel it first.")
+	case E2EEReasonSwitchExpired:
+		text = msg.T("This attempt was cancelled or has expired, so the server did not change the encryption of the account. Start again.")
+	case E2EEReasonSwitchMoved:
+		text = msg.T("Another device changed the account at the same moment, so the server did not change its encryption. Nothing was lost. Try again.")
+	case E2EEReasonAlreadyOn:
+		text = msg.T("End-to-end encryption is already turned on for this account")
+	case E2EEReasonUnreadableObjects:
+		text = msg.T("Some data on the server cannot be read by this device, so the encryption of the account was not changed. Update NexTerm, repair the data, or give up each item in the list.")
+	case E2EEReasonServerOutdated:
+		text = msg.T("This server cannot turn end-to-end encryption on or off. Update NexTerm on the server.")
+	case E2EEReasonKeyNotConfirmed:
+		text = msg.T("The typed parts do not match the new account key. Check the key you saved.")
+	case E2EEReasonSwitchRunning:
+		text = msg.T("This device is already changing the end-to-end encryption of the account.")
 	}
 	return &e2eeReasonError{reason: reason, cause: ipc.NewError(code, text)}
 }

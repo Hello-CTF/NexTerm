@@ -294,6 +294,11 @@ func TestDatabaseAdminResetKeepsEncryptedData(t *testing.T) {
 		if mode != "" {
 			setStoredE2EEMode(t, a.db, userID, mode)
 		}
+		if mode == string(E2EEEnabling) {
+			if err := a.db.Model(&store.UserE2EE{}).Where("user_id = ?", userID).Updates(map[string]any{"operation_id": "op", "staging_generation": 1}).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
 		for _, row := range []any{
 			&store.UserE2EELog{UserID: userID, Idx: 0, Entry: []byte("entry"), EntryHash: []byte("hash"), CreatedAt: 1},
 			&store.UserE2EEObject{UserID: userID, Generation: 1, WireID: "wire", Seq: 1, Blob: []byte("live"), BlobHash: []byte("hash")},
@@ -329,6 +334,13 @@ func TestDatabaseAdminResetKeepsEncryptedData(t *testing.T) {
 		if encrypted {
 			requireSameRows(t, before, after, "app_user", "user_session", "user_totp")
 			continue
+		}
+		if mode == string(E2EEEnabling) {
+			// A device that comes back with its old operation finds nothing to go on with.
+			var row store.UserE2EE
+			if err := a.db.Where("user_id = ?", userID).First(&row).Error; err != nil || row.Mode != StoredE2EEOff || row.OperationID != "" || row.StagingGeneration != 0 {
+				t.Fatalf("the attempt goes on: %+v, %v", row, err)
+			}
 		}
 		for _, model := range []any{&store.UserDEK{}, &store.UserSyncObject{}, &store.UserSyncHead{}} {
 			if n := countUserRows(t, a, model, "user_id", userID); n != 0 {

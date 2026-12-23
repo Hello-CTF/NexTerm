@@ -24,6 +24,8 @@ type E2EESession struct {
 	ID string
 	// Committed is called after a commit that changed members or the account key, before its answer is sent.
 	Committed func(E2EEMembership)
+	// Switch lets the request turn encryption on or off; nil refuses that.
+	Switch *E2EESwitchAuthority
 }
 
 // E2EEMembership says what a commit changed besides objects. Members are named by their ids.

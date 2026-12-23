@@ -630,9 +630,20 @@ func TestDatabaseE2EEModes(t *testing.T) {
 			if action == "commit" {
 				want = test.commit
 			}
+			if test.mode == "enabling" && (action == "state" || action == "wait") {
+				want = 200 // the log of an earlier encryption stays readable; see e2eeHistory
+			}
 			if status := a.post(t, action, payload, nil); status != want {
 				t.Errorf("%s in mode %s: status = %d, want %d", action, test.mode, status, want)
 			}
+		}
+	}
+	if err := a.db.Create(&store.UserE2EE{UserID: a.userID, Mode: "enabling"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for action, payload := range calls { // the first encryption of an account has no log to show
+		if status := a.post(t, action, payload, nil); status != 403 {
+			t.Errorf("%s while encryption is turned on for the first time: status = %d", action, status)
 		}
 	}
 	for action := range calls {

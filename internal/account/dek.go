@@ -405,6 +405,13 @@ func (a *Accounts) AdminResetUserKeeping(ctx context.Context, userID string) (ke
 		if keptEncrypted {
 			return nil
 		}
+		// An attempt to turn encryption on ends here: what it sealed came from the objects deleted below, and its password
+		// check no longer counts. Housekeeping deletes the sealed copy.
+		state := a.q.UserE2EE
+		if _, err := store.QueryOn(a.db, tx, state.WithContext(ctx)).Where(state.UserID.Eq(userID), state.Mode.Eq(string(E2EEEnabling))).
+			UpdateColumns(map[string]any{"mode": StoredE2EEOff, "operation_id": "", "staging_generation": 0, "updated_at": a.now()}); err != nil {
+			return dbError(err)
+		}
 		if _, err := store.QueryOn(a.db, tx, a.q.UserDEK.WithContext(ctx)).Where(a.q.UserDEK.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}

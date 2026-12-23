@@ -401,6 +401,7 @@ func (s *Service) endFlows() {
 	}
 	s.dropNewKey()
 	s.dropKeyJoin()
+	s.dropEnabling()
 }
 
 // E2EEPairShow starts a flow with a QR code for the other device to scan. Whether this device approves or is approved

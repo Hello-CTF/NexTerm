@@ -25,7 +25,7 @@ func TestE2EECommandsAreClosedOnTheServer(t *testing.T) {
 			t.Errorf("%s on the server = %+v", command, response)
 		}
 	}
-	if commands != 18 {
-		t.Fatalf("%d commands, want 18", commands)
+	if commands != 26 {
+		t.Fatalf("%d commands, want 26", commands)
 	}
 }

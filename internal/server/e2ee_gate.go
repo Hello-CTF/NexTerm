@@ -68,6 +68,9 @@ var routePolicies = map[string]routePolicy{
 	"POST /auth/e2ee/requests/{id}":   routeNative,
 	"DELETE /auth/e2ee/requests/{id}": routeNative,
 	"POST /sync/e2ee/session":         routeNative,
+	"POST /sync/e2ee/switch/begin":    routeNative,
+	"POST /sync/e2ee/switch/stage":    routeNative,
+	"POST /sync/e2ee/switch/commit":   routeNative,
 
 	"GET /auth/preferences": routeClosed,
 	"PUT /auth/preferences": routeClosed,

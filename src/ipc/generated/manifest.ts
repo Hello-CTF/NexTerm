@@ -3110,6 +3110,31 @@ export const ipcContractManifest = {
       input: { go: "struct{}", ts: "Record<string, never>" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEDevicesResult", ts: "E2EEDevicesResult" },
     },
+    "sync_e2ee_enable_cancel": {
+      nested: false,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_enable_check": {
+      nested: false,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_enable_confirm_key": {
+      nested: true,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_enable_prepare": {
+      nested: true,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_enable_start": {
+      nested: true,
+      channel: false,
+      stream: "none",
+    },
     "sync_e2ee_key_check": {
       scope: "sync",
       nested: true,
@@ -3237,6 +3262,21 @@ export const ipcContractManifest = {
       stream: "none",
       input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEResetPasswordRequest", ts: "E2EEResetPasswordRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEResetPasswordResult", ts: "E2EEResetPasswordResult" },
+    },
+    "sync_e2ee_switch_give_up": {
+      nested: false,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_switch_resume": {
+      nested: false,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_switch_status": {
+      nested: false,
+      channel: false,
+      stream: "none",
     },
     "sync_export": {
       scope: "sync",
@@ -4044,6 +4084,14 @@ export const ipcContractManifest = {
     "session_line_exec",
     "session_probe",
     "session_probe_host_key",
+    "sync_e2ee_enable_cancel",
+    "sync_e2ee_enable_check",
+    "sync_e2ee_enable_confirm_key",
+    "sync_e2ee_enable_prepare",
+    "sync_e2ee_enable_start",
+    "sync_e2ee_switch_give_up",
+    "sync_e2ee_switch_resume",
+    "sync_e2ee_switch_status",
     "terminal_attach_tab",
     "terminal_close_tab",
     "terminal_create_tab",

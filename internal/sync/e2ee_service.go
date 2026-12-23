@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
@@ -326,7 +325,7 @@ func (s *Service) E2EESwitchRequest(ctx context.Context, path string, request, r
 		if records.phase(e2eeLink(config), session.userID) != e2eePhaseSwitching {
 			return records.notSwitching(e2eeLink(config), session.userID)
 		}
-		return a.client.api(ctx, http.MethodPost, path, request, response)
+		return switchPost(ctx, a.client, path, request, response)
 	})
 }
 
