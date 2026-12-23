@@ -15,9 +15,9 @@ import (
 )
 
 // The server links a login session to a member of the key log, so that removing the member ends its sessions. The link
-// has two sources: the client states which member it is, and every manifest a session commits is signed by one. Neither
-// is a proof of who holds the session, because a client can stay silent, lie, or sign in again with the password. The
-// link therefore decides only which sessions end, never about keys or data, and nothing in the log follows from it.
+// needs the member's signature over this very session (e2ee.State.SignSession), so nobody without the keys of a member can
+// claim to be one. A client can stay silent, though, and a member could sign for somebody else. The link therefore decides
+// which sessions end and which may answer approval requests, never about keys or data.
 
 // E2EESession is the login session behind a request to the encrypted object protocol.
 type E2EESession struct {
@@ -67,17 +67,11 @@ func membershipChange(before, after *e2ee.State, replacedKey bool) E2EEMembershi
 	return E2EEMembership{Added: missing(now, old), Removed: missing(old, now), ReplacedKey: replacedKey}
 }
 
-// settleSessions links the committing session to the member that signed the manifest and ends the sessions of the
-// members the commit removed. A removal together with a new account key is that of a lost device: then every session
+// settleSessions ends the sessions of the members a commit removed. A removal together with a new account key is that of a lost device: then every session
 // without a remaining member ends, because one of them may belong to the lost device without the server knowing it.
 // The caller holds the account's lock.
-func (o *e2eeStore) settleSessions(ctx context.Context, tx *gorm.DB, userID, sessionID, signer string, after *e2ee.State, change *E2EEMembership) error {
+func (o *e2eeStore) settleSessions(ctx context.Context, tx *gorm.DB, userID, sessionID string, after *e2ee.State, change *E2EEMembership) error {
 	session := o.q.UserSession
-	if sessionID != "" && signer != "" {
-		if err := o.linkSession(ctx, tx, userID, sessionID, signer); err != nil {
-			return err
-		}
-	}
 	if len(change.Removed) == 0 {
 		return nil
 	}
@@ -101,17 +95,9 @@ func (o *e2eeStore) settleSessions(ctx context.Context, tx *gorm.DB, userID, ses
 	return nil
 }
 
-func (o *e2eeStore) linkSession(ctx context.Context, tx *gorm.DB, userID, sessionID, member string) error {
-	session := o.q.UserSession
-	_, err := store.QueryOn(o.db, tx, session.WithContext(ctx)).
-		Where(session.ID.Eq(sessionID), session.UserID.Eq(userID), session.RevokedAt.IsNull(), session.E2EEMember.Neq(member)).
-		UpdateColumns(map[string]any{"e2ee_member": member})
-	return err
-}
-
-// nameSession stores which member a session says it is. The lock orders it with a removal: either the member is gone
+// nameSession links a session to the member that signed for it. The lock orders it with a removal: either the member is gone
 // already and the statement is refused, or the removal finds the link and ends the session.
-func (o *e2eeStore) nameSession(ctx context.Context, userID, sessionID, member string) error {
+func (o *e2eeStore) nameSession(ctx context.Context, userID, sessionID, member string, signature []byte) error {
 	return o.transaction(ctx, func(tx *gorm.DB) error {
 		state := o.q.UserE2EE
 		row, err := e2eeAvailable(store.QueryOn(o.db, tx, state.WithContext(ctx)).
@@ -123,10 +109,14 @@ func (o *e2eeStore) nameSession(ctx context.Context, userID, sessionID, member s
 		if err != nil {
 			return err
 		}
-		if !slices.Contains(memberIDs(log), member) {
+		if !log.VerifySession(member, userID, sessionID, signature) {
 			return ipc.NewError(ipc.CodeForbidden, msg.T("This device is not part of the end-to-end encrypted account."))
 		}
-		return o.linkSession(ctx, tx, userID, sessionID, member)
+		session := o.q.UserSession
+		_, err = store.QueryOn(o.db, tx, session.WithContext(ctx)).
+			Where(session.ID.Eq(sessionID), session.UserID.Eq(userID), session.RevokedAt.IsNull(), session.E2EEMember.Neq(member)).
+			UpdateColumns(map[string]any{"e2ee_member": member})
+		return err
 	})
 }
 
@@ -148,12 +138,18 @@ func (o *e2eeStore) sessionMember(ctx context.Context, userID, sessionID string)
 
 // nameSession tells the server which member this device is when the server links the session to another one or to none.
 // Sync does not depend on it, so a failure only means that the next round tries again.
-func (a *encryptedAccount) nameSession(ctx context.Context, linked *string) {
-	if linked == nil || *linked == a.device.device.ID() {
+func (a *encryptedAccount) nameSession(ctx context.Context, sessionID string, linked *string) {
+	id := a.device.device.ID()
+	if sessionID == "" || linked == nil || *linked == id {
+		return
+	}
+	signature, err := a.device.state.SignSession(a.device.device, a.userID, sessionID)
+	if err != nil {
+		a.engine.logger.Warn("sync session not linked to this device", "error", err)
 		return
 	}
 	var response E2EESessionResponse
-	if err := e2eePost(ctx, a.client, "session", E2EESessionRequest{Protocol: E2EEProtocolVersion, Member: a.device.device.ID()}, &response); err != nil {
+	if err := e2eePost(ctx, a.client, "session", E2EESessionRequest{Protocol: E2EEProtocolVersion, Member: id, Signature: signature}, &response); err != nil {
 		a.engine.logger.Warn("sync session not linked to this device", "error", err)
 	}
 }
@@ -161,6 +157,8 @@ func (a *encryptedAccount) nameSession(ctx context.Context, linked *string) {
 type E2EESessionRequest struct {
 	Protocol int    `json:"protocol"`
 	Member   string `json:"member"`
+	// Signature is the member's e2ee.State.SignSession over this session.
+	Signature []byte `json:"signature"`
 }
 
 type E2EESessionResponse struct {
@@ -179,7 +177,7 @@ func (h *ObjectHandler) serveE2EESession(w http.ResponseWriter, r *http.Request,
 		http.NotFound(w, r)
 		return
 	}
-	if err := h.e2ee.nameSession(r.Context(), userID, session.ID, request.Member); err != nil {
+	if err := h.e2ee.nameSession(r.Context(), userID, session.ID, request.Member, request.Signature); err != nil {
 		h.e2eeFailed(w, "session", userID, err)
 		return
 	}

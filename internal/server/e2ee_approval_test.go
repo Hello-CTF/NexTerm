@@ -1519,3 +1519,22 @@ func TestUsedKeyDoesNotPassForARemoval(t *testing.T) {
 		t.Fatalf("members = %s", got)
 	}
 }
+
+// Whoever knows only the password cannot pass for a device, and a lost device cannot pass for another one.
+func TestSessionCannotClaimADeviceWithoutItsKeys(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first := w.firstApp(t)
+	lostID := w.approve(t, first, "lost").memberID(t)
+	thief := w.loginAs(t, "alice", "desktop")
+	for _, signature := range [][]byte{nil, make([]byte, 64)} {
+		body := map[string]any{"protocol": 1, "member": first.memberID(t), "signature": signature}
+		if call := w.call(t, http.MethodPost, "/sync/e2ee/session", body, thief, thief.csrf, nil); call.status != http.StatusForbidden {
+			t.Errorf("claim = %d %v", call.status, call.body)
+		}
+	}
+	expectReason(t, "")(first.E2EERemoveDevice(ctx, lostID, w.newKey(t, first).ID, false))
+	if call := w.call(t, http.MethodGet, "/auth/me", nil, thief, "", nil); call.status != http.StatusUnauthorized {
+		t.Fatalf("the session after the removal of the lost device = %d", call.status)
+	}
+}

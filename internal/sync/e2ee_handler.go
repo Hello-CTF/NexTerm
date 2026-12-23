@@ -45,6 +45,8 @@ type E2EEStateResponse struct {
 	LogMore        bool           `json:"log_more"`
 	Manifests      []E2EEManifest `json:"manifests"`
 	ManifestsMore  bool           `json:"manifests_more"`
+	// SessionID is the asking session, which the client's statement names.
+	SessionID string `json:"session_id,omitempty"`
 	// SessionMember is the member the server links the asking session to; see E2EESession.
 	SessionMember *string `json:"session_member,omitempty"`
 }
@@ -169,12 +171,13 @@ func (h *ObjectHandler) serveE2EEState(w http.ResponseWriter, r *http.Request, u
 		h.e2eeFailed(w, "state", userID, err)
 		return
 	}
-	member, err := h.e2ee.sessionMember(r.Context(), userID, e2eeSessionFrom(r.Context()).ID)
+	sessionID := e2eeSessionFrom(r.Context()).ID
+	member, err := h.e2ee.sessionMember(r.Context(), userID, sessionID)
 	if err != nil {
 		h.e2eeFailed(w, "state", userID, err)
 		return
 	}
-	writeSyncJSON(w, http.StatusOK, E2EEStateResponse{SessionMember: member, Protocol: E2EEProtocolVersion, Mode: state.Mode, Generation: state.Generation,
+	writeSyncJSON(w, http.StatusOK, E2EEStateResponse{SessionID: sessionID, SessionMember: member, Protocol: E2EEProtocolVersion, Mode: state.Mode, Generation: state.Generation,
 		LogLength: state.LogLength, ManifestVersion: state.ManifestVersion, MaxSeq: state.MaxSeq, ResetTokenHash: state.ResetToken,
 		Log: state.Log, LogMore: state.LogMore, Manifests: state.Manifests, ManifestsMore: state.ManifestsMore})
 }

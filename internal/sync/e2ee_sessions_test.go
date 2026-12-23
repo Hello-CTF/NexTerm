@@ -35,8 +35,10 @@ func (a *e2eeAccount) live(t *testing.T, sessionID string) bool {
 	return row.RevokedAt == nil
 }
 
-func (a *e2eeAccount) claim(t *testing.T, sessionID, member string) int {
-	return a.as(sessionID, nil).post(t, "session", E2EESessionRequest{Protocol: 1, Member: member}, nil)
+// claim links the session to the device of by; member is what the request says.
+func (a *e2eeAccount) claim(t *testing.T, sessionID, member string, by e2eeView) int {
+	signature := must(by.state.SignSession(by.device, a.userID, sessionID))
+	return a.as(sessionID, nil).post(t, "session", E2EESessionRequest{Protocol: 1, Member: member, Signature: signature}, nil)
 }
 
 func TestDatabaseE2EERemovalEndsSessions(t *testing.T) {
@@ -46,20 +48,32 @@ func TestDatabaseE2EERemovalEndsSessions(t *testing.T) {
 	view, third := account.add(t, view, "third")
 	remover, ofSecond, again, ofThird, unknown := account.session(t), account.session(t), account.session(t), account.session(t), account.session(t)
 	foreign := other.session(t)
-	for session, member := range map[string]string{ofSecond: second.device.ID(), again: second.device.ID(), ofThird: third.device.ID()} {
-		if status := account.claim(t, session, member); status != http.StatusOK {
+	for session, member := range map[string]e2eeView{ofSecond: second, again: second, ofThird: third, remover: view} {
+		if status := account.claim(t, session, member.device.ID(), member); status != http.StatusOK {
 			t.Fatalf("link = %d", status)
 		}
 	}
-	if status := account.claim(t, unknown, otherView.device.ID()); status != http.StatusForbidden {
+	if status := account.claim(t, unknown, otherView.device.ID(), otherView); status != http.StatusForbidden {
 		t.Fatalf("link to a member of another account = %d", status)
 	}
-	if status := account.claim(t, foreign, second.device.ID()); status != http.StatusOK || !other.live(t, foreign) {
+	if status := account.claim(t, foreign, second.device.ID(), second); status != http.StatusOK || !other.live(t, foreign) {
 		t.Fatalf("link of a foreign session = %d", status)
 	}
 	var row store.UserSession
 	if err := account.db.Where("id = ?", foreign).First(&row).Error; err != nil || row.E2EEMember != "" {
 		t.Fatalf("a session of another account was linked: %+v, %v", row, err)
+	}
+
+	// Nobody without the keys of a member can claim one, and a statement counts for its own session only.
+	stolen := must(third.state.SignSession(third.device, account.userID, ofThird))
+	for name, request := range map[string]E2EESessionRequest{
+		"no signature":           {Protocol: 1, Member: third.device.ID()},
+		"signature of another":   {Protocol: 1, Member: view.device.ID(), Signature: must(third.state.SignSession(third.device, account.userID, unknown))},
+		"signature of a session": {Protocol: 1, Member: third.device.ID(), Signature: stolen},
+	} {
+		if status := account.as(unknown, nil).post(t, "session", request, nil); status != http.StatusForbidden {
+			t.Fatalf("%s = %d", name, status)
+		}
 	}
 
 	// Removed alone: the sessions of the device end, the ones nobody is known for stay.
@@ -79,12 +93,7 @@ func TestDatabaseE2EERemovalEndsSessions(t *testing.T) {
 			t.Errorf("session live = %t, want %t", !live, live)
 		}
 	}
-	// The committing session is linked to the member that signed.
-	row = store.UserSession{}
-	if err := account.db.Where("id = ?", remover).First(&row).Error; err != nil || row.E2EEMember != view.device.ID() {
-		t.Fatalf("committing session = %+v, %v", row, err)
-	}
-	if status := account.claim(t, unknown, second.device.ID()); status != http.StatusForbidden {
+	if status := account.claim(t, unknown, second.device.ID(), second); status != http.StatusForbidden {
 		t.Fatalf("link to the removed member = %d", status)
 	}
 
@@ -120,7 +129,7 @@ func TestDatabaseE2EESessionLinkRacesRemoval(t *testing.T) {
 		var group gosync.WaitGroup
 		statuses := make([]int, len(sessions))
 		for i, session := range sessions {
-			group.Go(func() { statuses[i] = account.claim(t, session, second.device.ID()) })
+			group.Go(func() { statuses[i] = account.claim(t, session, second.device.ID(), second) })
 		}
 		removed := 0
 		group.Go(func() { removed = account.as(remover, nil).post(t, "commit", request, nil) })
