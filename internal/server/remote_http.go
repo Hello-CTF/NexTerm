@@ -148,7 +148,7 @@ func (s *Server) serveRemoteSessionFeed(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	conn, err := websocket.Accept(w, r, wscompress.Accept(wscompress.Terminal, nil))
+	conn, err := wscompress.Upgrade(w, r, wscompress.Terminal, nil)
 	if err != nil {
 		return
 	}

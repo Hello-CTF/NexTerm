@@ -97,7 +97,7 @@ func (s *Service) serveDeviceBridgeRelay(w http.ResponseWriter, r *http.Request)
 	if stream {
 		w.Header().Set(rstream.RelayStreamHeader, "1")
 	}
-	user, err := websocket.Accept(w, r, wscompress.Accept(wscompress.ForBridge(purpose), nil))
+	user, err := wscompress.Upgrade(w, r, wscompress.ForBridge(purpose), nil)
 	if err != nil {
 		return
 	}
