@@ -4003,6 +4003,7 @@ export type Status = {
   paused: boolean;
   vaultLocked: boolean;
   ignored?: Record<string, number>;
+  encryption?: string;
 };
 
 export type Step = {

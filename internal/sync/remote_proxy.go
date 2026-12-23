@@ -289,9 +289,13 @@ func (p *RemoteProxy) AdminDeleteUser(ctx context.Context, userID string) (*Remo
 
 // ChangeMyPassword is the proactive password change: unwrap the DEK with the old password and re-wrap it with the new password and a new recovery key
 // (ciphertext untouched, same semantics as WEB changePassword); on success the locally saved link password is updated too.
+// The password of an end-to-end encrypted account protects no key, so only the password changes there.
 func (p *RemoteProxy) ChangeMyPassword(ctx context.Context, oldPassword, newPassword string) (*RemotePasswordChangeResult, error) {
 	recoveryKey := ""
 	err := p.call(ctx, func(ctx context.Context, client *remoteClient) error {
+		if client.encrypted.Load() {
+			return client.changeMyPassword(ctx, oldPassword, newPassword, nil)
+		}
 		envelopes, err := client.dekEnvelopes(ctx)
 		if err != nil {
 			return err
