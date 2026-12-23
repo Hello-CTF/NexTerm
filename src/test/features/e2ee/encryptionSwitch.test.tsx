@@ -718,7 +718,7 @@ describe("turning encryption off", () => {
     await mountCard("active");
     const notice = document.querySelector('[data-testid="unexpected-objects"]')!;
     expect(notice.textContent).toContain("not end-to-end encrypted: 3.");
-    expect(notice.textContent).toContain("only when you turn encryption off");
+    expect(notice.textContent).toContain("also if you cancel it later");
     expect(notice.querySelector("button")).toBeNull();
   });
 

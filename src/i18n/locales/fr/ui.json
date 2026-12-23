@@ -501,7 +501,7 @@
   "An error occurred": "Une erreur s'est produite",
   "An internal app error occurred. Try again later; if it still fails, check the details": "Une erreur interne de l'application s'est produite. Réessayez plus tard ; si elle persiste, consultez les détails.",
   "An object whose Helm annotations name another release is left and reported, and the release history is then kept.": "Un objet dont les annotations Helm désignent une autre release est laissé et signalé, et l'historique de la release est alors conservé.",
-  "An older version of NexTerm stored changes on the server without encryption ({n}). No encrypted device has seen them. Turning encryption off deletes them for good.": "Une ancienne version de NexTerm a enregistré des modifications sans chiffrement sur le serveur ({n}). Aucun appareil chiffré ne les a vues. La désactivation du chiffrement les supprime définitivement.",
+  "An older version of NexTerm stored changes on the server without encryption ({n}). No encrypted device has seen them. They are deleted for good as soon as turning encryption off begins, also if you cancel it later.": "Une ancienne version de NexTerm a enregistré des modifications sans chiffrement sur le serveur ({n}). Aucun appareil chiffré ne les a vues. Elles sont supprimées définitivement dès que la désactivation du chiffrement commence, même si vous l'annulez ensuite.",
   "An update is available for the persistent terminal component.": "Une mise à jour du composant de terminal persistant est disponible.",
   "Android device": "Appareil Android",
   "Another action is in progress": "Une autre action est en cours",
@@ -7581,7 +7581,7 @@
     "other": "{count} commandes rapides enregistrées au maximum."
   },
   "Update": "Mettre à jour",
-  "Update NexTerm on the server and on all your devices, so that no more are added. NexTerm deletes these objects only when you turn encryption off, and then the server can read all your synced data. If you do not want that, you can leave them there, but change the passwords and keys that you saved at that time.": "Mettez à jour NexTerm sur le serveur et sur tous vos appareils, afin qu'aucun autre ne s'ajoute. NexTerm ne supprime ces objets que lorsque vous désactivez le chiffrement, et le serveur peut alors lire toutes vos données synchronisées. Si vous ne le souhaitez pas, vous pouvez les y laisser, mais changez les mots de passe et les clés que vous avez enregistrés à cette période.",
+  "Update NexTerm on the server and on all your devices, so that no more are added. Only turning encryption off deletes these objects: as soon as it begins, after you agreed, and also if you cancel it later. Once encryption is off, the server can read all your synced data. If you do not want that, you can leave them there, but change the passwords and keys that you saved at that time.": "Mettez à jour NexTerm sur le serveur et sur tous vos appareils, afin qu'aucun autre ne s'ajoute. Seule la désactivation du chiffrement supprime ces objets : dès qu'elle commence, après votre accord, et même si vous l'annulez ensuite. Une fois le chiffrement désactivé, le serveur peut lire toutes vos données synchronisées. Si vous ne le souhaitez pas, vous pouvez les y laisser, mais changez les mots de passe et les clés que vous avez enregistrés à cette période.",
   "Update NexTerm on this device.": "Mettez à jour NexTerm sur cet appareil.",
   "Update available": "Mise à jour disponible",
   "Update available · cannot be installed": "Mise à jour disponible · installation impossible",

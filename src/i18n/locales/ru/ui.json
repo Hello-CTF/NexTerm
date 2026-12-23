@@ -519,7 +519,7 @@
   "An error occurred": "Произошла ошибка",
   "An internal app error occurred. Try again later; if it still fails, check the details": "Внутренняя ошибка приложения, повторите попытку позже; если ошибка сохраняется, посмотрите подробности",
   "An object whose Helm annotations name another release is left and reported, and the release history is then kept.": "Объект, аннотации Helm которого указывают на другой релиз, остаётся и попадает в отчёт; история релиза тогда сохраняется.",
-  "An older version of NexTerm stored changes on the server without encryption ({n}). No encrypted device has seen them. Turning encryption off deletes them for good.": "Старая версия NexTerm сохранила на сервере изменения без шифрования ({n}). Ни одно устройство с шифрованием их не видело. При выключении шифрования они будут удалены навсегда.",
+  "An older version of NexTerm stored changes on the server without encryption ({n}). No encrypted device has seen them. They are deleted for good as soon as turning encryption off begins, also if you cancel it later.": "Старая версия NexTerm сохранила на сервере изменения без шифрования ({n}). Ни одно устройство с шифрованием их не видело. Они будут удалены навсегда, как только начнётся выключение шифрования, даже если вы потом его отмените.",
   "An update is available for the persistent terminal component.": "Для компонента постоянного терминала доступно обновление.",
   "Android device": "Устройство Android",
   "Another action is in progress": "Выполняется другая операция",
@@ -7623,7 +7623,7 @@
     "other": "Можно сохранить не более {count} быстрых команд."
   },
   "Update": "Обновить",
-  "Update NexTerm on the server and on all your devices, so that no more are added. NexTerm deletes these objects only when you turn encryption off, and then the server can read all your synced data. If you do not want that, you can leave them there, but change the passwords and keys that you saved at that time.": "Обновите NexTerm на сервере и на всех своих устройствах, чтобы таких объектов не стало больше. NexTerm удаляет эти объекты только при выключении шифрования, а после этого сервер может читать все ваши синхронизированные данные. Если вы этого не хотите, их можно оставить, но смените пароли и ключи, которые вы сохранили в то время.",
+  "Update NexTerm on the server and on all your devices, so that no more are added. Only turning encryption off deletes these objects: as soon as it begins, after you agreed, and also if you cancel it later. Once encryption is off, the server can read all your synced data. If you do not want that, you can leave them there, but change the passwords and keys that you saved at that time.": "Обновите NexTerm на сервере и на всех своих устройствах, чтобы таких объектов не стало больше. Эти объекты удаляет только выключение шифрования: сразу после его начала, с вашего согласия, и даже если вы потом его отмените. Когда шифрование выключено, сервер может читать все ваши синхронизированные данные. Если вы этого не хотите, их можно оставить, но смените пароли и ключи, которые вы сохранили в то время.",
   "Update NexTerm on this device.": "Обновите NexTerm на этом устройстве.",
   "Update available": "Доступно обновление",
   "Update available · cannot be installed": "Есть обновление · установка недоступна",

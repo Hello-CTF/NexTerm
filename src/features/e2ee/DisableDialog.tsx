@@ -325,7 +325,7 @@ export function DisableDialog({ account, begin, onReplaceKey, onDecide, onClose 
           )}
           {checkReady && !otherAttempt && unexpected > 0 && (
             <div className="flex flex-col gap-2">
-              <Notice tone="warning">{t("An older version of NexTerm stored changes on the server without encryption ({n}). No encrypted device has seen them. Turning encryption off deletes them for good.", { n: unexpected })}</Notice>
+              <Notice tone="warning">{t("An older version of NexTerm stored changes on the server without encryption ({n}). No encrypted device has seen them. They are deleted for good as soon as turning encryption off begins, also if you cancel it later.", { n: unexpected })}</Notice>
               <label className="flex items-start gap-2">
                 <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={agreed === unexpected} onChange={(event) => setAgreed(event.target.checked ? unexpected : 0)} />
                 <span>{t("Delete these changes ({n})", { n: unexpected })}</span>
