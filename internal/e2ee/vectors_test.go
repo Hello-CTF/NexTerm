@@ -76,11 +76,11 @@ func writeVectors(t *testing.T) {
 	m1, p1 := a.sign(first, nil, refs(a, "a1"))
 	m2, p2 := a.sign(first, &p1, refs(a, "a1", "a2"))
 	v.Manifests, v.Pin = []string{b64(m1), b64(m2)}, b64(p2.Marshal())
-	m, invite := second.Member("second"), NewInvite("r1")
+	m, invite := second.Member("second"), must[*Invite](t)(NewInvite("r1"))
 	v.Join.Invite, v.Join.Member = invite.Text(), b64(m.Marshal())
-	v.Join.Join, v.Join.Approve = b64(invite.Join(m)), b64(invite.Approve(m, a.state.Point()))
+	v.Join.Join, v.Join.Approve = b64(invite.Join(m)), b64(invite.Approve(m, p2))
 	joiner, commit := NewCodeJoiner("r1", m)
-	approver, offer, err := NewCodeApprover("r1", commit, a.state.Point())
+	approver, offer, err := NewCodeApprover("r1", commit, p2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,11 +156,11 @@ func TestFormatVectors(t *testing.T) {
 	if got, err := invite.OpenJoin(dec(v.Join.Join)); err != nil || !got.equal(member) {
 		t.Errorf("join message changed: %v", err)
 	}
-	if got, err := invite.OpenApprove(member, dec(v.Join.Approve)); err != nil || got != state.Point() {
+	if got, err := invite.OpenApprove(member, dec(v.Join.Approve)); err != nil || got != pin {
 		t.Errorf("approve message changed: %v", err)
 	}
 	offer, reveal := newReader(dec(v.Join.Offer), magicOffer), newReader(dec(v.Join.Reveal), magicReveal)
-	o := codeOffer{nonce: offer.array32(), point: decodePoint(offer)}
+	o := codeOffer{nonce: offer.array32(), pin: decodePin(offer)}
 	opened := codeReveal{member: decodeMember(reveal), nonce: reveal.array32()}
 	if offer.done() != nil || reveal.done() != nil {
 		t.Fatal("code messages changed")
@@ -228,10 +228,10 @@ func FuzzParsers(f *testing.F) {
 		_, _ = ParseAccountKey(string(data))
 		_, _ = invite.OpenJoin(data)
 		_, _ = invite.OpenApprove(member, data)
-		_, _, _ = NewCodeApprover("r1", data, state.Point())
+		_, _, _ = NewCodeApprover("r1", data, Pin{})
 		joiner, commit := NewCodeJoiner("r1", member)
 		_, _, _ = joiner.Accept(data)
-		if approver, _, err := NewCodeApprover("r1", commit, state.Point()); err != nil || approver.Receive(data) == nil {
+		if approver, _, err := NewCodeApprover("r1", commit, Pin{}); err != nil || approver.Receive(data) == nil {
 			t.Error("a reveal that was not committed to was accepted")
 		}
 		if v, err := ParseInvite(string(data)); err == nil && v.Text() != string(data) {

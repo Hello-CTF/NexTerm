@@ -516,6 +516,41 @@ func TestPinDetectsRollback(t *testing.T) {
 	if err := p4.CheckDisabled(a.state); err != nil {
 		t.Fatal(err)
 	}
+	_, _, err = p4.Advance(a.state, [][]byte{d4})
+	wantErr(t, err, ErrDisabled)
+}
+
+func TestRestoredServer(t *testing.T) {
+	a, first := newAccount(t)
+	backup, backupPin := a.sign(first, nil, refs(a, "a"))
+	_, pin := a.sign(first, &backupPin, refs(a, "a", "b"))
+	_, _, err := pin.Advance(a.state, [][]byte{backup})
+	wantErr(t, err, ErrRollback)
+	if got, _, err := pin.AcceptRestored(a.state, backup); err != nil || got != backupPin {
+		t.Fatalf("restore: %v", err)
+	}
+	fake, fakeDevice := newAccount(t)
+	foreign, _ := fake.sign(fakeDevice, nil, nil)
+	_, _, err = pin.AcceptRestored(fake.state, foreign)
+	wantErr(t, err, ErrRollback)
+}
+
+func TestChainFromStoredManifest(t *testing.T) {
+	a, first := newAccount(t)
+	d1, p1 := a.sign(first, nil, nil)
+	a.take(a.state.ReplaceAccountKey(first.Signer(), a.ring, NewAccountKey(), 1))
+	d2, p2 := a.sign(first, &p1, nil)
+	c := must[*Chain](t)(ChainAfter(d1))
+	if err := c.Add(d2); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := c.Finish(a.state); err != nil || got != p2 {
+		t.Fatalf("chain over an epoch change: %v", err)
+	}
+	c = must[*Chain](t)(ChainAfter(d2))
+	wantErr(t, c.Add(d1), ErrRollback)
+	_, _, err := c.Finish(a.state)
+	wantErr(t, err, ErrRollback)
 }
 
 // The chain may pass through manifests of devices and epochs that are gone, but it may not end with one.
@@ -562,7 +597,8 @@ func TestStaleKeysCannotLockTheAccount(t *testing.T) {
 func TestSecretsAreNotPrinted(t *testing.T) {
 	a, d := newAccount(t)
 	signer := must[Signer](t)(a.key.Signer())
-	for _, v := range []any{a.key, *a.key, d, *d, a.ring, *a.ring, signer, NewInvite("r"), *NewInvite("r"), struct{ K *AccountKey }{a.key}} {
+	invite := must[*Invite](t)(NewInvite("r"))
+	for _, v := range []any{a.key, *a.key, d, *d, a.ring, *a.ring, signer, invite, *invite, *d.keys, struct{ K *AccountKey }{a.key}} {
 		for _, format := range []string{"%v", "%+v", "%#v", "%s", "%x"} {
 			if got := fmt.Sprintf(format, v); len(got) > 80 {
 				t.Errorf("%T with %s prints %d bytes", v, format, len(got))
@@ -574,7 +610,7 @@ func TestSecretsAreNotPrinted(t *testing.T) {
 func TestInviteApproval(t *testing.T) {
 	a, first := newAccount(t)
 	joiner := device(t)
-	m, invite := joiner.Member("phone"), NewInvite("r1")
+	m, invite := joiner.Member("phone"), must[*Invite](t)(NewInvite("r1"))
 	scanned := must[*Invite](t)(ParseInvite(invite.Text()))
 	if scanned.RequestID != "r1" || scanned.secret != invite.secret {
 		t.Fatal("the QR text changed the invite")
@@ -589,16 +625,25 @@ func TestInviteApproval(t *testing.T) {
 		t.Fatal("member changed")
 	}
 	other := &Invite{RequestID: "r2", secret: invite.secret}
+	for _, id := range []string{"", strings.Repeat("r", maxRequestIDBytes+1)} {
+		if _, err := NewInvite(id); err == nil {
+			t.Errorf("accepted a request id of %d bytes", len(id))
+		}
+	}
 	_, err := other.OpenJoin(join)
 	wantErr(t, err, ErrPairing)
-	_, err = NewInvite("r1").OpenJoin(join)
+	_, err = must[*Invite](t)(NewInvite("r1")).OpenJoin(join)
 	wantErr(t, err, ErrPairing)
+	old, oldPin := a.sign(first, nil, refs(a, "a"))
+	current, pin := a.sign(first, &oldPin, refs(a, "a", "b"))
 	a.take(a.state.Add(first.Signer(), a.ring, m, 1))
-	approve := scanned.Approve(m, a.state.Point())
-	point := must[Point](t)(invite.OpenApprove(m, approve))
-	if err := a.state.VerifyJoined(point, joiner); err != nil {
+	pin, _, err = pin.Advance(a.state, [][]byte{current})
+	if err != nil {
 		t.Fatal(err)
 	}
+	approve := scanned.Approve(m, pin)
+	received := must[Pin](t)(invite.OpenApprove(m, approve))
+	a.checkJoin(received, joiner, old, current)
 	_, err = invite.OpenApprove(device(t).Member("phone"), approve)
 	wantErr(t, err, ErrPairing)
 	for i := range join {
@@ -615,16 +660,31 @@ func TestInviteApproval(t *testing.T) {
 			t.Fatalf("accepted a change of byte %d of the approval", i)
 		}
 	}
-	fake, _ := newAccount(t)
-	wantErr(t, a.state.VerifyJoined(fake.state.Point(), joiner), ErrRollback)
-	wantErr(t, a.state.VerifyJoined(a.state.Point(), device(t)), ErrNotMember)
+}
+
+// checkJoin finishes an approval. The server must not be able to start the new device on older objects.
+func (a *account) checkJoin(pin Pin, joiner *Device, old, current []byte) {
+	a.t.Helper()
+	if _, m, err := pin.Join(a.state, joiner, [][]byte{current}); err != nil || m.Count != 2 {
+		a.t.Fatalf("join: %v", err)
+	}
+	_, _, err := pin.Join(a.state, joiner, [][]byte{old})
+	wantErr(a.t, err, ErrRollback)
+	_, _, err = pin.Join(a.state, device(a.t), [][]byte{current})
+	wantErr(a.t, err, ErrNotMember)
+	fake, fakeDevice := newAccount(a.t)
+	manifest, _ := fake.sign(fakeDevice, nil, nil)
+	_, _, err = pin.Join(fake.state, joiner, [][]byte{manifest})
+	wantErr(a.t, err, ErrRollback)
 }
 
 func TestCodeApproval(t *testing.T) {
 	a, first := newAccount(t)
 	joiner := device(t)
+	old, oldPin := a.sign(first, nil, refs(a, "a"))
+	current, approverPin := a.sign(first, &oldPin, refs(a, "a", "b"))
 	j, commitment := NewCodeJoiner("r1", joiner.Member("phone"))
-	approver, offer, err := NewCodeApprover("r1", commitment, a.state.Point())
+	approver, offer, err := NewCodeApprover("r1", commitment, approverPin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -653,22 +713,21 @@ func TestCodeApproval(t *testing.T) {
 	if _, err := j.Confirm("x"); !errors.Is(err, ErrPairingCode) {
 		t.Fatalf("typo: %v", err)
 	}
-	point := must[Point](t)(j.Confirm(confirm))
-	if err := a.state.VerifyJoined(point, joiner); err != nil {
-		t.Fatal(err)
-	}
+	a.checkJoin(must[Pin](t)(j.Confirm(confirm)), joiner, old, current)
 }
 
 func TestCodeApprovalUnderAttack(t *testing.T) {
-	a, _ := newAccount(t)
-	fake, _ := newAccount(t)
+	a, first := newAccount(t)
+	fake, fakeDevice := newAccount(t)
+	_, pin := a.sign(first, nil, nil)
+	_, fakePin := fake.sign(fakeDevice, nil, nil)
 	j, joinerCommitment := NewCodeJoiner("r1", device(t).Member("phone"))
 	mallory, ownCommitment := NewCodeJoiner("r1", device(t).Member("phone"))
-	approver, offer, err := NewCodeApprover("r1", ownCommitment, a.state.Point())
+	approver, offer, err := NewCodeApprover("r1", ownCommitment, pin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, forged, err := NewCodeApprover("r1", joinerCommitment, fake.state.Point())
+	_, forged, err := NewCodeApprover("r1", joinerCommitment, fakePin)
 	if err != nil {
 		t.Fatal(err)
 	}

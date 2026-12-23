@@ -12,7 +12,7 @@ import (
 
 // Device approval. The new device and the approving device exchange messages through the server, which may replace any
 // of them. Two methods authenticate the exchange in both directions: the approver learns the genuine keys of the new
-// device, and the new device learns a genuine point of the account's log.
+// device, and the new device receives the approver's pin, so it starts with the same knowledge of the log and of the objects.
 //
 //   - Secret: one device shows a QR code with a one-time secret, the other scans it. Both sides then authenticate their
 //     message with that secret. It does not matter which device shows the code.
@@ -59,22 +59,6 @@ func lengthPrefixed(parts ...[]byte) []byte {
 	return w.buf
 }
 
-func (p Point) encode(w *writer) {
-	w.raw(p.Tag[:])
-	w.u64(p.Length)
-	w.raw(p.Head[:])
-}
-
-func decodePoint(r *reader) Point {
-	return Point{Tag: r.array32(), Length: r.u64(), Head: r.array32()}
-}
-
-func (p Point) bytes() []byte {
-	w := &writer{}
-	p.encode(w)
-	return w.buf
-}
-
 // Invite is the content of an approval QR code. It must not be put into a link: another app could open it.
 type Invite struct {
 	redacted
@@ -82,7 +66,12 @@ type Invite struct {
 	secret    [keySize]byte
 }
 
-func NewInvite(requestID string) *Invite { return &Invite{RequestID: requestID, secret: random32()} }
+func NewInvite(requestID string) (*Invite, error) {
+	if requestID == "" || len(requestID) > maxRequestIDBytes {
+		return nil, ErrMalformed
+	}
+	return &Invite{RequestID: requestID, secret: random32()}, nil
+}
 
 // Text returns the text of the QR code. It uses only characters of the compact alphanumeric QR mode.
 func (v *Invite) Text() string {
@@ -140,31 +129,31 @@ func (v *Invite) OpenJoin(data []byte) (Member, error) {
 	return m, nil
 }
 
-// Approve is the approver's message: the log point after it added the member.
-func (v *Invite) Approve(m Member, p Point) []byte {
+// Approve is the approver's message: its pin after it added the member.
+func (v *Invite) Approve(m Member, p Pin) []byte {
 	w := newWriter(magicApprove)
 	p.encode(w)
-	w.raw(v.mac(labelPairApprove, m.Marshal(), p.bytes()))
+	w.raw(v.mac(labelPairApprove, m.Marshal(), p.Marshal()))
 	return w.buf
 }
 
-// OpenApprove returns the log point that the new device can now trust; see State.VerifyJoined.
-func (v *Invite) OpenApprove(m Member, data []byte) (Point, error) {
+// OpenApprove returns the pin the new device starts from; see Pin.Join.
+func (v *Invite) OpenApprove(m Member, data []byte) (Pin, error) {
 	r := newReader(data, magicApprove)
-	p := decodePoint(r)
+	p := decodePin(r)
 	mac := r.raw(sha256.Size)
 	if err := r.done(); err != nil {
-		return Point{}, err
+		return Pin{}, err
 	}
-	if !hmac.Equal(v.mac(labelPairApprove, m.Marshal(), p.bytes()), mac) {
-		return Point{}, ErrPairing
+	if !hmac.Equal(v.mac(labelPairApprove, m.Marshal(), p.Marshal()), mac) {
+		return Pin{}, ErrPairing
 	}
 	return p, nil
 }
 
 type codeOffer struct {
 	nonce [hashSize]byte
-	point Point
+	pin   Pin
 }
 
 type codeReveal struct {
@@ -177,7 +166,7 @@ func pairCommitment(requestID string, r codeReveal) [hashSize]byte {
 }
 
 func pairCodes(requestID string, r codeReveal, o codeOffer) (code, confirm string) {
-	transcript := lengthPrefixed([]byte(requestID), r.member.Marshal(), r.nonce[:], o.nonce[:], o.point.bytes())
+	transcript := lengthPrefixed([]byte(requestID), r.member.Marshal(), r.nonce[:], o.nonce[:], o.pin.Marshal())
 	digits := func(label string, count int, mod uint64) string {
 		sum := labelledHash(label, transcript)
 		return fmt.Sprintf("%0*d", count, binary.BigEndian.Uint64(sum[:8])%mod)
@@ -199,7 +188,7 @@ func sameCode(want, typed string) bool {
 type CodeJoiner struct {
 	requestID string
 	reveal    codeReveal
-	point     Point
+	pin       Pin
 	answered  bool
 	confirm   string
 	attempts  int
@@ -220,11 +209,11 @@ func (j *CodeJoiner) Accept(offer []byte) (reveal []byte, code string, err error
 		return nil, "", ErrPairing
 	}
 	r := newReader(offer, magicOffer)
-	o := codeOffer{nonce: r.array32(), point: decodePoint(r)}
+	o := codeOffer{nonce: r.array32(), pin: decodePin(r)}
 	if err := r.done(); err != nil {
 		return nil, "", err
 	}
-	j.answered, j.point = true, o.point
+	j.answered, j.pin = true, o.pin
 	code, j.confirm = pairCodes(j.requestID, j.reveal, o)
 	w := newWriter(magicReveal)
 	j.reveal.member.encode(w)
@@ -232,16 +221,17 @@ func (j *CodeJoiner) Accept(offer []byte) (reveal []byte, code string, err error
 	return w.buf, code, nil
 }
 
-// Confirm checks the code the approver shows after it accepted, and returns the log point that is now trusted.
-func (j *CodeJoiner) Confirm(typed string) (Point, error) {
+// Confirm checks the code the approver shows after it accepted, and returns the approver's pin from before
+// it added this device; see Pin.Join.
+func (j *CodeJoiner) Confirm(typed string) (Pin, error) {
 	if !j.answered || j.attempts >= codeAttempts {
-		return Point{}, ErrPairing
+		return Pin{}, ErrPairing
 	}
 	j.attempts++
 	if !sameCode(j.confirm, typed) {
-		return Point{}, ErrPairingCode
+		return Pin{}, ErrPairingCode
 	}
-	return j.point, nil
+	return j.pin, nil
 }
 
 // CodeApprover is the side of the device that is already a member.
@@ -256,9 +246,9 @@ type CodeApprover struct {
 // NewCodeApprover answers a commitment. Every answer gives the server one guess in 10^8, so the caller must create an
 // approver only when the user asks for it, one at a time, and never answer waiting requests on its own: a server that
 // gets answers for free could collect them until one gives the code the user is about to type.
-func NewCodeApprover(requestID string, commitment []byte, p Point) (*CodeApprover, []byte, error) {
+func NewCodeApprover(requestID string, commitment []byte, p Pin) (*CodeApprover, []byte, error) {
 	r := newReader(commitment, magicCommit)
-	a := &CodeApprover{requestID: requestID, commitment: r.array32(), offer: codeOffer{nonce: random32(), point: p}}
+	a := &CodeApprover{requestID: requestID, commitment: r.array32(), offer: codeOffer{nonce: random32(), pin: p}}
 	if err := r.done(); err != nil {
 		return nil, nil, err
 	}
@@ -293,16 +283,4 @@ func (a *CodeApprover) Check(typed string) (Member, string, error) {
 		return Member{}, "", ErrPairingCode
 	}
 	return a.reveal.member, confirm, nil
-}
-
-// VerifyJoined is the new device's last step: the log must pass through the point it learned during the approval and
-// list exactly its own keys.
-func (s *State) VerifyJoined(p Point, d *Device) error {
-	if !s.Contains(p) {
-		return ErrRollback
-	}
-	if !s.Has(d) {
-		return ErrNotMember
-	}
-	return nil
 }

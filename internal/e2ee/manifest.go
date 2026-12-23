@@ -1,6 +1,7 @@
 package e2ee
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -172,10 +173,12 @@ type Pin struct {
 	manifestHash    [hashSize]byte
 }
 
-// Trust pins a state without comparing it with an earlier one. It is for a device's first contact, after the state was
-// authenticated by VerifyJoined or MatchesAccountKey, and for a user who explicitly accepts a restored server. Every
-// other caller uses Advance.
+// Trust pins a state without comparing it with anything known before. It is only for a device that enrols with the typed
+// account key, after MatchesAccountKey. An approved device starts from the pin it was given, see Pin.Join.
 func (s *State) Trust(manifest []byte) (Pin, *Manifest, error) {
+	if s.disabled {
+		return Pin{}, nil, ErrDisabled
+	}
 	m, err := s.VerifyManifest(manifest)
 	if err != nil {
 		return Pin{}, nil, err
@@ -186,29 +189,94 @@ func (s *State) Trust(manifest []byte) (Pin, *Manifest, error) {
 // Version is the version of the newest accepted manifest. The caller asks the server for every manifest after it.
 func (p Pin) Version() uint64 { return p.manifestVersion }
 
-// Advance returns the pin and the manifest of a newer state. The manifests are all versions after the pin in order, or
-// just the pinned one again when nothing changed. Each must name its predecessor: a higher version alone would let the
-// server show two devices different histories and later continue with one of them, dropping the changes of the other.
-// Only the last one is checked against the state, since its signature covers those before it and their signers may have
-// been removed since.
-func (p Pin) Advance(s *State, manifests [][]byte) (Pin, *Manifest, error) {
-	if !s.Contains(p.log) || len(manifests) == 0 {
-		return p, nil, ErrRollback
+// Chain follows manifests from a known one to the newest, page by page. Each must name its predecessor: a higher version
+// alone would let the server show two devices different histories and later continue with one of them, dropping the
+// changes of the other.
+type Chain struct {
+	log     Point // zero when the chain starts from a manifest
+	tag     [hashSize]byte
+	version uint64
+	hash    [hashSize]byte
+	last    []byte
+}
+
+// Chain starts from the pinned manifest.
+func (p Pin) Chain() *Chain {
+	return &Chain{log: p.log, tag: p.log.Tag, version: p.manifestVersion, hash: p.manifestHash}
+}
+
+// ChainAfter starts from a manifest that the caller stored itself, such as the newest one on the server.
+func ChainAfter(manifest []byte) (*Chain, error) {
+	m, err := parseManifest(manifest)
+	if err != nil {
+		return nil, err
 	}
-	if len(manifests) != 1 || manifestHash(manifests[0]) != p.manifestHash {
-		version, hash := p.manifestVersion, p.manifestHash
-		for _, data := range manifests {
-			m, err := parseManifest(data)
-			if err != nil {
-				return p, nil, err
-			}
-			if m.log.Tag != s.tag || m.Version-1 != version || m.previous != hash {
-				return p, nil, ErrRollback
-			}
-			version, hash = m.Version, manifestHash(data)
+	return &Chain{tag: m.log.Tag, version: m.Version, hash: manifestHash(manifest)}, nil
+}
+
+// Add takes the next manifest. The first one may also be the known one again, when nothing changed.
+func (c *Chain) Add(manifest []byte) error {
+	hash := manifestHash(manifest)
+	if c.last == nil && hash == c.hash {
+		c.last = bytes.Clone(manifest)
+		return nil
+	}
+	m, err := parseManifest(manifest)
+	if err != nil {
+		return err
+	}
+	if m.log.Tag != c.tag || m.Version-1 != c.version || m.previous != c.hash {
+		return ErrRollback
+	}
+	c.version, c.hash, c.last = m.Version, hash, bytes.Clone(manifest)
+	return nil
+}
+
+// Finish checks the newest manifest against the state. The earlier ones need no check of their own: its signature covers
+// them, and their signers may have been removed since.
+func (c *Chain) Finish(s *State) (Pin, *Manifest, error) {
+	if c.last == nil || c.tag != s.tag || (c.log != Point{} && !s.Contains(c.log)) {
+		return Pin{}, nil, ErrRollback
+	}
+	return s.Trust(c.last)
+}
+
+// Advance follows the manifests after the pin, or the pinned one again, and returns the new pin. On an error the old pin
+// stays valid.
+func (p Pin) Advance(s *State, manifests [][]byte) (Pin, *Manifest, error) {
+	c := p.Chain()
+	for _, manifest := range manifests {
+		if err := c.Add(manifest); err != nil {
+			return p, nil, err
 		}
 	}
-	next, m, err := s.Trust(manifests[len(manifests)-1])
+	next, m, err := c.Finish(s)
+	if err != nil {
+		return p, nil, err
+	}
+	return next, m, nil
+}
+
+// Join is the last step of a device that was approved: the account must continue the approver's pin and list exactly the
+// keys of this device.
+func (p Pin) Join(s *State, d *Device, manifests [][]byte) (Pin, *Manifest, error) {
+	next, m, err := p.Advance(s, manifests)
+	if err != nil {
+		return p, nil, err
+	}
+	if !s.Has(d) {
+		return p, nil, ErrNotMember
+	}
+	return next, m, nil
+}
+
+// AcceptRestored pins a server that was restored from a backup, after the user confirmed it. The key log must still
+// continue the known one, so the confirmation cannot be used to switch to another account.
+func (p Pin) AcceptRestored(s *State, manifest []byte) (Pin, *Manifest, error) {
+	if !s.Contains(p.log) {
+		return p, nil, ErrRollback
+	}
+	next, m, err := s.Trust(manifest)
 	if err != nil {
 		return p, nil, err
 	}
@@ -224,18 +292,26 @@ func (p Pin) CheckDisabled(s *State) error {
 	return nil
 }
 
-func (p Pin) Marshal() []byte {
-	w := newWriter(magicPin)
+func (p Pin) encode(w *writer) {
 	w.raw(p.log.Tag[:])
 	w.u64(p.log.Length)
 	w.raw(p.log.Head[:])
 	w.u64(p.manifestVersion)
 	w.raw(p.manifestHash[:])
+}
+
+func decodePin(r *reader) Pin {
+	return Pin{log: Point{Tag: r.array32(), Length: r.u64(), Head: r.array32()}, manifestVersion: r.u64(), manifestHash: r.array32()}
+}
+
+func (p Pin) Marshal() []byte {
+	w := newWriter(magicPin)
+	p.encode(w)
 	return w.buf
 }
 
 func ParsePin(data []byte) (Pin, error) {
 	r := newReader(data, magicPin)
-	p := Pin{log: Point{Tag: r.array32(), Length: r.u64(), Head: r.array32()}, manifestVersion: r.u64(), manifestHash: r.array32()}
+	p := decodePin(r)
 	return p, r.done()
 }

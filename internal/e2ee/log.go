@@ -182,8 +182,8 @@ type Point struct {
 }
 
 // State is a key log that is consistent in itself. That does not make it the account's log: the server can invent a
-// complete one around a device's public keys. Before use it must be authenticated by the pin of this device, by
-// VerifyJoined after an approval, or by MatchesAccountKey. It is immutable; Append returns a new one.
+// complete one around a device's public keys. Before use it must be authenticated by the pin of this device, by the pin
+// received during an approval, or by MatchesAccountKey. It is immutable; Append returns a new one.
 type State struct {
 	tag      [hashSize]byte
 	heads    [][hashSize]byte
