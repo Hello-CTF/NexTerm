@@ -2521,6 +2521,9 @@ func logPumpThroughput(
 				return
 			}
 			b, c := bytes.Load(), chunks.Load()
+			if c == lastChunks {
+				continue // a quiet terminal; the next line covers the time since the last one
+			}
 			logger.Debug("tab output throughput", "session", sessionID, "tab", tabID,
 				"bytes", b-lastBytes, "chunks", c-lastChunks, "interval_ms", pumpThroughputEvery.Milliseconds())
 			lastBytes, lastChunks = b, c
