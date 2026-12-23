@@ -7,6 +7,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/remotedesktop"
+	"github.com/Hello-CTF/NexTerm/internal/wscompress"
 	"github.com/coder/websocket"
 )
 
@@ -43,7 +44,7 @@ func (c *wsFrameConn) ReadFrame() ([]byte, error) {
 	for {
 		kind, data, err := c.conn.Read(c.ctx)
 		if err != nil {
-			return nil, err
+			return nil, wscompress.EndOfStream(err)
 		}
 		if kind == websocket.MessageBinary {
 			return data, nil
@@ -69,7 +70,7 @@ func (s *Server) serveRemoteDesktop(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	connection, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: s.options.AllowedOrigins})
+	connection, err := wscompress.Upgrade(w, r, wscompress.Opaque, &websocket.AcceptOptions{OriginPatterns: s.options.AllowedOrigins})
 	if err != nil {
 		return
 	}

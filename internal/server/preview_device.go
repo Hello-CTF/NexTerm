@@ -14,6 +14,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/sharing"
+	"github.com/Hello-CTF/NexTerm/internal/wscompress"
 	"github.com/coder/websocket"
 )
 
@@ -315,7 +316,7 @@ func (s *Server) serveDeviceOwner(w http.ResponseWriter, r *http.Request) {
 		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("This endpoint requires a WebSocket upgrade")))
 		return
 	}
-	conn, err := websocket.Accept(w, r, nil)
+	conn, err := wscompress.Upgrade(w, r, wscompress.Opaque, nil)
 	if err != nil {
 		return
 	}

@@ -2,6 +2,7 @@ package wscompress
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -12,9 +13,11 @@ import (
 )
 
 // errConnectionEnded replaces the end-of-file errors of a websocket's connection. coder/websocket (v1.8.17) takes
-// io.EOF and io.ErrUnexpectedEOF below a compressed message for the end of the message, so a connection that
-// closes inside a frame yields a part of the message without an error. On the accepting side the last chunk of
-// that part is still masked: bridges forwarded those bytes, and an rstream accepted them at their offsets.
+// io.EOF below any message, and io.ErrUnexpectedEOF below a compressed one, for the end of the message, so a
+// connection that closes inside a frame can yield a part of the message without an error. On an accepting side
+// that compresses, the last chunk of that part is still masked: bridges forwarded those bytes, and an rstream
+// accepted them at their offsets. Only the websocket reader sees this error as it is; code above the reader gets
+// it back as an end of file from EndOfStream.
 var errConnectionEnded = errors.New("websocket connection ended")
 
 func endError(err error) error {
@@ -25,16 +28,66 @@ func endError(err error) error {
 	return err
 }
 
-// Upgrade is websocket.Accept with the compression of purpose. Every endpoint that may negotiate compression
-// upgrades through it, so a message cut by the end of the connection is an error and never delivered in part.
-func Upgrade(w http.ResponseWriter, r *http.Request, p Purpose, options *websocket.AcceptOptions) (*websocket.Conn, error) {
-	return websocket.Accept(upgradeWriter{w}, r, acceptOptions(p, options))
+// EndOfStream returns the error of a read on an upgraded or dialed websocket for code that treats the end of the
+// connection as the end of a byte stream: such an end matches io.EOF again. It wraps io.EOF, as the library's own
+// errors do, so io.Copy still reports a connection that ended without a close frame. Other errors are unchanged.
+func EndOfStream(err error) error {
+	if errors.Is(err, errConnectionEnded) {
+		return fmt.Errorf("websocket connection ended: %w", io.EOF)
+	}
+	return err
 }
 
-type upgradeWriter struct{ http.ResponseWriter }
+// NetConn is websocket.NetConn for the binary messages of a conn from Upgrade or Dial, with the end of the
+// connection as EndOfStream gives it. A read that fails returns no bytes, as they may belong to a cut message.
+// It reads a message in pieces, so earlier pieces of a cut message may already have been returned.
+func NetConn(ctx context.Context, conn *websocket.Conn) net.Conn {
+	return streamConn{websocket.NetConn(ctx, conn, websocket.MessageBinary)}
+}
+
+type streamConn struct{ net.Conn }
+
+func (c streamConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if err != nil {
+		return 0, EndOfStream(err)
+	}
+	return n, nil
+}
+
+// Upgrade is websocket.Accept with the compression of purpose (none for Opaque). Conn.Read on the result returns
+// a whole message or an error, also when the connection ends inside a message. A caller that reads in pieces,
+// through Conn.Reader or a net.Conn, can get the first pieces of a cut message before the error; with compression
+// some of those bytes may still be masked, so such a caller must not use an accepted connection that compresses.
+func Upgrade(w http.ResponseWriter, r *http.Request, p Purpose, options *websocket.AcceptOptions) (*websocket.Conn, error) {
+	if hijacker, ok := findHijacker(w); ok {
+		w = upgradeWriter{ResponseWriter: w, hijacker: hijacker}
+	}
+	return websocket.Accept(w, r, acceptOptions(p, options))
+}
+
+// findHijacker looks through wrapped writers as websocket.Accept does, so a writer that cannot be hijacked gets
+// the library's own refusal.
+func findHijacker(w http.ResponseWriter) (http.Hijacker, bool) {
+	for {
+		switch t := w.(type) {
+		case http.Hijacker:
+			return t, true
+		case interface{ Unwrap() http.ResponseWriter }:
+			w = t.Unwrap()
+		default:
+			return nil, false
+		}
+	}
+}
+
+type upgradeWriter struct {
+	http.ResponseWriter
+	hijacker http.Hijacker
+}
 
 func (w upgradeWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
-	conn, rw, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	conn, rw, err := w.hijacker.Hijack()
 	if err != nil {
 		return nil, nil, err
 	}
