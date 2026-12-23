@@ -133,8 +133,17 @@ var errWatchClosed = errors.New("file watch closed")
 
 // add starts watching dir and returns why it cannot be watched, or "".
 func (w *dirWatch) add(dir string) string {
-	reason, err := readDirectory(w.ctx, dir, watchStallTimeout, func(context.Context, func()) (string, error) {
-		return addWatch(w.notify, w.stat, dir), nil
+	reason, err := readDirectory(w.ctx, dir, watchStallTimeout, func(ctx context.Context, _ func()) (string, error) {
+		reason := addWatch(w.notify, w.stat, dir)
+		if ctx.Err() != nil {
+			// Given up on meanwhile, so nobody asked for this watch any more, unless a later Set did.
+			w.mu.Lock()
+			if _, wanted := w.dirs[dir]; !wanted {
+				_ = w.notify.Remove(dir)
+			}
+			w.mu.Unlock()
+		}
+		return reason, nil
 	})
 	if err != nil {
 		return msg.T("The directory does not answer, checking on a timer instead")

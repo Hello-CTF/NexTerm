@@ -97,7 +97,7 @@ func (f *FileSystem) ListProgress(ctx context.Context, path string, progress fun
 		}
 		root = absoluteRoot
 	}
-	return readDirectory(ctx, root, ReadStallTimeout, func(ctx context.Context, advanced func()) ([]base.FileEntry, error) {
+	return readDirectory(ctx, root, readStallTimeout, func(ctx context.Context, advanced func()) ([]base.FileEntry, error) {
 		return listDirectory(ctx, root, func() {
 			advanced()
 			if progress != nil {
