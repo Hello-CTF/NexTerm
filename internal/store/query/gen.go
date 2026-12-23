@@ -75,6 +75,10 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		TranscriptTSIndex:      newTranscriptTSIndex(db, opts...),
 		UserDEK:                newUserDEK(db, opts...),
 		UserDevice:             newUserDevice(db, opts...),
+		UserE2EE:               newUserE2EE(db, opts...),
+		UserE2EELog:            newUserE2EELog(db, opts...),
+		UserE2EEObject:         newUserE2EEObject(db, opts...),
+		UserE2EERequest:        newUserE2EERequest(db, opts...),
 		UserSession:            newUserSession(db, opts...),
 		UserSetting:            newUserSetting(db, opts...),
 		UserSyncHead:           newUserSyncHead(db, opts...),
@@ -144,6 +148,10 @@ type Query struct {
 	TranscriptTSIndex      transcriptTSIndex
 	UserDEK                userDEK
 	UserDevice             userDevice
+	UserE2EE               userE2EE
+	UserE2EELog            userE2EELog
+	UserE2EEObject         userE2EEObject
+	UserE2EERequest        userE2EERequest
 	UserSession            userSession
 	UserSetting            userSetting
 	UserSyncHead           userSyncHead
@@ -216,6 +224,10 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		TranscriptTSIndex:      q.TranscriptTSIndex.clone(db),
 		UserDEK:                q.UserDEK.clone(db),
 		UserDevice:             q.UserDevice.clone(db),
+		UserE2EE:               q.UserE2EE.clone(db),
+		UserE2EELog:            q.UserE2EELog.clone(db),
+		UserE2EEObject:         q.UserE2EEObject.clone(db),
+		UserE2EERequest:        q.UserE2EERequest.clone(db),
 		UserSession:            q.UserSession.clone(db),
 		UserSetting:            q.UserSetting.clone(db),
 		UserSyncHead:           q.UserSyncHead.clone(db),
@@ -293,6 +305,10 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		TranscriptTSIndex:      q.TranscriptTSIndex.replaceDB(db),
 		UserDEK:                q.UserDEK.replaceDB(db),
 		UserDevice:             q.UserDevice.replaceDB(db),
+		UserE2EE:               q.UserE2EE.replaceDB(db),
+		UserE2EELog:            q.UserE2EELog.replaceDB(db),
+		UserE2EEObject:         q.UserE2EEObject.replaceDB(db),
+		UserE2EERequest:        q.UserE2EERequest.replaceDB(db),
 		UserSession:            q.UserSession.replaceDB(db),
 		UserSetting:            q.UserSetting.replaceDB(db),
 		UserSyncHead:           q.UserSyncHead.replaceDB(db),
@@ -360,6 +376,10 @@ type queryCtx struct {
 	TranscriptTSIndex      *transcriptTSIndexDo
 	UserDEK                *userDEKDo
 	UserDevice             *userDeviceDo
+	UserE2EE               *userE2EEDo
+	UserE2EELog            *userE2EELogDo
+	UserE2EEObject         *userE2EEObjectDo
+	UserE2EERequest        *userE2EERequestDo
 	UserSession            *userSessionDo
 	UserSetting            *userSettingDo
 	UserSyncHead           *userSyncHeadDo
@@ -427,6 +447,10 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		TranscriptTSIndex:      q.TranscriptTSIndex.WithContext(ctx),
 		UserDEK:                q.UserDEK.WithContext(ctx),
 		UserDevice:             q.UserDevice.WithContext(ctx),
+		UserE2EE:               q.UserE2EE.WithContext(ctx),
+		UserE2EELog:            q.UserE2EELog.WithContext(ctx),
+		UserE2EEObject:         q.UserE2EEObject.WithContext(ctx),
+		UserE2EERequest:        q.UserE2EERequest.WithContext(ctx),
 		UserSession:            q.UserSession.WithContext(ctx),
 		UserSetting:            q.UserSetting.WithContext(ctx),
 		UserSyncHead:           q.UserSyncHead.WithContext(ctx),

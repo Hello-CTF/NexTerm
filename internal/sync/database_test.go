@@ -253,3 +253,46 @@ func TestDatabaseEngineSyncE2E(t *testing.T) {
 		t.Fatalf("deviceB must be quiescent: %+v", report)
 	}
 }
+
+// Only the encryption switch may change the sealed flag, so every write of the head row has to keep it.
+func TestDatabaseObjectStoreHeadWritesKeepSealed(t *testing.T) {
+	db := newDatabaseSyncStore(t)
+	ctx := context.Background()
+	userID := createDatabaseSyncUser(t, ctx, db)
+	objectStore := newObjectStore(db.GORM())
+	readHead := func() store.UserSyncHead {
+		t.Helper()
+		var row store.UserSyncHead
+		if err := db.GORM().Where("user_id = ?", userID).First(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	if err := db.GORM().Create(&store.UserSyncHead{UserID: userID, HeadHash: genesisHead(userID), Sealed: true}).Error; err != nil {
+		t.Fatal(err)
+	}
+	// push first inserts the row if it is missing, then upserts the new head.
+	_, _, head, _, err := objectStore.push(ctx, userID, genesisHead(userID), []WireObject{{ID: "opaque", Blob: []byte("opaque-data")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row := readHead(); row.HeadHash != head || !row.Sealed {
+		t.Fatalf("head after push = %+v, want %s and sealed", row, head)
+	}
+	head, _, err = objectStore.deleteObject(ctx, userID, "opaque", head, hashBlobHex([]byte("opaque-data")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row := readHead(); row.HeadHash != head || !row.Sealed {
+		t.Fatalf("head after delete = %+v, want %s and sealed", row, head)
+	}
+
+	// A head created by an ordinary push is not sealed.
+	userID = createDatabaseSyncUser(t, ctx, db)
+	if _, _, _, _, err := objectStore.push(ctx, userID, genesisHead(userID), []WireObject{{ID: "opaque", Blob: []byte("x")}}); err != nil {
+		t.Fatal(err)
+	}
+	if readHead().Sealed {
+		t.Fatal("an ordinary push sealed the account")
+	}
+}
