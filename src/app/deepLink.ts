@@ -1,5 +1,6 @@
-import { assetApi, type Asset } from "../ipc/commands";
+import { assetApi, sessionApi, type Asset } from "../ipc/commands";
 import { copyTextWithToast } from "../ui/copyWithToast";
+import { ask } from "../ui/dialogs";
 import { openHostDetail } from "../features/hosts/hostDetail";
 import { connectAsset, useUi } from "./store";
 import { t } from "../i18n";
@@ -39,6 +40,17 @@ export function parseHostDeepLinkId(url: string): string | null {
   return matchId(HOST_LINK_PATTERN, url, MAX_HOST_LINK_ID_LENGTH);
 }
 
+// confirmLinkedConnect lets a link connect at once only to an asset the user already connected to here with its present
+// settings; for any other it names the target and asks.
+async function confirmLinkedConnect(asset: Asset): Promise<boolean> {
+  if (await sessionApi.connectionKnown(asset.id).catch(() => false)) return true;
+  const host = asset.host ? `${asset.username ? `${asset.username}@` : ""}${asset.host}${asset.port ? `:${asset.port}` : ""}` : asset.kind;
+  return ask(
+    t("A link wants to connect to \"{name}\" ({address}). You have not connected to it here with its present settings. Connect only if you expected this.", { name: asset.name, address: host }),
+    { title: t("Connect from a link?"), kind: "warning", confirmLabel: t("Connect") },
+  );
+}
+
 export async function openDeepLink(url: string): Promise<void> {
   const { pushToast } = useUi.getState();
   // A host link only opens the detail page, which shows a missing or inaccessible host itself; it never connects.
@@ -67,6 +79,7 @@ export async function openDeepLink(url: string): Promise<void> {
     pushToast("error", t("Failed to open the asset the link points to. Make sure the asset still exists and try again"));
     return;
   }
+  if (!(await confirmLinkedConnect(asset))) return;
   await connectAsset({ id: asset.id, name: asset.name, kind: asset.kind, credId: asset.credId });
 }
 
