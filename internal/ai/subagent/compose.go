@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/profiles"
-	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/components/model"
 )
 
@@ -13,11 +12,6 @@ func NewProfileModelFactory(manager *profiles.Manager) ModelFactory {
 	return func(ctx context.Context) (model.BaseChatModel, error) {
 		if manager == nil {
 			return nil, errors.New("subagent profile manager is nil")
-		}
-		if _, ok, err := manager.ActiveProfile(ctx); err != nil {
-			return nil, err
-		} else if !ok {
-			return nil, msg.New("No active AI model configured")
 		}
 		client, err := manager.ActiveClient(ctx)
 		if err != nil {

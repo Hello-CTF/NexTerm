@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -165,6 +166,37 @@ func acceptWorkspaceObjects(userID, kind, itemID string, objects []E2EEWorkspace
 	return nil
 }
 
+// repeatsName reports whether an object in the JSON names a field twice. Readers differ in which value they take, so
+// the one that is shown could be another than the one that is used.
+func repeatsName(raw []byte) bool {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	var visit func() bool
+	visit = func() bool {
+		token, err := decoder.Token()
+		if err != nil {
+			return false
+		}
+		names := map[json.Token]bool{}
+		for (token == json.Delim('{') || token == json.Delim('[')) && decoder.More() {
+			if token == json.Delim('{') {
+				name, err := decoder.Token()
+				if err != nil || names[name] {
+					return err == nil
+				}
+				names[name] = true
+			}
+			if visit() {
+				return true
+			}
+		}
+		if token == json.Delim('{') || token == json.Delim('[') {
+			_, _ = decoder.Token()
+		}
+		return false
+	}
+	return visit()
+}
+
 func carriesWorkspaceItem(userID, kind, itemID string, object E2EEWorkspaceObject) bool {
 	switch object.Kind {
 	case KindSnippetSteps:
@@ -183,7 +215,8 @@ func carriesWorkspaceItem(userID, kind, itemID string, object E2EEWorkspaceObjec
 	if object.Kind == KindAsset {
 		var asset assetObject
 		var options map[string]json.RawMessage
-		if json.Unmarshal(object.Payload, &asset) != nil || asset.OptionsJSON != "" && json.Unmarshal([]byte(asset.OptionsJSON), &options) != nil {
+		if json.Unmarshal(object.Payload, &asset) != nil ||
+			asset.OptionsJSON != "" && (json.Unmarshal([]byte(asset.OptionsJSON), &options) != nil || repeatsName([]byte(asset.OptionsJSON))) {
 			return false
 		}
 	}
@@ -198,7 +231,7 @@ func carriesWorkspacePreference(userID, kind, itemID string, object E2EEWorkspac
 		}
 	}
 	var preference preferenceObject
-	if json.Unmarshal(object.Payload, &preference) != nil || preference.Key != key || object.ID != account.PreferenceObjectID(key) || !account.PreferenceKeySynced(key) {
+	if json.Unmarshal(object.Payload, &preference) != nil || preference.Key != key || object.ID != account.PreferenceObjectID(key) || !account.PreferenceKeySynced(key) || repeatsName(preference.Value) {
 		return false
 	}
 	if workspaceOrderedList(key) {

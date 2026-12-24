@@ -1016,11 +1016,6 @@ func composeAIRuntime(ctx context.Context, services *ProductionServices) error {
 
 func aiModelFactory(manager *profiles.Manager) agent.ModelFactory {
 	return func(ctx context.Context) (model.BaseChatModel, uint64, error) {
-		if _, ok, err := manager.ActiveProfile(ctx); err != nil {
-			return nil, 0, err
-		} else if !ok {
-			return nil, 0, msg.New("No AI model profile has been selected")
-		}
 		client, err := manager.ActiveClient(ctx)
 		if err != nil {
 			return nil, 0, err

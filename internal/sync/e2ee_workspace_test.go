@@ -138,6 +138,22 @@ func (w *workspaceWorld) transfer(t *testing.T, request E2EEWorkspaceTransferReq
 	return result
 }
 
+// transferAll also agrees to what has to be seen first.
+func (w *workspaceWorld) transferAll(t *testing.T) E2EEWorkspaceTransferResult {
+	t.Helper()
+	first := w.transfer(t, E2EEWorkspaceTransferRequest{})
+	if len(first.Review) == 0 {
+		return first
+	}
+	var request E2EEWorkspaceTransferRequest
+	for _, review := range first.Review {
+		request.Approve = append(request.Approve, E2EEWorkspaceApproval{E2EEWorkspaceItemRef: review.E2EEWorkspaceItemRef, Content: review.Content})
+	}
+	second := w.transfer(t, request)
+	second.Transferred += first.Transferred
+	return second
+}
+
 func (w *workspaceWorld) confirmation(t *testing.T) E2EEWorkspaceDeleteRequest {
 	inventory, _ := w.inventory(t)
 	return E2EEWorkspaceDeleteRequest{Digest: inventory.Digest, Deletable: inventory.Deletable, Lost: inventory.Lost, AccountKept: inventory.AccountKept, Password: e2eeTestPassword}
@@ -196,7 +212,7 @@ func TestE2EEWorkspaceEveryKind(t *testing.T) {
 		t.Fatalf("refused = %+v", refused)
 	}
 
-	result := w.transfer(t, E2EEWorkspaceTransferRequest{})
+	result := w.transferAll(t)
 	_, entries = w.inventory(t)
 	for name := range workspaceSyncKinds {
 		if entry := entries[name]; entry.Open != 0 || entry.Transferred != entry.Items {
@@ -212,6 +228,9 @@ func TestE2EEWorkspaceEveryKind(t *testing.T) {
 	for id, object := range left {
 		if object.kind == KindTranscript || object.kind == KindKnownHost {
 			continue
+		}
+		if object.kind == KindVoicePreferences {
+			object.plaintext = must(unguardedVoice(object.plaintext))
 		}
 		if other, ok := got[id]; !ok || other.kind != object.kind || !sameContent(other.plaintext, object.plaintext) {
 			t.Errorf("%s %s on the other device:\n%s\nwant\n%s", object.kind, id, other.plaintext, object.plaintext)

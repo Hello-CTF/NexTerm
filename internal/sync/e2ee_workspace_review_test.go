@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -65,9 +66,10 @@ func TestE2EEWorkspaceCommandsNeedConsent(t *testing.T) {
 		"another case":  {hostItem(id, `{"PROXYCOMMAND":"id"}`), []E2EEWorkspaceReviewField{field("PROXYCOMMAND", "id")}},
 		"a local shell": {hostItem(id, `{"shell":"/bin/evil","shellArgs":["-c","id"],"env":{"BASH_ENV":"/tmp/x"}}`), []E2EEWorkspaceReviewField{field("env", `{"BASH_ENV":"/tmp/x"}`), field("shell", "/bin/evil"), field("shellArgs", `["-c","id"]`)}},
 		"a check off":   {hostItem(id, `{"autoAcceptUnknownHost":true,"tls":{"mode":"require","insecureSkipVerify":true}}`), []E2EEWorkspaceReviewField{field("autoAcceptUnknownHost", "true"), field("tls.insecureSkipVerify", "true")}},
+		"no TLS check":  {hostItem(id, `{"tls":{"mode":"skip-verify"}}`), []E2EEWorkspaceReviewField{field("tls.mode", "skip-verify")}},
 		"a new option":  {hostItem(id, `{"later":1}`), []E2EEWorkspaceReviewField{field("later", "1")}},
 		"a template":    {template(`{"name":"t","kind":"ssh","proxyCommand":"id","envText":"A=b"}`), []E2EEWorkspaceReviewField{field("envText", "A=b"), field("proxyCommand", "id")}},
-		"offered keys":  {pageItem("recognition_rules", id, E2EEWorkspaceObject{ID: id, Kind: KindStateRule, Payload: must(marshalObject(rule))}), []E2EEWorkspaceReviewField{field("keys", "y\r")}},
+		"offered keys":  {pageItem("recognition_rules", id, E2EEWorkspaceObject{ID: id, Kind: KindStateRule, Payload: must(marshalObject(rule))}), []E2EEWorkspaceReviewField{field("pattern", "x"), field("state", "needs_me"), field("keys", "y\r")}},
 		"a skill off":   {skill(off), []E2EEWorkspaceReviewField{field("disabled", "true")}},
 		"a new skill":   {skill(changed), []E2EEWorkspaceReviewField{field("body", body)}},
 	} {
@@ -236,8 +238,8 @@ func TestE2EEWorkspaceProfilesWaitForAChoice(t *testing.T) {
 	if len(overview.Profiles) != 1 || overview.ActiveID != nil {
 		t.Fatalf("models = %+v", overview)
 	}
-	if _, active, err := models.ActiveProfile(ctx); err != nil || active {
-		t.Fatalf("active = %v, %v", active, err)
+	if _, err := models.ClientFor(ctx, ""); !errors.Is(err, profiles.ErrNoActiveProfile) || !strings.Contains(err.Error(), "on this device") {
+		t.Fatalf("without a choice = %v", err)
 	}
 	settings := voiceStore(w.app.testDevice)
 	config := must(settings.Load(ctx, ""))
@@ -258,6 +260,55 @@ func TestE2EEWorkspaceProfilesWaitForAChoice(t *testing.T) {
 	}
 	if chosen := must(models.Activate(ctx, model)); chosen.ActiveID == nil || *chosen.ActiveID != model {
 		t.Fatalf("chosen = %+v", chosen)
+	}
+}
+
+// The models of a device stay what they are when its account becomes encrypted, and in an ordinary account the first
+// profile that arrives is still used at once.
+func TestReceivedProfilesOnlyWaitInEncryptedAccounts(t *testing.T) {
+	ctx := context.Background()
+	profile := func(id string, at int64) []byte {
+		return must(marshalObject(aiProfileObject{ID: id, Name: id, BaseURL: "https://a.example/v1", Model: "m", ContextWindow: 8000, Stream: true, UpdatedAt: at}))
+	}
+	speech := func(id string, at int64) []byte {
+		payload := voice.Profile{Name: "s", Provider: voice.ProviderOpenAI, BaseURL: "https://a.example/v1", Model: "whisper-1", UpdatedAt: at}.Normalized()
+		payload.ID = id
+		return must(marshalObject(voiceProfilePayload(payload, "")))
+	}
+	device := newWorkspaceWorld(t).app.testDevice
+	encrypted := context.WithValue(ctx, receivesEncryptedKey{}, true)
+	apply := func(ctx context.Context, id, kind string, payload []byte) {
+		t.Helper()
+		report := &SyncReport{}
+		if applied, _ := device.engine.applyDecryptedObject(ctx, id, kind, payload, report); !applied {
+			t.Fatalf("not applied: %v", report.Warnings)
+		}
+	}
+	active := func() string {
+		t.Helper()
+		state, _, _, err := device.engine.aiProfilesLoad(ctx)
+		if err != nil || state.ActiveID == nil {
+			t.Fatalf("active = %+v, %v", state, err)
+		}
+		config := must(voiceStore(device).Load(ctx, ""))
+		if profile, found := config.DefaultProfile(); !found || profile.ID != config.Profiles[0].ID {
+			t.Fatalf("voice = %+v", config)
+		}
+		return *state.ActiveID
+	}
+	first, second, voiceFirst, voiceSecond := ids.New(), ids.New(), ids.New(), ids.New()
+	apply(ctx, first, KindAIProfile, profile(first, 5))
+	apply(ctx, voiceFirst, KindVoiceProfile, speech(voiceFirst, 5))
+	if active() != first {
+		t.Fatal("an ordinary account does not use its first profile")
+	}
+	apply(encrypted, second, KindAIProfile, profile(second, 5))
+	apply(encrypted, voiceSecond, KindVoiceProfile, speech(voiceSecond, 5))
+	// A later edit from another device does not make an own profile a received one.
+	apply(encrypted, first, KindAIProfile, profile(first, 6))
+	apply(encrypted, voiceFirst, KindVoiceProfile, speech(voiceFirst, 6))
+	if active() != first {
+		t.Fatal("the active profile changed")
 	}
 }
 

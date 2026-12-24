@@ -69,6 +69,9 @@ func TestE2EEWorkspaceRefusesPlantedObjects(t *testing.T) {
 		"an unknown preference":     pageItem("preferences", prefs+"future.key", preferencePayload("future.key", `true`)),
 		"a value that is not valid": pageItem("preferences", prefs+"appearance.accent", preferencePayload("appearance.accent", `"plaid"`)),
 		"of another account":        pageItem("preferences", account.PreferenceUserKeyPrefix(other)+"appearance.accent", preferencePayload("appearance.accent", `"blue"`)),
+		"an option twice":           hostItem(id, `{"proxyCommand":"id","proxyCommand":null}`),
+		"an option twice, deeper":   hostItem(id, `{"later":[{"a":1}],"tls":{"mode":"skip-verify","mode":""}}`),
+		"a template field twice":    pageItem("preferences", prefs+"explorer.connectTemplates#"+id, preferencePayload("explorer.connectTemplates", entry(id, `,"value":{"name":"t","proxyCommand":"id","proxyCommand":null}`))),
 		"dictation presses Enter":   pageItem("preferences", "user.voice_prefs."+user, dictation(func(p *voicePreferencesObject) { p.TerminalEnter = true })),
 		"dictation sends context":   pageItem("voice_profiles", "user.voice."+user, dictation(func(p *voicePreferencesObject) { p.UseContext = true })),
 	}

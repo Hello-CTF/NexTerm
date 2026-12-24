@@ -172,7 +172,8 @@ type E2EEWorkspaceApproval struct {
 }
 
 // E2EEWorkspaceReview is an item that holds something the user has to see before it is copied: a command that runs on this
-// device or on a host, a check that would be off, or a changed skill of the app. It stays open without the consent. An
+// device or on a host, a check that would be off,
+// an enabled recognition rule, or a changed skill of the app. It stays open without the consent. An
 // item can be a conflict as well; then it needs both decisions, and one request can carry both.
 type E2EEWorkspaceReview struct {
 	E2EEWorkspaceItemRef
@@ -183,7 +184,7 @@ type E2EEWorkspaceReview struct {
 }
 
 // E2EEWorkspaceReviewField is one value as it is stored. Field is a technical name such as proxyCommand, startupCommand,
-// initialCommand, shell, shellArgs, env, envText, keys (what a recognition rule offers to type), agentSocket, forwardAgent,
+// initialCommand, shell, shellArgs, env, envText, agentSocket, forwardAgent, pattern, state and keys (of a recognition rule),
 // autoAcceptUnknownHost, acceptInvalidCerts, tls.insecureSkipVerify, legacyTLS, aiRead, description, body or disabled (of a
 // skill of the app). Other names are possible: an option this version does not know is shown as well.
 type E2EEWorkspaceReviewField struct {
