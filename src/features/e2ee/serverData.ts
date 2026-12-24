@@ -222,9 +222,9 @@ export function isWholeList(item: E2EEWorkspaceItemRef & { name: string; unavail
   return (item.id === ALL && LISTS.has(item.kind)) || (item.kind === "preferences" && LIST_SETTINGS.has(item.name.replace(PREFERENCE, "")));
 }
 
-/** Lists that sync as a whole: an entry that is copied into one takes along what only this device has in it. */
+/** Lists that sync as a whole: an entry that is copied into one takes along the entries of this device when its list is the newer one. */
 export const takesListAlong = (item: E2EEWorkspaceItemRef) => item.kind === "preferences" && /(?:^|\.)(?:terminal\.quickCommands|workspace\.layoutTemplates)(?:#|$)/.test(item.id);
-export const LIST_ALONG = t("If this device has quick commands or layout templates that the encrypted account does not have yet, all of them go into it together with the new ones. If both have another version under one name, both stay, and the one of this device gets a number, such as \"Deploy (2)\".");
+export const LIST_ALONG = t("If the quick commands or layout templates on this device were changed later than those of the encrypted account, their entries go into the account too. If both then have another version under one name, both stay, and the one of this device gets a number, such as \"Deploy (2)\". Otherwise entries that only this device has are not copied, and they are replaced on this device when the sync of preferences is switched on.");
 
 /** The list that has no room for an entry, by the key of the preference that holds it. */
 export const fullListName = (item: E2EEWorkspaceFull): string => (item.kind === "preferences" ? settingName(item.list) : dataKindLabel(item.kind));

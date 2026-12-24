@@ -471,12 +471,13 @@ describe("the readable data on the server", () => {
   });
 
   it("says that the quick commands of this device go along with a new one", async () => {
-    const along = "all of them go into it together with the new ones";
+    const along = "changed later than those of the encrypted account, their entries go into the account too";
     mocks.api.workspaceTransfer.mockResolvedValue(copied({ review: [review("q", { kind: "preferences", id: "prefs.user.u1.terminal.quickCommands#q", name: "Deploy" }), review("a")] }));
     await open();
     await press("Copy now (4)");
     const [quick, host] = dialog().querySelectorAll("fieldset");
     expect(quick.textContent).toContain(along);
+    expect(quick.textContent).toContain("entries that only this device has are not copied");
     expect(host.textContent).not.toContain(along);
   });
 
