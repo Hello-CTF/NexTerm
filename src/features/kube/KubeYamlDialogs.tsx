@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { kubeApi, type KubeApplyResult, type KubeCreateResult, type KubeResourceRef } from "../../ipc/kubeApi";
 import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
+import { Modal } from "../../ui/Modal";
 import { describeError } from "../../ui/errorText";
 import { t } from "../../i18n";
 import type { KubeProductionChallenge } from "../production/productionChallenge";
@@ -20,21 +21,33 @@ export type ProductionChallengeHandler = (
 
 export function YamlModal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
   return createPortal(
-    <div className="nx-overlay">
-      <div className="nx-modal nx-modal-lg flex h-[80vh] flex-col" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="nx-modal-header">
-          <span className="truncate">{title}</span>
-          <div className="nx-spacer" />
-          <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} onClick={onClose}>
-            ×
-          </button>
-        </div>
-        <div className="nx-modal-body flex min-h-0 flex-1 flex-col gap-2">{children}</div>
-        <div className="nx-modal-footer flex justify-end gap-2">{footer}</div>
+    <Modal className="nx-modal-lg flex h-[80vh] flex-col" aria-label={title} closeOnBackdrop={false} onClose={onClose}>
+      <div className="nx-modal-header">
+        <span className="truncate">{title}</span>
+        <div className="nx-spacer" />
+        <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} onClick={onClose}>
+          ×
+        </button>
       </div>
-    </div>,
+      <div className="nx-modal-body flex min-h-0 flex-1 flex-col gap-2">{children}</div>
+      <div className="nx-modal-footer flex justify-end gap-2">{footer}</div>
+    </Modal>,
     document.body,
   );
+}
+
+// closeEditor asks before edited YAML is lost, like the other editors of the app.
+async function closeEditor(dirty: boolean, onClose: () => void): Promise<void> {
+  if (
+    dirty &&
+    !(await ask(t("The current changes are not saved, and closing the editor will discard them. Continue?"), {
+      title: t("Discard unsaved changes"),
+      kind: "warning",
+    }))
+  ) {
+    return;
+  }
+  onClose();
 }
 
 function ChangeList({ result }: { result: KubeApplyResult }) {
@@ -162,14 +175,15 @@ export function KubeEditDialog({
     if (confirmed) runApply(true);
   };
 
+  const requestClose = () => void closeEditor(text !== null && text !== original.data, onClose);
   const reviewed = review !== null && review.text === current;
   return (
     <YamlModal
       title={t("Edit {name}", { name })}
-      onClose={onClose}
+      onClose={requestClose}
       footer={
         <>
-          <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>
+          <button type="button" className="nx-btn nx-btn-ghost" onClick={requestClose}>
             {t("Cancel")}
           </button>
           <button type="button" className="nx-btn nx-btn-outline" disabled={busy || !original.data} onClick={runReview}>
@@ -286,13 +300,15 @@ export function KubeCreateDialog({
       .finally(() => setBusy(false));
   };
 
+  const requestClose = () => void closeEditor(text !== CREATE_TEMPLATE, onClose);
+
   return (
     <YamlModal
       title={namespace ? t("Create from YAML in {namespace}", { namespace }) : t("Create from YAML")}
-      onClose={onClose}
+      onClose={requestClose}
       footer={
         <>
-          <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>
+          <button type="button" className="nx-btn nx-btn-ghost" onClick={requestClose}>
             {t("Cancel")}
           </button>
           <button type="button" className="nx-btn nx-btn-outline" disabled={busy || !text.trim()} onClick={() => run(true)}>

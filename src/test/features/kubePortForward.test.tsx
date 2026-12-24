@@ -28,6 +28,7 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
 import { KubePortForward } from "../../features/kube/KubePortForward";
 import { firstPort, isExposureRisk, isKubeForward, kubeForwardEndpoint, kubeForwardTarget } from "../../features/kube/kubeForward";
 import { useUi } from "../../app/store";
+import { handleAndroidBack } from "../../app/androidBack";
 
 function forward(id: string, assetId: string, status: "active" | "failed" = "active") {
   return {
@@ -76,6 +77,18 @@ function body(): string {
 }
 
 describe("KubePortForward", () => {
+  it("takes the focus and closes on Escape and Android back", () => {
+    mountDialog();
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    act(() => {
+      input("kube-forward-target").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+    act(() => { expect(handleAndroidBack()).toBe(true); });
+    expect(mocks.close).toHaveBeenCalledTimes(2);
+  });
+
   it("starts a loopback forward on a free port and lists only this cluster's kube forwards", async () => {
     mountDialog();
     await flushUntil(() => body().includes("Failed"));
