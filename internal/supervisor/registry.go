@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -262,6 +263,9 @@ func tombstonePath(stateDir, id string) string {
 	return filepath.Join(sessionsRoot(stateDir), id+".delete")
 }
 
+// errEmptyEntry marks an entry that exists without content.
+var errEmptyEntry = errors.New("registry entry is empty")
+
 func loadRegistry(stateDir string) (map[string]registryEntry, error) {
 	root := sessionsRoot(stateDir)
 	entries := make(map[string]registryEntry)
@@ -289,6 +293,11 @@ func loadRegistry(stateDir string) (map[string]registryEntry, error) {
 			continue
 		}
 		entry, err := readEntry(root, id)
+		if errors.Is(err, errEmptyEntry) {
+			// The session cannot be served, but its recording is the user's: leave the directory as it is.
+			slog.Warn("skipped a terminal session with an empty registry entry", "session", id)
+			continue
+		}
 		if errors.Is(err, os.ErrNotExist) {
 			if err := removeRegistryArtifacts(root, id); err != nil {
 				return nil, err
@@ -329,7 +338,7 @@ func readEntry(root, id string) (registryEntry, error) {
 	// Entries are written without a sync, because every resize writes one. A power cut can therefore leave the
 	// file without its content; one such session must not keep the helper from starting.
 	if len(bytes.Trim(data, "\x00")) == 0 {
-		return registryEntry{}, fmt.Errorf("supervisor registry entry for %s is empty: %w", id, os.ErrNotExist)
+		return registryEntry{}, fmt.Errorf("supervisor registry entry for %s: %w", id, errEmptyEntry)
 	}
 	var entry registryEntry
 	if err := json.Unmarshal(data, &entry); err != nil {
