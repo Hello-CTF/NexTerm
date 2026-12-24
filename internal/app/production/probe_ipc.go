@@ -26,6 +26,9 @@ const (
 	maxAssetProbeBatch     = 256
 	defaultAssetProbeLimit = 8
 	maxAssetProbeLimit     = 16
+
+	// assetProbeNotChecked marks a host that only a connection the user starts can reach.
+	assetProbeNotChecked = "not_checked"
 )
 
 type hostKeyProbeRequest struct {
@@ -52,6 +55,9 @@ type assetProbeBatchRequest struct {
 	AssetIDs      []string `json:"assetIds"`
 	TimeoutMS     int64    `json:"timeoutMs"`
 	MaxConcurrent int      `json:"maxConcurrent"`
+	// UserStarted says that the user asked to check exactly these hosts. Only then may the check run the ProxyCommand
+	// of a host or sign in to its jump host.
+	UserStarted bool `json:"userStarted,omitempty"`
 }
 
 type assetProbeResultDTO struct {
@@ -188,6 +194,7 @@ func (s *terminalCommandService) probeAssetBatch(ctx context.Context, input asse
 	targets := make([]assetProbeTarget, len(assetIDs))
 	for index, assetID := range assetIDs {
 		targets[index] = s.resolveAssetProbeTarget(ctx, assetID)
+		targets[index].userStarted = input.UserStarted
 	}
 	if limit > len(targets) {
 		limit = len(targets)
@@ -222,8 +229,9 @@ type assetProbeTarget struct {
 	kind    string
 	options productionAssetOptions
 	// viaAssetID routes rdp and vnc probes through a live jump session, as a real connection would.
-	viaAssetID string
-	failure    *assetProbeResultDTO
+	viaAssetID  string
+	userStarted bool
+	failure     *assetProbeResultDTO
 }
 
 func (s *terminalCommandService) resolveAssetProbeTarget(ctx context.Context, assetID string) assetProbeTarget {
@@ -318,6 +326,12 @@ func (s *terminalCommandService) probeAssetTarget(ctx context.Context, target as
 	if target.options.Host == "" {
 		result.Kind = "config"
 		result.Error = msg.T("The asset has no host address")
+		return result
+	}
+	// The command palette and the host overview check every host they list. Without a choice of the user that must not
+	// run a command on this computer or send a credential to a jump host: hosts also come from sync and imports.
+	if !target.userStarted && (target.options.JumpAssetID != "" || strings.TrimSpace(target.options.ProxyCommand) != "") {
+		result.Kind = assetProbeNotChecked
 		return result
 	}
 	err := s.probeReachability(ctx, target, timeout)

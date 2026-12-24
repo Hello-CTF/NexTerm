@@ -254,6 +254,7 @@ export type AssetProbeBatchRequest = {
   assetIds: string[];
   timeoutMs?: number;
   maxConcurrent?: number;
+  userStarted?: boolean;
 };
 
 export type AssetProbeResultDTO = {
@@ -1732,12 +1733,14 @@ export type ExecBatchHealthRequest = {
   targets: ExecBatchHealthTarget[];
   timeoutMs?: number;
   maxConcurrent?: number;
+  userStarted?: boolean;
 };
 
 export type ExecBatchHealthResult = {
   assetId: string;
   sessionId?: string;
   reachable: boolean;
+  notChecked?: boolean;
   latencyMs: number;
   status: string;
   error?: string;

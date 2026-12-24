@@ -19,7 +19,8 @@ import { describeError } from "../../ui/errorText";
 import { IconActivity, IconBox, IconDatabase, IconPlay, IconRefresh, IconTerminal } from "../../ui/icons";
 import { useBackgroundSessionsAccess } from "../terminal/backgroundSessionsAccess";
 import { formatUptime } from "../fleet/format";
-import { databaseWorkspaceOf, hostAddress } from "./hostDetail";
+import { useInheritsJump } from "../explorer/groupInheritance";
+import { databaseWorkspaceOf, hasJump, hasProxyCommand, hostAddress } from "./hostDetail";
 import { t, translateMessage } from "../../i18n";
 import { labeled } from "../../ui/listText";
 
@@ -305,14 +306,15 @@ function percent(value: number | null | undefined): string {
 
 // SshHealthSection probes an SSH host on demand with the fleet health check; it reuses the open workspace session.
 export function SshHealthSection({
-  assetId,
+  asset,
   workspace,
-  viaJump = false,
 }: {
-  assetId: string;
+  asset: Asset;
   workspace: Workspace | undefined;
-  viaJump?: boolean;
 }) {
+  const assetId = asset.id;
+  const inheritsJump = useInheritsJump(asset);
+  const viaJump = hasJump(asset) || inheritsJump;
   const session = useSessionById(workspace?.sessionId);
   const sessionId = isConnected(session?.status) ? session?.id : undefined;
   const [result, setResult] = useState<ExecBatchHealthResult | null>(null);
@@ -344,6 +346,7 @@ export function SshHealthSection({
         targets: [{ assetId, ...(sessionId ? { sessionId } : {}) }],
         timeoutMs: HEALTH_TIMEOUT_MS,
         maxConcurrent: 1,
+        userStarted: true,
       });
       if (pending.current !== request) return;
       setResult(batch.results.find((item) => item.assetId === assetId) ?? null);
@@ -389,7 +392,10 @@ export function SshHealthSection({
               : t("While not connected, only reachability is checked. Open a workspace to read load, memory, disk and uptime.")}
           </SectionHint>
           {viaJump && !sessionId && <SectionHint>{t("This host connects through a jump host, so checking will sign in to the jump host.")}</SectionHint>}
+          {!viaJump && !sessionId && hasProxyCommand(asset) && <SectionHint>{t("This host connects through a ProxyCommand, so checking will run that command on this computer.")}</SectionHint>}
         </>
+      ) : result.notChecked ? (
+        <SectionHint>{t("Not checked automatically: reaching this host runs a command or signs in to a jump host.")}</SectionHint>
       ) : !result.reachable ? (
         <p className="m-0 text-[12px] text-red-300">{result.error ? t("Host unreachable: {error}", { error: translateMessage(result.error) }) : t("Host unreachable")}</p>
       ) : result.error ? (

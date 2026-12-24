@@ -49,6 +49,7 @@ import {
 interface ProbeResult {
   assetId: string;
   reachable: boolean;
+  kind?: string;
   error?: string;
   durationMs: number;
 }
@@ -95,6 +96,13 @@ beforeEach(() => {
 });
 
 describe("assetReachability overlapping batches", () => {
+  it("does not call a host unreachable that the automatic check leaves out", async () => {
+    const pending = probe(["a"]);
+    calls[0].resolve({ results: [{ ...result("a", false), kind: "not_checked" }] });
+    await pending;
+    expect(entryOf("a")?.state).toBe("unchecked");
+  });
+
   it("overlapping a/b batches succeed independently without invalidating each other or getting stuck in checking", async () => {
     const p1 = probe(["a"]);
     const p2 = probe(["b"]);

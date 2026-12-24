@@ -25,7 +25,6 @@ import {
   databaseRelation,
   DATABASE_RELATION_LABEL,
   deviceIdOfHost,
-  hasJump,
   hostAddress,
   hostDetailTitle,
   hostWorkspaceOf,
@@ -254,7 +253,7 @@ function HostAssetDetail({ asset, assets, visible }: { asset: Asset; assets: rea
                 emptyHint={t("No database assets go through this host or point to its address.")}
               />,
               asset.kind === "ssh" ? (
-                <SshHealthSection key="health" assetId={asset.id} workspace={workspace} viaJump={hasJump(asset)} />
+                <SshHealthSection key="health" asset={asset} workspace={workspace} />
               ) : (
                 <HostSection key="metrics" title={t("Metrics")} icon={<IconActivity size={14} />} testId="host-metrics">
                   <SectionHint>{asset.kind === "local" ? t("Metrics are not collected on this device.") : t("Metrics are not collected for this type of host.")}</SectionHint>
