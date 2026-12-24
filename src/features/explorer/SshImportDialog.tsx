@@ -23,7 +23,7 @@ import { useShell } from "../../app/shell";
 import { discardStaged, isNativeMobileShell } from "../../ui/dialogs";
 import { isAndroidShell } from "../../ui/mobileDownload";
 import { useUi } from "../../app/store";
-import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
+import { Modal } from "../../ui/Modal";
 import { IconAlert, IconKey, IconSearch, IconServer, IconXCircle } from "../../ui/icons";
 import { useVaultInitGate } from "../credentials/useVaultInitGate";
 import { normalizeAssetTags } from "./assetSearch";
@@ -211,7 +211,6 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
   // off until it is unlocked.
   const vaultLocked = vaultStatus?.initialized === true && vaultStatus.unlocked === false;
 
-  const modalRef = useRef<HTMLDivElement>(null);
   const pathInputRef = useRef<HTMLInputElement>(null);
   const textInputRef = useRef<HTMLTextAreaElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
@@ -219,9 +218,6 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
   const textId = useId();
   const pathId = useId();
   const confirmId = useId();
-  const layer = useOverlayFocus(true, modalRef, {
-    initialFocus: () => pathInputRef.current ?? textInputRef.current,
-  });
 
   // The path sources read server files, which a multi-user server refuses for account users; pasted config text
   // reads nothing there and stays available.
@@ -452,417 +448,402 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <div className="nx-overlay" onClick={phase === "applying" ? undefined : onClose}>
-        <div
-          ref={modalRef}
-          className="nx-modal flex nx-modal-md flex-col"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          tabIndex={-1}
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (!layer.isTopmost()) return;
-            if (e.key === "Escape" && !e.repeat && !isImeKeyEvent(e) && phase !== "applying") {
-              e.preventDefault();
-              onClose();
-              return;
-            }
-            trapOverlayTab(e, modalRef.current);
-          }}
-        >
-          <div className="nx-modal-header shrink-0">
-            <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
-              {t("Import SSH hosts and keys")}
-            </span>
-          </div>
-          <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
-            {error !== null && (
-              <div className="mb-3 flex items-start gap-2 rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-[12px] text-red-300" role="alert">
-                <IconXCircle size={14} className="mt-0.5 shrink-0" />
-                <span className="min-w-0 flex-1">{error}</span>
-                <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={backToForm}>
-                  {t("Back")}
-                </button>
-              </div>
-            )}
-
-            {phase === "form" && (
-              <>
-                <div className="nx-form-row">
-                  <span className="nx-label">{t("Source")}</span>
-                  <div className="nx-segment mb-2 max-w-full flex-wrap">
-                    <button
-                      type="button"
-                      className={`nx-segment-item ${source === "ssh-config" ? "is-active" : ""}`}
-                      onClick={() => chooseSource("ssh-config")}
-                    >
-                      {t("OpenSSH config")}
-                    </button>
-                    <button
-                      type="button"
-                      className={`nx-segment-item ${source === "ssh-home" ? "is-active" : ""}`}
-                      disabled={serverLimited}
-                      title={serverLimited ? serverText.importSshServerPath : undefined}
-                      onClick={() => chooseSource("ssh-home")}
-                    >
-                      {t("~/.ssh directory")}
-                    </button>
-                    {!WEB && !phoneApp && (
-                      <button
-                        type="button"
-                        className={`nx-segment-item ${source === "termius" ? "is-active" : ""}`}
-                        disabled={!termiusSupported}
-                        title={termiusSupported ? t("Import from local Termius") : t("Termius import is currently supported on macOS only")}
-                        onClick={() => {
-                          if (termiusSupported) chooseSource("termius");
-                        }}
-                      >
-                        Termius
-                      </button>
-                    )}
-                  </div>
-                  {serverLimited && <ServerRestrictionNote text={serverText.importSshServerPath} />}
-                  {serverLimited && (
-                    <div className="nx-hint mt-1.5">{t("You can still paste or upload the content of an OpenSSH config to import hosts.")}</div>
-                  )}
-                  {termiusUnsupported && (
-                    <div className="nx-hint mt-1.5" role="note">
-                      {t("Termius import is not supported on this platform: reading the system keychain is currently supported on macOS only.")}
-                    </div>
-                  )}
-                </div>
-
-                <div className="nx-form-row">
-                  <span className="nx-label">{t("Import from other clients")}</span>
-                  <div className="nx-segment mb-2 max-w-full flex-wrap" role="group" aria-label={t("Import from other clients")}>
-                    {CLIENT_SOURCE_IDS.map((id) => (
-                      <button
-                        key={id}
-                        type="button"
-                        className={`nx-segment-item ${source === id ? "is-active" : ""}`}
-                        disabled={!clientAvailable(id)}
-                        title={clientAvailable(id) ? t("Import from {client}", { client: CLIENT_SOURCES[id].label }) : clientReason ?? undefined}
-                        onClick={() => chooseSource(id)}
-                      >
-                        {CLIENT_SOURCES[id].label}
-                      </button>
-                    ))}
-                  </div>
-                  {clientReason && <div className="nx-hint mt-1.5">{clientReason}</div>}
-                </div>
-
-                <div className="nx-form-row">
-                  <label className="nx-label" htmlFor="ssh-import-group">{t("Import to group")}</label>
-                  <Select
-                    id="ssh-import-group"
-                    ariaLabel={t("Import to group")}
-                    value={groupId}
-                    options={[
-                      { value: "", label: t("Unspecified (new assets are not grouped; overwriting keeps the original group)") },
-                      ...(groups.data ?? []).map((group) => ({ value: group.id, label: group.name })),
-                    ]}
-                    onChange={setGroupId}
-                  />
-                </div>
-                <div className="nx-form-row">
-                  <label className="nx-label" htmlFor="ssh-import-tags">{t("Common tags")}</label>
-                  <input
-                    key="ssh-import-tags"
-                    id="ssh-import-tags"
-                    className="nx-input"
-                    value={tags}
-                    onChange={(e) => setTags(e.target.value)}
-                    placeholder={t("Optional, comma-separated")}
-                  />
-                  <div className="nx-hint mt-1.5">
-                    {client
-                      ? t("Adds common tags to the hosts of this import only; folders in the source are created as groups of the same name under the selected group.")
-                      : t("Adds a common tag only to the hosts imported this time; source group information is not read.")}
-                  </div>
-                </div>
-
-                {source === "ssh-config" && !serverLimited && (
-                  <div className="nx-form-row">
-                    <div className="nx-segment max-w-full flex-wrap" role="group" aria-label={t("Config source")}>
-                      <button
-                        type="button"
-                        className={`nx-segment-item ${!textMode ? "is-active" : ""}`}
-                        aria-pressed={!textMode}
-                        onClick={() => setConfigMode("path")}
-                      >
-                        {WEB ? t("File on the server") : t("File path")}
-                      </button>
-                      <button
-                        type="button"
-                        className={`nx-segment-item ${textMode ? "is-active" : ""}`}
-                        aria-pressed={textMode}
-                        onClick={() => setConfigMode("text")}
-                      >
-                        {t("Paste or upload content")}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {source === "ssh-config" && textMode && (
-                  <div className="nx-form-row">
-                    <div className="mb-1 flex flex-wrap items-center gap-2">
-                      <label className="nx-label mb-0 min-w-0 flex-1" htmlFor={textId}>
-                        {t("OpenSSH config content")}
-                      </label>
-                      <input
-                        ref={uploadRef}
-                        type="file"
-                        className="hidden"
-                        aria-label={t("Upload config file")}
-                        onChange={(e) => {
-                          void uploadConfig(e.target.files?.[0]);
-                          e.target.value = "";
-                        }}
-                      />
-                      <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => uploadRef.current?.click()}>
-                        {t("Upload files…")}
-                      </button>
-                    </div>
-                    <textarea
-                      id={textId}
-                      ref={textInputRef}
-                      className="nx-input min-h-40 w-full font-mono text-[12px]"
-                      value={configText}
-                      onChange={(e) => setConfigText(e.target.value)}
-                      placeholder={"Host web\n    HostName web.example.com\n    User deploy"}
-                      spellCheck={false}
-                      autoCapitalize="off"
-                      autoCorrect="off"
-                    />
-                    {configTextTooLarge && (
-                      <span className="mt-1.5 block text-[11.5px] text-red-300" role="alert">
-                        {t("The content exceeds the 1 MB limit. Import it in batches.")}
-                      </span>
-                    )}
-                    <span className="nx-hint mt-1.5 block">
-                      {t("Paste or upload the content of ~/.ssh/config from your computer. Only this text is read: files referenced by Include and keys that IdentityFile points to are not read. The preview lists each of them, and keys must be bound after the import.")}
-                    </span>
-                  </div>
-                )}
-
-                {source === "ssh-config" && !textMode && (
-                  <div className="nx-form-row">
-                    <label className="nx-label" htmlFor={pathId}>
-                      {WEB ? t("Server SSH config file path") : t("Configuration file path")}
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        key="ssh-config-path"
-                        id={pathId}
-                        ref={pathInputRef}
-                        className="nx-input min-w-0 flex-1 font-mono text-[12px]"
-                        value={path}
-                        onChange={(e) => setPath(e.target.value)}
-                        placeholder="~/.ssh/config"
-                        autoComplete="off"
-                      />
-                      {canPickConfig && (
-                        <button type="button" className="nx-btn nx-btn-ghost shrink-0" onClick={() => void pickConfigPath()}>
-                          {t("Choose file…")}
-                        </button>
-                      )}
-                    </div>
-                    <span className="nx-hint mt-1.5 block">
-                      {WEB
-                        ? t("Leave empty to use ~/.ssh/config on the server. Files on the computer running the browser are not read.")
-                        : t("Leave empty to use the default path.")}
-                    </span>
-                  </div>
-                )}
-
-                {source === "ssh-home" && (
-                  <div className="nx-form-row">
-                    <span className="nx-hint block">
-                      {t("{value}: automatically discovers supported private keys and links them to Host entries per config. Read-only; no original files are modified.", { value: WEB ? t("~/.ssh on the server will be scanned") : t("~/.ssh will be scanned") })}
-                    </span>
-                  </div>
-                )}
-
-                {client && (
-                  <div className="nx-form-row">
-                    <label className="nx-label" htmlFor={pathId}>
-                      {client.pathLabel}
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        key={`client-path-${source}`}
-                        id={pathId}
-                        ref={pathInputRef}
-                        className="nx-input min-w-0 flex-1 font-mono text-[12px]"
-                        value={clientPath}
-                        onChange={(e) => setClientPath(e.target.value)}
-                        placeholder={
-                          puttyRegistry
-                            ? t("Leave empty to read the registry")
-                            : clientDefaultLocation
-                              ? t("Leave empty to look in the default location automatically")
-                              : undefined
-                        }
-                        autoComplete="off"
-                      />
-                      <button type="button" className="nx-btn nx-btn-ghost shrink-0" onClick={() => void pickClientPath()}>
-                        {client.pick === "folder" ? t("Choose folder…") : t("Choose file…")}
-                      </button>
-                    </div>
-                    <span className="nx-hint mt-1.5 block">
-                      {puttyRegistry
-                        ? t("Leave empty to read the PuTTY sessions from this computer's registry, or choose a .reg file exported with regedit.")
-                        : client.hint}
-                    </span>
-                    <span className="nx-hint mt-1 block">
-                      {t("Passwords are not imported: these clients store them encrypted or obfuscated, so re-enter them after importing. The original files are only read, never modified.")}
-                    </span>
-                  </div>
-                )}
-
-                {termius && (
-                  <div className="nx-form-row">
-                    <label className="flex items-start gap-2 text-[12px] text-neutral-300" htmlFor={confirmId}>
-                      <input
-                        id={confirmId}
-                        type="checkbox"
-                        className="mt-0.5"
-                        checked={confirmed}
-                        onChange={(e) => setConfirmed(e.target.checked)}
-                      />
-                      <span>
-                        {t("I confirm that NexTerm may read local Termius data during this import (a preview is shown first; no assets or credentials are written until you choose to import)")}
-                      </span>
-                    </label>
-                    <span className="nx-hint mt-1.5 block">
-                      {t("The decryption key must be read from the system keychain, which is currently supported on macOS only. Private key and password contents are not shown in the preview.")}
-                    </span>
-                  </div>
-                )}
-              </>
-            )}
-
-            {(phase === "loading" || phase === "applying") && (
-              <div className="nx-empty" role="status">
-                <div className="text-[12.5px] text-neutral-400">
-                  {phase === "loading" ? t("Reading and generating preview…") : t("Importing…")}
-                </div>
-                <div className="nx-hint mt-1">
-                  {phase === "loading" ? t("Generates a preview only; no assets or credentials are written") : t("Write to asset library and credential vault")}
-                </div>
-              </div>
-            )}
-
-            {phase === "preview" && preview !== null && (
-              <PreviewBody
-                preview={preview}
-                hostActions={hostActions}
-                keyActions={keyActions}
-                onHostAction={(id, action) =>
-                  setHostActions((cur) => ({ ...cur, [id]: action }))
-                }
-                onKeyAction={(id, action) =>
-                  setKeyActions((cur) => ({ ...cur, [id]: action }))
-                }
-                onHostActions={setHostActions}
-                onKeyActions={setKeyActions}
-                copyKeys={copyKeys && !vaultLocked}
-                onCopyKeys={setCopyKeys}
-                vaultLocked={vaultLocked}
-                passphrases={passphrases}
-                onPassphrase={(id, value) => setPassphrases((cur) => ({ ...cur, [id]: value }))}
-              />
-            )}
-
-            {phase === "done" && applyResult !== null && (
-              <div role="status">
-                <div className="mb-3 flex flex-wrap gap-1.5">
-                  <span className="nx-badge nx-badge-green">{t("Hosts added {assetsCreated}", { assetsCreated: applyResult.assetsCreated })}</span>
-                  <span className="nx-badge">{t("Hosts overwritten {assetsUpdated}", { assetsUpdated: applyResult.assetsUpdated })}</span>
-                  <span className="nx-badge nx-badge-green">{t("Keys added {credentialsCreated}", { credentialsCreated: applyResult.credentialsCreated })}</span>
-                  <span className="nx-badge">{t("Keys overwritten {credentialsUpdated}", { credentialsUpdated: applyResult.credentialsUpdated })}</span>
-                  {(applyResult.groupsCreated ?? 0) > 0 && (
-                    <span className="nx-badge nx-badge-green">{t("Groups created {groupsCreated}", { groupsCreated: applyResult.groupsCreated ?? 0 })}</span>
-                  )}
-                  <span className="nx-badge">{t("Skipped {skipped}", { skipped: applyResult.skipped })}</span>
-                </div>
-                {applyResult.warnings.length > 0 && (
-                  <div className="rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-300">
-                    {applyResult.warnings.map((warning, index) => (
-                      <div key={index}>{translateMessage(warning)}</div>
-                    ))}
-                  </div>
-                )}
-                {copyRequested && <KeyResults results={applyResult.keys ?? []} />}
-                <NotImportedList items={notImported} />
-                {preview !== null && preview.diagnostics.length > 0 && (
-                  <div className="mt-3">
-                    <Diagnostics diagnostics={preview.diagnostics} />
-                  </div>
-                )}
-                <div className="nx-hint mt-3">
-                  {t("You can see the import results in the asset tree and the credential list.")}
-                </div>
-              </div>
-            )}
-          </div>
-          <div className="nx-modal-footer shrink-0 flex-wrap items-center">
-            {phase === "preview" && (
-              <button className="nx-btn nx-btn-ghost" onClick={backToForm}>
+      <Modal
+        className="flex nx-modal-md flex-col"
+        aria-labelledby={titleId}
+        onClose={phase === "applying" ? null : onClose}
+        initialFocus={() => pathInputRef.current ?? textInputRef.current}
+      >
+        <div className="nx-modal-header shrink-0">
+          <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
+            {t("Import SSH hosts and keys")}
+          </span>
+        </div>
+        <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
+          {error !== null && (
+            <div className="mb-3 flex items-start gap-2 rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-[12px] text-red-300" role="alert">
+              <IconXCircle size={14} className="mt-0.5 shrink-0" />
+              <span className="min-w-0 flex-1">{error}</span>
+              <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={backToForm}>
                 {t("Back")}
               </button>
-            )}
-            {phase === "preview" && selection !== null && (
-              <span className="min-w-0 text-[11.5px] text-neutral-500" role="status">
-                {joinStats([t("{count} hosts selected", { count: selection.hosts }), t("{count} keys", { count: selection.keys })])}
-                {selection.overwrites > 0 && (
-                  <span className="text-amber-300">
-                    {" · "}
-                    {t("{overwrites} of them overwrite existing items", { overwrites: selection.overwrites })}
-                  </span>
+            </div>
+          )}
+
+          {phase === "form" && (
+            <>
+              <div className="nx-form-row">
+                <span className="nx-label">{t("Source")}</span>
+                <div className="nx-segment mb-2 max-w-full flex-wrap">
+                  <button
+                    type="button"
+                    className={`nx-segment-item ${source === "ssh-config" ? "is-active" : ""}`}
+                    onClick={() => chooseSource("ssh-config")}
+                  >
+                    {t("OpenSSH config")}
+                  </button>
+                  <button
+                    type="button"
+                    className={`nx-segment-item ${source === "ssh-home" ? "is-active" : ""}`}
+                    disabled={serverLimited}
+                    title={serverLimited ? serverText.importSshServerPath : undefined}
+                    onClick={() => chooseSource("ssh-home")}
+                  >
+                    {t("~/.ssh directory")}
+                  </button>
+                  {!WEB && !phoneApp && (
+                    <button
+                      type="button"
+                      className={`nx-segment-item ${source === "termius" ? "is-active" : ""}`}
+                      disabled={!termiusSupported}
+                      title={termiusSupported ? t("Import from local Termius") : t("Termius import is currently supported on macOS only")}
+                      onClick={() => {
+                        if (termiusSupported) chooseSource("termius");
+                      }}
+                    >
+                      Termius
+                    </button>
+                  )}
+                </div>
+                {serverLimited && <ServerRestrictionNote text={serverText.importSshServerPath} />}
+                {serverLimited && (
+                  <div className="nx-hint mt-1.5">{t("You can still paste or upload the content of an OpenSSH config to import hosts.")}</div>
                 )}
-              </span>
-            )}
-            {phase === "done" && (
-              <button className="nx-btn nx-btn-ghost" onClick={importAnother}>
-                {t("Continue import")}
-              </button>
-            )}
-            <div className="nx-spacer" />
-            {phase !== "done" && phase !== "applying" && (
-              <button className="nx-btn nx-btn-ghost" onClick={onClose}>
-                {t("Cancel")}
-              </button>
-            )}
-            {phase === "form" && (
-              <button
-                className="nx-btn nx-btn-primary"
-                disabled={previewBlocked}
-                onClick={() => void runPreview()}
-              >
-                {t("Preview")}
-              </button>
-            )}
-            {phase === "preview" && (
-              <button
-                className="nx-btn nx-btn-primary"
-                disabled={!canApply}
-                onClick={runApplySelection}
-              >
-                {t("Import selected")}
-              </button>
-            )}
-            {phase === "done" && (
-              <button className="nx-btn nx-btn-primary" onClick={onClose}>
-                {t("Done")}
-              </button>
-            )}
-          </div>
+                {termiusUnsupported && (
+                  <div className="nx-hint mt-1.5" role="note">
+                    {t("Termius import is not supported on this platform: reading the system keychain is currently supported on macOS only.")}
+                  </div>
+                )}
+              </div>
+
+              <div className="nx-form-row">
+                <span className="nx-label">{t("Import from other clients")}</span>
+                <div className="nx-segment mb-2 max-w-full flex-wrap" role="group" aria-label={t("Import from other clients")}>
+                  {CLIENT_SOURCE_IDS.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`nx-segment-item ${source === id ? "is-active" : ""}`}
+                      disabled={!clientAvailable(id)}
+                      title={clientAvailable(id) ? t("Import from {client}", { client: CLIENT_SOURCES[id].label }) : clientReason ?? undefined}
+                      onClick={() => chooseSource(id)}
+                    >
+                      {CLIENT_SOURCES[id].label}
+                    </button>
+                  ))}
+                </div>
+                {clientReason && <div className="nx-hint mt-1.5">{clientReason}</div>}
+              </div>
+
+              <div className="nx-form-row">
+                <label className="nx-label" htmlFor="ssh-import-group">{t("Import to group")}</label>
+                <Select
+                  id="ssh-import-group"
+                  ariaLabel={t("Import to group")}
+                  value={groupId}
+                  options={[
+                    { value: "", label: t("Unspecified (new assets are not grouped; overwriting keeps the original group)") },
+                    ...(groups.data ?? []).map((group) => ({ value: group.id, label: group.name })),
+                  ]}
+                  onChange={setGroupId}
+                />
+              </div>
+              <div className="nx-form-row">
+                <label className="nx-label" htmlFor="ssh-import-tags">{t("Common tags")}</label>
+                <input
+                  key="ssh-import-tags"
+                  id="ssh-import-tags"
+                  className="nx-input"
+                  value={tags}
+                  onChange={(e) => setTags(e.target.value)}
+                  placeholder={t("Optional, comma-separated")}
+                />
+                <div className="nx-hint mt-1.5">
+                  {client
+                    ? t("Adds common tags to the hosts of this import only; folders in the source are created as groups of the same name under the selected group.")
+                    : t("Adds a common tag only to the hosts imported this time; source group information is not read.")}
+                </div>
+              </div>
+
+              {source === "ssh-config" && !serverLimited && (
+                <div className="nx-form-row">
+                  <div className="nx-segment max-w-full flex-wrap" role="group" aria-label={t("Config source")}>
+                    <button
+                      type="button"
+                      className={`nx-segment-item ${!textMode ? "is-active" : ""}`}
+                      aria-pressed={!textMode}
+                      onClick={() => setConfigMode("path")}
+                    >
+                      {WEB ? t("File on the server") : t("File path")}
+                    </button>
+                    <button
+                      type="button"
+                      className={`nx-segment-item ${textMode ? "is-active" : ""}`}
+                      aria-pressed={textMode}
+                      onClick={() => setConfigMode("text")}
+                    >
+                      {t("Paste or upload content")}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {source === "ssh-config" && textMode && (
+                <div className="nx-form-row">
+                  <div className="mb-1 flex flex-wrap items-center gap-2">
+                    <label className="nx-label mb-0 min-w-0 flex-1" htmlFor={textId}>
+                      {t("OpenSSH config content")}
+                    </label>
+                    <input
+                      ref={uploadRef}
+                      type="file"
+                      className="hidden"
+                      aria-label={t("Upload config file")}
+                      onChange={(e) => {
+                        void uploadConfig(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                    <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => uploadRef.current?.click()}>
+                      {t("Upload files…")}
+                    </button>
+                  </div>
+                  <textarea
+                    id={textId}
+                    ref={textInputRef}
+                    className="nx-input min-h-40 w-full font-mono text-[12px]"
+                    value={configText}
+                    onChange={(e) => setConfigText(e.target.value)}
+                    placeholder={"Host web\n    HostName web.example.com\n    User deploy"}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                  />
+                  {configTextTooLarge && (
+                    <span className="mt-1.5 block text-[11.5px] text-red-300" role="alert">
+                      {t("The content exceeds the 1 MB limit. Import it in batches.")}
+                    </span>
+                  )}
+                  <span className="nx-hint mt-1.5 block">
+                    {t("Paste or upload the content of ~/.ssh/config from your computer. Only this text is read: files referenced by Include and keys that IdentityFile points to are not read. The preview lists each of them, and keys must be bound after the import.")}
+                  </span>
+                </div>
+              )}
+
+              {source === "ssh-config" && !textMode && (
+                <div className="nx-form-row">
+                  <label className="nx-label" htmlFor={pathId}>
+                    {WEB ? t("Server SSH config file path") : t("Configuration file path")}
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      key="ssh-config-path"
+                      id={pathId}
+                      ref={pathInputRef}
+                      className="nx-input min-w-0 flex-1 font-mono text-[12px]"
+                      value={path}
+                      onChange={(e) => setPath(e.target.value)}
+                      placeholder="~/.ssh/config"
+                      autoComplete="off"
+                    />
+                    {canPickConfig && (
+                      <button type="button" className="nx-btn nx-btn-ghost shrink-0" onClick={() => void pickConfigPath()}>
+                        {t("Choose file…")}
+                      </button>
+                    )}
+                  </div>
+                  <span className="nx-hint mt-1.5 block">
+                    {WEB
+                      ? t("Leave empty to use ~/.ssh/config on the server. Files on the computer running the browser are not read.")
+                      : t("Leave empty to use the default path.")}
+                  </span>
+                </div>
+              )}
+
+              {source === "ssh-home" && (
+                <div className="nx-form-row">
+                  <span className="nx-hint block">
+                    {t("{value}: automatically discovers supported private keys and links them to Host entries per config. Read-only; no original files are modified.", { value: WEB ? t("~/.ssh on the server will be scanned") : t("~/.ssh will be scanned") })}
+                  </span>
+                </div>
+              )}
+
+              {client && (
+                <div className="nx-form-row">
+                  <label className="nx-label" htmlFor={pathId}>
+                    {client.pathLabel}
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      key={`client-path-${source}`}
+                      id={pathId}
+                      ref={pathInputRef}
+                      className="nx-input min-w-0 flex-1 font-mono text-[12px]"
+                      value={clientPath}
+                      onChange={(e) => setClientPath(e.target.value)}
+                      placeholder={
+                        puttyRegistry
+                          ? t("Leave empty to read the registry")
+                          : clientDefaultLocation
+                            ? t("Leave empty to look in the default location automatically")
+                            : undefined
+                      }
+                      autoComplete="off"
+                    />
+                    <button type="button" className="nx-btn nx-btn-ghost shrink-0" onClick={() => void pickClientPath()}>
+                      {client.pick === "folder" ? t("Choose folder…") : t("Choose file…")}
+                    </button>
+                  </div>
+                  <span className="nx-hint mt-1.5 block">
+                    {puttyRegistry
+                      ? t("Leave empty to read the PuTTY sessions from this computer's registry, or choose a .reg file exported with regedit.")
+                      : client.hint}
+                  </span>
+                  <span className="nx-hint mt-1 block">
+                    {t("Passwords are not imported: these clients store them encrypted or obfuscated, so re-enter them after importing. The original files are only read, never modified.")}
+                  </span>
+                </div>
+              )}
+
+              {termius && (
+                <div className="nx-form-row">
+                  <label className="flex items-start gap-2 text-[12px] text-neutral-300" htmlFor={confirmId}>
+                    <input
+                      id={confirmId}
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={confirmed}
+                      onChange={(e) => setConfirmed(e.target.checked)}
+                    />
+                    <span>
+                      {t("I confirm that NexTerm may read local Termius data during this import (a preview is shown first; no assets or credentials are written until you choose to import)")}
+                    </span>
+                  </label>
+                  <span className="nx-hint mt-1.5 block">
+                    {t("The decryption key must be read from the system keychain, which is currently supported on macOS only. Private key and password contents are not shown in the preview.")}
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+
+          {(phase === "loading" || phase === "applying") && (
+            <div className="nx-empty" role="status">
+              <div className="text-[12.5px] text-neutral-400">
+                {phase === "loading" ? t("Reading and generating preview…") : t("Importing…")}
+              </div>
+              <div className="nx-hint mt-1">
+                {phase === "loading" ? t("Generates a preview only; no assets or credentials are written") : t("Write to asset library and credential vault")}
+              </div>
+            </div>
+          )}
+
+          {phase === "preview" && preview !== null && (
+            <PreviewBody
+              preview={preview}
+              hostActions={hostActions}
+              keyActions={keyActions}
+              onHostAction={(id, action) =>
+                setHostActions((cur) => ({ ...cur, [id]: action }))
+              }
+              onKeyAction={(id, action) =>
+                setKeyActions((cur) => ({ ...cur, [id]: action }))
+              }
+              onHostActions={setHostActions}
+              onKeyActions={setKeyActions}
+              copyKeys={copyKeys && !vaultLocked}
+              onCopyKeys={setCopyKeys}
+              vaultLocked={vaultLocked}
+              passphrases={passphrases}
+              onPassphrase={(id, value) => setPassphrases((cur) => ({ ...cur, [id]: value }))}
+            />
+          )}
+
+          {phase === "done" && applyResult !== null && (
+            <div role="status">
+              <div className="mb-3 flex flex-wrap gap-1.5">
+                <span className="nx-badge nx-badge-green">{t("Hosts added {assetsCreated}", { assetsCreated: applyResult.assetsCreated })}</span>
+                <span className="nx-badge">{t("Hosts overwritten {assetsUpdated}", { assetsUpdated: applyResult.assetsUpdated })}</span>
+                <span className="nx-badge nx-badge-green">{t("Keys added {credentialsCreated}", { credentialsCreated: applyResult.credentialsCreated })}</span>
+                <span className="nx-badge">{t("Keys overwritten {credentialsUpdated}", { credentialsUpdated: applyResult.credentialsUpdated })}</span>
+                {(applyResult.groupsCreated ?? 0) > 0 && (
+                  <span className="nx-badge nx-badge-green">{t("Groups created {groupsCreated}", { groupsCreated: applyResult.groupsCreated ?? 0 })}</span>
+                )}
+                <span className="nx-badge">{t("Skipped {skipped}", { skipped: applyResult.skipped })}</span>
+              </div>
+              {applyResult.warnings.length > 0 && (
+                <div className="rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-300">
+                  {applyResult.warnings.map((warning, index) => (
+                    <div key={index}>{translateMessage(warning)}</div>
+                  ))}
+                </div>
+              )}
+              {copyRequested && <KeyResults results={applyResult.keys ?? []} />}
+              <NotImportedList items={notImported} />
+              {preview !== null && preview.diagnostics.length > 0 && (
+                <div className="mt-3">
+                  <Diagnostics diagnostics={preview.diagnostics} />
+                </div>
+              )}
+              <div className="nx-hint mt-3">
+                {t("You can see the import results in the asset tree and the credential list.")}
+              </div>
+            </div>
+          )}
         </div>
-      </div>
+        <div className="nx-modal-footer shrink-0 flex-wrap items-center">
+          {phase === "preview" && (
+            <button className="nx-btn nx-btn-ghost" onClick={backToForm}>
+              {t("Back")}
+            </button>
+          )}
+          {phase === "preview" && selection !== null && (
+            <span className="min-w-0 text-[11.5px] text-neutral-500" role="status">
+              {joinStats([t("{count} hosts selected", { count: selection.hosts }), t("{count} keys", { count: selection.keys })])}
+              {selection.overwrites > 0 && (
+                <span className="text-amber-300">
+                  {" · "}
+                  {t("{overwrites} of them overwrite existing items", { overwrites: selection.overwrites })}
+                </span>
+              )}
+            </span>
+          )}
+          {phase === "done" && (
+            <button className="nx-btn nx-btn-ghost" onClick={importAnother}>
+              {t("Continue import")}
+            </button>
+          )}
+          <div className="nx-spacer" />
+          {phase !== "done" && phase !== "applying" && (
+            <button className="nx-btn nx-btn-ghost" onClick={onClose}>
+              {t("Cancel")}
+            </button>
+          )}
+          {phase === "form" && (
+            <button
+              className="nx-btn nx-btn-primary"
+              disabled={previewBlocked}
+              onClick={() => void runPreview()}
+            >
+              {t("Preview")}
+            </button>
+          )}
+          {phase === "preview" && (
+            <button
+              className="nx-btn nx-btn-primary"
+              disabled={!canApply}
+              onClick={runApplySelection}
+            >
+              {t("Import selected")}
+            </button>
+          )}
+          {phase === "done" && (
+            <button className="nx-btn nx-btn-primary" onClick={onClose}>
+              {t("Done")}
+            </button>
+          )}
+        </div>
+      </Modal>
       {vaultInitGate}
     </>
   );

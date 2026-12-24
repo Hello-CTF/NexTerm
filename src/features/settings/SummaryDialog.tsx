@@ -1,8 +1,8 @@
 // Shared "summary line + manage button -> secondary dialog" pattern for settings groups that would otherwise
 // flatten many switches into the main panel. Anything that signals a problem belongs in `summary`, not in the dialog.
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
+import { Modal } from "../../ui/Modal";
 import { t } from "../../i18n";
 
 export function SummaryDialog({
@@ -23,8 +23,6 @@ export function SummaryDialog({
 }) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
-  const modalRef = useRef<HTMLDivElement>(null);
-  const layer = useOverlayFocus(open, modalRef);
   const close = () => setOpen(false);
 
   return (
@@ -39,38 +37,18 @@ export function SummaryDialog({
       </div>
       {open &&
         createPortal(
-          <div className="nx-overlay" onClick={close}>
-            <div
-              ref={modalRef}
-              className="nx-modal max-w-[560px]"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby={titleId}
-              tabIndex={-1}
-              onClick={(event) => event.stopPropagation()}
-              onKeyDown={(event) => {
-                event.stopPropagation();
-                if (!layer.isTopmost()) return;
-                if (event.key === "Escape" && !event.repeat && !isImeKeyEvent(event)) {
-                  event.preventDefault();
-                  close();
-                  return;
-                }
-                trapOverlayTab(event, modalRef.current);
-              }}
-            >
-              <div className="nx-modal-body flex max-h-[75vh] flex-col gap-3 overflow-y-auto">
-                <div>
-                  <h2 id={titleId} className="text-[14px] font-semibold text-neutral-100">{title}</h2>
-                  {description && <p className="nx-hint mt-1">{description}</p>}
-                </div>
-                {children}
-                <div className="flex justify-end">
-                  <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" onClick={close}>{t("Done")}</button>
-                </div>
+          <Modal className="max-w-[560px]" aria-labelledby={titleId} onClose={close}>
+            <div className="nx-modal-body flex max-h-[75vh] flex-col gap-3 overflow-y-auto">
+              <div>
+                <h2 id={titleId} className="text-[14px] font-semibold text-neutral-100">{title}</h2>
+                {description && <p className="nx-hint mt-1">{description}</p>}
+              </div>
+              {children}
+              <div className="flex justify-end">
+                <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" onClick={close}>{t("Done")}</button>
               </div>
             </div>
-          </div>,
+          </Modal>,
           document.body,
         )}
     </>

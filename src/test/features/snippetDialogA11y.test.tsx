@@ -188,7 +188,7 @@ describe("snippets panel dialog accessibility", () => {
     const nameInput = editor.querySelector<HTMLInputElement>("input.nx-input");
     if (!nameInput) throw new Error("Name input not found");
     expect(document.activeElement).toBe(nameInput);
-    expect(listModal?.inert).toBe(true);
+    expect(listModal?.closest("[inert]")).not.toBeNull();
 
     keyDown(nameInput, "Escape");
     await flush();
@@ -196,7 +196,7 @@ describe("snippets panel dialog accessibility", () => {
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mounted.container.querySelectorAll(".nx-modal")).toHaveLength(1);
     expect(onClose).not.toHaveBeenCalled();
-    expect(listModal?.inert).toBe(false);
+    expect(listModal?.closest("[inert]")).toBeNull();
     expect(document.activeElement).toBe(buttonByTitle(mounted.container, "New snippet"));
   });
 

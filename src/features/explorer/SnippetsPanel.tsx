@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ask } from "../../ui/dialogs";
 import { assetApi } from "../../ipc/commands";
@@ -7,7 +7,7 @@ import { describeError } from "../../ui/errorText";
 import { insertSnippet, executeSnippet, isMultiStep, terminalBlockActionText, terminalBlockText, terminalTarget, type Snippet } from "./snippetInsert";
 import type { SnippetStep } from "../../ipc/types";
 import { LoadError } from "../../ui/LoadError";
-import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
+import { Modal } from "../../ui/Modal";
 import { useSnippetVariablePrompt } from "./SnippetVariablePrompt";
 import { MultiHostRunPanel } from "./MultiHostRunPanel";
 import {
@@ -62,9 +62,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
   const [multiHostSnippet, setMultiHostSnippet] = useState<Snippet | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const modalRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const layer = useOverlayFocus(true, modalRef);
   // Insert/execute act on the active terminal; without one they are disabled with the reason instead of failing on click.
   const blockedReason = useUi((s) => {
     void s.workspaces; void s.activeWorkspaceId; void s.activeProject; void s.projectInventory;
@@ -151,17 +149,6 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const onModalKeyDown = (event: ReactKeyboardEvent) => {
-    event.stopPropagation();
-    if (!layer.isTopmost()) return;
-    if (event.key === "Escape" && !event.repeat && !isImeKeyEvent(event)) {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-    trapOverlayTab(event, modalRef.current);
-  };
-
   if (multiHostSnippet) {
     return (
       <MultiHostRunPanel
@@ -182,17 +169,8 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
   );
 
   return (
-    <div className="nx-overlay" onClick={onClose}>
-      <div
-        ref={modalRef}
-        className="nx-modal flex nx-modal-md max-h-[min(80vh,100%)] flex-col"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={onModalKeyDown}
-      >
+    <>
+      <Modal className="flex nx-modal-md max-h-[min(80vh,100%)] flex-col" aria-labelledby={titleId} onClose={onClose}>
         <div className="nx-modal-header shrink-0">
           <span id={titleId} className="text-[13px] font-semibold text-neutral-100">{t("Command snippets")}</span>
           <div className="nx-spacer" />
@@ -320,7 +298,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
             {t("Close")}
           </button>
         </div>
-      </div>
+      </Modal>
       {editing && (
         <SnippetEditor
           initial={editing === "new" ? null : editing}
@@ -332,7 +310,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
         />
       )}
       {promptElement}
-    </div>
+    </>
   );
 }
 
@@ -473,13 +451,9 @@ function SnippetEditor({
   const [steps, setSteps] = useState<EditorStep[]>(() => initialSteps.map((step) => ({ ...step })));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const modalRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const hintId = useId();
-  const layer = useOverlayFocus(true, modalRef, {
-    initialFocus: () => nameInputRef.current,
-  });
 
   const dirty =
     name !== (initial?.name ?? "") ||
@@ -573,173 +547,150 @@ function SnippetEditor({
     }
   };
 
-  const onModalKeyDown = (event: ReactKeyboardEvent) => {
-    event.stopPropagation();
-    if (!layer.isTopmost()) return;
-    if (event.key === "Escape" && !event.repeat && !isImeKeyEvent(event)) {
-      event.preventDefault();
-      void requestClose();
-      return;
-    }
-    trapOverlayTab(event, modalRef.current);
-  };
-
   return (
-    <div
-      className="nx-overlay"
-      onClick={(e) => {
-        e.stopPropagation();
-        void requestClose();
-      }}
+    <Modal
+      className="flex nx-modal-md max-h-[min(88dvh,100%)] flex-col"
+      aria-labelledby={titleId}
+      onClose={() => void requestClose()}
+      initialFocus={() => nameInputRef.current}
     >
-      <div
-        ref={modalRef}
-        className="nx-modal flex nx-modal-md max-h-[min(88dvh,100%)] flex-col"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={onModalKeyDown}
-      >
-        <div className="nx-modal-header shrink-0">
-          <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
-            {initial ? t("Edit snippet") : t("New snippet")}
-          </span>
+      <div className="nx-modal-header shrink-0">
+        <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
+          {initial ? t("Edit snippet") : t("New snippet")}
+        </span>
+      </div>
+      <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
+        <div className="nx-form-row">
+          <label className="nx-label" htmlFor="snippet-name">{t("Name")}</label>
+          <input
+            id="snippet-name"
+            ref={nameInputRef}
+            className="nx-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t("Check container status")}
+          />
         </div>
-        <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
+        {multi ? (
           <div className="nx-form-row">
-            <label className="nx-label" htmlFor="snippet-name">{t("Name")}</label>
+            <label className="nx-label" htmlFor="snippet-description">{t("Description (optional)")}</label>
             <input
-              id="snippet-name"
-              ref={nameInputRef}
+              id="snippet-description"
               className="nx-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t("Check container status")}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
             />
           </div>
-          {multi ? (
-            <div className="nx-form-row">
-              <label className="nx-label" htmlFor="snippet-description">{t("Description (optional)")}</label>
-              <input
-                id="snippet-description"
-                className="nx-input"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
-          ) : initial?.description ? (
-            <div className="nx-form-row">
-              <span className="nx-label">{t("Description")}</span>
-              <div data-testid="snippet-description-readonly" className="text-[12px] text-neutral-400">{initial.description}</div>
-            </div>
-          ) : null}
+        ) : initial?.description ? (
           <div className="nx-form-row">
-            <div className="flex items-center gap-2">
-              <span className="nx-label">{multi ? t("Steps") : t("Content")}</span>
-              <div className="nx-spacer" />
-              <button type="button" className="nx-btn nx-btn-sm" onClick={multi ? toSingle : toMulti}>
-                {multi ? t("Switch to single command") : t("Switch to multi-step")}
-              </button>
-            </div>
-            {!multi ? (
-              <textarea
-                id="snippet-body"
-                className="nx-textarea font-mono text-[11.5px]"
-                rows={8}
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                placeholder="docker ps --format '{{.Names}}'"
-                aria-label={t("Content")}
-                aria-describedby={hintId}
-              />
-            ) : (
-              <div className="mt-1.5 flex flex-col gap-2">
-                {steps.map((step, index) => (
-                  <div key={step.id} className="rounded border border-neutral-800 p-2.5">
-                    <div className="mb-2 flex flex-wrap items-center gap-2">
-                      <span className="nx-badge">{index + 1}</span>
-                      <input
-                        className="nx-input min-w-40 flex-1"
-                        aria-label={t("Step {value} name", { value: index + 1 })}
-                        placeholder={t("Step name (optional)")}
-                        value={step.name}
-                        onChange={(e) => updateStep(step.id, { name: e.target.value })}
-                      />
-                      <button type="button" className="nx-icon-btn nx-icon-btn-sm" disabled={index === 0} aria-label={t("Move step {value} up", { value: index + 1 })} title={t("Move up")} onClick={() => moveStep(index, -1)}><IconArrowUp size={12} /></button>
-                      <button type="button" className="nx-icon-btn nx-icon-btn-sm" disabled={index === steps.length - 1} aria-label={t("Move step {value} down", { value: index + 1 })} title={t("Move down")} onClick={() => moveStep(index, 1)}><IconArrowDown size={12} /></button>
-                      <button type="button" className="nx-icon-btn nx-icon-btn-sm is-danger" aria-label={t("Delete step {value}", { value: index + 1 })} title={t("Delete step")} onClick={() => setSteps((current) => current.filter((candidate) => candidate.id !== step.id))}><IconTrash size={12} /></button>
-                    </div>
-                    <textarea
-                      className="nx-textarea font-mono text-[11.5px]"
-                      rows={2}
-                      aria-label={t("Step {value} command", { value: index + 1 })}
-                      aria-describedby={hintId}
-                      value={step.command}
-                      onChange={(e) => updateStep(step.id, { command: e.target.value })}
-                    />
-                    <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-neutral-400">
-                      <input type="checkbox" className="accent-blue-500" aria-label={t("Confirm before running step {value}", { value: index + 1 })} checked={step.confirm === true} onChange={(e) => updateStep(step.id, { confirm: e.target.checked || undefined })} />
-                      {t("Confirm before running")}
-                    </label>
-                    <label className="mt-1 flex items-center gap-1.5 text-[11px] text-neutral-400">
-                      <input type="checkbox" className="accent-blue-500" aria-label={t("Enable script interaction directives for step {value}", { value: index + 1 })} checked={step.interactive === true} onChange={(e) => updateStep(step.id, { interactive: e.target.checked || undefined })} />
-                      {t("Enable script interaction directives (multi-host runs only; when on, @NEXTERM: lines in this step's output are interpreted and standard input stays open)")}
-                    </label>
-                    <StepWaitFields step={step} index={index} problem={waitProblems[index] ?? null} onChange={(patch) => updateStep(step.id, patch)} />
-                  </div>
-                ))}
-                <div>
-                  <button type="button" className="nx-btn nx-btn-sm" onClick={() => setSteps((current) => [...current, blankStep()])}>
-                    <IconPlus size={12} />{t("Add step")}
-                  </button>
-                </div>
-              </div>
-            )}
-            <div id={hintId} className="nx-hint mt-1.5 leading-relaxed">
-              <div>
-                {rich(t("Variables are supported and must be filled in when run: {required} required, {withDefault} or {withDefaultAlt} with a default, {multiline} multiline input."), {
-                  required: <code>{"{{service}}"}</code>,
-                  withDefault: <code>{"{{service=nginx}}"}</code>,
-                  withDefaultAlt: <code>{"{{service:nginx}}"}</code>,
-                  multiline: <code>{"{{service|multiline}}"}</code>,
-                })}
-                {multi && <> {t("All steps of a multi-step snippet share the same variables; fill them in once.")}</>}
-              </div>
-              {multi && (
-                <div className="mt-1">
-                  {t("When run in the current terminal, a step with a wait condition is sent only after that text appears in the terminal: the first step matches from the current screen, later steps match the output after the previous step was sent (including the terminal's echo of that command); a timeout or cancel stops the run with a notice. Regexes use RE2 syntax in multiline mode and do not support lookaround or backreferences. Multi-host runs wait for each command to finish and do not use wait conditions.")}
-                </div>
-              )}
-              <div className="mt-1">
-                {rich(t("Fills in the current host information automatically: {name} name, {host} address, {tags} tags."), {
-                  name: <code>{"{{asset.name}}"}</code>,
-                  host: <code>{"{{asset.host}}"}</code>,
-                  tags: <code>{"{{asset.tags}}"}</code>,
-                })}
-              </div>
-            </div>
+            <span className="nx-label">{t("Description")}</span>
+            <div data-testid="snippet-description-readonly" className="text-[12px] text-neutral-400">{initial.description}</div>
           </div>
-          {error && (
-            <div className="mb-2 flex items-center gap-1.5 text-[12px] text-red-400">
-              <IconXCircle size={13} /> {error}
+        ) : null}
+        <div className="nx-form-row">
+          <div className="flex items-center gap-2">
+            <span className="nx-label">{multi ? t("Steps") : t("Content")}</span>
+            <div className="nx-spacer" />
+            <button type="button" className="nx-btn nx-btn-sm" onClick={multi ? toSingle : toMulti}>
+              {multi ? t("Switch to single command") : t("Switch to multi-step")}
+            </button>
+          </div>
+          {!multi ? (
+            <textarea
+              id="snippet-body"
+              className="nx-textarea font-mono text-[11.5px]"
+              rows={8}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="docker ps --format '{{.Names}}'"
+              aria-label={t("Content")}
+              aria-describedby={hintId}
+            />
+          ) : (
+            <div className="mt-1.5 flex flex-col gap-2">
+              {steps.map((step, index) => (
+                <div key={step.id} className="rounded border border-neutral-800 p-2.5">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <span className="nx-badge">{index + 1}</span>
+                    <input
+                      className="nx-input min-w-40 flex-1"
+                      aria-label={t("Step {value} name", { value: index + 1 })}
+                      placeholder={t("Step name (optional)")}
+                      value={step.name}
+                      onChange={(e) => updateStep(step.id, { name: e.target.value })}
+                    />
+                    <button type="button" className="nx-icon-btn nx-icon-btn-sm" disabled={index === 0} aria-label={t("Move step {value} up", { value: index + 1 })} title={t("Move up")} onClick={() => moveStep(index, -1)}><IconArrowUp size={12} /></button>
+                    <button type="button" className="nx-icon-btn nx-icon-btn-sm" disabled={index === steps.length - 1} aria-label={t("Move step {value} down", { value: index + 1 })} title={t("Move down")} onClick={() => moveStep(index, 1)}><IconArrowDown size={12} /></button>
+                    <button type="button" className="nx-icon-btn nx-icon-btn-sm is-danger" aria-label={t("Delete step {value}", { value: index + 1 })} title={t("Delete step")} onClick={() => setSteps((current) => current.filter((candidate) => candidate.id !== step.id))}><IconTrash size={12} /></button>
+                  </div>
+                  <textarea
+                    className="nx-textarea font-mono text-[11.5px]"
+                    rows={2}
+                    aria-label={t("Step {value} command", { value: index + 1 })}
+                    aria-describedby={hintId}
+                    value={step.command}
+                    onChange={(e) => updateStep(step.id, { command: e.target.value })}
+                  />
+                  <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-neutral-400">
+                    <input type="checkbox" className="accent-blue-500" aria-label={t("Confirm before running step {value}", { value: index + 1 })} checked={step.confirm === true} onChange={(e) => updateStep(step.id, { confirm: e.target.checked || undefined })} />
+                    {t("Confirm before running")}
+                  </label>
+                  <label className="mt-1 flex items-center gap-1.5 text-[11px] text-neutral-400">
+                    <input type="checkbox" className="accent-blue-500" aria-label={t("Enable script interaction directives for step {value}", { value: index + 1 })} checked={step.interactive === true} onChange={(e) => updateStep(step.id, { interactive: e.target.checked || undefined })} />
+                    {t("Enable script interaction directives (multi-host runs only; when on, @NEXTERM: lines in this step's output are interpreted and standard input stays open)")}
+                  </label>
+                  <StepWaitFields step={step} index={index} problem={waitProblems[index] ?? null} onChange={(patch) => updateStep(step.id, patch)} />
+                </div>
+              ))}
+              <div>
+                <button type="button" className="nx-btn nx-btn-sm" onClick={() => setSteps((current) => [...current, blankStep()])}>
+                  <IconPlus size={12} />{t("Add step")}
+                </button>
+              </div>
             </div>
           )}
+          <div id={hintId} className="nx-hint mt-1.5 leading-relaxed">
+            <div>
+              {rich(t("Variables are supported and must be filled in when run: {required} required, {withDefault} or {withDefaultAlt} with a default, {multiline} multiline input."), {
+                required: <code>{"{{service}}"}</code>,
+                withDefault: <code>{"{{service=nginx}}"}</code>,
+                withDefaultAlt: <code>{"{{service:nginx}}"}</code>,
+                multiline: <code>{"{{service|multiline}}"}</code>,
+              })}
+              {multi && <> {t("All steps of a multi-step snippet share the same variables; fill them in once.")}</>}
+            </div>
+            {multi && (
+              <div className="mt-1">
+                {t("When run in the current terminal, a step with a wait condition is sent only after that text appears in the terminal: the first step matches from the current screen, later steps match the output after the previous step was sent (including the terminal's echo of that command); a timeout or cancel stops the run with a notice. Regexes use RE2 syntax in multiline mode and do not support lookaround or backreferences. Multi-host runs wait for each command to finish and do not use wait conditions.")}
+              </div>
+            )}
+            <div className="mt-1">
+              {rich(t("Fills in the current host information automatically: {name} name, {host} address, {tags} tags."), {
+                name: <code>{"{{asset.name}}"}</code>,
+                host: <code>{"{{asset.host}}"}</code>,
+                tags: <code>{"{{asset.tags}}"}</code>,
+              })}
+            </div>
+          </div>
         </div>
-        <div className="nx-modal-footer shrink-0">
-          <button className="nx-btn nx-btn-ghost" onClick={() => void requestClose()} disabled={saving}>
-            {t("Cancel")}
-          </button>
-          <button
-            className="nx-btn nx-btn-primary"
-            disabled={saving || !valid}
-            onClick={() => void save()}
-          >
-            {saving ? t("Saving…") : t("Save")}
-          </button>
-        </div>
+        {error && (
+          <div className="mb-2 flex items-center gap-1.5 text-[12px] text-red-400">
+            <IconXCircle size={13} /> {error}
+          </div>
+        )}
       </div>
-    </div>
+      <div className="nx-modal-footer shrink-0">
+        <button className="nx-btn nx-btn-ghost" onClick={() => void requestClose()} disabled={saving}>
+          {t("Cancel")}
+        </button>
+        <button
+          className="nx-btn nx-btn-primary"
+          disabled={saving || !valid}
+          onClick={() => void save()}
+        >
+          {saving ? t("Saving…") : t("Save")}
+        </button>
+      </div>
+    </Modal>
   );
 }

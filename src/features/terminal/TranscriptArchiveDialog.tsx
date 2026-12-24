@@ -8,7 +8,7 @@ import type {
 import { useUi } from "../../app/store";
 import { finishSave, pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
-import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
+import { Modal } from "../../ui/Modal";
 import { Select } from "../../ui/Select";
 import { IconRefresh } from "../../ui/icons";
 import { ProgressBar } from "../../ui/DownloadProgress";
@@ -86,8 +86,6 @@ export function TranscriptArchiveDialog({
   onClose: () => void;
 }) {
   const titleId = useId();
-  const modalRef = useRef<HTMLDivElement>(null);
-  const layer = useOverlayFocus(true, modalRef);
   const pushToast = useUi((state) => state.pushToast);
   const [preset, setPreset] = useState<RangePreset>("7");
   const [dates, setDates] = useState(() => presetDates("7", new Date()));
@@ -244,196 +242,175 @@ export function TranscriptArchiveDialog({
   const canExport = !!request && !!preview && preview.exported > 0 && !busy;
 
   return (
-    <div className="nx-overlay" onClick={close}>
-      <div
-        ref={modalRef}
-        className="nx-modal max-w-[520px]"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        data-testid="transcript-archive-dialog"
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if (!layer.isTopmost()) return;
-          if (event.key === "Escape" && !event.repeat && !isImeKeyEvent(event)) {
-            event.preventDefault();
-            close();
-            return;
-          }
-          trapOverlayTab(event, modalRef.current);
-        }}
-      >
-        <div className="nx-modal-body flex max-h-[75vh] flex-col gap-3 overflow-y-auto text-[12.5px]">
-          <h2 id={titleId} className="text-[14px] font-semibold text-neutral-100">
-            {t("Batch export terminal history")}
-          </h2>
+    <Modal className="max-w-[520px]" aria-labelledby={titleId} data-testid="transcript-archive-dialog" onClose={close}>
+      <div className="nx-modal-body flex max-h-[75vh] flex-col gap-3 overflow-y-auto text-[12.5px]">
+        <h2 id={titleId} className="text-[14px] font-semibold text-neutral-100">
+          {t("Batch export terminal history")}
+        </h2>
 
-          <div className="flex flex-col gap-1.5">
-            <span className="nx-hint">{t("Time range (by record start time)")}</span>
-            <div className="nx-segment flex-wrap" role="group" aria-label={t("Quick time range")}>
-              {PRESETS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={`nx-segment-item ${preset === option.value ? "is-active" : ""}`}
-                  aria-pressed={preset === option.value}
-                  onClick={() => choosePreset(option.value)}
-                >
-                  {option.label()}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="date"
-                className="nx-input w-[150px]"
-                aria-label={t("Start date")}
-                value={dates.from}
-                onChange={(event) => {
-                  setPreset("custom");
-                  setDates((current) => ({ ...current, from: event.target.value }));
-                }}
-              />
-              <span className="nx-hint">-</span>
-              <input
-                type="date"
-                className="nx-input w-[150px]"
-                aria-label={t("End date")}
-                value={dates.to}
-                onChange={(event) => {
-                  setPreset("custom");
-                  setDates((current) => ({ ...current, to: event.target.value }));
-                }}
-              />
-            </div>
-            {!bounds.valid && <div className="text-[12px] text-red-300" role="alert">{t("The end date cannot be earlier than the start date")}</div>}
+        <div className="flex flex-col gap-1.5">
+          <span className="nx-hint">{t("Time range (by record start time)")}</span>
+          <div className="nx-segment flex-wrap" role="group" aria-label={t("Quick time range")}>
+            {PRESETS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={`nx-segment-item ${preset === option.value ? "is-active" : ""}`}
+                aria-pressed={preset === option.value}
+                onClick={() => choosePreset(option.value)}
+              >
+                {option.label()}
+              </button>
+            ))}
           </div>
-
-          {allowAllHosts && (
-            <label className="flex flex-col gap-1.5">
-              <span className="nx-hint">{t("Scope")}</span>
-              <Select
-                ariaLabel={t("Export scope")}
-                value={scope}
-                options={[
-                  { value: "host", label: assetId ? t("Current host: {name}", { name: hostName }) : t("Current host"), disabled: !assetId },
-                  { value: "all", label: t("All hosts") },
-                ]}
-                onChange={(value) => setScope(value === "all" ? "all" : "host")}
-              />
-            </label>
-          )}
-
-          <div className="flex flex-wrap gap-3">
-            <label className="flex min-w-[180px] flex-1 flex-col gap-1.5">
-              <span className="nx-hint">{t("Content")}</span>
-              <Select
-                ariaLabel={t("Export content")}
-                value={content}
-                options={[
-                  { value: "cast", label: t("asciicast recording (.cast)") },
-                  { value: "text", label: t("Plain text (.txt)") },
-                  { value: "both", label: t("Recordings and plain text") },
-                ]}
-                onChange={(value) => setContent(value as ArchiveContent)}
-              />
-            </label>
-            <label className="flex min-w-[140px] flex-1 flex-col gap-1.5">
-              <span className="nx-hint">{t("Archive format")}</span>
-              <Select
-                ariaLabel={t("Archive format")}
-                value={format}
-                options={[
-                  { value: "zip", label: "zip" },
-                  { value: "tar.gz", label: "tar.gz" },
-                ]}
-                onChange={(value) => setFormat(value as ArchiveFormat)}
-              />
-            </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="date"
+              className="nx-input w-[150px]"
+              aria-label={t("Start date")}
+              value={dates.from}
+              onChange={(event) => {
+                setPreset("custom");
+                setDates((current) => ({ ...current, from: event.target.value }));
+              }}
+            />
+            <span className="nx-hint">-</span>
+            <input
+              type="date"
+              className="nx-input w-[150px]"
+              aria-label={t("End date")}
+              value={dates.to}
+              onChange={(event) => {
+                setPreset("custom");
+                setDates((current) => ({ ...current, to: event.target.value }));
+              }}
+            />
           </div>
+          {!bounds.valid && <div className="text-[12px] text-red-300" role="alert">{t("The end date cannot be earlier than the start date")}</div>}
+        </div>
 
-          {content !== "cast" && (
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={timestamps} onChange={(event) => setTimestamps(event.target.checked)} />
-              {t("Timestamp on each plain text line")}
-            </label>
-          )}
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={starredOnly} onChange={(event) => setStarredOnly(event.target.checked)} />
-            {t("Export starred records only")}
+        {allowAllHosts && (
+          <label className="flex flex-col gap-1.5">
+            <span className="nx-hint">{t("Scope")}</span>
+            <Select
+              ariaLabel={t("Export scope")}
+              value={scope}
+              options={[
+                { value: "host", label: assetId ? t("Current host: {name}", { name: hostName }) : t("Current host"), disabled: !assetId },
+                { value: "all", label: t("All hosts") },
+              ]}
+              onChange={(value) => setScope(value === "all" ? "all" : "host")}
+            />
           </label>
+        )}
 
-          <div className="nx-hint" data-testid="transcript-archive-preview" aria-live="polite">
-            {previewError
-              ? t("Could not count records: {value}", { value: previewError })
-              : preview
-                ? (
-                  <>
-                    {t("{matched} records match, {exported} will be exported (recordings about {size}; the exported size will differ)", {
-                      matched: preview.matched,
-                      exported: preview.exported,
-                      size: formatTranscriptBytes(preview.estimatedBytes),
-                    })}
-                    {skippedCount(preview) > 0 && (
-                      <div className="text-amber-300">
-                        {t("{count} records will be skipped: {reasons}", { count: skippedCount(preview), reasons: skippedReasons(preview) })}
-                      </div>
-                    )}
-                    {preview.partial > 0 && (
-                      <div>{t("{count} still recording; exported up to when the export started", { count: preview.partial })}</div>
-                    )}
-                  </>
-                )
-                : request
-                  ? t("Counting…")
-                  : null}
-          </div>
-          <p className="nx-hint text-[11.5px]">{t("Exports do not include keyboard input. The archive contains manifest.json, which lists every record and the reasons for skipping.")}</p>
-          {busy && shown && (
-            <div className="flex flex-col gap-1.5" data-testid="transcript-archive-progress">
-              {/* Recorded bytes measure the work; empty recordings fall back to the transcript count. */}
-              <ProgressBar
-                label={t("Export progress")}
-                transferred={shown.bytes > 0 ? shown.doneBytes : shown.doneTranscripts}
-                total={shown.bytes > 0 ? shown.bytes : shown.transcripts}
-              />
-              <div className="nx-hint flex flex-wrap justify-between gap-2 tabular-nums">
-                <span>
-                  {t("{done} / {total} records", { done: shown.doneTranscripts, total: shown.transcripts })}
-                </span>
-                <span>
-                  {t("Recordings {done} / {total}", {
-                    done: formatTranscriptBytes(shown.doneBytes),
-                    total: formatTranscriptBytes(shown.bytes),
+        <div className="flex flex-wrap gap-3">
+          <label className="flex min-w-[180px] flex-1 flex-col gap-1.5">
+            <span className="nx-hint">{t("Content")}</span>
+            <Select
+              ariaLabel={t("Export content")}
+              value={content}
+              options={[
+                { value: "cast", label: t("asciicast recording (.cast)") },
+                { value: "text", label: t("Plain text (.txt)") },
+                { value: "both", label: t("Recordings and plain text") },
+              ]}
+              onChange={(value) => setContent(value as ArchiveContent)}
+            />
+          </label>
+          <label className="flex min-w-[140px] flex-1 flex-col gap-1.5">
+            <span className="nx-hint">{t("Archive format")}</span>
+            <Select
+              ariaLabel={t("Archive format")}
+              value={format}
+              options={[
+                { value: "zip", label: "zip" },
+                { value: "tar.gz", label: "tar.gz" },
+              ]}
+              onChange={(value) => setFormat(value as ArchiveFormat)}
+            />
+          </label>
+        </div>
+
+        {content !== "cast" && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={timestamps} onChange={(event) => setTimestamps(event.target.checked)} />
+            {t("Timestamp on each plain text line")}
+          </label>
+        )}
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={starredOnly} onChange={(event) => setStarredOnly(event.target.checked)} />
+          {t("Export starred records only")}
+        </label>
+
+        <div className="nx-hint" data-testid="transcript-archive-preview" aria-live="polite">
+          {previewError
+            ? t("Could not count records: {value}", { value: previewError })
+            : preview
+              ? (
+                <>
+                  {t("{matched} records match, {exported} will be exported (recordings about {size}; the exported size will differ)", {
+                    matched: preview.matched,
+                    exported: preview.exported,
+                    size: formatTranscriptBytes(preview.estimatedBytes),
                   })}
-                </span>
-              </div>
-              {shown.current && (
-                <div className="nx-hint truncate" title={shown.current}>
-                  {t("Exporting: {name}", { name: shown.current })}
-                </div>
-              )}
+                  {skippedCount(preview) > 0 && (
+                    <div className="text-amber-300">
+                      {t("{count} records will be skipped: {reasons}", { count: skippedCount(preview), reasons: skippedReasons(preview) })}
+                    </div>
+                  )}
+                  {preview.partial > 0 && (
+                    <div>{t("{count} still recording; exported up to when the export started", { count: preview.partial })}</div>
+                  )}
+                </>
+              )
+              : request
+                ? t("Counting…")
+                : null}
+        </div>
+        <p className="nx-hint text-[11.5px]">{t("Exports do not include keyboard input. The archive contains manifest.json, which lists every record and the reasons for skipping.")}</p>
+        {busy && shown && (
+          <div className="flex flex-col gap-1.5" data-testid="transcript-archive-progress">
+            {/* Recorded bytes measure the work; empty recordings fall back to the transcript count. */}
+            <ProgressBar
+              label={t("Export progress")}
+              transferred={shown.bytes > 0 ? shown.doneBytes : shown.doneTranscripts}
+              total={shown.bytes > 0 ? shown.bytes : shown.transcripts}
+            />
+            <div className="nx-hint flex flex-wrap justify-between gap-2 tabular-nums">
+              <span>
+                {t("{done} / {total} records", { done: shown.doneTranscripts, total: shown.transcripts })}
+              </span>
+              <span>
+                {t("Recordings {done} / {total}", {
+                  done: formatTranscriptBytes(shown.doneBytes),
+                  total: formatTranscriptBytes(shown.bytes),
+                })}
+              </span>
             </div>
-          )}
-        </div>
-        <div className="nx-modal-footer">
-          {busy ? (
-            <button type="button" className="nx-btn nx-btn-ghost" disabled={cancelling} onClick={cancelExport}>
-              {cancelling ? t("Canceling…") : t("Cancel export")}
-            </button>
-          ) : (
-            <button type="button" className="nx-btn nx-btn-ghost" onClick={close}>
-              {t("Cancel")}
-            </button>
-          )}
-          <button type="button" className="nx-btn nx-btn-primary" disabled={!canExport} onClick={() => void runExport()}>
-            {busy ? <IconRefresh size={12} className="animate-spin" /> : null}
-            {busy ? t("Exporting…") : t("Export")}
-          </button>
-        </div>
+            {shown.current && (
+              <div className="nx-hint truncate" title={shown.current}>
+                {t("Exporting: {name}", { name: shown.current })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
-    </div>
+      <div className="nx-modal-footer">
+        {busy ? (
+          <button type="button" className="nx-btn nx-btn-ghost" disabled={cancelling} onClick={cancelExport}>
+            {cancelling ? t("Canceling…") : t("Cancel export")}
+          </button>
+        ) : (
+          <button type="button" className="nx-btn nx-btn-ghost" onClick={close}>
+            {t("Cancel")}
+          </button>
+        )}
+        <button type="button" className="nx-btn nx-btn-primary" disabled={!canExport} onClick={() => void runExport()}>
+          {busy ? <IconRefresh size={12} className="animate-spin" /> : null}
+          {busy ? t("Exporting…") : t("Export")}
+        </button>
+      </div>
+    </Modal>
   );
 }
