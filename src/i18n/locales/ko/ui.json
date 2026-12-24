@@ -3074,7 +3074,7 @@
   "If both new password fields are left empty, this will remove the password.": "새 비밀번호 두 칸을 모두 비워 두면 비밀번호가 제거됩니다.",
   "If both new password fields are left empty, this will turn off password protection.": "새 비밀번호 두 칸을 모두 비워 두면 비밀번호 보호가 꺼집니다.",
   "If nexterm-agent is already installed on the device, run these two commands in order:": "장치에 nexterm-agent가 이미 설치되어 있으면 다음 두 명령을 차례로 실행하세요:",
-  "If one host had a stricter AI permission mode than the others, AI on the server only reads until you choose the global mode in the browser. Settings synced from an app do not end this.": "한 호스트의 AI 권한 모드가 다른 호스트보다 더 엄격했다면, 브라우저에서 전역 모드를 선택할 때까지 서버의 AI는 읽기만 합니다. 앱에서 동기화된 설정으로는 해제되지 않습니다.",
+  "If one host had a stricter AI permission mode than the others, AI on the server only reads until you choose the global mode in the browser. Settings synced from an app do not end this. After that, hosts that had a mode of their own follow the global mode too.": "한 호스트의 AI 권한 모드가 다른 호스트보다 더 엄격했다면, 브라우저에서 전역 모드를 선택할 때까지 서버의 AI는 읽기만 합니다. 앱에서 동기화된 설정으로는 해제되지 않습니다. 그 후에는 자체 모드가 있던 호스트도 전역 모드를 따릅니다.",
   "If several servers share the database, the others keep the deleted AI settings in memory until they restart.": "여러 서버가 데이터베이스를 공유하는 경우, 다른 서버는 다시 시작할 때까지 삭제된 AI 설정을 메모리에 유지합니다.",
   "If someone could open the device, also replace the passwords and keys of your hosts.": "누군가 그 장치를 열 수 있었다면 호스트의 암호와 키도 교체하세요.",
   "If something is wrong here, cancel. Someone else may have access, or the server shows an old state.": "이상한 점이 있으면 취소하세요. 다른 사람이 접근할 수 있거나 서버가 이전 상태를 보여 주는 것일 수 있습니다.",

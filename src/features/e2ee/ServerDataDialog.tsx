@@ -1214,7 +1214,7 @@ function Confirm({ frame, top, inventory, view, busy, back, onDelete }: {
       )}
       {view.groups.lost.some((entry) => entry.kind === "ai_permissions") && (
         <>
-          <p>{t("If one host had a stricter AI permission mode than the others, AI on the server only reads until you choose the global mode in the browser. Settings synced from an app do not end this.")}</p>
+          <p>{t("If one host had a stricter AI permission mode than the others, AI on the server only reads until you choose the global mode in the browser. Settings synced from an app do not end this. After that, hosts that had a mode of their own follow the global mode too.")}</p>
           <p className="nx-hint">{t("If several servers share the database, the others keep the deleted AI settings in memory until they restart.")}</p>
         </>
       )}
