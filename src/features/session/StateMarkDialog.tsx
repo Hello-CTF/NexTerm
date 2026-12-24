@@ -5,7 +5,7 @@ import { stateRuleApi, type StateRuleScreenDTO } from "../../ipc/stateRuleApi";
 import { useUi } from "../../app/store";
 import { getTerminalTabTitle } from "../../app/terminalViewStore";
 import { describeError } from "../../ui/errorText";
-import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
+import { Modal } from "../../ui/Modal";
 import { IconRefresh, IconSparkles } from "../../ui/icons";
 import { showSettingsSection } from "../settings/settingsNavigation";
 import type { StateMarkRequest } from "./stateMarkRequests";
@@ -29,8 +29,6 @@ type ScreenState = { status: "loading" } | { status: "error"; message: string } 
 
 export function StateMarkDialog({ request, onClose }: { request: StateMarkRequest; onClose: () => void }) {
   const titleId = useId();
-  const modalRef = useRef<HTMLDivElement>(null);
-  const layer = useOverlayFocus(true, modalRef);
   const pushToast = useUi((state) => state.pushToast);
   const [screenState, setScreenState] = useState<ScreenState>({ status: "loading" });
   const [form, setForm] = useState<StateRuleDraftForm>(() => ({ ...emptyRuleForm(), state: request.intent === "this_is_it" ? "needs_me" : "idle" }));
@@ -142,93 +140,73 @@ export function StateMarkDialog({ request, onClose }: { request: StateMarkReques
   const canSave = Boolean(validation.result?.valid) && !validation.pending && !saving;
 
   return (
-    <div className="nx-overlay" onClick={() => !dirty && onClose()}>
-      <div
-        ref={modalRef}
-        className="nx-modal max-w-[640px]"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if (!layer.isTopmost()) return;
-          if (event.key === "Escape" && !event.repeat && !isImeKeyEvent(event)) {
-            event.preventDefault();
-            onClose();
-            return;
-          }
-          trapOverlayTab(event, modalRef.current);
-        }}
-      >
-        <div className="nx-modal-body flex max-h-[75vh] flex-col gap-3 overflow-y-auto">
-          <div>
-            <h2 id={titleId} className="text-[14px] font-semibold text-neutral-100">
-              {heading}
-            </h2>
-            <p className="nx-hint mt-1">{explanation}</p>
-          </div>
-          {screenState.status === "loading" && <div className="nx-hint">{t("Reading screen…")}</div>}
-          {screenState.status === "error" && (
-            <div className="nx-alert nx-alert-danger text-[12px]" role="alert">
-              {t("Unable to read the screen: {message}. You can still fill in the rule manually.", { message: screenState.message })}
-            </div>
-          )}
-          {screen && (
-            <details>
-              <summary className="cursor-pointer text-[12px] text-neutral-300">{t("What the AI draft will send (the last {STATE_RULE_DRAFT_ROWS} lines of the screen and the title)", { STATE_RULE_DRAFT_ROWS })}</summary>
-              <div className="nx-hint mt-1.5 text-[11.5px]">{t("Window title")}</div>
-              <pre className="nx-code mt-1 max-h-12 overflow-auto whitespace-pre text-[11px]" data-ai-sent-title>
-                {sent?.title || t("(empty)")}
-              </pre>
-              <div className="nx-hint mt-1.5 text-[11.5px]">{t("End of screen")}</div>
-              <pre className="nx-code mt-1 max-h-60 overflow-auto whitespace-pre text-[11px]" data-ai-sent-rows>
-                {sent?.rows || t("(empty)")}
-              </pre>
-            </details>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className="nx-btn nx-btn-outline nx-btn-sm"
-              disabled={!screen || aiState.busy}
-              onClick={() => void askAi()}
-            >
-              {aiState.busy ? <IconRefresh size={11} className="animate-spin" /> : <IconSparkles size={11} />}
-              {t("Draft with AI")}
-            </button>
-            <span className="nx-hint text-[11.5px]">{t("The content above will be sent to the current AI model; suspected keys and passwords are masked first.")}</span>
-          </div>
-          {aiState.error && (
-            <div className="nx-alert nx-alert-danger text-[12px]" role="alert" data-ai-draft-error>
-              {t("AI draft failed: {error}", { error: aiState.error })}
-            </div>
-          )}
-          {draftNote && <p className="nx-hint text-[11.5px]">{draftNote}</p>}
-          <StateRuleForm
-            form={form}
-            onChange={(next) => {
-              setDirty(true);
-              setForm(next);
-            }} hosts={hosts}
-            validation={validation}
-            saveError={saveError}
-            targets={targets}
-          />
+    <Modal className="max-w-[640px]" aria-labelledby={titleId} onClose={onClose} closeOnBackdrop={!dirty}>
+      <div className="nx-modal-body flex max-h-[75vh] flex-col gap-3 overflow-y-auto">
+        <div>
+          <h2 id={titleId} className="text-[14px] font-semibold text-neutral-100">
+            {heading}
+          </h2>
+          <p className="nx-hint mt-1">{explanation}</p>
         </div>
-        <div className="nx-modal-footer">
-          <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm mr-auto" onClick={openRules}>
-            {t("Manage status rules")}
+        {screenState.status === "loading" && <div className="nx-hint">{t("Reading screen…")}</div>}
+        {screenState.status === "error" && (
+          <div className="nx-alert nx-alert-danger text-[12px]" role="alert">
+            {t("Unable to read the screen: {message}. You can still fill in the rule manually.", { message: screenState.message })}
+          </div>
+        )}
+        {screen && (
+          <details>
+            <summary className="cursor-pointer text-[12px] text-neutral-300">{t("What the AI draft will send (the last {STATE_RULE_DRAFT_ROWS} lines of the screen and the title)", { STATE_RULE_DRAFT_ROWS })}</summary>
+            <div className="nx-hint mt-1.5 text-[11.5px]">{t("Window title")}</div>
+            <pre className="nx-code mt-1 max-h-12 overflow-auto whitespace-pre text-[11px]" data-ai-sent-title>
+              {sent?.title || t("(empty)")}
+            </pre>
+            <div className="nx-hint mt-1.5 text-[11.5px]">{t("End of screen")}</div>
+            <pre className="nx-code mt-1 max-h-60 overflow-auto whitespace-pre text-[11px]" data-ai-sent-rows>
+              {sent?.rows || t("(empty)")}
+            </pre>
+          </details>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="nx-btn nx-btn-outline nx-btn-sm"
+            disabled={!screen || aiState.busy}
+            onClick={() => void askAi()}
+          >
+            {aiState.busy ? <IconRefresh size={11} className="animate-spin" /> : <IconSparkles size={11} />}
+            {t("Draft with AI")}
           </button>
-          <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>
-            {t("Cancel")}
-          </button>
-          <button type="button" className="nx-btn nx-btn-primary" disabled={!canSave} onClick={() => void save()}>
-            {saving ? t("Saving…") : t("Save rule")}
-          </button>
+          <span className="nx-hint text-[11.5px]">{t("The content above will be sent to the current AI model; suspected keys and passwords are masked first.")}</span>
         </div>
+        {aiState.error && (
+          <div className="nx-alert nx-alert-danger text-[12px]" role="alert" data-ai-draft-error>
+            {t("AI draft failed: {error}", { error: aiState.error })}
+          </div>
+        )}
+        {draftNote && <p className="nx-hint text-[11.5px]">{draftNote}</p>}
+        <StateRuleForm
+          form={form}
+          onChange={(next) => {
+            setDirty(true);
+            setForm(next);
+          }} hosts={hosts}
+          validation={validation}
+          saveError={saveError}
+          targets={targets}
+        />
       </div>
-    </div>
+      <div className="nx-modal-footer">
+        <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm mr-auto" onClick={openRules}>
+          {t("Manage status rules")}
+        </button>
+        <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>
+          {t("Cancel")}
+        </button>
+        <button type="button" className="nx-btn nx-btn-primary" disabled={!canSave} onClick={() => void save()}>
+          {saving ? t("Saving…") : t("Save rule")}
+        </button>
+      </div>
+    </Modal>
   );
 }

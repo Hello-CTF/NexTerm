@@ -18,7 +18,8 @@ import {
 } from "../../app/store";
 import { copyAssetDeepLink } from "../../app/deepLink";
 import { isMobileShell, isTouchShell, useCoarsePointer } from "../../app/shell";
-import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
+import { isImeKeyEvent } from "../../ui/DialogHost";
+import { Modal } from "../../ui/Modal";
 import { ContextMenu, type MenuItem } from "../../ui/ContextMenu";
 import { useServerAccountRestrictions } from "../auth/useServerAccountRestrictions";
 import { HOST_APP_LIMIT_TEXT, hostAppLimits } from "./hostAppLimits";
@@ -2250,13 +2251,8 @@ function GroupRenameDialog({
     option.id !== group.id && !groupIsDescendant(groups, option.id, group.id));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const modalRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
-  const layer = useOverlayFocus(true, modalRef, {
-    initialFocus: () => nameInputRef.current,
-    selectInitial: true,
-  });
 
   const requestClose = async () => {
     if (saving) return;
@@ -2294,73 +2290,59 @@ function GroupRenameDialog({
   };
 
   return (
-    <div className="nx-overlay" onClick={() => void requestClose()}>
-      <div
-        ref={modalRef}
-        className="nx-modal flex nx-modal-sm flex-col"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (!layer.isTopmost()) return;
-          if (e.key === "Escape" && !e.repeat && !isImeKeyEvent(e)) {
-            e.preventDefault();
-            void requestClose();
-            return;
-          }
-          trapOverlayTab(e, modalRef.current);
-        }}
-      >
-        <div className="nx-modal-header shrink-0">
-          <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
-            {tr("Rename group")}
-          </span>
-        </div>
-        <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
-          <div className="nx-form-row">
-            <label className="nx-label">{tr("Name")}</label>
-            <input
-              ref={nameInputRef}
-              className="nx-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !isImeKeyEvent(e)) void save();
-              }}
-            />
-          </div>
-          <div className="nx-form-row">
-            <label className="nx-label">{tr("Parent group")}</label>
-            <Select
-              ariaLabel={tr("Parent group")}
-              value={parentId ?? ""}
-              onChange={(value) => setParentId(value || null)}
-              options={[{ value: "", label: tr("(root directory)") }, ...parentOptions.map((option) => ({ value: option.id, label: option.path }))]}
-            />
-          </div>
-          {error && (
-            <div className="mb-2 flex items-center gap-1.5 text-[12px] text-red-400">
-              <IconXCircle size={13} /> {error}
-            </div>
-          )}
-        </div>
-        <div className="nx-modal-footer shrink-0">
-          <button className="nx-btn nx-btn-ghost" onClick={() => void requestClose()} disabled={saving}>
-            {tr("Cancel")}
-          </button>
-          <button
-            className="nx-btn nx-btn-primary"
-            disabled={saving || !name.trim()}
-            onClick={() => void save()}
-          >
-            {saving ? tr("Saving…") : tr("Save")}
-          </button>
-        </div>
+    <Modal
+      className="flex nx-modal-sm flex-col"
+      aria-labelledby={titleId}
+      onClose={() => void requestClose()}
+      initialFocus={() => nameInputRef.current}
+      selectInitial
+    >
+      <div className="nx-modal-header shrink-0">
+        <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
+          {tr("Rename group")}
+        </span>
       </div>
-    </div>
+      <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
+        <div className="nx-form-row">
+          <label className="nx-label">{tr("Name")}</label>
+          <input
+            ref={nameInputRef}
+            className="nx-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !isImeKeyEvent(e)) void save();
+            }}
+          />
+        </div>
+        <div className="nx-form-row">
+          <label className="nx-label">{tr("Parent group")}</label>
+          <Select
+            ariaLabel={tr("Parent group")}
+            value={parentId ?? ""}
+            onChange={(value) => setParentId(value || null)}
+            options={[{ value: "", label: tr("(root directory)") }, ...parentOptions.map((option) => ({ value: option.id, label: option.path }))]}
+          />
+        </div>
+        {error && (
+          <div className="mb-2 flex items-center gap-1.5 text-[12px] text-red-400">
+            <IconXCircle size={13} /> {error}
+          </div>
+        )}
+      </div>
+      <div className="nx-modal-footer shrink-0">
+        <button className="nx-btn nx-btn-ghost" onClick={() => void requestClose()} disabled={saving}>
+          {tr("Cancel")}
+        </button>
+        <button
+          className="nx-btn nx-btn-primary"
+          disabled={saving || !name.trim()}
+          onClick={() => void save()}
+        >
+          {saving ? tr("Saving…") : tr("Save")}
+        </button>
+      </div>
+    </Modal>
   );
 }
 
@@ -3082,13 +3064,9 @@ export function AssetEditor({
     }
   };
 
-  const modalRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const [dirty, setDirty] = useState(false);
-  const layer = useOverlayFocus(true, modalRef, {
-    initialFocus: () => nameInputRef.current,
-  });
 
   const templates = useConnectTemplates((s) => s.templates);
   const [templateId, setTemplateId] = useState("");
@@ -3180,1034 +3158,1019 @@ export function AssetEditor({
 
   return (
     <>
-    <div className="nx-overlay" onClick={() => void requestClose()}>
+    <Modal
+      className="flex nx-modal-sm flex-col"
+      aria-labelledby={titleId}
+      onClose={() => void requestClose()}
+      initialFocus={() => nameInputRef.current}
+    >
+      <div className="nx-modal-header shrink-0">
+        <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
+          {kind === "group" ? (initialGroup ? tr("Edit group") : tr("New group")) : initial ? tr("Edit asset") : tr("New asset")}
+        </span>
+      </div>
       <div
-        ref={modalRef}
-        className="nx-modal flex nx-modal-sm flex-col"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (!layer.isTopmost()) return;
-          if (e.key === "Escape" && !e.repeat && !isImeKeyEvent(e)) {
-            e.preventDefault();
-            void requestClose();
-            return;
-          }
-          trapOverlayTab(e, modalRef.current);
-        }}
+        className="nx-modal-body min-h-0 flex-1 overflow-y-auto"
+        onChange={() => setDirty(true)}
       >
-        <div className="nx-modal-header shrink-0">
-          <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
-            {kind === "group" ? (initialGroup ? tr("Edit group") : tr("New group")) : initial ? tr("Edit asset") : tr("New asset")}
-          </span>
-        </div>
-        <div
-          className="nx-modal-body min-h-0 flex-1 overflow-y-auto"
-          onChange={() => setDirty(true)}
-        >
-          {managed && (
-            <div className="mb-3 rounded-md border border-blue-500/25 bg-blue-500/10 px-3 py-2 text-[12px] text-blue-300" role="note">
-              {tr("Synced from {value}. The name, group, address, and authentication method follow the source and cannot be changed here.", { value: inventorySourceLabel(managed.source) })}
-            </div>
-          )}
-          {kind === "asset" && (
-            <div className="nx-form-row">
-              <label className="nx-label">{tr("Type")}</label>
+        {managed && (
+          <div className="mb-3 rounded-md border border-blue-500/25 bg-blue-500/10 px-3 py-2 text-[12px] text-blue-300" role="note">
+            {tr("Synced from {value}. The name, group, address, and authentication method follow the source and cannot be changed here.", { value: inventorySourceLabel(managed.source) })}
+          </div>
+        )}
+        {kind === "asset" && (
+          <div className="nx-form-row">
+            <label className="nx-label">{tr("Type")}</label>
+            <Select
+              ariaLabel={tr("Type")}
+              value={groupKind}
+              disabled={initial?.builtin || managed !== null}
+              options={Object.entries(KIND_LABEL)
+                .filter(([k]) => (k !== "local" || !isMobileShell() || initial?.builtin === true) && (!isInventoryOnlyKind(k) || initial?.kind === k))
+                .map(([k, label]) => ({
+                  value: k,
+                  label,
+                  ...(k === "local" && serverLimited && initial?.kind !== "local"
+                    ? { disabled: true, description: tr("Multi-user server unavailable") }
+                    : {}),
+                }))}
+              onChange={(value) => {
+                const v = value as typeof groupKind;
+                setGroupKind(v);
+                setHostError(null);
+                setPortError(null);
+                setPort(assetKindFields(v).defaultPort);
+                if (assetKindFields(v).via === null) setViaAssetId("");
+                // The SSH default user would be wrong for a Windows desktop.
+                if (v === "rdp" && username === "root") setUsername("");
+                // A private key bound for SSH is not a password the new protocol could send.
+                if (assetKindFields(v).password && credentials.data?.find((c) => c.id === credChoice)?.kind === "private_key") {
+                  setCredChoice("new");
+                }
+              }}
+            />
+            {serverLimited && initial?.kind !== "local" && <ServerRestrictionNote text={serverText.local} />}
+            {initial?.builtin && (
+              <div className="nx-hint mt-1">
+                {tr("↳ The built-in \"This device\" always points to this machine. Its type cannot be changed, but its name can.")}
+              </div>
+            )}
+          </div>
+        )}
+
+        {kind === "asset" && !initial && templates.length > 0 && (
+          <div className="nx-form-row">
+            <label className="nx-label">{tr("Template")}</label>
+            <div className="flex min-w-0 items-center gap-2">
               <Select
-                ariaLabel={tr("Type")}
-                value={groupKind}
-                disabled={initial?.builtin || managed !== null}
-                options={Object.entries(KIND_LABEL)
-                  .filter(([k]) => (k !== "local" || !isMobileShell() || initial?.builtin === true) && (!isInventoryOnlyKind(k) || initial?.kind === k))
-                  .map(([k, label]) => ({
-                    value: k,
-                    label,
-                    ...(k === "local" && serverLimited && initial?.kind !== "local"
-                      ? { disabled: true, description: tr("Multi-user server unavailable") }
-                      : {}),
-                  }))}
-                onChange={(value) => {
-                  const v = value as typeof groupKind;
-                  setGroupKind(v);
-                  setHostError(null);
-                  setPortError(null);
-                  setPort(assetKindFields(v).defaultPort);
-                  if (assetKindFields(v).via === null) setViaAssetId("");
-                  // The SSH default user would be wrong for a Windows desktop.
-                  if (v === "rdp" && username === "root") setUsername("");
-                  // A private key bound for SSH is not a password the new protocol could send.
-                  if (assetKindFields(v).password && credentials.data?.find((c) => c.id === credChoice)?.kind === "private_key") {
-                    setCredChoice("new");
-                  }
+                className="min-w-0 flex-1"
+                ariaLabel={tr("Create from template")}
+                value={templateId}
+                options={[{ value: "", label: tr("Create from template...") }, ...templates.map((t) => ({ value: t.id, label: t.name }))]}
+                onChange={(id) => {
+                  setTemplateId(id);
+                  const t = templates.find((x) => x.id === id);
+                  if (t) applyTemplate(t);
                 }}
               />
-              {serverLimited && initial?.kind !== "local" && <ServerRestrictionNote text={serverText.local} />}
-              {initial?.builtin && (
-                <div className="nx-hint mt-1">
-                  {tr("↳ The built-in \"This device\" always points to this machine. Its type cannot be changed, but its name can.")}
-                </div>
-              )}
-            </div>
-          )}
-
-          {kind === "asset" && !initial && templates.length > 0 && (
-            <div className="nx-form-row">
-              <label className="nx-label">{tr("Template")}</label>
-              <div className="flex min-w-0 items-center gap-2">
-                <Select
-                  className="min-w-0 flex-1"
-                  ariaLabel={tr("Create from template")}
-                  value={templateId}
-                  options={[{ value: "", label: tr("Create from template...") }, ...templates.map((t) => ({ value: t.id, label: t.name }))]}
-                  onChange={(id) => {
-                    setTemplateId(id);
-                    const t = templates.find((x) => x.id === id);
-                    if (t) applyTemplate(t);
-                  }}
-                />
-                {templateId && (
-                  <button
-                    type="button"
-                    className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"
-                    onClick={deleteTemplate}
-                  >
-                    {tr("Delete template")}
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="nx-form-row">
-            <label className="nx-label">{tr("Name")}</label>
-            <input
-              ref={nameInputRef}
-              className="nx-input"
-              value={name}
-              disabled={managed !== null}
-              onChange={(e) => (kind === "group" ? setName(e.target.value) : syncCredName(e.target.value))}
-              placeholder={kind === "group" ? tr("Production environment") : "web-01"}
-            />
-          </div>
-
-          {kind === "asset" && (
-            <div className="nx-form-row">
-              <label className="nx-label">{tr("Icon")}</label>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    className="nx-btn nx-btn-outline nx-btn-sm"
-                    aria-pressed={iconPickerOpen}
-                    onClick={() => setIconPickerOpen((v) => !v)}
-                  >
-                    <IconPreview size={14} />
-                    {tr("Choose icon")}
-                  </button>
-                  {icon && (
-                    <button
-                      type="button"
-                      className="nx-btn nx-btn-ghost nx-btn-sm"
-                      onClick={() => {
-                        setIcon("");
-                        setDirty(true);
-                      }}
-                    >
-                      {tr("Restore defaults")}
-                    </button>
-                  )}
-                </div>
-                {iconPickerOpen && (
-                  <div id="asset-icon-picker" className="mt-2 max-h-44 overflow-y-auto rounded-lg border border-neutral-800/60 p-1.5">
-                    <div className="grid grid-cols-8 gap-1">
-                      {ASSET_ICON_NAMES.map((name) => {
-                        const Icon = assetIcon(groupKind, name);
-                        return (
-                          <button
-                            key={name}
-                            type="button"
-                            className={`flex h-8 items-center justify-center rounded-md border ${
-                              icon === name
-                                ? "border-blue-500/60 bg-blue-500/15 text-blue-300"
-                                : "border-transparent text-neutral-400 hover:bg-neutral-800/60 hover:text-neutral-100"
-                            }`}
-                            title={name}
-                            aria-label={tr("Choose icon {name}", { name })}
-                            onClick={() => {
-                              setIcon(name);
-                              setDirty(true);
-                              setIconPickerOpen(false);
-                            }}
-                          >
-                            <Icon size={15} />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {(kind === "asset" || kind === "group") && (
-            <div className="nx-form-row">
-              <label className="nx-label">{kind === "group" ? tr("Parent group") : tr("Group")}</label>
-              <div className="flex min-w-0 items-center gap-2">
-                <Select
-                  className="min-w-0 flex-1"
-                  ariaLabel={kind === "group" ? tr("Parent group") : tr("Group")}
-                  value={groupId ?? ""}
-                  disabled={managed !== null}
-                  onChange={(value) => setGroupId(value || null)}
-                  options={[
-                    { value: "", label: kind === "group" ? tr("(root directory)") : tr("(no group)") },
-                    ...groupOptions.filter((g) => g.id !== initialGroup?.id).map((g) => ({ value: g.id, label: g.path })),
-                  ]}
-                />
-                {kind === "asset" && !managed && <button
-                  type="button"
-                  className="nx-btn nx-btn-outline shrink-0"
-                  onClick={() => void createGroupInline()}
-                >
-                  <IconPlus size={11} />
-                  {tr("New group")}
-                </button>}
-              </div>
-            </div>
-          )}
-
-          {kind === "group" && (
-            <GroupDefaultsFields value={groupDefaults} onChange={(next) => { setGroupDefaults(next); setDirty(true); }} groupId={initialGroup?.id ?? null} />
-          )}
-
-          {kind === "asset" && inventoryOnly && (
-            <div className="nx-form-row">
-              <span className="nx-label">{tr("Sync source")}</span>
-              <div className="rounded-md border border-neutral-800/70 bg-neutral-950/40 px-3 py-2 text-[12px] text-neutral-400">
-                <div className="break-all">{initial?.host || inventoryTargetText(initial?.options) || tr("Record only, cannot connect")}</div>
-                <div className="nx-hint mt-1">{tr("This type is shown in the inventory only and cannot open a terminal yet. Connection details follow the sync source.")}</div>
-              </div>
-            </div>
-          )}
-
-          {kind === "asset" && groupKind === "local" && (
-            <>
-              <LocalShellFields
-                shell={shell}
-                args={shellArgs}
-                argsError={shellArgsProblem}
-                onShellChange={setShell}
-                onArgsChange={setShellArgs}
-              />
-              <div className="nx-form-row">
-                <label className="nx-label">{tr("Start directory")}</label>
-                <input
-                  className="nx-input font-mono text-[12px]"
-                  value={cwd}
-                  onChange={(e) => setCwd(e.target.value)}
-                  placeholder={tr("Leave empty to use the user's home directory")}
-                />
-              </div>
-              <div className="nx-hint mb-3">
-                {tr("↳ Applies only to newly opened terminals; open tabs are unchanged. Local assets connect directly and need no credentials.")}
-              </div>
-            </>
-          )}
-
-          {kind === "asset" && groupKind !== "local" && !inventoryOnly && (
-            <>
-              <fieldset disabled={managed !== null} className="contents">
-              <div className="mb-3 flex gap-2">
-                <div className="min-w-0 flex-1">
-                  <label className="nx-label" htmlFor={hostInputId}>{tr("Host")}</label>
-                  <input
-                    id={hostInputId}
-                    className="nx-input"
-                    value={host}
-                    onChange={(e) => onHostChange(e.target.value)}
-                    onBlur={onHostBlur}
-                    placeholder="1.2.3.4"
-                    aria-invalid={hostError ? true : undefined}
-                    aria-describedby={hostError ? hostErrorId : undefined}
-                  />
-                  {hostError && (
-                    <p id={hostErrorId} role="alert" className="mt-1 break-words text-[11px] text-red-400">
-                      {hostError}
-                    </p>
-                  )}
-                </div>
-                <div className="w-[86px] shrink-0">
-                  <label className="nx-label" htmlFor={portInputId}>{tr("Ports")}</label>
-                  <input
-                    id={portInputId}
-                    type="number"
-                    className="nx-input"
-                    value={port}
-                    onChange={(e) => onPortChange(Number(e.target.value))}
-                    onBlur={onPortBlur}
-                    aria-invalid={portError ? true : undefined}
-                    aria-describedby={portError ? portErrorId : undefined}
-                  />
-                  {portError && (
-                    <p id={portErrorId} role="alert" className="mt-1 break-words text-[11px] text-red-400">
-                      {portError}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="mb-3 flex items-center gap-2">
+              {templateId && (
                 <button
                   type="button"
-                  className="nx-btn nx-btn-outline nx-btn-sm shrink-0"
-                  disabled={!host.trim() || probe.status === "pending"}
-                  onClick={() => void runProbe()}
+                  className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"
+                  onClick={deleteTemplate}
                 >
-                  {probe.status === "pending" ? (
-                    <IconLoader size={12} className="animate-spin" />
-                  ) : (
-                    <IconPlug size={12} />
-                  )}
-                  {tr("Test port")}
+                  {tr("Delete template")}
                 </button>
-                {probe.status === "ok" && (
-                  <span className="text-[11.5px] text-green-300">{tr("Port reachable")}</span>
-                )}
-                {probe.status === "fail" && (
-                  <span className="min-w-0 truncate text-[11.5px] text-red-400" title={probe.error ? translateMessage(probe.error) : probe.error}>
-                    {labeled(tr("Port unreachable"), probe.error ? translateMessage(probe.error) : probe.error)}
-                  </span>
-                )}
-                <span className="nx-hint ml-auto">{tr("Probes the port only, without credentials")}</span>
-              </div>
-
-              {kindFields.plaintext && (
-                <div className="mb-3 rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-300" role="note">
-                  {tr("Telnet is unencrypted: usernames, passwords and all terminal content travel as plain text. Use it only on trusted networks, and switch to SSH when the device supports it.")}
-                </div>
               )}
+            </div>
+          </div>
+        )}
 
-              {kindFields.terminalEncoding && !kindFields.sshAdvanced && (
-                <div className="nx-form-row">
-                  <label className="nx-label">{tr("Terminal encoding")}</label>
-                  <Select
-                    ariaLabel={tr("Terminal encoding")}
-                    value={encoding}
-                    onChange={setEncoding}
-                    options={TERMINAL_ENCODINGS.map((option) => ({ value: option, label: option }))}
-                  />
-                  <div className="nx-hint mt-1.5">{tr("↳ Enter the username and password in the terminal when the device asks. The encoding applies after connecting and can be switched temporarily under \"More terminal actions\".")}</div>
-                </div>
-              )}
+        <div className="nx-form-row">
+          <label className="nx-label">{tr("Name")}</label>
+          <input
+            ref={nameInputRef}
+            className="nx-input"
+            value={name}
+            disabled={managed !== null}
+            onChange={(e) => (kind === "group" ? setName(e.target.value) : syncCredName(e.target.value))}
+            placeholder={kind === "group" ? tr("Production environment") : "web-01"}
+          />
+        </div>
 
-              {kindFields.telnetOptions && (
-                <div className="nx-form-row">
-                  <label className="nx-label">{tr("Local echo")}</label>
-                  <Select
-                    ariaLabel={tr("Local echo")}
-                    value={telnetEcho}
-                    onChange={(value) => setTelnetEcho(value as TelnetLocalEcho)}
-                    options={[
-                      { value: "auto", label: tr("Auto (echo locally when the host does not)") },
-                      { value: "on", label: tr("Always echo locally") },
-                      { value: "off", label: tr("No local echo") },
-                    ]}
-                  />
-                  <div className="nx-hint mt-1.5">{tr("↳ Choose \"Always echo locally\" when typed characters do not appear, or \"No local echo\" when they appear twice.")}</div>
-                </div>
-              )}
-
-              {kindFields.telnetOptions && (
-                <div className="nx-form-row">
-                  <label className="flex cursor-pointer items-start gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[12.5px] text-neutral-200">{tr("Enter sends CR LF")}</div>
-                      <p className="nx-hint mt-0.5">
-                        {tr("By default Enter sends CR NUL as the Telnet standard requires; turn this on for SMTP, HTTP and other text protocol ports.")}
-                      </p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 h-4 w-4 shrink-0"
-                      aria-label={tr("Enter sends CR LF")}
-                      checked={sendCrlf}
-                      onChange={(e) => setSendCrlf(e.target.checked)}
-                    />
-                  </label>
-                </div>
-              )}
-
-              {kindFields.username && (
-              <div className="nx-form-row">
-                <label className="nx-label">{tr("Username")}</label>
-                <input
-                  className="nx-input"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder={inheritedPlaceholder(inheritance, "username", groupKind === "rdp" ? "Administrator" : "root")}
-                />
-                <InheritanceHint view={inheritance} field="username" empty={username.trim() === ""} />
-              </div>
-              )}
-
-              {kindFields.authMethod && (
-                <div className="nx-form-row">
-                  <label className="nx-label">{tr("Authentication method")}</label>
-                  <Select
-                    ariaLabel={tr("Authentication method")}
-                    value={authKind}
-                    onChange={setAuthKind}
-                    options={[
-                      ...(groupKind === "ssh" || groupKind === "docker"
-                        ? [{ value: "", label: inheritedPlaceholder(inheritance, "auth", tr("(not set)")) ?? tr("(not set)") }]
-                        : []),
-                      { value: "password", label: tr("Password") },
-                      { value: "keyboard-interactive", label: tr("Keyboard-interactive (password)") },
-                      { value: "key", label: tr("Private key file") },
-                      { value: "agent", label: serverLimited ? tr("SSH Agent (not available on a multi-user server)") : appLimits.agent ? HOST_APP_LIMIT_TEXT.agentOption : "SSH Agent", disabled: serverLimited || appLimits.agent },
-                    ]}
-                  />
-                  {serverLimited && authKind === "agent" && <ServerRestrictionNote text={serverText.agentAuth} />}
-                  {appLimits.agent && authKind === "agent" && <ServerRestrictionNote text={HOST_APP_LIMIT_TEXT.agentAuth} />}
-                  {(groupKind === "ssh" || groupKind === "docker") && (
-                    <InheritanceHint view={inheritance} field="auth" empty={authKind === ""} />
-                  )}
-                </div>
-              )}
-
-              {kindFields.via && (
-                <div className="nx-form-row">
-                  <label className="nx-label">{kindFields.via === "ssh" ? tr("Connect through an SSH asset") : tr("Connect through a jump host")}</label>
-                  <Select
-                    ariaLabel={kindFields.via === "ssh" ? tr("Connect through an SSH asset") : tr("Connect through a jump host")}
-                    value={viaAssetId}
-                    onChange={setViaAssetId}
-                    options={[
-                      { value: "", label: tr("(direct, not through SSH)") },
-                      ...(viaAssetId && !viaCandidates.some((a) => a.id === viaAssetId)
-                        ? [{ value: viaAssetId, label: tr("Currently configured SSH asset (not in the selectable list)") }]
-                        : []),
-                      ...viaCandidates.map((a) => ({ value: a.id, label: a.label })),
-                    ]}
-                  />
-                  <div className="nx-hint mt-1.5">
-                    {kindFields.kube
-                      ? tr("↳ Connects directly by default; if selected, the cluster is reached through that SSH asset's connection, which is opened first when it is not connected.")
-                      : kindFields.via === "ssh"
-                      ? tr("↳ Connects directly by default; if selected, the SSH connection already established by that asset is reused and no connection is started automatically.")
-                      : tr("↳ Connects directly by default; if you select an SSH asset or managed device, traffic is forwarded through it to the target host.")}
-                  </div>
-                  <InheritanceHint view={inheritance} field="jump" empty={viaAssetId === ""} />
-                </div>
-              )}
-
-              {kindFields.kube && (
-                <KubeAssetSection
-                  value={kubeForm}
-                  onChange={(patch) => {
-                    patchKube(patch);
-                    setDirty(true);
-                  }}
-                  hasStoredCredential={keepsKubeCredential(initial, kubeForm.authKind)}
-                  onImport={(context) => {
-                    setHost(context.host);
-                    setPort(context.port);
-                    if (!name.trim()) setName(context.name);
-                  }}
-                />
-              )}
-
-              {kindFields.winrmAuth && <WinRMAuthFields values={winrmAuth} onChange={patchWinrmAuth} />}
-
-              {kindFields.remote && (
-                <RemoteDesktopFields
-                  protocol={kindFields.remote}
-                  values={remoteValues}
-                  onChange={patchRemote}
-                  resolutionError={resolutionError}
-                />
-              )}
-
-              {kindFields.wake && (
-                <WakeFields
-                  values={wakeOptions}
-                  errors={wakeShowErrors ? wakeErrors : { mac: wakeErrors.mac && wakeOptions.mac.trim() ? wakeErrors.mac : null, broadcast: null, port: null }}
-                  onChange={patchWake}
-                />
-              )}
-
-              {keyAuth && (
-                <div className="nx-form-row">
-                  <label className="nx-label">{tr("Private key source")}</label>
-                  <div className="nx-segment mb-2">
-                    <button
-                      type="button"
-                      className={`nx-segment-item ${keyOrigin === "vault" ? "is-active" : ""}`}
-                      onClick={() => changeKeyOrigin("vault")}
-                    >
-                      {tr("Save to credential vault")}
-                    </button>
-                    <button
-                      type="button"
-                      className={`nx-segment-item ${keyOrigin === "ref" ? "is-active" : ""}`}
-                      disabled={serverLimited}
-                      title={serverLimited ? serverText.keyPath : undefined}
-                      onClick={() => changeKeyOrigin("ref")}
-                    >
-                      {tr("Reference file path")}
-                    </button>
-                  </div>
-
-                  {keyOrigin === "ref" ? (
-                    <>
-                      <div className="flex gap-1.5">
-                        <input
-                          className="nx-input font-mono text-[12px]"
-                          value={keyPath}
-                          disabled={serverLimited}
-                          onChange={(e) => setKeyPath(e.target.value)}
-                          placeholder={tr("Choose or enter a private key path")}
-                        />
-                        {!webFiles && !serverLimited && (
-                          <button
-                            type="button"
-                            className="nx-btn nx-btn-outline shrink-0"
-                            onClick={() =>
-                              void pickKeyFile().then((p) => {
-                                if (p) {
-                                  setKeyPath(p);
-                                  setDirty(true);
-                                }
-                              })
-                            }
-                          >
-                            {tr("Browse…")}
-                          </button>
-                        )}
-                      </div>
-                      {serverLimited && (
-                        <ServerRestrictionNote
-                          text={boundIsRefKey ? serverText.fileCredential : serverText.keyPath}
-                          onClear={keyPath ? () => { setKeyPath(""); setDirty(true); } : undefined}
-                        />
-                      )}
-                      <div className="nx-hint mt-1.5">
-                        {webFiles
-                          ? tr("↳ In web mode you can only enter a private key path on the server; for a browser-side key, use \"Save to credential vault\".")
-                          : tr("↳ Only the path is saved; the private key is not stored in the credential vault. Update the path if the file moves.")}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <Select
-                        ariaLabel={tr("Private key credential source")}
-                        value={vaultMode}
-                        onChange={(value) => setVaultMode(value as "new" | "existing")}
-                        options={[
-                          { value: "new", label: tr("New credential") },
-                          { value: "existing", label: tr("Choose an existing private key credential") },
-                        ]}
-                      />
-
-                      {vaultMode === "new" ? (
-                        <>
-                          <div className="nx-segment mt-2 mb-2">
-                            <button
-                              type="button"
-                              className={`nx-segment-item ${keyContentMode === "file" ? "is-active" : ""}`}
-                              onClick={() => {
-                                setDirty(true);
-                                setKeyContentMode("file");
-                              }}
-                            >
-                              {tr("Private key file")}
-                            </button>
-                            <button
-                              type="button"
-                              className={`nx-segment-item ${keyContentMode === "paste" ? "is-active" : ""}`}
-                              onClick={() => {
-                                setDirty(true);
-                                setKeyContentMode("paste");
-                              }}
-                            >
-                              {tr("Pasted content")}
-                            </button>
-                          </div>
-                          {keyContentMode === "file" ? (
-                            <div className="flex gap-1.5">
-                              <input
-                                className="nx-input font-mono text-[12px]"
-                                value={keyPath}
-                                onChange={(e) => changeInlinePath(e.target.value)}
-                                placeholder={tr("Choose private key file")}
-                              />
-                              <button
-                                type="button"
-                                className="nx-btn nx-btn-outline shrink-0"
-                                onClick={() => void pickInline()}
-                                disabled={inlinePicker.pending}
-                              >
-                                {tr("Browse…")}
-                              </button>
-                            </div>
-                          ) : (
-                            <textarea
-                              className="nx-textarea font-mono text-[11.5px]"
-                              rows={4}
-                              data-no-dictation=""
-                              value={pastedKey}
-                              onChange={(e) => setPastedKey(e.target.value)}
-                              placeholder={
-                                "-----BEGIN OPENSSH PRIVATE KEY-----\n…\n-----END OPENSSH PRIVATE KEY-----"
-                              }
-                            />
-                          )}
-                          <div className="nx-hint mt-1.5">
-                            {keyContentMode === "file"
-                              ? tr("↳ The private key is read, encrypted and stored on save; the original file is no longer needed afterwards.")
-                              : tr("↳ The pasted private key is encrypted and stored on save.")}
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <Select
-                            className="mt-2"
-                            ariaLabel={tr("Choose private key credential")}
-                            value={vaultCredId}
-                            onChange={setVaultCredId}
-                            options={[
-                              { value: "", label: tr("Choose private key credential…") },
-                              ...privateKeys.map((c) => ({
-                                value: c.id,
-                                label: `${c.name}${c.source === "file" ? tr("(referenced file)") : tr("(saved to vault)")}${
-                                  c.usedBy.length > 0 ? tr(" · Used by {length} assets", { length: c.usedBy.length }) : tr(" · Unused")
-                                }${serverLimited && c.source === "file" ? tr(" · Not available on a multi-user server") : ""}`,
-                                disabled: serverLimited && c.source === "file",
-                              })),
-                            ]}
-                          />
-                          {privateKeys.length === 0 && (
-                            <div className="nx-hint mt-1.5">
-                              {tr("↳ The credential vault has no private keys yet: switch to \"New credential\", or create one first under \"Credentials\" in the left sidebar.")}
-                            </div>
-                          )}
-                          {vaultCredId && (
-                            <div className="nx-hint mt-1.5">{tr("↳ Changing this credential affects all assets that use it.")}</div>
-                          )}
-                        </>
-                      )}
-                    </>
-                  )}
-
-                  <div className="mt-3 border-t border-neutral-800/60 pt-2.5">
-                    <label className="nx-label">{tr("Private key passphrase")}</label>
-                    <input
-                      type="password"
-                      className="nx-input font-mono"
-                      autoComplete="off"
-                      value={passphrase}
-                      disabled={keyOrigin === "vault" && vaultMode === "existing"}
-                      onChange={(e) => setPassphrase(e.target.value)}
-                      placeholder={
-                        keyOrigin === "vault" && vaultMode === "existing"
-                          ? tr("The passphrase is managed with the selected credential; change it in the credential vault")
-                          : tr("Leave empty if there is no passphrase")
-                      }
-                    />
-                    <div className="nx-hint mt-1.5">
-                      {tr("↳ Fill in if the private key has a passphrase; it is used automatically when connecting. {value}", { value: keyOrigin === "ref" && !passphrase
-                        ? tr(" Leave empty to reference the local file only without saving the private key content.")
-                        : "" })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {usesCred && (
-                <div className="nx-form-row">
-                  <label className="nx-label">{tr("Password")}</label>
-                  <Select
-                    ariaLabel={tr("Password")}
-                    value={credChoice}
-                    onChange={setCredChoice}
-                    options={[
-                      { value: "new", label: tr("New credential") },
-                      ...(credentials.data ?? []).filter((c) => !c.kind.startsWith("kube_")).map((c) => ({
-                        value: c.id,
-                        label: withNote(c.name, `${CRED_KIND_LABEL[c.kind] ?? c.kind} · ${
-                          c.usedBy.length > 0 ? tr("Used by {length} assets", { length: c.usedBy.length }) : tr("Unused")
-                        }`),
-                      })),
-                      {
-                        value: "none",
-                        label: groupKind === "rdp" || groupKind === "vnc" || groupKind === "winrm" ? tr("No password") : tr("(no credential)"),
-                      },
-                    ]}
-                  />
-                  {credChoice === "new" ? (
-                    <>
-                      <input
-                        className="nx-input mt-1.5"
-                        placeholder={tr("Credential name (defaults to the asset name)")}
-                        value={credName}
-                        onChange={(e) => {
-                          credNameTouched.current = true;
-                          setCredName(e.target.value);
-                        }}
-                      />
-                      <input
-                        type="password"
-                        className="nx-input mt-1.5"
-                        value={password}
-                        autoComplete="off"
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder={tr("Password")}
-                        aria-label={tr("Credential password")}
-                      />
-                      <div className="nx-hint mt-1">
-                        {tr("↳ Saved to the credential vault on save; it can be renamed and used by other assets.")}
-                      </div>
-                    </>
-                  ) : credChoice !== "none" ? (
-                    <div className="nx-hint mt-1">{tr("↳ Changing this credential affects all assets that use it.")}</div>
-                  ) : null}
-                  {groupKind !== "ssh" && groupKind !== "docker" && (
-                    <InheritanceHint
-                      view={inheritance}
-                      field="auth"
-                      empty={(credChoice === "new" && password.length === 0) || credChoice === "none"}
-                    />
-                  )}
-                </div>
-              )}
-              </fieldset>
-
-              {(groupKind === "ssh" || groupKind === "docker") && (
-                <div className="mt-3 border-t border-neutral-800/60 pt-2.5">
+        {kind === "asset" && (
+          <div className="nx-form-row">
+            <label className="nx-label">{tr("Icon")}</label>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="nx-btn nx-btn-outline nx-btn-sm"
+                  aria-pressed={iconPickerOpen}
+                  onClick={() => setIconPickerOpen((v) => !v)}
+                >
+                  <IconPreview size={14} />
+                  {tr("Choose icon")}
+                </button>
+                {icon && (
                   <button
                     type="button"
-                    className="flex items-center gap-1.5 text-[12px] text-neutral-400 transition-colors hover:text-neutral-100"
-                    aria-expanded={advancedOpen}
-                    aria-controls={advancedPanelId}
-                    onClick={() => setAdvancedOpen((v) => !v)}
+                    className="nx-btn nx-btn-ghost nx-btn-sm"
+                    onClick={() => {
+                      setIcon("");
+                      setDirty(true);
+                    }}
                   >
-                    {advancedOpen ? (
-                      <IconChevronDown size={12} className="shrink-0" />
-                    ) : (
-                      <IconChevronRight size={12} className="shrink-0" />
-                    )}
-                    {tr("Advanced options")}
+                    {tr("Restore defaults")}
                   </button>
-                  {advancedOpen && (
-                    <div id={advancedPanelId} className="mt-2.5">
-                      {groupKind === "ssh" && (
-                        <div className="nx-form-row">
-                          <label className="nx-label" htmlFor={terminalModeId}>{tr("Terminal mode")}</label>
-                          <Select
-                            id={terminalModeId}
-                            ariaLabel={tr("Terminal mode")}
-                            value={terminalMode}
-                            onChange={(value) => setTerminalMode(value as "auto" | "durable" | "regular")}
-                            options={[
-                              { value: "auto", label: tr("Default (use global setting)") },
-                              { value: "durable", label: tr("Persistent terminal (can be taken over in the background after disconnecting)") },
-                              { value: "regular", label: tr("Temporary terminal (ends when the connection drops)") },
-                            ]}
-                          />
-                          <div className="nx-hint mt-1.5">{tr("The first connection installs the persistent terminal component automatically and uses a temporary terminal in the meantime. Only newly opened terminals are affected.")}</div>
-                        </div>
+                )}
+              </div>
+              {iconPickerOpen && (
+                <div id="asset-icon-picker" className="mt-2 max-h-44 overflow-y-auto rounded-lg border border-neutral-800/60 p-1.5">
+                  <div className="grid grid-cols-8 gap-1">
+                    {ASSET_ICON_NAMES.map((name) => {
+                      const Icon = assetIcon(groupKind, name);
+                      return (
+                        <button
+                          key={name}
+                          type="button"
+                          className={`flex h-8 items-center justify-center rounded-md border ${
+                            icon === name
+                              ? "border-blue-500/60 bg-blue-500/15 text-blue-300"
+                              : "border-transparent text-neutral-400 hover:bg-neutral-800/60 hover:text-neutral-100"
+                          }`}
+                          title={name}
+                          aria-label={tr("Choose icon {name}", { name })}
+                          onClick={() => {
+                            setIcon(name);
+                            setDirty(true);
+                            setIconPickerOpen(false);
+                          }}
+                        >
+                          <Icon size={15} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {(kind === "asset" || kind === "group") && (
+          <div className="nx-form-row">
+            <label className="nx-label">{kind === "group" ? tr("Parent group") : tr("Group")}</label>
+            <div className="flex min-w-0 items-center gap-2">
+              <Select
+                className="min-w-0 flex-1"
+                ariaLabel={kind === "group" ? tr("Parent group") : tr("Group")}
+                value={groupId ?? ""}
+                disabled={managed !== null}
+                onChange={(value) => setGroupId(value || null)}
+                options={[
+                  { value: "", label: kind === "group" ? tr("(root directory)") : tr("(no group)") },
+                  ...groupOptions.filter((g) => g.id !== initialGroup?.id).map((g) => ({ value: g.id, label: g.path })),
+                ]}
+              />
+              {kind === "asset" && !managed && <button
+                type="button"
+                className="nx-btn nx-btn-outline shrink-0"
+                onClick={() => void createGroupInline()}
+              >
+                <IconPlus size={11} />
+                {tr("New group")}
+              </button>}
+            </div>
+          </div>
+        )}
+
+        {kind === "group" && (
+          <GroupDefaultsFields value={groupDefaults} onChange={(next) => { setGroupDefaults(next); setDirty(true); }} groupId={initialGroup?.id ?? null} />
+        )}
+
+        {kind === "asset" && inventoryOnly && (
+          <div className="nx-form-row">
+            <span className="nx-label">{tr("Sync source")}</span>
+            <div className="rounded-md border border-neutral-800/70 bg-neutral-950/40 px-3 py-2 text-[12px] text-neutral-400">
+              <div className="break-all">{initial?.host || inventoryTargetText(initial?.options) || tr("Record only, cannot connect")}</div>
+              <div className="nx-hint mt-1">{tr("This type is shown in the inventory only and cannot open a terminal yet. Connection details follow the sync source.")}</div>
+            </div>
+          </div>
+        )}
+
+        {kind === "asset" && groupKind === "local" && (
+          <>
+            <LocalShellFields
+              shell={shell}
+              args={shellArgs}
+              argsError={shellArgsProblem}
+              onShellChange={setShell}
+              onArgsChange={setShellArgs}
+            />
+            <div className="nx-form-row">
+              <label className="nx-label">{tr("Start directory")}</label>
+              <input
+                className="nx-input font-mono text-[12px]"
+                value={cwd}
+                onChange={(e) => setCwd(e.target.value)}
+                placeholder={tr("Leave empty to use the user's home directory")}
+              />
+            </div>
+            <div className="nx-hint mb-3">
+              {tr("↳ Applies only to newly opened terminals; open tabs are unchanged. Local assets connect directly and need no credentials.")}
+            </div>
+          </>
+        )}
+
+        {kind === "asset" && groupKind !== "local" && !inventoryOnly && (
+          <>
+            <fieldset disabled={managed !== null} className="contents">
+            <div className="mb-3 flex gap-2">
+              <div className="min-w-0 flex-1">
+                <label className="nx-label" htmlFor={hostInputId}>{tr("Host")}</label>
+                <input
+                  id={hostInputId}
+                  className="nx-input"
+                  value={host}
+                  onChange={(e) => onHostChange(e.target.value)}
+                  onBlur={onHostBlur}
+                  placeholder="1.2.3.4"
+                  aria-invalid={hostError ? true : undefined}
+                  aria-describedby={hostError ? hostErrorId : undefined}
+                />
+                {hostError && (
+                  <p id={hostErrorId} role="alert" className="mt-1 break-words text-[11px] text-red-400">
+                    {hostError}
+                  </p>
+                )}
+              </div>
+              <div className="w-[86px] shrink-0">
+                <label className="nx-label" htmlFor={portInputId}>{tr("Ports")}</label>
+                <input
+                  id={portInputId}
+                  type="number"
+                  className="nx-input"
+                  value={port}
+                  onChange={(e) => onPortChange(Number(e.target.value))}
+                  onBlur={onPortBlur}
+                  aria-invalid={portError ? true : undefined}
+                  aria-describedby={portError ? portErrorId : undefined}
+                />
+                {portError && (
+                  <p id={portErrorId} role="alert" className="mt-1 break-words text-[11px] text-red-400">
+                    {portError}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="mb-3 flex items-center gap-2">
+              <button
+                type="button"
+                className="nx-btn nx-btn-outline nx-btn-sm shrink-0"
+                disabled={!host.trim() || probe.status === "pending"}
+                onClick={() => void runProbe()}
+              >
+                {probe.status === "pending" ? (
+                  <IconLoader size={12} className="animate-spin" />
+                ) : (
+                  <IconPlug size={12} />
+                )}
+                {tr("Test port")}
+              </button>
+              {probe.status === "ok" && (
+                <span className="text-[11.5px] text-green-300">{tr("Port reachable")}</span>
+              )}
+              {probe.status === "fail" && (
+                <span className="min-w-0 truncate text-[11.5px] text-red-400" title={probe.error ? translateMessage(probe.error) : probe.error}>
+                  {labeled(tr("Port unreachable"), probe.error ? translateMessage(probe.error) : probe.error)}
+                </span>
+              )}
+              <span className="nx-hint ml-auto">{tr("Probes the port only, without credentials")}</span>
+            </div>
+
+            {kindFields.plaintext && (
+              <div className="mb-3 rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-300" role="note">
+                {tr("Telnet is unencrypted: usernames, passwords and all terminal content travel as plain text. Use it only on trusted networks, and switch to SSH when the device supports it.")}
+              </div>
+            )}
+
+            {kindFields.terminalEncoding && !kindFields.sshAdvanced && (
+              <div className="nx-form-row">
+                <label className="nx-label">{tr("Terminal encoding")}</label>
+                <Select
+                  ariaLabel={tr("Terminal encoding")}
+                  value={encoding}
+                  onChange={setEncoding}
+                  options={TERMINAL_ENCODINGS.map((option) => ({ value: option, label: option }))}
+                />
+                <div className="nx-hint mt-1.5">{tr("↳ Enter the username and password in the terminal when the device asks. The encoding applies after connecting and can be switched temporarily under \"More terminal actions\".")}</div>
+              </div>
+            )}
+
+            {kindFields.telnetOptions && (
+              <div className="nx-form-row">
+                <label className="nx-label">{tr("Local echo")}</label>
+                <Select
+                  ariaLabel={tr("Local echo")}
+                  value={telnetEcho}
+                  onChange={(value) => setTelnetEcho(value as TelnetLocalEcho)}
+                  options={[
+                    { value: "auto", label: tr("Auto (echo locally when the host does not)") },
+                    { value: "on", label: tr("Always echo locally") },
+                    { value: "off", label: tr("No local echo") },
+                  ]}
+                />
+                <div className="nx-hint mt-1.5">{tr("↳ Choose \"Always echo locally\" when typed characters do not appear, or \"No local echo\" when they appear twice.")}</div>
+              </div>
+            )}
+
+            {kindFields.telnetOptions && (
+              <div className="nx-form-row">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12.5px] text-neutral-200">{tr("Enter sends CR LF")}</div>
+                    <p className="nx-hint mt-0.5">
+                      {tr("By default Enter sends CR NUL as the Telnet standard requires; turn this on for SMTP, HTTP and other text protocol ports.")}
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    aria-label={tr("Enter sends CR LF")}
+                    checked={sendCrlf}
+                    onChange={(e) => setSendCrlf(e.target.checked)}
+                  />
+                </label>
+              </div>
+            )}
+
+            {kindFields.username && (
+            <div className="nx-form-row">
+              <label className="nx-label">{tr("Username")}</label>
+              <input
+                className="nx-input"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder={inheritedPlaceholder(inheritance, "username", groupKind === "rdp" ? "Administrator" : "root")}
+              />
+              <InheritanceHint view={inheritance} field="username" empty={username.trim() === ""} />
+            </div>
+            )}
+
+            {kindFields.authMethod && (
+              <div className="nx-form-row">
+                <label className="nx-label">{tr("Authentication method")}</label>
+                <Select
+                  ariaLabel={tr("Authentication method")}
+                  value={authKind}
+                  onChange={setAuthKind}
+                  options={[
+                    ...(groupKind === "ssh" || groupKind === "docker"
+                      ? [{ value: "", label: inheritedPlaceholder(inheritance, "auth", tr("(not set)")) ?? tr("(not set)") }]
+                      : []),
+                    { value: "password", label: tr("Password") },
+                    { value: "keyboard-interactive", label: tr("Keyboard-interactive (password)") },
+                    { value: "key", label: tr("Private key file") },
+                    { value: "agent", label: serverLimited ? tr("SSH Agent (not available on a multi-user server)") : appLimits.agent ? HOST_APP_LIMIT_TEXT.agentOption : "SSH Agent", disabled: serverLimited || appLimits.agent },
+                  ]}
+                />
+                {serverLimited && authKind === "agent" && <ServerRestrictionNote text={serverText.agentAuth} />}
+                {appLimits.agent && authKind === "agent" && <ServerRestrictionNote text={HOST_APP_LIMIT_TEXT.agentAuth} />}
+                {(groupKind === "ssh" || groupKind === "docker") && (
+                  <InheritanceHint view={inheritance} field="auth" empty={authKind === ""} />
+                )}
+              </div>
+            )}
+
+            {kindFields.via && (
+              <div className="nx-form-row">
+                <label className="nx-label">{kindFields.via === "ssh" ? tr("Connect through an SSH asset") : tr("Connect through a jump host")}</label>
+                <Select
+                  ariaLabel={kindFields.via === "ssh" ? tr("Connect through an SSH asset") : tr("Connect through a jump host")}
+                  value={viaAssetId}
+                  onChange={setViaAssetId}
+                  options={[
+                    { value: "", label: tr("(direct, not through SSH)") },
+                    ...(viaAssetId && !viaCandidates.some((a) => a.id === viaAssetId)
+                      ? [{ value: viaAssetId, label: tr("Currently configured SSH asset (not in the selectable list)") }]
+                      : []),
+                    ...viaCandidates.map((a) => ({ value: a.id, label: a.label })),
+                  ]}
+                />
+                <div className="nx-hint mt-1.5">
+                  {kindFields.kube
+                    ? tr("↳ Connects directly by default; if selected, the cluster is reached through that SSH asset's connection, which is opened first when it is not connected.")
+                    : kindFields.via === "ssh"
+                    ? tr("↳ Connects directly by default; if selected, the SSH connection already established by that asset is reused and no connection is started automatically.")
+                    : tr("↳ Connects directly by default; if you select an SSH asset or managed device, traffic is forwarded through it to the target host.")}
+                </div>
+                <InheritanceHint view={inheritance} field="jump" empty={viaAssetId === ""} />
+              </div>
+            )}
+
+            {kindFields.kube && (
+              <KubeAssetSection
+                value={kubeForm}
+                onChange={(patch) => {
+                  patchKube(patch);
+                  setDirty(true);
+                }}
+                hasStoredCredential={keepsKubeCredential(initial, kubeForm.authKind)}
+                onImport={(context) => {
+                  setHost(context.host);
+                  setPort(context.port);
+                  if (!name.trim()) setName(context.name);
+                }}
+              />
+            )}
+
+            {kindFields.winrmAuth && <WinRMAuthFields values={winrmAuth} onChange={patchWinrmAuth} />}
+
+            {kindFields.remote && (
+              <RemoteDesktopFields
+                protocol={kindFields.remote}
+                values={remoteValues}
+                onChange={patchRemote}
+                resolutionError={resolutionError}
+              />
+            )}
+
+            {kindFields.wake && (
+              <WakeFields
+                values={wakeOptions}
+                errors={wakeShowErrors ? wakeErrors : { mac: wakeErrors.mac && wakeOptions.mac.trim() ? wakeErrors.mac : null, broadcast: null, port: null }}
+                onChange={patchWake}
+              />
+            )}
+
+            {keyAuth && (
+              <div className="nx-form-row">
+                <label className="nx-label">{tr("Private key source")}</label>
+                <div className="nx-segment mb-2">
+                  <button
+                    type="button"
+                    className={`nx-segment-item ${keyOrigin === "vault" ? "is-active" : ""}`}
+                    onClick={() => changeKeyOrigin("vault")}
+                  >
+                    {tr("Save to credential vault")}
+                  </button>
+                  <button
+                    type="button"
+                    className={`nx-segment-item ${keyOrigin === "ref" ? "is-active" : ""}`}
+                    disabled={serverLimited}
+                    title={serverLimited ? serverText.keyPath : undefined}
+                    onClick={() => changeKeyOrigin("ref")}
+                  >
+                    {tr("Reference file path")}
+                  </button>
+                </div>
+
+                {keyOrigin === "ref" ? (
+                  <>
+                    <div className="flex gap-1.5">
+                      <input
+                        className="nx-input font-mono text-[12px]"
+                        value={keyPath}
+                        disabled={serverLimited}
+                        onChange={(e) => setKeyPath(e.target.value)}
+                        placeholder={tr("Choose or enter a private key path")}
+                      />
+                      {!webFiles && !serverLimited && (
+                        <button
+                          type="button"
+                          className="nx-btn nx-btn-outline shrink-0"
+                          onClick={() =>
+                            void pickKeyFile().then((p) => {
+                              if (p) {
+                                setKeyPath(p);
+                                setDirty(true);
+                              }
+                            })
+                          }
+                        >
+                          {tr("Browse…")}
+                        </button>
                       )}
-                      {groupKind === "ssh" && (
-                        <div className="nx-form-row">
-                          <label className="nx-label" htmlFor={fileChannelId}>{tr("File channel")}</label>
-                          <Select
-                            id={fileChannelId}
-                            ariaLabel={tr("File channel")}
-                            value={fileChannel}
-                            onChange={(value) => setFileChannel(value === "sftp" ? "sftp" : "auto")}
-                            options={[
-                              { value: "auto", label: tr("Automatic (prefer the NexTerm file channel)") },
-                              { value: "sftp", label: tr("Always use SFTP") },
-                            ]}
-                          />
-                          <div className="nx-hint mt-1.5">
-                            {tr("The NexTerm file channel is provided by the persistent terminal component. It accesses files with the login user's permissions and syncs file changes in real time; hosts that do not support it use SFTP automatically. Changes apply without reconnecting.")}
+                    </div>
+                    {serverLimited && (
+                      <ServerRestrictionNote
+                        text={boundIsRefKey ? serverText.fileCredential : serverText.keyPath}
+                        onClear={keyPath ? () => { setKeyPath(""); setDirty(true); } : undefined}
+                      />
+                    )}
+                    <div className="nx-hint mt-1.5">
+                      {webFiles
+                        ? tr("↳ In web mode you can only enter a private key path on the server; for a browser-side key, use \"Save to credential vault\".")
+                        : tr("↳ Only the path is saved; the private key is not stored in the credential vault. Update the path if the file moves.")}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <Select
+                      ariaLabel={tr("Private key credential source")}
+                      value={vaultMode}
+                      onChange={(value) => setVaultMode(value as "new" | "existing")}
+                      options={[
+                        { value: "new", label: tr("New credential") },
+                        { value: "existing", label: tr("Choose an existing private key credential") },
+                      ]}
+                    />
+
+                    {vaultMode === "new" ? (
+                      <>
+                        <div className="nx-segment mt-2 mb-2">
+                          <button
+                            type="button"
+                            className={`nx-segment-item ${keyContentMode === "file" ? "is-active" : ""}`}
+                            onClick={() => {
+                              setDirty(true);
+                              setKeyContentMode("file");
+                            }}
+                          >
+                            {tr("Private key file")}
+                          </button>
+                          <button
+                            type="button"
+                            className={`nx-segment-item ${keyContentMode === "paste" ? "is-active" : ""}`}
+                            onClick={() => {
+                              setDirty(true);
+                              setKeyContentMode("paste");
+                            }}
+                          >
+                            {tr("Pasted content")}
+                          </button>
+                        </div>
+                        {keyContentMode === "file" ? (
+                          <div className="flex gap-1.5">
+                            <input
+                              className="nx-input font-mono text-[12px]"
+                              value={keyPath}
+                              onChange={(e) => changeInlinePath(e.target.value)}
+                              placeholder={tr("Choose private key file")}
+                            />
+                            <button
+                              type="button"
+                              className="nx-btn nx-btn-outline shrink-0"
+                              onClick={() => void pickInline()}
+                              disabled={inlinePicker.pending}
+                            >
+                              {tr("Browse…")}
+                            </button>
                           </div>
+                        ) : (
+                          <textarea
+                            className="nx-textarea font-mono text-[11.5px]"
+                            rows={4}
+                            data-no-dictation=""
+                            value={pastedKey}
+                            onChange={(e) => setPastedKey(e.target.value)}
+                            placeholder={
+                              "-----BEGIN OPENSSH PRIVATE KEY-----\n…\n-----END OPENSSH PRIVATE KEY-----"
+                            }
+                          />
+                        )}
+                        <div className="nx-hint mt-1.5">
+                          {keyContentMode === "file"
+                            ? tr("↳ The private key is read, encrypted and stored on save; the original file is no longer needed afterwards.")
+                            : tr("↳ The pasted private key is encrypted and stored on save.")}
                         </div>
-                      )}
-                      <div className="nx-form-row">
-                        <label className="nx-label">{tr("Jump host")}</label>
+                      </>
+                    ) : (
+                      <>
                         <Select
-                          ariaLabel={tr("Jump host")}
-                          value={jumpAssetId}
-                          disabled={managed !== null}
-                          onChange={setJumpAssetId}
+                          className="mt-2"
+                          ariaLabel={tr("Choose private key credential")}
+                          value={vaultCredId}
+                          onChange={setVaultCredId}
                           options={[
-                            { value: "", label: tr("(no jump host)") },
-                            ...jumpCandidates.map((a) => ({ value: a.id, label: withNote(a.name, `${a.host}:${a.port}`) })),
+                            { value: "", label: tr("Choose private key credential…") },
+                            ...privateKeys.map((c) => ({
+                              value: c.id,
+                              label: `${c.name}${c.source === "file" ? tr("(referenced file)") : tr("(saved to vault)")}${
+                                c.usedBy.length > 0 ? tr(" · Used by {length} assets", { length: c.usedBy.length }) : tr(" · Unused")
+                              }${serverLimited && c.source === "file" ? tr(" · Not available on a multi-user server") : ""}`,
+                              disabled: serverLimited && c.source === "file",
+                            })),
+                          ]}
+                        />
+                        {privateKeys.length === 0 && (
+                          <div className="nx-hint mt-1.5">
+                            {tr("↳ The credential vault has no private keys yet: switch to \"New credential\", or create one first under \"Credentials\" in the left sidebar.")}
+                          </div>
+                        )}
+                        {vaultCredId && (
+                          <div className="nx-hint mt-1.5">{tr("↳ Changing this credential affects all assets that use it.")}</div>
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
+
+                <div className="mt-3 border-t border-neutral-800/60 pt-2.5">
+                  <label className="nx-label">{tr("Private key passphrase")}</label>
+                  <input
+                    type="password"
+                    className="nx-input font-mono"
+                    autoComplete="off"
+                    value={passphrase}
+                    disabled={keyOrigin === "vault" && vaultMode === "existing"}
+                    onChange={(e) => setPassphrase(e.target.value)}
+                    placeholder={
+                      keyOrigin === "vault" && vaultMode === "existing"
+                        ? tr("The passphrase is managed with the selected credential; change it in the credential vault")
+                        : tr("Leave empty if there is no passphrase")
+                    }
+                  />
+                  <div className="nx-hint mt-1.5">
+                    {tr("↳ Fill in if the private key has a passphrase; it is used automatically when connecting. {value}", { value: keyOrigin === "ref" && !passphrase
+                      ? tr(" Leave empty to reference the local file only without saving the private key content.")
+                      : "" })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {usesCred && (
+              <div className="nx-form-row">
+                <label className="nx-label">{tr("Password")}</label>
+                <Select
+                  ariaLabel={tr("Password")}
+                  value={credChoice}
+                  onChange={setCredChoice}
+                  options={[
+                    { value: "new", label: tr("New credential") },
+                    ...(credentials.data ?? []).filter((c) => !c.kind.startsWith("kube_")).map((c) => ({
+                      value: c.id,
+                      label: withNote(c.name, `${CRED_KIND_LABEL[c.kind] ?? c.kind} · ${
+                        c.usedBy.length > 0 ? tr("Used by {length} assets", { length: c.usedBy.length }) : tr("Unused")
+                      }`),
+                    })),
+                    {
+                      value: "none",
+                      label: groupKind === "rdp" || groupKind === "vnc" || groupKind === "winrm" ? tr("No password") : tr("(no credential)"),
+                    },
+                  ]}
+                />
+                {credChoice === "new" ? (
+                  <>
+                    <input
+                      className="nx-input mt-1.5"
+                      placeholder={tr("Credential name (defaults to the asset name)")}
+                      value={credName}
+                      onChange={(e) => {
+                        credNameTouched.current = true;
+                        setCredName(e.target.value);
+                      }}
+                    />
+                    <input
+                      type="password"
+                      className="nx-input mt-1.5"
+                      value={password}
+                      autoComplete="off"
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={tr("Password")}
+                      aria-label={tr("Credential password")}
+                    />
+                    <div className="nx-hint mt-1">
+                      {tr("↳ Saved to the credential vault on save; it can be renamed and used by other assets.")}
+                    </div>
+                  </>
+                ) : credChoice !== "none" ? (
+                  <div className="nx-hint mt-1">{tr("↳ Changing this credential affects all assets that use it.")}</div>
+                ) : null}
+                {groupKind !== "ssh" && groupKind !== "docker" && (
+                  <InheritanceHint
+                    view={inheritance}
+                    field="auth"
+                    empty={(credChoice === "new" && password.length === 0) || credChoice === "none"}
+                  />
+                )}
+              </div>
+            )}
+            </fieldset>
+
+            {(groupKind === "ssh" || groupKind === "docker") && (
+              <div className="mt-3 border-t border-neutral-800/60 pt-2.5">
+                <button
+                  type="button"
+                  className="flex items-center gap-1.5 text-[12px] text-neutral-400 transition-colors hover:text-neutral-100"
+                  aria-expanded={advancedOpen}
+                  aria-controls={advancedPanelId}
+                  onClick={() => setAdvancedOpen((v) => !v)}
+                >
+                  {advancedOpen ? (
+                    <IconChevronDown size={12} className="shrink-0" />
+                  ) : (
+                    <IconChevronRight size={12} className="shrink-0" />
+                  )}
+                  {tr("Advanced options")}
+                </button>
+                {advancedOpen && (
+                  <div id={advancedPanelId} className="mt-2.5">
+                    {groupKind === "ssh" && (
+                      <div className="nx-form-row">
+                        <label className="nx-label" htmlFor={terminalModeId}>{tr("Terminal mode")}</label>
+                        <Select
+                          id={terminalModeId}
+                          ariaLabel={tr("Terminal mode")}
+                          value={terminalMode}
+                          onChange={(value) => setTerminalMode(value as "auto" | "durable" | "regular")}
+                          options={[
+                            { value: "auto", label: tr("Default (use global setting)") },
+                            { value: "durable", label: tr("Persistent terminal (can be taken over in the background after disconnecting)") },
+                            { value: "regular", label: tr("Temporary terminal (ends when the connection drops)") },
+                          ]}
+                        />
+                        <div className="nx-hint mt-1.5">{tr("The first connection installs the persistent terminal component automatically and uses a temporary terminal in the meantime. Only newly opened terminals are affected.")}</div>
+                      </div>
+                    )}
+                    {groupKind === "ssh" && (
+                      <div className="nx-form-row">
+                        <label className="nx-label" htmlFor={fileChannelId}>{tr("File channel")}</label>
+                        <Select
+                          id={fileChannelId}
+                          ariaLabel={tr("File channel")}
+                          value={fileChannel}
+                          onChange={(value) => setFileChannel(value === "sftp" ? "sftp" : "auto")}
+                          options={[
+                            { value: "auto", label: tr("Automatic (prefer the NexTerm file channel)") },
+                            { value: "sftp", label: tr("Always use SFTP") },
                           ]}
                         />
                         <div className="nx-hint mt-1.5">
-                          {tr("↳ Sign in to the jump host first, then connect to the target asset; credentials are verified separately for each.")}
+                          {tr("The NexTerm file channel is provided by the persistent terminal component. It accesses files with the login user's permissions and syncs file changes in real time; hosts that do not support it use SFTP automatically. Changes apply without reconnecting.")}
                         </div>
-                        <InheritanceHint view={inheritance} field="jump" empty={jumpAssetId === ""} />
                       </div>
+                    )}
+                    <div className="nx-form-row">
+                      <label className="nx-label">{tr("Jump host")}</label>
+                      <Select
+                        ariaLabel={tr("Jump host")}
+                        value={jumpAssetId}
+                        disabled={managed !== null}
+                        onChange={setJumpAssetId}
+                        options={[
+                          { value: "", label: tr("(no jump host)") },
+                          ...jumpCandidates.map((a) => ({ value: a.id, label: withNote(a.name, `${a.host}:${a.port}`) })),
+                        ]}
+                      />
+                      <div className="nx-hint mt-1.5">
+                        {tr("↳ Sign in to the jump host first, then connect to the target asset; credentials are verified separately for each.")}
+                      </div>
+                      <InheritanceHint view={inheritance} field="jump" empty={jumpAssetId === ""} />
+                    </div>
 
+                    <div className="nx-form-row">
+                      <label className="nx-label">ProxyCommand</label>
+                      <input
+                        className="nx-input font-mono text-[12px]"
+                        value={proxyCommand}
+                        aria-label="ProxyCommand"
+                        disabled={serverLimited || appLimits.proxyCommand}
+                        onChange={(e) => setProxyCommand(e.target.value)}
+                        placeholder="nc %h %p"
+                      />
+                      {serverLimited && (
+                        <ServerRestrictionNote
+                          text={serverText.proxyCommand}
+                          onClear={proxyCommand ? () => { setProxyCommand(""); setDirty(true); } : undefined}
+                        />
+                      )}
+                      {appLimits.proxyCommand && <ServerRestrictionNote text={HOST_APP_LIMIT_TEXT.proxyCommand} />}
+                      <div className="nx-hint mt-1.5">{tr("↳ Optional. %h is the host, %p is the port, %% is a percent sign.")}</div>
+                    </div>
+
+                    <div className="nx-form-row">
+                      <label className="flex cursor-pointer items-start gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[12.5px] text-neutral-200">{tr("ssh-agent forwarding")}</div>
+                          <p className="nx-hint mt-0.5">
+                            {tr("The remote host can use this machine's ssh-agent to sign in to other hosts, and the private key never leaves this machine. Turn this on only for trusted hosts.")}
+                          </p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 h-4 w-4 shrink-0"
+                          aria-label={tr("ssh-agent forwarding")}
+                          checked={forwardAgent}
+                          disabled={(serverLimited && !forwardAgent) || appLimits.agent}
+                          onChange={(e) => setForwardAgent(e.target.checked)}
+                        />
+                      </label>
+                      {serverLimited && <ServerRestrictionNote text={serverText.forwardAgent} />}
+                      {appLimits.agent && <ServerRestrictionNote text={HOST_APP_LIMIT_TEXT.forwardAgent} />}
+                      {forwardAgent && (
+                        <input
+                          className="nx-input font-mono text-[12px] mt-1.5"
+                          value={agentSocket}
+                          aria-label="Agent socket"
+                          disabled={serverLimited || appLimits.agent}
+                          onChange={(e) => setAgentSocket(e.target.value)}
+                          placeholder={tr("Leave empty to use $SSH_AUTH_SOCK")}
+                        />
+                      )}
+                      {serverLimited && agentSocket && (
+                        <ServerRestrictionNote
+                          text={serverText.agentSocket}
+                          onClear={() => { setAgentSocket(""); setDirty(true); }}
+                        />
+                      )}
+                    </div>
+
+                    {keyAuth && (
                       <div className="nx-form-row">
-                        <label className="nx-label">ProxyCommand</label>
+                        <label className="nx-label">{tr("SSH certificate")}</label>
                         <input
                           className="nx-input font-mono text-[12px]"
-                          value={proxyCommand}
-                          aria-label="ProxyCommand"
-                          disabled={serverLimited || appLimits.proxyCommand}
-                          onChange={(e) => setProxyCommand(e.target.value)}
-                          placeholder="nc %h %p"
+                          value={certPath}
+                          aria-label={tr("SSH certificate")}
+                          disabled={serverLimited}
+                          onChange={(e) => setCertPath(e.target.value)}
+                          placeholder={tr("id_ed25519-cert.pub (optional)")}
                         />
                         {serverLimited && (
                           <ServerRestrictionNote
-                            text={serverText.proxyCommand}
-                            onClear={proxyCommand ? () => { setProxyCommand(""); setDirty(true); } : undefined}
+                            text={serverText.certPath}
+                            onClear={certPath ? () => { setCertPath(""); setDirty(true); } : undefined}
                           />
                         )}
-                        {appLimits.proxyCommand && <ServerRestrictionNote text={HOST_APP_LIMIT_TEXT.proxyCommand} />}
-                        <div className="nx-hint mt-1.5">{tr("↳ Optional. %h is the host, %p is the port, %% is a percent sign.")}</div>
+                        <div className="nx-hint mt-1.5">{tr("↳ Optional. The certificate file paired with the private key.")}</div>
+                      </div>
+                    )}
+
+                    <div className="mt-3 border-t border-neutral-800/60 pt-2.5">
+                      <div className="nx-form-row">
+                        <label className="nx-label">{tr("Startup command")}</label>
+                        <input
+                          className="nx-input font-mono text-[12px]"
+                          value={startupCommand}
+                          onChange={(e) => setStartupCommand(e.target.value)}
+                          placeholder={tr("Run automatically in this terminal after connecting")}
+                        />
+                        <div className="nx-hint mt-1.5">{tr("↳ Optional. Equivalent to typing it manually after connecting and pressing Enter; failure does not affect the connection. Runs for SSH/Docker assets only.")}</div>
+                      </div>
+
+                      <div className="nx-form-row">
+                        <label className="nx-label">{tr("Terminal encoding")}</label>
+                        <Select
+                          ariaLabel={tr("Terminal encoding")}
+                          value={encoding}
+                          onChange={setEncoding}
+                          options={TERMINAL_ENCODINGS.map((option) => ({ value: option, label: option }))}
+                        />
+                        <div className="nx-hint mt-1.5">{tr("↳ Applied automatically after connecting; you can also switch it temporarily from \"More terminal actions\" in the terminal.")}</div>
+                      </div>
+
+                      <div className="nx-form-row">
+                        <label className="nx-label">{tr("Environment variables")}</label>
+                        <textarea
+                          className="nx-textarea font-mono text-[11.5px]"
+                          rows={3}
+                          value={envText}
+                          onChange={(e) => setEnvText(e.target.value)}
+                          placeholder={tr("One KEY=VALUE per line\nFor example:\nLANG=en_US.UTF-8")}
+                        />
+                        <div className="nx-hint mt-1.5">{tr("↳ Optional. Requires AcceptEnv in the server's sshd config; being rejected does not affect the connection.")}</div>
                       </div>
 
                       <div className="nx-form-row">
                         <label className="flex cursor-pointer items-start gap-3">
                           <div className="min-w-0 flex-1">
-                            <div className="text-[12.5px] text-neutral-200">{tr("ssh-agent forwarding")}</div>
+                            <div className="text-[12.5px] text-neutral-200">{tr("Keep a .nexterm-bak backup on the host before overwriting a file")}</div>
                             <p className="nx-hint mt-0.5">
-                              {tr("The remote host can use this machine's ssh-agent to sign in to other hosts, and the private key never leaves this machine. Turn this on only for trusted hosts.")}
+                              {tr("Before the AI writes a file or a Compose redeploy overwrites one, keep a backup in the same directory.")}
                             </p>
                           </div>
                           <input
                             type="checkbox"
                             className="mt-0.5 h-4 w-4 shrink-0"
-                            aria-label={tr("ssh-agent forwarding")}
-                            checked={forwardAgent}
-                            disabled={(serverLimited && !forwardAgent) || appLimits.agent}
-                            onChange={(e) => setForwardAgent(e.target.checked)}
+                            aria-label={tr("Keep a .nexterm-bak backup before overwriting a file")}
+                            checked={backupBeforeOverwrite}
+                            onChange={(e) => setBackupBeforeOverwrite(e.target.checked)}
                           />
                         </label>
-                        {serverLimited && <ServerRestrictionNote text={serverText.forwardAgent} />}
-                        {appLimits.agent && <ServerRestrictionNote text={HOST_APP_LIMIT_TEXT.forwardAgent} />}
-                        {forwardAgent && (
-                          <input
-                            className="nx-input font-mono text-[12px] mt-1.5"
-                            value={agentSocket}
-                            aria-label="Agent socket"
-                            disabled={serverLimited || appLimits.agent}
-                            onChange={(e) => setAgentSocket(e.target.value)}
-                            placeholder={tr("Leave empty to use $SSH_AUTH_SOCK")}
-                          />
-                        )}
-                        {serverLimited && agentSocket && (
-                          <ServerRestrictionNote
-                            text={serverText.agentSocket}
-                            onClear={() => { setAgentSocket(""); setDirty(true); }}
-                          />
-                        )}
                       </div>
+                    </div>
 
-                      {keyAuth && (
-                        <div className="nx-form-row">
-                          <label className="nx-label">{tr("SSH certificate")}</label>
-                          <input
-                            className="nx-input font-mono text-[12px]"
-                            value={certPath}
-                            aria-label={tr("SSH certificate")}
-                            disabled={serverLimited}
-                            onChange={(e) => setCertPath(e.target.value)}
-                            placeholder={tr("id_ed25519-cert.pub (optional)")}
-                          />
-                          {serverLimited && (
-                            <ServerRestrictionNote
-                              text={serverText.certPath}
-                              onClear={certPath ? () => { setCertPath(""); setDirty(true); } : undefined}
-                            />
-                          )}
-                          <div className="nx-hint mt-1.5">{tr("↳ Optional. The certificate file paired with the private key.")}</div>
-                        </div>
-                      )}
-
+                    {groupKind === "ssh" && (
                       <div className="mt-3 border-t border-neutral-800/60 pt-2.5">
                         <div className="nx-form-row">
-                          <label className="nx-label">{tr("Startup command")}</label>
+                          <label className="nx-label" htmlFor={pasteUploadDirId}>
+                            {tr("Paste upload directory")}
+                          </label>
                           <input
+                            id={pasteUploadDirId}
                             className="nx-input font-mono text-[12px]"
-                            value={startupCommand}
-                            onChange={(e) => setStartupCommand(e.target.value)}
-                            placeholder={tr("Run automatically in this terminal after connecting")}
+                            value={pasteUploadDir}
+                            onChange={(e) => setPasteUploadDir(e.target.value)}
+                            placeholder="/tmp"
                           />
-                          <div className="nx-hint mt-1.5">{tr("↳ Optional. Equivalent to typing it manually after connecting and pressing Enter; failure does not affect the connection. Runs for SSH/Docker assets only.")}</div>
                         </div>
-
                         <div className="nx-form-row">
-                          <label className="nx-label">{tr("Terminal encoding")}</label>
-                          <Select
-                            ariaLabel={tr("Terminal encoding")}
-                            value={encoding}
-                            onChange={setEncoding}
-                            options={TERMINAL_ENCODINGS.map((option) => ({ value: option, label: option }))}
+                          <label className="nx-label" htmlFor={pasteTerminalDirId}>
+                            {tr("Matching path in the terminal")}
+                          </label>
+                          <input
+                            id={pasteTerminalDirId}
+                            className="nx-input font-mono text-[12px]"
+                            value={pasteTerminalDir}
+                            onChange={(e) => setPasteTerminalDir(e.target.value)}
+                            placeholder={tr("Same as the upload directory")}
                           />
-                          <div className="nx-hint mt-1.5">{tr("↳ Applied automatically after connecting; you can also switch it temporarily from \"More terminal actions\" in the terminal.")}</div>
+                          <div className="nx-hint mt-1.5">
+                            {tr("↳ Optional. For an SFTP account with chroot (for example, if the upload directory is /, enter /tmp here); the upload directory must also be set.")}
+                          </div>
                         </div>
-
-                        <div className="nx-form-row">
-                          <label className="nx-label">{tr("Environment variables")}</label>
-                          <textarea
-                            className="nx-textarea font-mono text-[11.5px]"
-                            rows={3}
-                            value={envText}
-                            onChange={(e) => setEnvText(e.target.value)}
-                            placeholder={tr("One KEY=VALUE per line\nFor example:\nLANG=en_US.UTF-8")}
-                          />
-                          <div className="nx-hint mt-1.5">{tr("↳ Optional. Requires AcceptEnv in the server's sshd config; being rejected does not affect the connection.")}</div>
-                        </div>
-
                         <div className="nx-form-row">
                           <label className="flex cursor-pointer items-start gap-3">
                             <div className="min-w-0 flex-1">
-                              <div className="text-[12.5px] text-neutral-200">{tr("Keep a .nexterm-bak backup on the host before overwriting a file")}</div>
+                              <div className="text-[12.5px] text-neutral-200">{tr("No random directory")}</div>
                               <p className="nx-hint mt-0.5">
-                                {tr("Before the AI writes a file or a Compose redeploy overwrites one, keep a backup in the same directory.")}
+                                {tr("Files are placed directly in the upload directory (with a random suffix added to the file name), so other users who can list that directory can read them.")}
                               </p>
                             </div>
                             <input
                               type="checkbox"
                               className="mt-0.5 h-4 w-4 shrink-0"
-                              aria-label={tr("Keep a .nexterm-bak backup before overwriting a file")}
-                              checked={backupBeforeOverwrite}
-                              onChange={(e) => setBackupBeforeOverwrite(e.target.checked)}
+                              aria-label={tr("No random directory")}
+                              checked={pasteNoRandomDir}
+                              onChange={(e) => setPasteNoRandomDir(e.target.checked)}
                             />
                           </label>
                         </div>
                       </div>
-
-                      {groupKind === "ssh" && (
-                        <div className="mt-3 border-t border-neutral-800/60 pt-2.5">
-                          <div className="nx-form-row">
-                            <label className="nx-label" htmlFor={pasteUploadDirId}>
-                              {tr("Paste upload directory")}
-                            </label>
-                            <input
-                              id={pasteUploadDirId}
-                              className="nx-input font-mono text-[12px]"
-                              value={pasteUploadDir}
-                              onChange={(e) => setPasteUploadDir(e.target.value)}
-                              placeholder="/tmp"
-                            />
-                          </div>
-                          <div className="nx-form-row">
-                            <label className="nx-label" htmlFor={pasteTerminalDirId}>
-                              {tr("Matching path in the terminal")}
-                            </label>
-                            <input
-                              id={pasteTerminalDirId}
-                              className="nx-input font-mono text-[12px]"
-                              value={pasteTerminalDir}
-                              onChange={(e) => setPasteTerminalDir(e.target.value)}
-                              placeholder={tr("Same as the upload directory")}
-                            />
-                            <div className="nx-hint mt-1.5">
-                              {tr("↳ Optional. For an SFTP account with chroot (for example, if the upload directory is /, enter /tmp here); the upload directory must also be set.")}
-                            </div>
-                          </div>
-                          <div className="nx-form-row">
-                            <label className="flex cursor-pointer items-start gap-3">
-                              <div className="min-w-0 flex-1">
-                                <div className="text-[12.5px] text-neutral-200">{tr("No random directory")}</div>
-                                <p className="nx-hint mt-0.5">
-                                  {tr("Files are placed directly in the upload directory (with a random suffix added to the file name), so other users who can list that directory can read them.")}
-                                </p>
-                              </div>
-                              <input
-                                type="checkbox"
-                                className="mt-0.5 h-4 w-4 shrink-0"
-                                aria-label={tr("No random directory")}
-                                checked={pasteNoRandomDir}
-                                onChange={(e) => setPasteNoRandomDir(e.target.checked)}
-                              />
-                            </label>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-          {kind === "asset" && (
-            <>
-              <div className="nx-form-row">
-                <label className="nx-label">{tr("Tags")}</label>
-                <input
-                  className="nx-input"
-                  value={tags}
-                  onChange={(e) => setTags(e.target.value)}
-                  placeholder={tr("Separate with commas, e.g. production, europe")}
-                />
-                <div className="nx-hint mt-1.5">{tr("Leading and trailing spaces are removed and duplicate tags are merged on save.")}</div>
+                    )}
+                  </div>
+                )}
               </div>
-              <div className="nx-form-row">
-                <label className="nx-label">{tr("Notes")}</label>
-                <textarea
-                  className="nx-textarea"
-                  rows={3}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder={tr("Notes (optional)")}
-                />
-              </div>
-            </>
-          )}
-          {saveError && (
-            <div className="mb-2 flex items-center gap-1.5 text-[12px] text-red-400">
-              <IconXCircle size={13} /> {saveError}
+            )}
+          </>
+        )}
+        {kind === "asset" && (
+          <>
+            <div className="nx-form-row">
+              <label className="nx-label">{tr("Tags")}</label>
+              <input
+                className="nx-input"
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
+                placeholder={tr("Separate with commas, e.g. production, europe")}
+              />
+              <div className="nx-hint mt-1.5">{tr("Leading and trailing spaces are removed and duplicate tags are merged on save.")}</div>
             </div>
-          )}
-        </div>
-        <div className="nx-modal-footer shrink-0">
-          {kind === "asset" && !initial && (
-            <button
-              type="button"
-              className="nx-btn nx-btn-ghost mr-auto"
-              disabled={saving}
-              onClick={() => void saveAsTemplate()}
-            >
-              {tr("Save as template")}
-            </button>
-          )}
-          <button className="nx-btn nx-btn-ghost" onClick={() => void requestClose()} disabled={saving}>
-            {tr("Cancel")}
-          </button>
-          <button
-            className="nx-btn nx-btn-primary"
-            disabled={
-              saving ||
-              !name.trim() ||
-              !!hostError ||
-              !!portError ||
-              (keyAuth &&
-                keyOrigin === "vault" &&
-                vaultMode === "new" &&
-                keyContentMode === "file" &&
-                inlinePicker.pending)
-            }
-            onClick={() => void save()}
-          >
-            {saving ? tr("Saving…") : tr("Save")}
-          </button>
-        </div>
+            <div className="nx-form-row">
+              <label className="nx-label">{tr("Notes")}</label>
+              <textarea
+                className="nx-textarea"
+                rows={3}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder={tr("Notes (optional)")}
+              />
+            </div>
+          </>
+        )}
+        {saveError && (
+          <div className="mb-2 flex items-center gap-1.5 text-[12px] text-red-400">
+            <IconXCircle size={13} /> {saveError}
+          </div>
+        )}
       </div>
-    </div>
+      <div className="nx-modal-footer shrink-0">
+        {kind === "asset" && !initial && (
+          <button
+            type="button"
+            className="nx-btn nx-btn-ghost mr-auto"
+            disabled={saving}
+            onClick={() => void saveAsTemplate()}
+          >
+            {tr("Save as template")}
+          </button>
+        )}
+        <button className="nx-btn nx-btn-ghost" onClick={() => void requestClose()} disabled={saving}>
+          {tr("Cancel")}
+        </button>
+        <button
+          className="nx-btn nx-btn-primary"
+          disabled={
+            saving ||
+            !name.trim() ||
+            !!hostError ||
+            !!portError ||
+            (keyAuth &&
+              keyOrigin === "vault" &&
+              vaultMode === "new" &&
+              keyContentMode === "file" &&
+              inlinePicker.pending)
+          }
+          onClick={() => void save()}
+        >
+          {saving ? tr("Saving…") : tr("Save")}
+        </button>
+      </div>
+    </Modal>
     {vaultInitGate}
     </>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSessionList } from "../../app/store";
 import { assetApi, type Asset, type SessionInfo } from "../../ipc/commands";
@@ -11,7 +11,7 @@ import {
   type RunbookStepState,
 } from "../../ipc/runbookApi";
 import { describeError } from "../../ui/errorText";
-import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
+import { Modal } from "../../ui/Modal";
 import { IconPlay, IconStop, IconXCircle } from "../../ui/icons";
 import type { Prompt } from "../../ipc/generated/types";
 import { ScriptActivity, ScriptDirectiveHelp, ScriptPrompts } from "./RunbookScriptActivity";
@@ -199,9 +199,7 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const mountedRef = useRef(true);
-  const modalRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const layer = useOverlayFocus(true, modalRef);
   const { promptForValues, promptElement } = useSnippetVariablePrompt();
 
   useEffect(() => {
@@ -302,32 +300,11 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
     }
   };
 
-  const onModalKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    if (!layer.isTopmost()) return;
-    if (event.key === "Escape" && !event.repeat && !isImeKeyEvent(event)) {
-      event.preventDefault();
-      if (onBack) backToSnippets();
-      else closePanel();
-      return;
-    }
-    trapOverlayTab(event, modalRef.current);
-  };
-
   const active = run !== null && !terminalRun(run.status);
 
   return (
-    <div className="nx-overlay" onClick={(event) => { event.stopPropagation(); if (onBack) backToSnippets(); else closePanel(); }}>
-      <div
-        ref={modalRef}
-        className="nx-modal flex nx-modal-lg max-h-[min(88dvh,100%)] flex-col"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={onModalKeyDown}
-      >
+    <>
+      <Modal className="flex nx-modal-lg max-h-[min(88dvh,100%)] flex-col" aria-labelledby={titleId} onClose={onBack ? backToSnippets : closePanel}>
         <div className="nx-modal-header shrink-0 flex-wrap">
           {onBack && (
             <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={backToSnippets}>
@@ -453,7 +430,7 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
           {!run && <button type="button" className="nx-btn nx-btn-primary" disabled={busy || targets.length === 0} onClick={start}><IconPlay size={13} />{t("Start run")}</button>}
           <button type="button" className="nx-btn nx-btn-ghost" onClick={closePanel}>{t("Close")}</button>
         </div>
-      </div>
+      </Modal>
       {promptElement}
       {run?.productionChallenge && run.status === "awaiting_production_confirmation" && (
         <ProductionConfirmationDialog
@@ -465,6 +442,6 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
           onCancel={() => void cancelRun()}
         />
       )}
-    </div>
+    </>
   );
 }

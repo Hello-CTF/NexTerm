@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { assetApi, vaultApi, type Asset, type SessionInfo } from "../../ipc/commands";
@@ -6,7 +6,7 @@ import {
   createExecBatchId,
   type ExecBatchResult,
 } from "../../ipc/execBatchApi";
-import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
+import { Modal } from "../../ui/Modal";
 import { copyText } from "../../ui/clipboard";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
@@ -673,39 +673,22 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
 }
 
 export function BulkMaintenanceDialog({ sessions, onClose }: { sessions: SessionInfo[]; onClose: () => void }) {
-  const modalRef = useRef<HTMLDivElement>(null);
-  const layer = useOverlayFocus(true, modalRef, { initialFocus: () => modalRef.current });
   // Closing is an explicit user action, so it stops a live run; unmounting alone does not.
   const close = () => {
     discardBulkMaintenanceRun();
     onClose();
   };
   return createPortal(
-    <div className="nx-overlay" onClick={close}>
-      <div
-        ref={modalRef}
-        className="nx-modal flex max-h-[min(88vh,100%)] nx-modal-lg flex-col"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("Bulk host maintenance")}
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if (!layer.isTopmost()) return;
-          if (event.key === "Escape" && !event.repeat && !isImeKeyEvent(event)) {
-            event.preventDefault();
-            close();
-            return;
-          }
-          trapOverlayTab(event, modalRef.current);
-        }}
-      >
-        <div className="min-h-0 overflow-y-auto">
-          <BulkMaintenancePanel sessions={sessions} onClose={close} />
-        </div>
+    <Modal
+      className="flex max-h-[min(88vh,100%)] nx-modal-lg flex-col"
+      aria-label={t("Bulk host maintenance")}
+      onClose={close}
+      initialFocus={(dialog) => dialog}
+    >
+      <div className="min-h-0 overflow-y-auto">
+        <BulkMaintenancePanel sessions={sessions} onClose={close} />
       </div>
-    </div>,
+    </Modal>,
     document.body,
   );
 }

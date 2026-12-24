@@ -6,8 +6,8 @@ type ModalProps = Omit<HTMLAttributes<HTMLDivElement>, "onClick" | "onKeyDown" |
   onClose: (() => void) | null;
   /** False where a stray click must not close the dialog, such as one that holds typed text. */
   closeOnBackdrop?: boolean;
-  /** Defaults to the first control. */
-  initialFocus?: () => HTMLElement | null;
+  /** Defaults to the first control; gets the dialog's element. */
+  initialFocus?: (dialog: HTMLElement | null) => HTMLElement | null;
   selectInitial?: boolean;
 };
 
@@ -18,7 +18,7 @@ type ModalProps = Omit<HTMLAttributes<HTMLDivElement>, "onClick" | "onKeyDown" |
  */
 export function Modal({ onClose, closeOnBackdrop = true, initialFocus, selectInitial, role = "dialog", className = "", children, ...rest }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const layer = useOverlayFocus(true, ref, { initialFocus, selectInitial });
+  const layer = useOverlayFocus(true, ref, { initialFocus: initialFocus && (() => initialFocus(ref.current)), selectInitial });
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
