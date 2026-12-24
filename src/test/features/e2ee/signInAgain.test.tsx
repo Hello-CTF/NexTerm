@@ -34,7 +34,7 @@ import { SyncCard } from "../../../features/settings/SyncCard";
 import { useUi } from "../../../app/store";
 
 const LINK = { url: "https://sync.example.com", username: "alice", insecure: false, hasPassword: true, verifiedAt: 1, lastError: "" };
-const RENEW = { reason: "sign_in_again", message: "" };
+const RENEW = { reason: "sign_in_again", message: "This device signed in before the server was updated. Sign in again in the sync settings, then repeat this step." };
 
 let view: MountedView | undefined;
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
@@ -77,6 +77,45 @@ afterEach(async () => {
   await flush();
   view?.unmount();
   view = undefined;
+});
+
+describe("a saved password that the server refused", () => {
+  const REFUSED = "The server does not accept the saved password of this account. Sign in again in the sync settings.";
+  const refused = async (more = {}) => {
+    mocks.status.mockResolvedValue({ configured: true, loggedIn: false, signInAgain: true, username: "alice", seq: 1, verifiedAt: 1, lastError: REFUSED, ...more });
+    view = mountWithClient(createElement(SyncCard));
+    await flushUntil(() => card()?.querySelector('[data-testid="sign-in-again"]') != null);
+  };
+
+  it.each([undefined, "active"])("says that sync stopped, and opens the form with the address and the name (%s)", async (encryption) => {
+    await refused({ encryption });
+    expect(card().textContent).toContain("has stopped syncing until you sign in again");
+    expect(card().textContent).toContain("changes it has not sent yet are kept");
+    expect(card().querySelector(".nx-alert-danger")).toBeNull();
+    expect(password()).toBeNull();
+    await press("Sign in again…", card());
+    expect(card().querySelector<HTMLInputElement>("#sync-url")!.value).toBe(LINK.url);
+    expect(card().querySelector<HTMLInputElement>("#sync-user")!.value).toBe("alice");
+    // The saved password is the one the server refused.
+    expect([...card().querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Sign in")!.disabled).toBe(true);
+
+    mocks.linkSet.mockResolvedValueOnce({ ...LINK, connect: "", lastError: "Remote sign-in failed: Incorrect username or password" });
+    setInputValue(password()!, "wrong");
+    await press("Sign in", card());
+    await flushUntil(() => card().textContent!.includes("Incorrect username or password"));
+    expect(password()).not.toBeNull();
+    expect(mocks.toast).not.toHaveBeenCalled();
+
+    mocks.linkSet.mockResolvedValueOnce({ ...LINK, connect: "connected" });
+    setInputValue(password()!, "right");
+    mocks.status.mockResolvedValue({ configured: true, loggedIn: true, username: "alice", userId: "u1", seq: 1, verifiedAt: 1, lastError: "", encryption });
+    await press("Sign in", card());
+    await flushUntil(() => mocks.toast.mock.calls.length > 0);
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Signed in again. This device syncs again.");
+    expect(mocks.linkSet.mock.lastCall![0]).toMatchObject({ url: LINK.url, username: "alice", password: "right" });
+    await flushUntil(() => has(card(), "Sign out"));
+    expect(card().querySelector('[data-testid="sign-in-again"]')).toBeNull();
+  });
 });
 
 describe("a step that needs another sign-in", () => {

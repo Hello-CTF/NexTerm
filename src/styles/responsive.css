@@ -128,9 +128,10 @@
 @media (max-width: 430px) {
   /* Keep the session and connection counters readable on very narrow phones.
      Vault and server details remain available in Settings and the connection
-     panels, so they should not push the primary status out of the viewport. */
+     panels, so they should not push the primary status out of the viewport.
+     Sync that waits for a sign-in stays: nothing else says it on this screen. */
   .nx-statusbar .nx-statusbar-info > .nx-statusbar-truncate,
-  .nx-statusbar .nx-statusbar-side {
+  .nx-statusbar .nx-statusbar-side:not([data-required]) {
     display: none;
   }
 }

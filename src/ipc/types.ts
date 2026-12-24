@@ -214,6 +214,8 @@ export type SyncStatus = {
   seq: number,
   verifiedAt: number,
   lastError: string,
+  // The server refused the saved password. Nothing signs in or syncs until the user does; loggedIn is false.
+  signInAgain?: boolean,
   lastAttemptAt?: string,
   lastSuccessAt?: string,
   // Sync waits for the credential vault to be unlocked; the kind of the account is not known then.
