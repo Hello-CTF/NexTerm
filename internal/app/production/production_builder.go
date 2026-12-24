@@ -153,12 +153,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		return nil, err
 	}
 	// Before sync or an import can add a host: what is here now was used without the records.
-	if err := database.ConnectionTrustTakeOver(ctx, store.ConnectionTrustAsset, database.ConnectionTrustAssets); err != nil {
-		return nil, err
-	}
-	if err := profiles.TakeOverTrust(ctx, database); err != nil {
-		return nil, err
-	}
+	takeOverConnectionTrust(ctx, database, config.Config.Logger)
 	credentialVault := vault.Load(ctx, database)
 	if config.Desktop && !credentialVault.Status().Initialized {
 		if err := credentialVault.InitMaster(ctx, ""); err != nil {

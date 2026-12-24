@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -27,7 +29,7 @@ const (
 )
 
 // connectionTrustVersion names the fingerprint's canonical form. Raise it when that form changes: the next start then
-// renews the records this installation already has, see ConnectionTrustTakeOver.
+// renews the records whose old form still matches, so ConnectionTrustSubject.Former has to carry that form.
 const connectionTrustVersion = "v1"
 
 const connectionTrustSettingPrefix = "connection_trust.version."
@@ -61,8 +63,8 @@ type ConnectionTarget struct {
 	Route string
 	// Hops holds the jump hosts Route was made from, by asset id.
 	Hops map[string]ResolvedAsset
-	// CredentialVersion is the revision of a credential that is part of the target, 0 when none is.
-	CredentialVersion int64
+	// CredentialDigest is the CredentialDigest of a credential that is part of the target, empty when none is.
+	CredentialDigest string
 }
 
 type connectionHop struct {
@@ -75,7 +77,7 @@ type connectionHop struct {
 	AuthKind   string         `json:"authKind,omitempty"`
 	KeyPath    string         `json:"keyPath,omitempty"`
 	CredID     string         `json:"credId,omitempty"`
-	Credential int64          `json:"credential,omitempty"`
+	Credential string         `json:"credential,omitempty"`
 	Options    map[string]any `json:"options,omitempty"`
 }
 
@@ -120,9 +122,25 @@ func proxyWithoutPassword(value any) any {
 	return parsed.String()
 }
 
+// CredentialDigest identifies the stored content of a credential without opening it. Encrypting the same secret again
+// gives another digest. The write time is no substitute: sync can replace a credential and keep its time.
+func CredentialDigest(row CredentialRow) string {
+	sum := sha256.New()
+	sum.Write(row.Nonce)
+	sum.Write([]byte{0})
+	sum.Write(row.Blob)
+	return hex.EncodeToString(sum.Sum(nil))
+}
+
+// databaseFailed tells a failing database from a stored target that cannot be used as it is.
+func databaseFailed(err error) bool {
+	var appErr *ipc.Error
+	return err != nil && (!errors.As(err, &appErr) || appErr.Code == ipc.CodeDB)
+}
+
 // connectionHopOf describes one resolved asset. The kubeconfig of a cluster names the server itself, so a rewritten one
 // counts as another target; every other credential counts by its id alone.
-func (s *Store) connectionHopOf(ctx context.Context, row ResolvedAsset) connectionHop {
+func (s *Store) connectionHopOf(ctx context.Context, row ResolvedAsset) (connectionHop, error) {
 	hop := connectionHop{
 		ID: row.ID, Kind: row.Kind, Host: trimmed(row.Host), Username: trimmed(row.Username), AuthKind: trimmed(row.AuthKind),
 		KeyPath: trimmed(row.KeyPath), CredID: trimmed(row.CredID), Options: connectionOptions(row.OptionsJSON),
@@ -131,26 +149,40 @@ func (s *Store) connectionHopOf(ctx context.Context, row ResolvedAsset) connecti
 		hop.Port = strconv.Itoa(int(*row.Port))
 	}
 	if hop.AuthKind == "kubeconfig" && hop.CredID != "" {
-		if credential, err := s.CredentialGetRow(ctx, hop.CredID); err == nil {
-			hop.Credential = credential.UpdatedAt
+		credential, err := s.CredentialGetRow(ctx, hop.CredID)
+		if databaseFailed(err) {
+			return connectionHop{}, err
+		}
+		if err == nil {
+			hop.Credential = CredentialDigest(credential)
 		}
 	}
-	return hop
+	return hop, nil
 }
 
+// connectionJumpID reads the first jump host exactly as the code that connects does. Go matches JSON names without
+// regard to case, so a lookup of the exact name would miss a jump host that is used.
 func connectionJumpID(kind, optionsJSON string) string {
-	key := "viaAssetId"
-	if kind == assetKindSSH || kind == assetKindDocker {
-		key = "jumpAssetId"
+	raw := ParseJSONOr(optionsJSON)
+	var options struct {
+		Jump string `json:"jumpAssetId"`
+		Via  string `json:"viaAssetId"`
 	}
-	options := map[string]any{}
-	_ = json.Unmarshal(ParseJSONOr(optionsJSON), &options)
-	id, _ := options[key].(string)
-	return strings.TrimSpace(id)
+	if kind != assetKindSSH && kind != assetKindDocker {
+		_ = json.Unmarshal(raw, &options)
+		return strings.TrimSpace(options.Via)
+	}
+	// The SSH connector decodes a map it wrote again, which decides between two spellings of one name.
+	merged := map[string]any{}
+	_ = json.Unmarshal(raw, &merged)
+	raw, _ = json.Marshal(merged)
+	_ = json.Unmarshal(raw, &options)
+	return options.Jump
 }
 
-// ConnectionRoute reads the jump hosts of a connection that starts with jumpID. A jump host that is missing or closes a
-// loop stays in the result as such: connecting reports it, and the fingerprint differs once it is there.
+// ConnectionRoute reads the jump hosts of a connection that starts with jumpID. A jump host that is missing,
+// closes a loop or has groups that cannot be resolved stays in the result as such: connecting reports it, and the
+// fingerprint differs once it is usable.
 func (s *Store) ConnectionRoute(ctx context.Context, selfID, jumpID string) (string, map[string]ResolvedAsset, error) {
 	if jumpID == "" {
 		return "", nil, nil
@@ -168,19 +200,27 @@ func (s *Store) ConnectionRoute(ctx context.Context, selfID, jumpID string) (str
 		}
 		row, err := s.AssetGetResolved(ctx, jumpID)
 		if err != nil {
-			var appErr *ipc.Error
-			if !errors.As(err, &appErr) || appErr.Code != ipc.CodeNotFound {
+			if databaseFailed(err) {
 				return "", nil, err
 			}
-			hops = append(hops, connectionHop{ID: jumpID, State: "missing"})
+			var appErr *ipc.Error
+			state := "unresolved"
+			if errors.As(err, &appErr) && appErr.Code == ipc.CodeNotFound {
+				state = "missing"
+			}
+			hops = append(hops, connectionHop{ID: jumpID, State: state})
 			break
 		}
 		if row.DeletedAt != nil {
 			hops = append(hops, connectionHop{ID: jumpID, State: "missing"})
 			break
 		}
+		hop, err := s.connectionHopOf(ctx, row)
+		if err != nil {
+			return "", nil, err
+		}
 		rows[jumpID] = row
-		hops = append(hops, s.connectionHopOf(ctx, row))
+		hops = append(hops, hop)
 		jumpID = connectionJumpID(row.Kind, row.OptionsJSON)
 	}
 	route, err := connectionDigest(hops)
@@ -196,12 +236,15 @@ func (s *Store) ConnectionTargetOf(ctx context.Context, row ResolvedAsset) (Conn
 	if err != nil {
 		return ConnectionTarget{}, err
 	}
-	hop := s.connectionHopOf(ctx, row)
+	hop, err := s.connectionHopOf(ctx, row)
+	if err != nil {
+		return ConnectionTarget{}, err
+	}
 	fingerprint, err := connectionDigest(struct {
 		Target connectionHop `json:"target"`
 		Route  string        `json:"route"`
 	}{hop, route})
-	return ConnectionTarget{Fingerprint: fingerprint, Route: route, Hops: hops, CredentialVersion: hop.Credential}, err
+	return ConnectionTarget{Fingerprint: fingerprint, Route: route, Hops: hops, CredentialDigest: hop.Credential}, err
 }
 
 // ConnectionFingerprint is the present fingerprint of a stored asset.
@@ -316,38 +359,48 @@ func (s *Store) ConnectionConfirm(ctx context.Context, assetID, fingerprint stri
 	return s.ConnectionTrustRecord(ctx, ownerID, ConnectionTrustAsset, assetID, fingerprint)
 }
 
+// ConnectionTrustSubject is an asset or a model profile as it is stored now.
+type ConnectionTrustSubject struct {
+	OwnerID     string
+	SubjectID   string
+	Fingerprint string
+	// Former holds the same target in the forms of earlier fingerprint versions; there are none yet.
+	Former []string
+}
+
 // ConnectionTrustTakeOver runs once per kind and fingerprint version. An installation from before the records existed
 // takes over every subject it has, so nothing changes for its user; a new installation has none and starts empty. When
-// only the version changed, the subjects that have a record keep one and the others stay unknown. It has to run before
-// sync or an import can add a subject.
-func (s *Store) ConnectionTrustTakeOver(ctx context.Context, kind string, subjects func(context.Context) ([]ConnectionTrust, error)) error {
+// only the version changed, a record is renewed if its old form still matches the subject; a subject that changed in the
+// meantime, or has no record, goes on waiting for a person. It has to run before sync or an import can add a subject.
+// After an error nothing is written, and the next start tries again.
+func (s *Store) ConnectionTrustTakeOver(ctx context.Context, kind string, subjects func(context.Context) ([]ConnectionTrustSubject, error)) error {
 	key := connectionTrustSettingPrefix + kind
 	version, found, err := s.SettingGet(ctx, key)
 	if err != nil || version == connectionTrustVersion {
 		return err
 	}
-	rows, err := subjects(ctx)
+	present, err := subjects(ctx)
 	if err != nil {
 		return err
 	}
 	table := s.q.ConnectionTrust
-	known := map[[2]string]bool{}
+	recorded := map[[2]string]string{}
 	if found {
 		existing, err := table.WithContext(ctx).Where(table.Kind.Eq(kind)).Find()
 		if err != nil {
 			return dbError(err)
 		}
 		for _, row := range existing {
-			known[[2]string{row.OwnerID, row.SubjectID}] = true
+			recorded[[2]string{row.OwnerID, row.SubjectID}] = row.Fingerprint
 		}
 	}
 	now := ids.NowMS()
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		for _, row := range rows {
-			if found && !known[[2]string{row.OwnerID, row.SubjectID}] {
+		for _, subject := range present {
+			if found && !slices.Contains(subject.Former, recorded[[2]string{subject.OwnerID, subject.SubjectID}]) {
 				continue
 			}
-			row.Kind, row.UpdatedAt = kind, now
+			row := ConnectionTrust{OwnerID: subject.OwnerID, Kind: kind, SubjectID: subject.SubjectID, Fingerprint: subject.Fingerprint, UpdatedAt: now}
 			if err := s.connectionTrustUpsert(ctx, tx, &row); err != nil {
 				return err
 			}
@@ -359,24 +412,28 @@ func (s *Store) ConnectionTrustTakeOver(ctx context.Context, kind string, subjec
 	return nil
 }
 
-// ConnectionTrustAssets lists every live asset of every owner with its present fingerprint, for the take-over.
-func (s *Store) ConnectionTrustAssets(ctx context.Context) ([]ConnectionTrust, error) {
+// ConnectionTrustAssets lists every live asset of every owner with its present fingerprint, for the take-over. One that
+// cannot be described cannot connect either; it is left out, and a person has to repair and connect it.
+func (s *Store) ConnectionTrustAssets(ctx context.Context) ([]ConnectionTrustSubject, error) {
 	assets, err := s.AssetList(ctx, false)
 	if err != nil {
 		return nil, err
 	}
-	rows := make([]ConnectionTrust, 0, len(assets))
+	subjects := make([]ConnectionTrustSubject, 0, len(assets))
 	for _, asset := range assets {
+		var target ConnectionTarget
 		resolved, err := s.ResolveAsset(ctx, asset)
-		if err != nil {
-			// Its groups cannot be resolved, so it cannot connect either; a person has to repair it first.
-			continue
+		if err == nil {
+			target, err = s.ConnectionTargetOf(ctx, resolved)
 		}
-		target, err := s.ConnectionTargetOf(ctx, resolved)
-		if err != nil {
+		if databaseFailed(err) {
 			return nil, err
 		}
-		rows = append(rows, ConnectionTrust{OwnerID: asset.OwnerID, SubjectID: asset.ID, Fingerprint: target.Fingerprint})
+		if err != nil {
+			slog.Warn("an asset was not taken over; connect to it once by hand before unattended work needs it", "asset", asset.ID, "error", err)
+			continue
+		}
+		subjects = append(subjects, ConnectionTrustSubject{OwnerID: asset.OwnerID, SubjectID: asset.ID, Fingerprint: target.Fingerprint})
 	}
-	return rows, nil
+	return subjects, nil
 }

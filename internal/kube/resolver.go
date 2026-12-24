@@ -75,7 +75,7 @@ func (r *StoreResolver) ResolveKubeAsset(ctx context.Context, id string) (Asset,
 			return Asset{}, err
 		}
 		// The kubeconfig names the server: it has to be the one the fingerprint covers.
-		if target.CredentialVersion != 0 && credential.UpdatedAt != target.CredentialVersion {
+		if target.CredentialDigest != "" && store.CredentialDigest(credential) != target.CredentialDigest {
 			return Asset{}, ipc.NewError(ipc.CodeDisconnected, msg.T("The configuration of this cluster is changing. Try again."))
 		}
 		// A credential saved for another purpose (an SSH password or key) must never reach the cluster as a token.
@@ -86,7 +86,7 @@ func (r *StoreResolver) ResolveKubeAsset(ctx context.Context, id string) (Asset,
 		if err != nil {
 			return Asset{}, err
 		}
-		version = append(version, credential.ID, strconv.FormatInt(credential.UpdatedAt, 10))
+		version = append(version, credential.ID, store.CredentialDigest(credential))
 	}
 	asset.Version = strings.Join(version, "/")
 	return asset, nil

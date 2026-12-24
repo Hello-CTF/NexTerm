@@ -3,8 +3,10 @@ package production
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
+	"github.com/Hello-CTF/NexTerm/internal/ai/profiles"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
@@ -70,20 +72,75 @@ func confirmConnectedAsset(ctx context.Context, database *store.Store, asset ses
 	}
 }
 
+// takeOverConnectionTrust never stops the start: without the records, unattended work waits for a person, and the next
+// start tries again.
+func takeOverConnectionTrust(ctx context.Context, database *store.Store, logger *slog.Logger) {
+	if err := database.ConnectionTrustTakeOver(ctx, store.ConnectionTrustAsset, database.ConnectionTrustAssets); err != nil {
+		logger.Error("the hosts in use were not taken over; unattended work leaves them out until a person connects or the next start succeeds", "error", err)
+	}
+	if err := profiles.TakeOverTrust(ctx, database); err != nil {
+		logger.Error("the AI model profiles in use were not taken over; scheduled runs wait until a person uses them or the next start succeeds", "error", err)
+	}
+}
+
+// assetConnectionKnownDTO tells a link to an asset whether to ask first, and what the question has to say.
+type assetConnectionKnownDTO struct {
+	Known bool `json:"known"`
+	// ViaJump and RunsCommand are read for an unknown asset only. They cover the whole way, with what the asset takes
+	// from its group.
+	ViaJump     bool `json:"viaJump"`
+	RunsCommand bool `json:"runsCommand"`
+}
+
+func assetConnectionKnown(ctx context.Context, database *store.Store, assetID string) (assetConnectionKnownDTO, error) {
+	err := database.ConnectionRequireTrustByID(ctx, assetID)
+	if _, unconfirmed := store.ConnectionUnconfirmedOf(err); !unconfirmed {
+		return assetConnectionKnownDTO{Known: err == nil}, err
+	}
+	row, err := database.AssetGetLiveResolved(ctx, assetID)
+	if err != nil {
+		return assetConnectionKnownDTO{}, err
+	}
+	target, err := database.ConnectionTargetOf(ctx, row)
+	if err != nil {
+		return assetConnectionKnownDTO{}, err
+	}
+	result := assetConnectionKnownDTO{ViaJump: target.Route != "", RunsCommand: assetRunsCommand(row)}
+	for _, hop := range target.Hops {
+		result.RunsCommand = result.RunsCommand || assetRunsCommand(hop)
+	}
+	return result, nil
+}
+
+func assetRunsCommand(row store.ResolvedAsset) bool {
+	if row.Kind != session.KindSSH && row.Kind != session.KindDocker {
+		return false
+	}
+	options, err := productionAssetOptionsFromRow(row)
+	return err == nil && strings.TrimSpace(options.ProxyCommand) != ""
+}
+
 type pinnedRouteKey struct{}
+
+func routeChanged(name string) error {
+	return ipc.BadParam(msg.Errorf("The settings of a jump host of \"%s\" have changed since this connection was made; reconnect by hand to use the new settings", name))
+}
 
 // pinRoute reads the jump hosts of a connection once, refuses them when they are not the ones the connection was made
 // for, and hands the same rows to the dial.
 func (c *productionConnector) pinRoute(ctx context.Context, asset session.Asset, jumpAssetID string) (context.Context, error) {
-	if asset.RouteFingerprint == "" {
+	if asset.RouteFingerprint == "" && jumpAssetID == "" {
 		return ctx, nil
+	}
+	if asset.RouteFingerprint == "" || jumpAssetID == "" {
+		return nil, routeChanged(asset.Name)
 	}
 	route, hops, err := c.database.ConnectionRoute(ctx, asset.ID, jumpAssetID)
 	if err != nil {
 		return nil, err
 	}
 	if route != asset.RouteFingerprint {
-		return nil, ipc.BadParam(msg.Errorf("The settings of a jump host of \"%s\" have changed since this connection was made; reconnect by hand to use the new settings", asset.Name))
+		return nil, routeChanged(asset.Name)
 	}
 	return context.WithValue(ctx, pinnedRouteKey{}, hops), nil
 }
@@ -93,6 +150,12 @@ func (c *productionConnector) jumpAsset(ctx context.Context, id string) (store.R
 		if row, found := hops[id]; found {
 			return row, nil
 		}
+		// It could not be used when the route was read. Reading it again gives the reason, not another way in.
+		row, err := c.database.AssetGetResolved(ctx, id)
+		if err == nil && row.DeletedAt == nil {
+			return store.ResolvedAsset{}, routeChanged(row.Name)
+		}
+		return row, err
 	}
 	return c.database.AssetGetResolved(ctx, id)
 }

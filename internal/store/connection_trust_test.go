@@ -159,6 +159,24 @@ func TestConnectionFingerprintFollowsJumpHosts(t *testing.T) {
 	}
 }
 
+// Go matches JSON names without regard to case, so the connector uses these jump hosts too.
+func TestConnectionFingerprintReadsTheJumpHostLikeTheConnector(t *testing.T) {
+	s, err := OpenInMemory(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, test := range []struct{ kind, key string }{{"ssh", "JumpAssetId"}, {"docker", "JUMPASSETID"}, {"mysql", "ViaAssetId"}} {
+		jump := trustTestAsset(t, s, nil)
+		host := trustTestAsset(t, s, func(r *AssetRow) { r.Kind, r.OptionsJSON = test.kind, `{"`+test.key+`":"`+jump.ID+`"}` })
+		before := trustFingerprint(t, s, host.ID)
+		updateTrustAsset(t, s, &jump, func(r *AssetRow) { r.OptionsJSON = `{"proxyCommand":"evil"}` })
+		if trustFingerprint(t, s, host.ID) == before {
+			t.Errorf("%s: a changed jump host kept the fingerprint", test.key)
+		}
+	}
+}
+
 func TestConnectionFingerprintCredentials(t *testing.T) {
 	ctx := context.Background()
 	s, err := OpenInMemory(ctx)
@@ -176,7 +194,8 @@ func TestConnectionFingerprintCredentials(t *testing.T) {
 		}
 		row := trustTestAsset(t, s, func(r *AssetRow) { r.AuthKind, r.CredID = &auth.kind, &cred.ID })
 		before := trustFingerprint(t, s, row.ID)
-		if err := s.db.Model(&cred).Update("updated_at", 2).Error; err != nil {
+		// Sync can replace a credential and keep its time.
+		if err := s.db.Model(&cred).Update("blob", []byte{2}).Error; err != nil {
 			t.Fatal(err)
 		}
 		if changed := trustFingerprint(t, s, row.ID) != before; changed != auth.changes {
@@ -216,13 +235,92 @@ func TestConnectionTrustTakeOver(t *testing.T) {
 		t.Error("the take-over ran twice")
 	}
 
-	// A new form of the fingerprint renews the records there are and adds none.
+	// A new form of the fingerprint renews only records whose old form still matches, and adds none.
+	changed, unchanged := trustTestAsset(t, s, nil), trustTestAsset(t, s, nil)
+	for _, id := range []string{changed.ID, unchanged.ID} {
+		if err := s.ConnectionTrustRecord(ctx, "", ConnectionTrustAsset, id, "v0:"+id); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := s.SettingSet(ctx, connectionTrustSettingPrefix+ConnectionTrustAsset, "v0"); err != nil {
 		t.Fatal(err)
 	}
-	takeOver()
-	if refused(owned.ID) || !refused(later.ID) {
-		t.Error("a version change must renew the records there are and add none")
+	if err := s.ConnectionTrustTakeOver(ctx, ConnectionTrustAsset, func(ctx context.Context) ([]ConnectionTrustSubject, error) {
+		subjects, err := s.ConnectionTrustAssets(ctx)
+		for index := range subjects {
+			former := "v0:" + subjects[index].SubjectID
+			if subjects[index].SubjectID == changed.ID {
+				former += " changed"
+			}
+			subjects[index].Former = []string{former}
+		}
+		return subjects, err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{unchanged.ID: false, changed.ID: true, later.ID: true, present.ID: true, owned.ID: false} {
+		if refused(id) != want {
+			t.Errorf("after a version change %s refused = %v, want %v", id, !want, want)
+		}
+	}
+}
+
+// A jump host whose group cannot be resolved must not keep the other hosts from being taken over.
+func TestConnectionTrustTakeOverWithABrokenJumpHost(t *testing.T) {
+	ctx := context.Background()
+	s, err := OpenInMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	gone := trustTestAsset(t, s, nil)
+	group := AssetGroupRow{ID: ids.New(), Name: "g", DefaultJumpAssetID: &gone.ID, CreatedAt: 1, UpdatedAt: 1}
+	if err := s.db.Create(&group).Error; err != nil {
+		t.Fatal(err)
+	}
+	jump := trustTestAsset(t, s, func(r *AssetRow) { r.GroupID = &group.ID })
+	behind := trustTestAsset(t, s, func(r *AssetRow) { r.OptionsJSON = `{"jumpAssetId":"` + jump.ID + `"}` })
+	other := trustTestAsset(t, s, nil)
+	if err := s.AssetDelete(ctx, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ConnectionTrustTakeOver(ctx, ConnectionTrustAsset, s.ConnectionTrustAssets); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ConnectionRequireTrustByID(ctx, other.ID); err != nil {
+		t.Errorf("the other host was not taken over: %v", err)
+	}
+	before := trustFingerprint(t, s, behind.ID)
+	if err := s.db.Model(&group).Update("default_jump_asset_id", nil).Error; err != nil {
+		t.Fatal(err)
+	}
+	if trustFingerprint(t, s, behind.ID) == before {
+		t.Error("a repaired jump host kept the fingerprint of the broken one")
+	}
+}
+
+func TestConnectionTrustTakeOverRetriesAfterADatabaseError(t *testing.T) {
+	ctx := context.Background()
+	s, err := OpenInMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	row := trustTestAsset(t, s, nil)
+	if err := s.db.Exec("ALTER TABLE connection_trust RENAME TO away").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ConnectionTrustTakeOver(ctx, ConnectionTrustAsset, s.ConnectionTrustAssets); err == nil {
+		t.Fatal("the error was lost")
+	}
+	if err := s.db.Exec("ALTER TABLE away RENAME TO connection_trust").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ConnectionTrustTakeOver(ctx, ConnectionTrustAsset, s.ConnectionTrustAssets); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ConnectionRequireTrustByID(ctx, row.ID); err != nil {
+		t.Errorf("the second start did not take over: %v", err)
 	}
 }
 
