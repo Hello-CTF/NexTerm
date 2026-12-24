@@ -341,12 +341,27 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 			if !onDevice {
 				device, onDevice = known.deviceVersion(object)
 			}
-			// A list that syncs as a whole: the newer one wins there, so the entry goes into that one.
-			newerList := onDevice && inAccount && workspaceOrderedList(preferenceOf(object.Payload).Key) &&
+			// A list that syncs as a whole: the newer one wins there. When that is the one of this device, both are joined.
+			newerList := onDevice && inAccount && !current.unreadable && !current.unknown && !current.retired &&
+				workspaceOrderedList(preferenceOf(object.Payload).Key) &&
 				localRevision(device.kind, device.plaintext) > localRevision(current.kind, current.plaintext)
+			clash, joinedEntry := false, false
+			if newerList && current.kind == device.kind {
+				joined, different, ok := joinOrderedLists(current.plaintext, device.plaintext, now)
+				if clash = !ok || different && !useServer; !clash {
+					if _, listed := entryVersion(object.Payload, current.plaintext); !listed {
+						_, joinedEntry = entryVersion(object.Payload, joined)
+					}
+					current.plaintext, newerList, onDevice = joined, false, false
+					if different && !addsQuickCommand(object) {
+						replaced++
+					}
+				}
+			}
 			plan, differs := planTransfer(object, current, inAccount, useServer, now)
-			version, fromDevice := current, !inAccount && onDevice
-			if unchanged := inAccount && !differs && bytes.Equal(plan.plaintext, stored); !unchanged && onDevice && (!differs || newerList) {
+			differs = differs || clash
+			version, fromDevice := current, !inAccount && onDevice || joinedEntry || clash
+			if unchanged := inAccount && !differs && bytes.Equal(plan.plaintext, stored); !unchanged && !clash && onDevice && (!differs || newerList) {
 				// The account does not decide this, so the version of the device has to.
 				onlyDevice, other := planTransfer(object, device, true, useServer, now)
 				switch {

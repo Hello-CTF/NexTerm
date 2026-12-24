@@ -55,6 +55,8 @@ func workspacePartial(kind string) []string {
 	switch kind {
 	case "known_hosts":
 		return []string{msg.T("The full public keys. The fingerprints are transferred.")}
+	case "snippets":
+		return []string{msg.T("The description of a snippet without steps")}
 	case "ai_profiles":
 		return []string{msg.T("Which model profile is the active one")}
 	case "scheduled_jobs":
@@ -204,13 +206,12 @@ func workspaceSourceOf(ctx context.Context, view *store.Store, item *workspaceIt
 			return source, err
 		}
 		if row.Steps != "" || row.Description != "" {
-			// Steps that cannot be read are reported; a snippet without steps of its own has no second object.
+			// Steps that cannot be read are reported. A snippet without steps of its own has no second object, and so no place
+			// for its description, see workspacePartial.
 			if _, exists, err := snippetStepsObjectFromRow(*row); err != nil {
 				source.unavailable = workspaceDamaged
 			} else if exists {
 				add(KindSnippetSteps, store.SnippetStepsObjectID(item.id), workspaceDamaged)
-			} else if row.Description != "" {
-				source.unavailable = workspaceUnsupported
 			}
 		}
 	case "forwards":

@@ -195,7 +195,7 @@ const (
 	// E2EEWorkspaceActs: it can run something, lowers a check, works at once, has the name of another entry, or holds
 	// something that this version does not know.
 	E2EEWorkspaceActs E2EEWorkspaceLevel = "acts"
-	// E2EEWorkspaceTarget: an address together with a credential.
+	// E2EEWorkspaceTarget: an address together with a credential, or a remote desktop that shares the clipboard.
 	E2EEWorkspaceTarget E2EEWorkspaceLevel = "target"
 )
 
@@ -211,7 +211,9 @@ type E2EEWorkspaceReviewField struct {
 	Secret bool `json:"secret,omitempty"`
 	// Acts marks the values that are the reason for the level acts.
 	Acts bool `json:"acts,omitempty"`
-	// InTransfer: the entry that the value names comes from the server as well and was not trusted before.
+	// InTransfer: the entry that the value names comes from the server as well and was not trusted before. This covers one
+	// call: an entry that an earlier call copied is in the account and is not marked any more, so the interface keeps the
+	// marks of earlier answers.
 	InTransfer bool `json:"inTransfer,omitempty"`
 	// Missing: the value names an entry that neither the account nor this device nor the transfer has. Text is its id.
 	Missing bool `json:"missing,omitempty"`

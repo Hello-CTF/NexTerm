@@ -2443,6 +2443,7 @@
   "The operator of this server does not allow turning on end-to-end encryption.": "L'exploitant de ce serveur n'autorise pas l'activation du chiffrement de bout en bout.",
   "The options cannot be empty": "Les options ne peuvent pas être vides",
   "The optionsJson of asset %s is not valid JSON and was treated as empty": "optionsJson de la ressource %s n'est pas du JSON valide ; traité comme vide",
+  "The description of a snippet without steps": "La description d'un extrait sans étapes",
   "The order of the rules": "L'ordre des règles",
   "The original file was backed up as .nexterm-bak": "Le fichier d'origine a été sauvegardé sous .nexterm-bak",
   "The original file was not backed up (backup before overwrite is not enabled for the asset)": "Le fichier d'origine n'a pas été sauvegardé (la sauvegarde avant écrasement n'est pas activée pour la ressource)",

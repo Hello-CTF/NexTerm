@@ -16,6 +16,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/dbtest"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"gorm.io/gorm"
@@ -269,7 +270,8 @@ func (f *workspaceFixture) seed(t *testing.T, owner string) {
 		}
 	}
 	f.files.kept[owner] = map[string]string{ids.New(): "content of " + owner}
-	f.files.others[owner] = map[string][2]int64{"blobs": {1, 10}, "inventory-ssh-watches.json": {1, 5}}
+	f.files.others[owner] = map[string][2]int64{"blobs": {1, 10}, "inventory-ssh-watches.json": {1, 5},
+		platform.HostKeyDir: {1, 7}, E2EEWorkspaceUnassigned: {1, 0}}
 }
 
 func workspaceKindOfTable(table string) *workspaceKind {

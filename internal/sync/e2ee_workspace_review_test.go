@@ -124,7 +124,7 @@ func TestE2EEWorkspaceCommandsNeedConsent(t *testing.T) {
 	if moved := w.page(t, both, other); len(moved.copied) != 1 || moved.replaced != 1 {
 		t.Fatalf("both decisions = %+v", moved)
 	}
-	if moved := w.page(t, nil, namedHostItem(ids.New(), "another", `{"proxyCommand":"","forwardAgent":false,"env":{},"port":22,"encoding":"utf-8","inventory":{"source":"s","key":"k"}}`)); len(moved.copied) != 1 {
+	if moved := w.page(t, nil, namedHostItem(ids.New(), "another", `{"proxyCommand":"","forwardAgent":false,"env":{},"encoding":"utf-8","inventory":{"source":"s","key":"k"}}`)); len(moved.copied) != 1 {
 		t.Fatalf("harmless options = %+v", moved)
 	}
 }
@@ -281,13 +281,15 @@ func TestE2EEWorkspaceProfilesWaitForAChoice(t *testing.T) {
 // profile that arrives is still used at once.
 func TestReceivedProfilesOnlyWaitInEncryptedAccounts(t *testing.T) {
 	ctx := context.Background()
+	address, key := "https://a.example/v1", ""
+	var proxy *string
 	profile := func(id string, at int64) []byte {
-		return must(marshalObject(aiProfileObject{ID: id, Name: id, BaseURL: "https://a.example/v1", Model: "m", ContextWindow: 8000, Stream: true, UpdatedAt: at}))
+		return must(marshalObject(aiProfileObject{ID: id, Name: id, BaseURL: address, APIKey: key, Proxy: proxy, Model: "m", ContextWindow: 8000, Stream: true, UpdatedAt: at}))
 	}
 	speech := func(id string, at int64) []byte {
-		payload := voice.Profile{Name: "s", Provider: voice.ProviderOpenAI, BaseURL: "https://a.example/v1", Model: "whisper-1", UpdatedAt: at}.Normalized()
+		payload := voice.Profile{Name: "s", Provider: voice.ProviderOpenAI, BaseURL: address, Model: "whisper-1", UpdatedAt: at}.Normalized()
 		payload.ID = id
-		return must(marshalObject(voiceProfilePayload(payload, "")))
+		return must(marshalObject(voiceProfilePayload(payload, key)))
 	}
 	device := newWorkspaceWorld(t).app.testDevice
 	encrypted := context.WithValue(ctx, receivesEncryptedKey{}, true)
@@ -321,8 +323,44 @@ func TestReceivedProfilesOnlyWaitInEncryptedAccounts(t *testing.T) {
 	// A later edit from another device does not make an own profile a received one.
 	apply(encrypted, first, KindAIProfile, profile(first, 6))
 	apply(encrypted, voiceFirst, KindVoiceProfile, speech(voiceFirst, 6))
+	key = "rotated"
+	apply(encrypted, first, KindAIProfile, profile(first, 7))
+	apply(encrypted, voiceFirst, KindVoiceProfile, speech(voiceFirst, 7))
 	if active() != first {
 		t.Fatal("the active profile changed")
+	}
+	// In an ordinary account another address changes nothing about the choice. In an encrypted one it ends it.
+	address = "https://b.example/v1"
+	apply(ctx, first, KindAIProfile, profile(first, 8))
+	apply(ctx, voiceFirst, KindVoiceProfile, speech(voiceFirst, 8))
+	if active() != first {
+		t.Fatal("an ordinary account lost its active profile")
+	}
+	other := "socks5://elsewhere.example:1080"
+	for at, change := range []func(){func() { address = "https://c.example/v1" }, func() { proxy = &other }} {
+		change()
+		apply(encrypted, first, KindAIProfile, profile(first, int64(9+at)))
+		models := must(profiles.NewManager(ctx, device.db, profiles.WithShared(true)))
+		for _, id := range []string{"", first} { // also a job that names it
+			if _, err := models.ClientFor(ctx, id); !errors.Is(err, profiles.ErrNoActiveProfile) {
+				t.Fatalf("change %d, the model %q is still used: %v", at, id, err)
+			}
+		}
+		if _, err := models.TestClient(ctx, first); err != nil {
+			t.Fatal(err)
+		}
+		must(models.Activate(ctx, first))
+	}
+	apply(encrypted, voiceFirst, KindVoiceProfile, speech(voiceFirst, 9))
+	settings := voiceStore(device)
+	config := must(settings.Load(ctx, ""))
+	if profile, found := config.DefaultProfile(); found {
+		t.Fatalf("speech goes to %s", profile.BaseURL)
+	}
+	// Choosing it again is enough.
+	config.Device.DefaultProfileID = voiceFirst
+	if config = must(settings.SaveOptions(ctx, "", config.Preferences, config.Device)); config.Resolve(voice.SceneDefault).BaseURL != address {
+		t.Fatalf("chosen = %+v", config)
 	}
 }
 

@@ -2443,6 +2443,7 @@
   "The operator of this server does not allow turning on end-to-end encryption.": "このサーバーの運用者は、エンドツーエンド暗号化を有効にすることを許可していません。",
   "The options cannot be empty": "オプションを空にすることはできません",
   "The optionsJson of asset %s is not valid JSON and was treated as empty": "アセット %s の optionsJson が有効な JSON ではないため、空として処理しました",
+  "The description of a snippet without steps": "手順のないスニペットの説明",
   "The order of the rules": "ルールの順序",
   "The original file was backed up as .nexterm-bak": "元のファイルを .nexterm-bak としてバックアップしました",
   "The original file was not backed up (backup before overwrite is not enabled for the asset)": "元のファイルはバックアップされていません（アセットで上書き前のバックアップが有効になっていません）",

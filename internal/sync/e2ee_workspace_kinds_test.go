@@ -44,12 +44,12 @@ func TestE2EEWorkspaceFates(t *testing.T) {
 		E2EEWorkspaceTransfer: "hosts groups credentials snippets forwards recognition_rules known_hosts ai_profiles voice_profiles ai_skills ai_memory scheduled_jobs preferences",
 		E2EEWorkspaceExport:   "conversations recordings command_history batch_history target_lists kept_files",
 		E2EEWorkspaceLost:     "web_layout ai_watches ai_runs",
-		E2EEWorkspaceKeep: "account devices device_monitoring audit_log shared_recordings access_links encrypted_sync " +
-			"ai_permissions ai_switches ai_privacy_settings voice_device_settings ai_memory_settings ai_action_records ai_action_results ai_checkpoints ai_waiting_runs " +
-			"ai_evidence_keys ai_evidence_checksums old_recordings old_settings sync_positions deletion_records inventory_watches unfinished_uploads unfinished_transfers",
+		E2EEWorkspaceKeep: "unassigned_files account devices device_monitoring audit_log shared_recordings access_links encrypted_sync " +
+			"ai_permissions ai_switches ai_run_settings ai_privacy_settings voice_device_settings ai_memory_settings ai_action_records ai_action_results ai_checkpoints ai_waiting_runs " +
+			"ai_evidence_keys ai_evidence_checksums old_recordings old_settings sync_positions deletion_records inventory_watches known_hosts_copy unfinished_uploads unfinished_transfers",
 	}
-	undecided := "ai_permissions ai_switches ai_privacy_settings voice_device_settings ai_memory_settings ai_action_records ai_action_results ai_checkpoints ai_waiting_runs " +
-		"ai_evidence_keys ai_evidence_checksums old_recordings old_settings sync_positions deletion_records inventory_watches unfinished_uploads unfinished_transfers"
+	undecided := "ai_permissions ai_switches ai_run_settings ai_privacy_settings voice_device_settings ai_memory_settings ai_action_records ai_action_results ai_checkpoints ai_waiting_runs " +
+		"ai_evidence_keys ai_evidence_checksums old_recordings old_settings sync_positions deletion_records inventory_watches known_hosts_copy unfinished_uploads unfinished_transfers"
 	total := 0
 	for fate, names := range want {
 		for _, name := range strings.Fields(names) {
