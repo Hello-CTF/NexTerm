@@ -19,13 +19,13 @@ export type ProductionChallengeHandler = (
   retry: (environmentNames: string[]) => void,
 ) => void;
 
-export function YamlModal({ title, onClose, children, footer }: { title: string; onClose: (() => void) | null; children: ReactNode; footer: ReactNode }) {
+export function YamlModal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
   return createPortal(
     <Modal className="nx-modal-lg flex h-[80vh] flex-col" aria-label={title} closeOnBackdrop={false} onClose={onClose}>
       <div className="nx-modal-header">
         <span className="truncate">{title}</span>
         <div className="nx-spacer" />
-        <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} disabled={!onClose} onClick={onClose ?? undefined}>
+        <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} onClick={onClose}>
           ×
         </button>
       </div>

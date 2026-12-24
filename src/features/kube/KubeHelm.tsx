@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { kubeApi, type HelmPlanObject, type HelmRelease, type HelmUninstallResult } from "../../ipc/kubeApi";
 import { useUi } from "../../app/store";
 import { describeError } from "../../ui/errorText";
+import { joinNames } from "../../ui/listText";
 import { t, translateMessage } from "../../i18n";
 import { getKubeChallenge, kubeConfirmation } from "./kubeModel";
 import { KubeHelmRelease } from "./KubeHelmRelease";
@@ -146,6 +147,15 @@ export function HelmUninstallDialog({
     refetchOnWindowFocus: false,
     gcTime: 0,
   });
+  const queryClient = useQueryClient();
+  // An uninstall outlives a dialog that is closed meanwhile; its outcome is a toast then.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<HelmUninstallResult | null>(null);
@@ -162,12 +172,22 @@ export function HelmUninstallDialog({
       .then((outcome) => {
         if (outcome.storageDeleted && (outcome.notOwned ?? []).length === 0) {
           pushToast("success", t("Uninstalled {name}", { name: release.name }));
-          onUninstalled();
+          if (open.current) onUninstalled();
           return;
         }
-        setResult(outcome);
+        if (open.current) {
+          setResult(outcome);
+          return;
+        }
+        // A failed object comes as "Kind namespace/name: reason".
+        const left = [...(outcome.failed ?? []).map((item) => item.split(": ")[0]!), ...(outcome.notOwned ?? [])];
+        pushToast("error", t("The uninstall of {name} did not delete everything. Left: {objects}", { name: release.name, objects: joinNames(left) }), undefined, { persistent: true });
       })
       .catch((cause) => {
+        if (!open.current) {
+          pushToast("error", t("Uninstalling {name} failed: {error}", { name: release.name, error: describeError(cause) }), undefined, { persistent: true });
+          return;
+        }
         const challenge = getKubeChallenge(cause);
         if (challenge) {
           onProductionChallenge(challenge, summary, (names) => attempt(digest, kubeConfirmation(challenge, names)));
@@ -175,7 +195,10 @@ export function HelmUninstallDialog({
         }
         setError(describeError(cause));
       })
-      .finally(() => setRunning(false));
+      .finally(() => {
+        setRunning(false);
+        if (!open.current) void queryClient.invalidateQueries({ queryKey: ["kube-helm-releases", assetId] });
+      });
   };
 
   const list = (items: string[], testId: string) => (
@@ -186,15 +209,15 @@ export function HelmUninstallDialog({
     </ol>
   );
 
-  // A running uninstall keeps the dialog, which shows what failed; a release that is gone leaves the list every way.
-  const close = running ? null : result?.storageDeleted ? onUninstalled : onClose;
+  // A release that is gone leaves the list whichever way the dialog closes.
+  const close = result?.storageDeleted ? onUninstalled : onClose;
   return (
     <YamlModal
       title={t("Uninstall {name}", { name: release.name })}
       onClose={close}
       footer={
         <>
-          <button type="button" className="nx-btn nx-btn-ghost" disabled={!close} onClick={close ?? undefined}>{result ? t("Close") : t("Cancel")}</button>
+          <button type="button" className="nx-btn nx-btn-ghost" onClick={close}>{result || running ? t("Close") : t("Cancel")}</button>
           <button
             type="button"
             className="nx-btn nx-btn-danger"
@@ -248,7 +271,7 @@ export function HelmUninstallDialog({
             )}
           </>
         )}
-        {running && <div role="status" className="text-neutral-400">{t("The uninstall is running; the dialog stays open until its result is known.")}</div>}
+        {running && <div role="status" className="text-neutral-400">{t("The uninstall is running. It goes on when you close this dialog, and a notification then shows the result.")}</div>}
         {error && <div className="text-red-300">{error}</div>}
         {result && (
           <div className="space-y-1" data-testid="kube-helm-result">
