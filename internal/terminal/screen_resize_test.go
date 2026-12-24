@@ -122,3 +122,11 @@ func TestResizeResetsTheScrollRegion(t *testing.T) {
 		t.Fatalf("history ends with %q, want line-0", got)
 	}
 }
+
+func TestResizeToTheSameSizeKeepsTheScrollRegion(t *testing.T) {
+	s := newScreen(20, 4, 100)
+	s.write([]byte("\x1b[4;1Hstatus\x1b[1;3r"))
+	s.resize(20, 4)
+	s.write([]byte(resizeTestLines(5)))
+	requireScreen(t, s, 2, "line-2", "line-3", "line-4", "status")
+}
