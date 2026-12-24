@@ -663,3 +663,19 @@ func TestRemovedHostModeNeverLoosensAnotherDevice(t *testing.T) {
 		}
 	}
 }
+
+// Data of an older version has no time for the mode of a host. Sync dates it by the row, so its removal follows that.
+func TestRemovedHostModeWithoutATimeFollowsItsRow(t *testing.T) {
+	ctx := context.Background()
+	w := newSwitchWorld(t)
+	desk := w.newcomer(t)
+	enableAllKinds(t, desk, w.account.userID)
+	ahead := time.Now().Add(5 * time.Minute).UnixMilli()
+	putPreferenceSetting(t, desk.testDevice, guard.DevicePermissionSettingKeyForUser(ctx), `{"host":"read_only"}`, ahead)
+	if err := must(guard.NewManager(ctx, desk.db)).SetDeviceMode(ctx, "host", ""); err != nil {
+		t.Fatal(err)
+	}
+	if deleted := must(desk.db.SyncTombstoneTime(ctx, aiGrantModePrefix+"host")); deleted <= ahead {
+		t.Fatalf("the removal is dated %d, the mode %d", deleted, ahead)
+	}
+}

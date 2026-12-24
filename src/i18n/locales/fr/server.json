@@ -1676,7 +1676,7 @@
   "The AI model profile does not exist; it may have been deleted. Check Settings": "Le profil de modèle IA n'existe pas, il a peut-être été supprimé ; vérifiez les paramètres",
   "The AI model profile has no usable API key; check the profile's key settings": "Le profil de modèle IA n'a pas de clé API utilisable ; vérifiez la configuration de la clé du profil",
   "The AI model profile is unavailable, so its key cannot be reused": "Profil de modèle IA indisponible, sa clé ne peut pas être réutilisée",
-  "The AI permission mode of host %s was removed on another device. This device keeps it, because its general mode allows more. Remove it here if the general mode should apply": "Le mode de permissions IA de l’hôte %s a été supprimé sur un autre appareil. Cet appareil le conserve, car son mode général autorise davantage. Supprimez-le ici si le mode général doit s’appliquer",
+  "The AI permission mode of host %s was removed on another device. This device keeps it, because its general mode allows more. Remove it here if the general mode should apply": "Le mode de permissions IA de l'hôte %s a été supprimé sur un autre appareil. Cet appareil le conserve, car son mode général autorise davantage. Supprimez-le ici si le mode général doit s'appliquer",
   "The AI privacy model precision is invalid": "Précision du modèle de confidentialité IA invalide",
   "The AI privacy model version is invalid": "Version du modèle de confidentialité IA invalide",
   "The AI reply contains no rule": "La réponse de l'IA ne contient aucune règle",
