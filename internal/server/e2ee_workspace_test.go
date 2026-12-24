@@ -75,7 +75,7 @@ func TestWorkspaceFilesAreThoseOfTheAccount(t *testing.T) {
 		t.Fatalf("kept = %+v", found)
 	}
 	others := need(files.Others(alice))
-	if want := map[string][2]int64{"blobs": {1, 5}, "inventory-ssh-watches.json": {2, 0}, "later": {1, 0}, platform.HostKeyDir: {1, 4},
+	if want := map[string][2]int64{"blobs": {1, 5}, "inventory-ssh-watches.json": {2, 0}, "later": {1, 0},
 		syncservice.E2EEWorkspaceUnassigned: {4, 0}}; !maps.Equal(others, want) {
 		t.Fatalf("others = %v, want %v", others, want)
 	}
@@ -89,6 +89,20 @@ func TestWorkspaceFilesAreThoseOfTheAccount(t *testing.T) {
 	}
 	if err := files.RemoveKept("", nobodys); err == nil {
 		t.Fatal("a file without an owner was removed")
+	}
+	if keys := need(files.HostKeys(alice)); string(keys) != "keys" || need(files.HostKeys(ids.New())) != nil {
+		t.Fatalf("host keys = %q", keys)
+	}
+	for _, step := range []struct {
+		content string
+		left    int
+	}{{"changed meanwhile", 2}, {"keys", 1}} {
+		if err := files.RemoveHostKeys(alice, []byte(step.content)); err != nil {
+			t.Fatal(err)
+		}
+		if left := need(os.ReadDir(filepath.Join(data, platform.HostKeyDir))); len(left) != step.left {
+			t.Fatalf("%d files are left, want %d", len(left), step.left)
+		}
 	}
 	before := found[mine].Content
 	later := time.Now().Add(time.Hour)

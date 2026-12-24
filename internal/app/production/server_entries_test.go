@@ -1,10 +1,12 @@
 package production
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/transport/ssh"
@@ -27,6 +29,21 @@ func TestServerDataEntriesAreKnown(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, platform.HostKeyDir, platform.HostKeyFile("alice"))); err != nil {
 		t.Error(err)
+	}
+	// A connection that is still being made when the account is encrypted brings neither the file nor the row back.
+	if err := os.Remove(filepath.Join(dir, platform.HostKeyDir, platform.HostKeyFile("alice"))); err != nil {
+		t.Fatal(err)
+	}
+	setEncrypted(t, production.Services.Store, "alice", "active")
+	key.Host = "late"
+	if err := production.Services.hostKeys.PutHostKey(ipc.WithUserID(t.Context(), "alice"), key, true); !errors.Is(err, account.ErrE2EEServerClosed) {
+		t.Errorf("a late key = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, platform.HostKeyDir, platform.HostKeyFile("alice"))); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the file is back: %v", err)
+	}
+	if rows, err := production.Services.Store.KnownHostList(ipc.WithUserID(t.Context(), "alice")); err != nil || len(rows) != 1 {
+		t.Errorf("rows = %v, %v", rows, err)
 	}
 	if err := production.Shutdown(t.Context()); err != nil {
 		t.Fatal(err)

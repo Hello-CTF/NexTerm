@@ -16,7 +16,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/dbtest"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"gorm.io/gorm"
@@ -29,6 +28,25 @@ type fakeWorkspaceFiles struct {
 	mu     stdsync.Mutex
 	kept   map[string]map[string]string
 	others map[string]map[string][2]int64
+	keys   map[string]string
+}
+
+func (f *fakeWorkspaceFiles) HostKeys(userID string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if content, ok := f.keys[userID]; ok {
+		return []byte(content), nil
+	}
+	return nil, nil
+}
+
+func (f *fakeWorkspaceFiles) RemoveHostKeys(userID string, content []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.keys[userID] == string(content) {
+		delete(f.keys, userID)
+	}
+	return nil
 }
 
 type nopSeekCloser struct{ io.ReadSeeker }
@@ -182,7 +200,7 @@ func newWorkspaceFixture(t *testing.T) *workspaceFixture {
 	db := dbtest.NewFixture(t).OpenStore(t)
 	accounts := account.New(db.GORM())
 	f := &workspaceFixture{db: db, seeder: &workspaceSeeder{db: db.GORM(), parent: map[string]map[string]string{}},
-		files: &fakeWorkspaceFiles{kept: map[string]map[string]string{}, others: map[string]map[string][2]int64{}}}
+		files: &fakeWorkspaceFiles{kept: map[string]map[string]string{}, others: map[string]map[string][2]int64{}, keys: map[string]string{}}}
 	f.userID = must(accounts.CreateUser(ctx, "alice", "", e2eeTestPassword)).ID
 	f.other = must(accounts.CreateUser(ctx, "bob", "", e2eeTestPassword)).ID
 	if err := db.GORM().Exec("UPDATE app_user SET must_change_password = ?", false).Error; err != nil {
@@ -271,7 +289,7 @@ func (f *workspaceFixture) seed(t *testing.T, owner string) {
 	}
 	f.files.kept[owner] = map[string]string{ids.New(): "content of " + owner}
 	f.files.others[owner] = map[string][2]int64{"blobs": {1, 10}, "inventory-ssh-watches.json": {1, 5},
-		platform.HostKeyDir: {1, 7}, E2EEWorkspaceUnassigned: {1, 0}}
+		E2EEWorkspaceUnassigned: {1, 0}}
 }
 
 func workspaceKindOfTable(table string) *workspaceKind {
@@ -383,7 +401,7 @@ func TestDatabaseE2EEWorkspaceDeletion(t *testing.T) {
 		entries[entry.Kind] = entry
 	}
 	for _, kind := range workspaceKinds {
-		if entries[kind.name].Items == 0 && !slices.Contains([]string{"unfinished_transfers"}, kind.name) {
+		if entries[kind.name].Items == 0 && !slices.Contains([]string{"unfinished_transfers", "known_hosts_copy"}, kind.name) {
 			t.Errorf("the inventory does not name %s", kind.name)
 		}
 	}
@@ -897,5 +915,76 @@ func TestDatabaseE2EEWorkspaceLeavesOtherAccounts(t *testing.T) {
 	f.db.GORM().Table("snippet").Where("id = ?", foreign).Count(&left)
 	if !errors.Is(err, errWorkspaceHeld) || left != 1 {
 		t.Fatalf("err = %v, %d left", err, left)
+	}
+}
+
+// The server keeps the known hosts a second time in a file. It goes with the rows, and only when they explain all of it.
+func TestDatabaseE2EEWorkspaceHostKeyCopy(t *testing.T) {
+	ctx := context.Background()
+	entry := func(row store.KnownHostRow) string {
+		return fmt.Sprintf(`{"host":%q,"port":%d,"keyType":%q,"fingerprint":%q,"key":"eA=="}`, row.Host, row.Port, row.KeyType, row.Fingerprint)
+	}
+	file := func(entries ...string) string { return `{"version":1,"keys":[` + strings.Join(entries, ",") + `]}` }
+	strange := entry(store.KnownHostRow{Host: "elsewhere", Port: 22, KeyType: "ssh-ed25519", Fingerprint: "SHA256:x"})
+	for name, test := range map[string]struct {
+		content func(own string) string
+		// before is run after the confirmation.
+		before func(f *workspaceFixture)
+		listed int64 // before the deletion
+		gone   bool
+	}{
+		"only known hosts":   {content: func(own string) string { return file(own) }, gone: true},
+		"another entry":      {content: func(own string) string { return file(own, strange) }, listed: 1},
+		"not readable":       {content: func(string) string { return `{"version":2}` }, listed: 1},
+		"more than is known": {content: func(own string) string { return strings.Replace(file(own), `"version"`, `"note":"x","version"`, 1) }, listed: 1},
+		"a changed row": {content: func(own string) string { return file(own) }, before: func(f *workspaceFixture) {
+			f.db.GORM().Table("known_host").Where("owner_id = ?", f.userID).Update("added_at", 12345)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newWorkspaceFixture(t)
+			var rows []store.KnownHostRow
+			if err := f.db.GORM().Where("owner_id = ?", f.userID).Find(&rows).Error; err != nil || len(rows) != 1 {
+				t.Fatalf("rows = %v, %v", rows, err)
+			}
+			f.files.keys[f.userID], f.files.keys[f.other] = test.content(entry(rows[0])), "of the other account"
+			listed := func() (count int64) {
+				for _, item := range f.view(t).entries {
+					if item.Kind == "known_hosts_copy" {
+						count = item.Items
+					}
+				}
+				return count
+			}
+			if got := listed(); got != test.listed {
+				t.Fatalf("%d entries are listed, want %d", got, test.listed)
+			}
+			f.begin(t)
+			if test.before != nil {
+				test.before(f)
+			}
+			if _, err := f.store.remove(ctx, f.userID); err != nil {
+				t.Fatal(err)
+			}
+			if _, there := f.files.keys[f.userID]; there == test.gone {
+				t.Fatalf("the copy is there: %v", there)
+			}
+			if test.listed > 0 && listed() == 0 {
+				t.Fatal("the copy that stays is not listed")
+			}
+			if f.files.keys[f.other] == "" {
+				t.Fatal("the copy of the other account is gone")
+			}
+		})
+	}
+	// A deletion that is not confirmed any more takes nothing.
+	f := newWorkspaceFixture(t)
+	f.files.keys[f.userID] = file()
+	f.begin(t)
+	if err := f.db.GORM().Model(&store.UserE2EE{}).Where("user_id = ?", f.userID).Update("mode", string(account.E2EEDisabling)).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.remove(ctx, f.userID); !errors.Is(err, errWorkspaceHalted) || f.files.keys[f.userID] == "" {
+		t.Fatalf("remove = %v, copy = %q", err, f.files.keys[f.userID])
 	}
 }
