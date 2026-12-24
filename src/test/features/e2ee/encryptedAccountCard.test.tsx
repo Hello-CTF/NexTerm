@@ -191,6 +191,22 @@ describe("a change that only a background round learns of", () => {
     expect(dialog()!.textContent).toContain("The account is not end-to-end encrypted now.");
   });
 
+  it.each([
+    ["Replace the account key…", { loggedIn: false }, "no longer signed in to the account"],
+    ["Approve a new device…", { loggedIn: false }, "no longer signed in to the account"],
+    ["Replace the account key…", {}, "The account is not end-to-end encrypted now."],
+  ])("keeps the window of \"%s\" to say why it ended (%o)", async (button, more, reason) => {
+    await mountCard("active");
+    await press(button);
+    await round("", more);
+    expect(dialog()!.textContent).toContain(reason);
+    expect(footer()).toEqual(["Close"]);
+    await press("Close");
+    expect(dialog()).toBeNull();
+    // The card stayed only behind the window.
+    expect(document.querySelector("[data-encryption=active]")).toBeNull();
+  });
+
   it("cancels the approval of a window that is closed after the change", async () => {
     mocks.api.pairShow.mockResolvedValue({ pairing: flow(), qrText: "qr" });
     await mountCard("active");

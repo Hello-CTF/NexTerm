@@ -120,6 +120,11 @@ function AccountEncryption({ status, latest, signedOut, version, reload }: { sta
   const [refused, setRefused] = useState("");
   // The reason of the server is up to a minute old, so "Check again" shows the button until a check says otherwise.
   const [recheck, setRecheck] = useState(false);
+  // A window of the encrypted card stays open to tell why it cannot go on, so the card behind it stays as well.
+  const [open, setOpen] = useState<Open | null>(null);
+  const [last, setLast] = useState(status);
+  if (status && status !== last) setLast(status);
+  const shown = status ?? (open ? last : null);
   const account = (status ?? latest)?.username ?? "";
   const close = () => {
     setChange(null);
@@ -128,9 +133,13 @@ function AccountEncryption({ status, latest, signedOut, version, reload }: { sta
   const works = change?.kind === "enable" ? ["", "switching", "active"] : change?.kind === "decide" ? DECIDED_IN[change.decision] : APPROVED;
   return (
     <>
-      {status ? (
+      {shown ? (
         <EncryptedAccount
-          status={status}
+          status={shown}
+          now={status?.encryption}
+          signedOut={signedOut}
+          open={open}
+          setOpen={setOpen}
           version={version}
           reload={reload}
           changing={change !== null}
@@ -253,8 +262,13 @@ export function BrowserEncryptionNote() {
 /** By account, for as long as the app runs: the backend has forgotten them, and the settings may be closed in between. */
 const leftoverDevices = new Map<string, readonly string[]>();
 
-function EncryptedAccount({ status, version, reload, changing, unfinished: known, onChange }: {
+function EncryptedAccount({ status, now, signedOut, open, setOpen, version, reload, changing, unfinished: known, onChange }: {
   status: SyncStatus;
+  /** The state of the account now. `status` is the last known one while a window outlives the encrypted account. */
+  now: string | undefined;
+  signedOut: boolean;
+  open: Open | null;
+  setOpen: (open: Open | null) => void;
   version: number;
   reload: () => void;
   /** A window about the whole account is open. */
@@ -269,7 +283,6 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
   // The request of this device took effect, and its copy was not read back yet.
   const unchecked = status.encryption === "disabled" && !!known?.unconfirmed && known.disable;
   const state = unchecked ? uncheckedStateText() : disabling && known.unconfirmed ? unknownStateText() : encryptionStateText(status.encryption ?? "");
-  const [open, setOpen] = useState<Open | null>(null);
   const [unfinished, setUnfinished] = useState<{ approver: boolean } | null>(null);
   // Devices that earlier attempts with the typed key may have added, until the user has shut them out.
   const userId = status.userId ?? "";
@@ -378,7 +391,7 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
         </div>
       )}
 
-      {open && <WhileAccount key={open.kind} works={open.kind === "ask-join" ? ["switched_elsewhere"] : open.kind === "pair" && !open.approver ? JOINING : APPROVED} state={status.encryption}>
+      {open && <WhileAccount key={open.kind} works={open.kind === "ask-join" ? ["switched_elsewhere"] : open.kind === "pair" && !open.approver ? JOINING : APPROVED} state={now} signedOut={signedOut}>
       {open?.kind === "pair" && (
         <PairDialog
           approver={open.approver}
