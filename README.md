@@ -35,7 +35,7 @@ NexTerm 把 SSH、远程桌面、文件、容器、数据库、Kubernetes 和 AI
 - **自托管**：多用户、两步验证、审计日志、加密同步，支持 SQLite、PostgreSQL、MySQL、MariaDB
 - **多语言界面**：简体中文、繁體中文、English、日本語、한국어、Deutsch、Français、Español、Русский
 
-完整功能见[功能说明](docs/features.md)。同步不是端到端加密，请只登录你信任的服务端并使用 HTTPS，详见[安全说明](docs/security.md)。
+完整功能见[功能说明](docs/features.md)。同步默认不是端到端加密，服务端运营者可以读取，请只登录你信任的服务端并使用 HTTPS，详见[安全说明](docs/security.md)。2.1 版的账号可以在 App 中开启[端到端加密](docs/e2ee.md)。2.1 版目前以候选版本提供，iPhone 和 iPad 暂无（[获取方式](docs/e2ee.md#开始之前)）。这是预览功能，尚未经过外部密码学专家审查，请先用测试账号试用。
 
 ## 安装
 
@@ -88,6 +88,7 @@ curl -fsSL https://nexterm.work/install.sh | sudo bash
 | --- | --- |
 | [功能说明](docs/features.md) | 各功能的用法、范围和限制 |
 | [安全说明](docs/security.md) | 同步加密、凭据保存、服务端出站策略、MCP 令牌、AI 信息脱敏 |
+| [端到端加密账号](docs/e2ee.md) | 预览功能：服务端仍能看到什么、密钥、添加和丢失设备、开启与关闭 |
 | [设备接入](docs/device-agent.md) | 设备代理的安装、Shell 环境和自升级 |
 | [服务端部署说明](deploy/systemd/README.md) | 安装、升级、配置、反向代理、备份与排错 |
 | [开发环境](deploy/dev/README.md) | 工具链、本地服务端和测试数据库 |
