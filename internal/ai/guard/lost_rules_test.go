@@ -83,3 +83,78 @@ func TestLostRulesAreNotStored(t *testing.T) {
 		t.Fatalf("a strict host leaves %q", got)
 	}
 }
+
+func (s *memorySettings) SettingSetManyDelete(_ context.Context, values map[string]string, deleteKeys ...string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, value := range values {
+		s.values[key] = value
+	}
+	for _, key := range deleteKeys {
+		delete(s.values, key)
+	}
+	return nil
+}
+
+func (s *memorySettings) SettingSetAndReplace(_ context.Context, key, value, existing, replacement string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.values[key], s.values[existing] = value, replacement
+	return nil
+}
+
+// The interface sends the read-only it was shown along with a new block rule. While the mode of a host is lost, that is
+// no choice of a mode.
+func TestSavingRulesKeepsTheLostHostMode(t *testing.T) {
+	ctx := ipc.WithUserID(context.Background(), "u")
+	general, markKey := PermissionSettingKeyForUser(ctx), restricted.Key(restricted.Permission, "u")
+	const full = `{"mode":"full_access","dangerRules":[]}`
+	for name, c := range map[string]struct {
+		stored, mark string
+		save         Mode
+		wantStored   Mode
+		wantMark     string
+		wantShown    Mode
+	}{
+		"host":                      {full, restricted.HostLost, ReadOnly, FullAccess, restricted.HostLost, ReadOnly},
+		"rules and host":            {full, restricted.RulesAndHostLost, ReadOnly, FullAccess, restricted.HostLost, ReadOnly},
+		"nothing stored":            {"", restricted.RulesAndHostLost, ReadOnly, ReadOnly, restricted.HostLost, ReadOnly},
+		"a mark of a later version": {full, "9", ReadOnly, FullAccess, "9", ReadOnly},
+		"another mode":              {full, restricted.RulesAndHostLost, ReadWrite, ReadWrite, "", ReadWrite},
+		"only rules":                {full, restricted.RulesLost, ReadOnly, ReadOnly, "", ReadOnly},
+		"only the start":            {"", restricted.Mark, ReadOnly, ReadOnly, "", ReadOnly},
+		"no mark":                   {full, "", ReadOnly, ReadOnly, "", ReadOnly},
+	} {
+		t.Run(name, func(t *testing.T) {
+			settings := &memorySettings{values: map[string]string{}}
+			if c.stored != "" {
+				settings.values[general] = c.stored
+			}
+			if c.mark != "" {
+				settings.values[markKey] = c.mark
+			}
+			manager, err := NewManager(ctx, settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := manager.Set(ctx, Config{Mode: c.save, DangerRules: []string{"drop"}}); err != nil {
+				t.Fatal(err)
+			}
+			if want := `{"mode":"` + string(c.wantStored) + `","dangerRules":["drop"]}`; settings.values[general] != want || settings.values[markKey] != c.wantMark {
+				t.Fatalf("stored %s with mark %q", settings.values[general], settings.values[markKey])
+			}
+			for _, when := range []string{"at once", "after a restart"} {
+				shown, err := manager.Snapshot(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if shown.Mode != c.wantShown || len(shown.DangerRules) != 1 || shown.rulesLost != (c.wantMark == "9") {
+					t.Fatalf("%s: %+v", when, shown)
+				}
+				if err := manager.Reload(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}

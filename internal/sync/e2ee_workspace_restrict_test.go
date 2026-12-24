@@ -382,6 +382,62 @@ func TestDatabaseE2EEWorkspaceLostHostMode(t *testing.T) {
 	}
 }
 
+// A block rule added in the browser carries the read-only that it was shown. That is no choice of the general mode: it
+// does not go to the apps, and a later setting of an app does not open the host.
+func TestDatabaseE2EEWorkspaceRuleKeepsLostHostMode(t *testing.T) {
+	for name, c := range map[string]struct{ rules, mark string }{
+		"a host":               {`[]`, "permission-host"},
+		"a host and own rules": {`["payroll"]`, "permission-rules-host"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newWorkspaceFixture(t)
+			f.plain(t)
+			ctx := ipc.WithUserID(context.Background(), f.userID)
+			f.put(t, map[string]string{"ai.permission.user.<id>": `{"mode":"full_access","dangerRules":` + c.rules + `}`, "ai.device_permission.user.<id>": `{"prod":"read_only"}`})
+			f.delete(t)
+			manager := must(guard.NewManager(ctx, f.db))
+			service := New(f.db, nil, WithPermissionsReload(manager.Reload))
+			on := true
+			must(service.KindOptInSet(ctx, KindOptInPatch{AIPermission: &on}))
+			arrive := func(at int64) {
+				t.Helper()
+				result := must(service.ApplyObjects(ctx, ApplyObjectsRequest{Objects: []ApplyObject{{ID: "global", Kind: KindAIPermission,
+					Payload: must(marshalObject(aiPermissionObject{ID: "global", Mode: "full_access", DangerRules: []string{}, UpdatedAt: at}))}}}))
+				if result.Applied != 1 {
+					t.Fatalf("applied = %+v", result)
+				}
+			}
+			closed := func(when, mark string) {
+				t.Helper()
+				config := must(manager.WithDeviceMode(ctx, must(manager.Snapshot(ctx)), "prod"))
+				action := guard.Decide(config, guard.ClassifyTool("exec_commands", []byte(`{"commands":["systemctl restart nginx"]}`), config), nil).Action
+				if got := f.marks(t); got != mark || config.Mode != guard.ReadOnly || action != guard.ActionDeny {
+					t.Fatalf("%s: %q, %s in %s", when, got, action, config.Mode)
+				}
+			}
+			arrive(2000)
+			closed("after an app", c.mark)
+			config := must(manager.Get(ctx))
+			config.DangerRules = append(config.DangerRules, "drop")
+			if err := manager.Set(ctx, config); err != nil {
+				t.Fatal(err)
+			}
+			closed("after the rule", "permission-host")
+			if sent := must(service.CollectAIPermission(ctx)); sent.Mode != "full_access" || !slices.Equal(sent.DangerRules, []string{"drop"}) {
+				t.Fatalf("sent to the apps: %+v", sent)
+			}
+			arrive(ids.NowMS() + 2000)
+			closed("after the app again", "permission-host")
+			if err := manager.Set(ctx, guard.Config{Mode: guard.ReadWrite}); err != nil {
+				t.Fatal(err)
+			}
+			if got, mode := f.marks(t), must(manager.Snapshot(ctx)).Mode; got != "" || mode != guard.ReadWrite {
+				t.Fatalf("after the user chose a mode: %q, %s", got, mode)
+			}
+		})
+	}
+}
+
 // again runs another deletion of an account that already had one.
 func (f *workspaceFixture) again(t *testing.T) {
 	t.Helper()
