@@ -217,3 +217,16 @@ func TestClusterAddressOfAKubeconfig(t *testing.T) {
 		t.Errorf("chosen context: %s", got)
 	}
 }
+
+func TestClusterAddressShowsNoLogin(t *testing.T) {
+	for _, host := range []string{"https://u:secret@h:6443", "u:secret@h", "https://h/?token=secret", "h?token=secret", "h#secret", "u:secret"} {
+		if got := clusterAddress(Asset{AuthKind: AuthToken, Host: host, Port: 6443}); strings.Contains(got, "secret") || got == "" {
+			t.Errorf("host %q is shown as %q", host, got)
+		}
+	}
+	for host, want := range map[string]string{"h.example": "https://h.example:6443", "fd00::1": "https://[fd00::1]:6443"} {
+		if got := clusterAddress(Asset{AuthKind: AuthToken, Host: host, Port: 6443}); got != want {
+			t.Errorf("host %q is shown as %q", host, got)
+		}
+	}
+}
