@@ -3,13 +3,17 @@ package production
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"math"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -207,7 +211,7 @@ func TestProductionProbeValidationFixtureLifecycle(t *testing.T) {
 		{name: "TestProductionSessionProbeHostKeyValidation", run: testProductionSessionProbeHostKeyValidation},
 		{name: "TestProductionSessionProbeHostKeyRefused", run: testProductionSessionProbeHostKeyRefused},
 		{name: "TestProductionAssetProbeBatchValidation", run: testProductionAssetProbeBatchValidation},
-		{name: "TestProductionAssetProbeBatchJumpConfigFailures", run: testProductionAssetProbeBatchJumpConfigFailures},
+		{name: "TestProductionSessionProbeHostKeyJumpConfigFailures", run: testProductionSessionProbeHostKeyJumpConfigFailures},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			test.run(t, production)
@@ -355,7 +359,62 @@ func TestProductionSessionProbeHostKeyJumpFailures(t *testing.T) {
 	}
 }
 
-func TestProductionAssetProbeBatchThroughJump(t *testing.T) {
+// The command palette starts this check for every host it lists, so it must not run a command or send a credential.
+func TestProductionAssetProbeBatchNeverRunsACommandOrSignsIn(t *testing.T) {
+	jump, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = jump.Close() })
+	var dialed atomic.Int32
+	go func() {
+		for {
+			conn, err := jump.Accept()
+			if err != nil {
+				return
+			}
+			dialed.Add(1)
+			_ = conn.Close()
+		}
+	}()
+	jumpPort := jump.Addr().(*net.TCPAddr).Port
+
+	production := newHostKeyTestProduction(t)
+	initConnectorTestVault(t, production)
+	credID := createConnectorTestCredential(t, production, "jump-password", "secret")
+	jumpID := createConnectorTestAsset(t, production, "jump", "127.0.0.1", jumpPort, "password", credID, `{"autoAcceptUnknownHost":true}`)
+	behindJump := createConnectorTestAsset(t, production, "behind-jump", "127.0.0.1", closedProbePort(t), "password", credID,
+		`{"jumpAssetId":"`+jumpID+`","autoAcceptUnknownHost":true}`)
+	marker := filepath.Join(t.TempDir(), "ran")
+	options, err := json.Marshal(map[string]any{"proxyCommand": "echo ran > " + marker})
+	if err != nil {
+		t.Fatal(err)
+	}
+	withCommand := createConnectorTestAsset(t, production, "with-command", "127.0.0.1", 22, "password", credID, string(options))
+
+	payload, err := json.Marshal(map[string]any{"assetIds": []string{behindJump, withCommand}, "timeoutMs": 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var batch assetProbeBatchDTO
+	requireStoreTestResponse(t, dispatchHostKeyTest(t, production, "asset_probe_batch", `{"args":`+string(payload)+`}`), &batch)
+	if len(batch.Results) != 2 {
+		t.Fatalf("batch results = %+v", batch.Results)
+	}
+	for _, result := range batch.Results {
+		if result.Reachable || result.Kind != assetProbeNotChecked || result.Error != "" {
+			t.Fatalf("result = %+v", result)
+		}
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the ProxyCommand ran: %v", err)
+	}
+	if count := dialed.Load(); count != 0 {
+		t.Fatalf("the jump host was dialed %d times", count)
+	}
+}
+
+func TestProductionStartedAssetProbeGoesThroughJump(t *testing.T) {
 	jump := newSSHConnectorServer(t, nil)
 	target := newSSHConnectorServer(t, nil)
 	production := newHostKeyTestProduction(t)
@@ -369,7 +428,7 @@ func TestProductionAssetProbeBatchThroughJump(t *testing.T) {
 	deadAssetID := createConnectorTestAsset(t, production, "target-batch-dead", "127.0.0.1", closedProbePort(t), "password", credID,
 		`{"jumpAssetId":"`+jumpAssetID+`","autoAcceptUnknownHost":true}`)
 
-	payload, err := json.Marshal(map[string]any{"assetIds": []string{targetAssetID, deadAssetID}})
+	payload, err := json.Marshal(map[string]any{"assetIds": []string{targetAssetID, deadAssetID}, "userStarted": true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,33 +474,20 @@ func testProductionAssetProbeBatchValidation(t *testing.T, production *Productio
 	}
 }
 
-func testProductionAssetProbeBatchJumpConfigFailures(t *testing.T, production *Production) {
+func testProductionSessionProbeHostKeyJumpConfigFailures(t *testing.T, production *Production) {
 
 	missingJumpID := createProbeTestAsset(t, production, `"host":"127.0.0.1","port":22,"username":"test","authKind":"password","options":{"jumpAssetId":"missing-jump"}`)
 	cycleAID := createProbeTestAsset(t, production, `"host":"127.0.0.1","port":22,"username":"test","authKind":"password"`)
 	cycleBID := createProbeTestAsset(t, production, `"host":"127.0.0.1","port":22,"username":"test","authKind":"password","options":{"jumpAssetId":"`+cycleAID+`"}`)
 	setConnectorTestAssetOptions(t, production, cycleAID, `{"jumpAssetId":"`+cycleBID+`"}`)
 
-	payload, err := json.Marshal(map[string]any{"assetIds": []string{missingJumpID, cycleAID}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	response := dispatchHostKeyTest(t, production, "asset_probe_batch", `{"args":`+string(payload)+`}`)
-	var batch assetProbeBatchDTO
-	requireStoreTestResponse(t, response, &batch)
-	if len(batch.Results) != 2 {
-		t.Fatalf("batch results = %+v", batch.Results)
-	}
-	if result := batch.Results[0]; result.Kind != "config" || !strings.Contains(result.Error, "missing-jump") {
-		t.Fatalf("missing jump result = %+v", result)
-	}
-	if result := batch.Results[1]; result.Kind != "config" || !strings.Contains(result.Error, "form a cycle") {
-		t.Fatalf("jump cycle result = %+v", result)
-	}
-
-	response = dispatchHostKeyTest(t, production, "session_probe_host_key", `{"args":{"assetId":"`+missingJumpID+`"}}`)
-	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
+	response := dispatchHostKeyTest(t, production, "session_probe_host_key", `{"args":{"assetId":"`+missingJumpID+`"}}`)
+	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam || !strings.Contains(response.Error.Message, "missing-jump") {
 		t.Fatalf("missing jump probe response = %+v", response)
+	}
+	response = dispatchHostKeyTest(t, production, "session_probe_host_key", `{"args":{"assetId":"`+cycleAID+`"}}`)
+	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam || !strings.Contains(response.Error.Message, "form a cycle") {
+		t.Fatalf("jump cycle probe response = %+v", response)
 	}
 }
 
@@ -489,7 +535,7 @@ func TestProductionSSHDiagnosticsCustomConnectorUnsupported(t *testing.T) {
 	if len(batch.Results) != 2 {
 		t.Fatalf("batch results = %+v", batch.Results)
 	}
-	if result := batch.Results[0]; result.Kind != "unsupported" || result.Reachable {
+	if result := batch.Results[0]; result.Kind != assetProbeNotChecked || result.Reachable {
 		t.Fatalf("custom connector jump batch result = %+v", result)
 	}
 	if result := batch.Results[1]; result.Kind != "refused" || result.Reachable {
