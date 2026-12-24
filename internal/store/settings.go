@@ -112,21 +112,53 @@ func (s *Store) SettingSetManyDelete(ctx context.Context, values map[string]stri
 	return nil
 }
 
-// SettingSetAndReplace stores value under key and, in the same transaction, changes the value of the row existing without
-// its time. It creates no row for existing.
-func (s *Store) SettingSetAndReplace(ctx context.Context, key, value, existing, replacement string) error {
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := settingUpsert(ctx, tx, key, value, ids.NowMS()); err != nil {
+// SettingUpdateMarked changes the row of key together with a second row that marks it, in one step. change gets both values
+// as they are then, where marked tells whether there is a mark, and returns the new ones. An empty mark removes the row,
+// another one replaces its value without its time, and none is ever created.
+func (s *Store) SettingUpdateMarked(ctx context.Context, key, markKey string, change func(value, mark string, marked bool) (next, nextMark string, err error)) error {
+	s.settingUpdateMu.Lock()
+	defer s.settingUpdateMu.Unlock()
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		setting := s.q.Setting
+		read := func(key string) (string, bool, error) {
+			row, err := s.queryOn(tx, setting.WithContext(ctx)).Clauses(clause.Locking{Strength: "UPDATE"}).Where(setting.Key.Eq(key)).First()
+			if isNoRows(err) {
+				return "", false, nil
+			}
+			if err != nil {
+				return "", false, dbError(err)
+			}
+			return row.Value, true, nil
+		}
+		value, _, err := read(key)
+		if err != nil {
 			return err
 		}
-		setting := s.q.Setting
-		_, err := s.queryOn(tx, setting.WithContext(ctx)).Where(setting.Key.Eq(existing)).UpdateColumn(setting.Value, replacement)
-		return err
+		mark, marked, err := read(markKey)
+		if err != nil {
+			return err
+		}
+		next, nextMark, err := change(value, mark, marked)
+		if err != nil {
+			return err
+		}
+		if err := settingUpsert(ctx, tx, key, next, ids.NowMS()); err != nil {
+			return dbError(err)
+		}
+		if !marked || nextMark == mark {
+			return nil
+		}
+		row := s.queryOn(tx, setting.WithContext(ctx)).Where(setting.Key.Eq(markKey))
+		if nextMark == "" {
+			_, err = row.Delete()
+		} else {
+			_, err = row.UpdateColumn(setting.Value, nextMark)
+		}
+		if err != nil {
+			return dbError(err)
+		}
+		return nil
 	})
-	if err != nil {
-		return dbError(err)
-	}
-	return nil
 }
 
 // SettingSetManyIf stores all values in one transaction, but only while the row of guard still holds expected, where ""

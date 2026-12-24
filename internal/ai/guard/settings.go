@@ -281,52 +281,46 @@ func (m *Manager) Set(ctx context.Context, config Config) error {
 // stored, because any other one could loosen the apps it is sent to.
 func (m *Manager) saveGeneral(ctx context.Context, config Config) (rulesLost bool, err error) {
 	key := PermissionSettingKeyForUser(ctx)
-	mark, marked, err := restricted.In(ctx, m.settings, restricted.Permission)
-	if err != nil {
-		return false, err
-	}
-	rules, host, known := restricted.Parts(mark)
-	keep := marked && host && config.Mode == ReadOnly
-	if keep {
-		raw, _, err := m.settings.SettingGet(ctx, key)
-		if err != nil {
-			return false, err
-		}
-		if raw != "" {
-			var stored Config
-			if err := json.Unmarshal([]byte(raw), &stored); err != nil {
-				return false, err
+	change := func(value, mark string, marked bool) (string, string, error) {
+		rules, host, known := restricted.Parts(mark)
+		rulesLost = false
+		next, nextMark := config, ""
+		if marked && host && config.Mode == ReadOnly {
+			if value != "" {
+				var stored Config
+				if err := json.Unmarshal([]byte(value), &stored); err != nil {
+					return "", "", err
+				}
+				next.Mode = stored.Normalized().Mode
 			}
-			config.Mode = stored.Normalized().Mode
+			// A mark of a later version stays as it is.
+			if nextMark = mark; known {
+				nextMark = restricted.HostLost
+			}
+			rulesLost = rules && !known
+		}
+		encoded, err := json.Marshal(next)
+		return string(encoded), nextMark, err
+	}
+	// The sync writes both rows as well, so they are read in the step that replaces them.
+	if marked, ok := m.settings.(interface {
+		SettingUpdateMarked(ctx context.Context, key, markKey string, change func(value, mark string, marked bool) (string, string, error)) error
+	}); ok {
+		if userID, _ := ipc.UserIDFromContext(ctx); userID != "" {
+			err = marked.SettingUpdateMarked(ctx, key, restricted.Key(restricted.Permission, userID), change)
+			return rulesLost, err
 		}
 	}
-	encoded, err := json.Marshal(config)
-	if err != nil {
+	if _, marked, err := restricted.In(ctx, m.settings, restricted.Permission); err != nil {
 		return false, err
-	}
-	value := string(encoded)
-	if !marked || keep && (!rules || !known) {
-		// A mark of a later version stays as it is.
-		return keep && rules, m.settings.SettingSet(ctx, key, value)
-	}
-	userID, _ := ipc.UserIDFromContext(ctx)
-	markKey := restricted.Key(restricted.Permission, userID)
-	if keep {
-		replacer, ok := m.settings.(interface {
-			SettingSetAndReplace(ctx context.Context, key, value, existing, replacement string) error
-		})
-		if !ok {
-			return false, errors.New("the settings store cannot change a restriction")
-		}
-		return false, replacer.SettingSetAndReplace(ctx, key, value, markKey, restricted.Of(false, host))
-	}
-	batch, ok := m.settings.(interface {
-		SettingSetManyDelete(context.Context, map[string]string, ...string) error
-	})
-	if !ok {
+	} else if marked {
 		return false, errors.New("the settings store cannot end a restriction")
 	}
-	return false, batch.SettingSetManyDelete(ctx, map[string]string{key: value}, markKey)
+	value, _, err := change("", "", false)
+	if err != nil {
+		return false, err
+	}
+	return false, m.settings.SettingSet(ctx, key, value)
 }
 
 // Valid reports whether the mode is one this build understands.

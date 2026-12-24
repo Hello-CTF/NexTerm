@@ -84,23 +84,53 @@ func TestLostRulesAreNotStored(t *testing.T) {
 	}
 }
 
-func (s *memorySettings) SettingSetManyDelete(_ context.Context, values map[string]string, deleteKeys ...string) error {
+// markedSettings is a store that changes a setting together with its mark. before runs ahead of every write, like a sync
+// that ends just then.
+type markedSettings struct {
+	*memorySettings
+	before func(values map[string]string)
+}
+
+func (s *markedSettings) SettingSet(ctx context.Context, key, value string) error {
+	s.before(s.values)
+	return s.memorySettings.SettingSet(ctx, key, value)
+}
+
+func (s *markedSettings) SettingUpdateMarked(_ context.Context, key, markKey string, change func(value, mark string, marked bool) (string, string, error)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for key, value := range values {
-		s.values[key] = value
+	s.before(s.values)
+	mark, marked := s.values[markKey]
+	next, nextMark, err := change(s.values[key], mark, marked)
+	if err != nil {
+		return err
 	}
-	for _, key := range deleteKeys {
-		delete(s.values, key)
+	s.values[key] = next
+	if nextMark == "" {
+		delete(s.values, markKey)
+	} else if marked {
+		s.values[markKey] = nextMark
 	}
 	return nil
 }
 
-func (s *memorySettings) SettingSetAndReplace(_ context.Context, key, value, existing, replacement string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.values[key], s.values[existing] = value, replacement
-	return nil
+// A mode that arrives while a rule is saved is the one that stays.
+func TestSavingRulesDuringASyncKeepsTheNewMode(t *testing.T) {
+	ctx := ipc.WithUserID(context.Background(), "u")
+	general := PermissionSettingKeyForUser(ctx)
+	settings := &markedSettings{&memorySettings{values: map[string]string{
+		general: `{"mode":"full_access","dangerRules":[]}`, restricted.Key(restricted.Permission, "u"): restricted.HostLost,
+	}}, func(values map[string]string) { values[general] = `{"mode":"read_write","dangerRules":[]}` }}
+	manager, err := NewManager(ctx, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Set(ctx, Config{Mode: ReadOnly, DangerRules: []string{"drop"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := settings.values[general]; got != `{"mode":"read_write","dangerRules":["drop"]}` {
+		t.Fatalf("stored %s", got)
+	}
 }
 
 // The interface sends the read-only it was shown along with a new block rule. While the mode of a host is lost, that is
@@ -126,7 +156,7 @@ func TestSavingRulesKeepsTheLostHostMode(t *testing.T) {
 		"no mark":                   {full, "", ReadOnly, ReadOnly, "", ReadOnly},
 	} {
 		t.Run(name, func(t *testing.T) {
-			settings := &memorySettings{values: map[string]string{}}
+			settings := &markedSettings{&memorySettings{values: map[string]string{}}, func(map[string]string) {}}
 			if c.stored != "" {
 				settings.values[general] = c.stored
 			}
