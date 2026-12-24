@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
@@ -163,10 +164,34 @@ func (s *Store) Save(config *Config) error {
 		return fmt.Errorf("write agent config: %w", err)
 	}
 	atomicfile.SyncDir(dir)
+	s.sweep()
 	return nil
 }
 
+// abandonedAfter is far longer than a write takes, so a temporary file of that age has no writer any more.
+const abandonedAfter = time.Minute
+
+// sweep removes the temporary files that crashed writes left behind, because they hold the credentials. Another
+// process may be saving right now (enroll beside a running agent), so younger files stay until the next call.
+func (s *Store) sweep() {
+	dir, name := filepath.Split(s.path)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		// Versions up to 2.0 wrote to name.tmp.
+		if entry.Name() != name+".tmp" && !strings.HasPrefix(entry.Name(), "."+name+"-") {
+			continue
+		}
+		if info, err := entry.Info(); err == nil && info.Mode().IsRegular() && time.Since(info.ModTime()) > abandonedAfter {
+			_ = os.Remove(filepath.Join(dir, entry.Name()))
+		}
+	}
+}
+
 func (s *Store) Remove() error {
+	s.sweep()
 	err := os.Remove(s.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
