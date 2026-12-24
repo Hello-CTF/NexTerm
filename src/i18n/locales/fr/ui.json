@@ -7310,6 +7310,7 @@
   "The server was asked to turn encryption on, and the answer was lost. It is not known whether encryption is on. Until then this device sends nothing. Keep the account key.": "Le serveur a été invité à activer le chiffrement et la réponse a été perdue. On ne sait pas si le chiffrement est activé. D'ici là, cet appareil n'envoie rien. Conservez la clé du compte.",
   "The service did not return a valid result. Try again later.": "Le service n'a pas renvoyé de résultat valide. Réessayez plus tard.",
   "The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy.": "Le service n'a pas renvoyé de résultat valide. Réessayez plus tard ; si le problème persiste, vérifiez la version du service ou le proxy réseau.",
+  "The session ended before this was finished. Sign in again.": "La session a pris fin avant la fin de l'opération. Reconnectez-vous.",
   "The session ends after disconnecting": "La session se termine après la déconnexion",
   "The session of the source file is closed": "La session du fichier source est fermée",
   "The session of this file is closed": "La session de ce fichier est fermée",

@@ -7193,6 +7193,7 @@
   "The server was asked to turn encryption on, and the answer was lost. It is not known whether encryption is on. Until then this device sends nothing. Keep the account key.": "已请求服务器开启加密，但答复丢失了。无法确定加密是否已开启。在此之前，此设备不会发送任何内容。请保管好账号密钥。",
   "The service did not return a valid result. Try again later.": "服务未返回有效结果，请稍后重试",
   "The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy.": "服务未返回有效结果，请稍后重试；若持续出现，请检查服务版本或网络代理",
+  "The session ended before this was finished. Sign in again.": "操作完成前会话已结束，请重新登录。",
   "The session ends after disconnecting": "断开后会话结束",
   "The session of the source file is closed": "来源文件所在的会话已关闭",
   "The session of this file is closed": "该文件所在的会话已关闭",

@@ -7338,6 +7338,7 @@
   "The server was asked to turn encryption on, and the answer was lost. It is not known whether encryption is on. Until then this device sends nothing. Keep the account key.": "Серверу отправлен запрос на включение шифрования, но ответ потерян. Неизвестно, включено ли шифрование. До этого устройство ничего не отправляет. Сохраните ключ учётной записи.",
   "The service did not return a valid result. Try again later.": "Служба не вернула корректный результат, повторите попытку позже",
   "The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy.": "Служба не вернула корректный результат, повторите попытку позже; если ошибка повторяется, проверьте версию службы или сетевой прокси",
+  "The session ended before this was finished. Sign in again.": "Сеанс завершился до окончания операции. Войдите снова.",
   "The session ends after disconnecting": "После отключения сеанс завершится",
   "The session of the source file is closed": "Сеанс исходного файла закрыт",
   "The session of this file is closed": "Сеанс этого файла закрыт",

@@ -4,9 +4,10 @@ import type { AccountUser } from "../ipc/authApi";
 
 vi.mock("../features/auth/crypto", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("../features/auth/crypto")>();
-	return { ...actual, unwrapDEKWithPassword: vi.fn().mockResolvedValue(new Uint8Array(32).fill(6)) };
+	return { ...actual, unwrapDEKWithPassword: vi.fn().mockResolvedValue(new Uint8Array(32).fill(6)), wrapDEKWithPassword: vi.fn(), wrapDEKWithRecovery: vi.fn(async () => new Uint8Array(1)) };
 });
 
+import { unwrapDEKWithPassword, wrapDEKWithPassword } from "../features/auth/crypto";
 import { useAuth } from "../features/auth/store";
 import { useUi } from "../app/store";
 import {
@@ -166,5 +167,117 @@ describe("authApi account epoch isolation", () => {
 		expect(useAuth.getState().gate).toBe("ready");
 		expect(getCsrfToken()).toBe("csrf-b");
 		expect(expired).not.toHaveBeenCalled();
+	});
+});
+
+describe("a session that changes while a key is derived", () => {
+	const sessionOf = (user: AccountUser, tag: string) => ({ user, csrf_token: `csrf-${tag}`, session_tag: tag, mfa_required: false });
+
+	function serve(overrides: Record<string, () => Response> = {}) {
+		const posts: string[] = [];
+		vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+			const url = String(input);
+			posts.push(`${init?.method} ${url}`);
+			if (overrides[`${init?.method} ${url}`]) return overrides[`${init?.method} ${url}`]!();
+			if (url === "/auth/me") return jsonResponse(200, sessionOf(USER_B, "tag-b"));
+			if (url === "/auth/login") return jsonResponse(200, sessionOf(USER_A, "tag-a2"));
+			if (url === "/auth/totp/login") return jsonResponse(200, sessionOf(USER_A, "tag-a3"));
+			if (url === "/auth/dek") return jsonResponse(200, { dek_envelope: "", kdf_salt: "", kdf_params: "{}", recovery_envelope: "", recovery_hash: "" });
+			return jsonResponse(200, { ok: true });
+		}));
+		return posts;
+	}
+
+	// The next derivation waits for finish and then gives this key.
+	function slowKey() {
+		const key = new Uint8Array(32).fill(9);
+		let finish!: () => void;
+		const wait = new Promise<void>((resolve) => { finish = resolve; });
+		vi.mocked(unwrapDEKWithPassword).mockImplementationOnce(async () => { await wait; return key; });
+		return { key, finish, started: () => vi.waitFor(() => expect(unwrapDEKWithPassword).toHaveBeenCalled()) };
+	}
+
+	const sessionEnds = () => window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+	const keysInStorage = () => Object.keys(sessionStorage).filter((name) => name.includes("sessionDek"));
+
+	it.each([
+		["unlockDEK", () => useAuth.getState().unlockDEK("pw")],
+		["verifyPassword", () => useAuth.getState().verifyPassword("pw")],
+		["changePassword", () => useAuth.getState().changePassword("pw", "next")],
+	])("%s keeps the key of A away from B", async (_name, run) => {
+		const posts = serve();
+		const slow = slowKey();
+		const running = run();
+		const failed = expect(running).rejects.toMatchObject({ code: "account_changed", message: expect.stringContaining("account was switched") });
+		await slow.started();
+		await authApi.me();
+		expect(useAuth.getState().user?.id).toBe(USER_B.id);
+		slow.finish();
+		await failed;
+		expect(useAuth.getState()).toMatchObject({ user: USER_B, dek: null, gate: "ready" });
+		expect(keysInStorage()).toEqual([]);
+		expect(slow.key.every((byte) => byte === 0)).toBe(true);
+		expect(posts).not.toContain("POST /auth/password");
+	});
+
+	it.each([
+		["a password", () => useAuth.getState().login("alice", "pw")],
+		["a second factor", () => {
+			useAuth.setState({ pendingMfa: { ticket: "t", username: "alice", password: "pw" } });
+			return useAuth.getState().verifyMfa("123456");
+		}],
+	])("a session that ends during sign-in with %s leads back to the sign-in with a reason", async (_name, run) => {
+		useAuth.setState({ user: null, gate: "login" });
+		serve();
+		const slow = slowKey();
+		const failed = expect(run()).rejects.toMatchObject({ code: "account_changed" });
+		await slow.started();
+		sessionEnds();
+		slow.finish();
+		await failed;
+		expect(useAuth.getState()).toMatchObject({ user: null, dek: null, gate: "login", pendingMfa: null });
+		expect(useAuth.getState().error?.message).toContain("The session ended before this was finished");
+		expect(keysInStorage()).toEqual([]);
+		expect(slow.key.every((byte) => byte === 0)).toBe(true);
+	});
+
+	it("does not upload the first key of A into the account of B", async () => {
+		useAuth.setState({ user: null, gate: "login" });
+		const posts = serve({ "GET /auth/dek": () => jsonResponse(404, { error: { code: "not_found", message: "none" } }) });
+		let finish!: () => void;
+		vi.mocked(wrapDEKWithPassword).mockImplementationOnce(() => new Promise((resolve) => {
+			finish = () => resolve({ envelope: new Uint8Array(1), salt: new Uint8Array(1), params: "{}" });
+		}));
+		const failed = expect(useAuth.getState().login("alice", "pw")).rejects.toMatchObject({ code: "account_changed" });
+		await vi.waitFor(() => expect(wrapDEKWithPassword).toHaveBeenCalled());
+		await authApi.me();
+		finish();
+		await failed;
+		expect(posts).not.toContain("POST /auth/dek");
+		expect(useAuth.getState()).toMatchObject({ user: USER_B, dek: null });
+	});
+
+	it("does not give B the key of a password reset of A", async () => {
+		useAuth.setState({ user: { ...USER_A, state: "reset_required" }, gate: "reset_required" });
+		serve();
+		vi.mocked(wrapDEKWithPassword).mockResolvedValueOnce({ envelope: new Uint8Array(1), salt: new Uint8Array(1), params: "{}" });
+		await expect(useAuth.getState().completeResetRequired("temp", "next")).rejects.toMatchObject({ code: "account_changed" });
+		expect(useAuth.getState()).toMatchObject({ user: USER_B, dek: null, pendingRecoveryKey: null });
+	});
+
+	it("keeps the key in use when the same account only got a new session", async () => {
+		const inUse = new Uint8Array(32).fill(5);
+		useAuth.setState({ dek: inUse });
+		serve({ "GET /auth/me": () => jsonResponse(200, sessionOf(USER_A, "tag-a9")) });
+		let finish!: () => void;
+		vi.mocked(wrapDEKWithPassword).mockImplementationOnce(() => new Promise((resolve) => {
+			finish = () => resolve({ envelope: new Uint8Array(1), salt: new Uint8Array(1), params: "{}" });
+		}));
+		const failed = expect(useAuth.getState().changePassword("pw", "next")).rejects.toMatchObject({ code: "account_changed" });
+		await vi.waitFor(() => expect(wrapDEKWithPassword).toHaveBeenCalled());
+		await authApi.me();
+		finish();
+		await failed;
+		expect(useAuth.getState().dek).toEqual(new Uint8Array(32).fill(5));
 	});
 });

@@ -7193,6 +7193,7 @@
   "The server was asked to turn encryption on, and the answer was lost. It is not known whether encryption is on. Until then this device sends nothing. Keep the account key.": "已要求伺服器開啟加密，但答覆遺失了。無法確定加密是否已開啟。在此之前，此裝置不會傳送任何內容。請保管好帳號金鑰。",
   "The service did not return a valid result. Try again later.": "服務未回傳有效結果，請稍後重試",
   "The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy.": "服務未回傳有效結果，請稍後重試；若持續發生，請檢查服務版本或網路代理",
+  "The session ended before this was finished. Sign in again.": "操作完成前工作階段已結束，請重新登入。",
   "The session ends after disconnecting": "中斷連線後工作階段即結束",
   "The session of the source file is closed": "來源檔案所在的工作階段已關閉",
   "The session of this file is closed": "該檔案所在的工作階段已關閉",
