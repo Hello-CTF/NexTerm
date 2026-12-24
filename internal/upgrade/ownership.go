@@ -5,6 +5,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var directOwnershipModels = []any{
@@ -64,6 +65,9 @@ func migrateOwnership(database *gorm.DB, ownerID string, report *OwnershipReport
 		report.Assigned += assigned
 	}
 	if err := migrateKnownHosts(database, ownerID, report); err != nil {
+		return err
+	}
+	if err := migrateConnectionTrust(database, ownerID); err != nil {
 		return err
 	}
 	return migrateCompositeOwnership(database, compositeOwnershipTable{
@@ -126,6 +130,22 @@ func compositeTargetExists(query *gorm.DB, idColumn, id, ownerID string) (bool, 
 	var found int
 	result := query.Select("1").Where(idColumn+" = ? AND owner_id = ?", id, ownerID).Limit(1).Scan(&found)
 	return found == 1, result.Error
+}
+
+// migrateConnectionTrust moves the records of ownerless subjects with them; the account keeps its own record of a
+// subject both have.
+func migrateConnectionTrust(database *gorm.DB, ownerID string) error {
+	var rows []store.ConnectionTrust
+	if err := database.Where("owner_id = ''").Find(&rows).Error; err != nil {
+		return err
+	}
+	for _, row := range rows {
+		row.OwnerID = ownerID
+		if err := database.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+			return err
+		}
+	}
+	return database.Where("owner_id = ''").Delete(&store.ConnectionTrust{}).Error
 }
 
 func migrateKnownHosts(database *gorm.DB, ownerID string, report *OwnershipReport) error {
