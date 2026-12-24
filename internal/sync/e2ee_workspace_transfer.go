@@ -57,6 +57,9 @@ func (s *Service) E2EEWorkspaceTransfer(ctx context.Context, request E2EEWorkspa
 				}
 				settled, _, err := s.settleItems(ctx, E2EEWorkspaceTransferred, itemRefs(moved.copied))
 				result.Transferred += settled
+				if err == nil {
+					_, _, err = s.settleItems(ctx, E2EEWorkspaceAccountKept, itemRefs(moved.kept))
+				}
 				if err != nil {
 					return err
 				}
@@ -208,9 +211,11 @@ func checkReferences(ctx context.Context, a *encryptedAccount, items []E2EEWorks
 // transferredPage is what became of a page. waiting are the items that refer to something the account does not have yet.
 type transferredPage struct {
 	copied, waiting []E2EEWorkspacePageItem
-	conflicts       []E2EEWorkspaceConflict
-	review          []E2EEWorkspaceReview
-	full            []E2EEWorkspaceFull
+	// kept were deleted on the server, and the account or this device has a version that stays.
+	kept      []E2EEWorkspacePageItem
+	conflicts []E2EEWorkspaceConflict
+	review    []E2EEWorkspaceReview
+	full      []E2EEWorkspaceFull
 	// unresolved are the items of review that name an entry nobody knows so far.
 	unresolved []E2EEWorkspacePageItem
 	replaced   int64
@@ -293,6 +298,18 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 	want, push := map[string]localObject{}, map[string]localObject{}
 	for _, item := range items {
 		if item.Unavailable != "" || len(item.Objects) == 0 {
+			continue
+		}
+		// A host keeps its row when the user deletes it. It is never offered as a live one: any other version stays, and
+		// without one it is copied as deleted.
+		deleted := slices.ContainsFunc(item.Objects, func(object E2EEWorkspaceObject) bool { return compareDeleted(object.Kind, object.Payload) })
+		if deleted && slices.ContainsFunc(item.Objects, func(object E2EEWorkspaceObject) bool {
+			_, inAccount := held[object.ID]
+			_, planned := want[object.ID]
+			_, onDevice := known.device[object.ID]
+			return inAccount || planned || onDevice
+		}) {
+			moved.kept = append(moved.kept, item)
 			continue
 		}
 		useServer := choices.useServer[item.E2EEWorkspaceItemRef]
@@ -413,7 +430,7 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 			continue
 		}
 		unseen := false
-		if slices.ContainsFunc(slices.Collect(maps.Keys(changed)), func(id string) bool { return changed[id] && !present[id] }) {
+		if slices.ContainsFunc(slices.Collect(maps.Keys(changed)), func(id string) bool { return changed[id] && !present[id] && !deleted }) {
 			review := workspaceReview(item, known)
 			if unseen = review != nil && choices.approved[item.E2EEWorkspaceItemRef] != review.Content; unseen {
 				moved.review = append(moved.review, *review)
@@ -506,7 +523,7 @@ func hostKeyVersion(key *knownHostObject) (accountObject, error) {
 // transferConflict describes the version of the account, or of this device. In a list that is one entry of it.
 func transferConflict(item E2EEWorkspacePageItem, object E2EEWorkspaceObject, current accountObject, onDevice bool, known *workspaceKnown) *E2EEWorkspaceConflict {
 	conflict := &E2EEWorkspaceConflict{E2EEWorkspaceItemRef: item.E2EEWorkspaceItemRef, OnDevice: onDevice, Fields: []E2EEWorkspaceConflictField{},
-		ServerUpdatedAt: localRevision(object.Kind, object.Payload), AccountDeleted: current.kind == KindTombstone}
+		ServerUpdatedAt: localRevision(object.Kind, object.Payload), AccountDeleted: !current.unreadable && !current.unknown && compareDeleted(current.kind, current.plaintext)}
 	conflict.Name, conflict.NameCut, conflict.NameExists = known.nameOf(item.Objects)
 	if current.unreadable || current.unknown {
 		return conflict
@@ -586,19 +603,22 @@ func decodeFields(payload []byte) (fields map[string]any, ok bool) {
 	return fields, decoder.Decode(&fields) == nil && fields != nil
 }
 
-// sameContent compares two payloads of one kind without the time of the last change.
+// sameContent compares two payloads of one kind without the fields no person decides on. A deleted host is another version.
 func sameContent(a, b []byte) bool {
 	first, ok := decodeFields(a)
 	second, both := decodeFields(b)
 	if !ok || !both {
 		return false
 	}
-	for _, name := range []string{"updatedAt", "addedAt"} {
+	for name := range workspaceBookkeeping {
 		delete(first, name)
 		delete(second, name)
 	}
 	return reflect.DeepEqual(first, second)
 }
+
+// workspaceBookkeeping are the fields no person decides on. Two versions that differ only there are the same.
+var workspaceBookkeeping = map[string]bool{"updatedAt": true, "addedAt": true, "createdAt": true, "sort": true, "order": true}
 
 // withRevision gives the payload a newer time, so that every device takes it.
 func withRevision(object E2EEWorkspaceObject, revision int64) ([]byte, error) {
@@ -670,8 +690,8 @@ func mergedTransfer(server, held []byte, useServer bool, now int64) (merged []by
 		other, found := ours.Get(item.ID)
 		switch {
 		case item.Removed || !found:
-		case !other.Removed && bytes.Equal(other.Value, item.Value):
-			item.At = other.At
+		case !other.Removed && (bytes.Equal(other.Value, item.Value) || sameContent(other.Value, item.Value)):
+			*item = other
 		case !useServer:
 			return nil, false, true // the user decides, whatever time the server names
 		default:

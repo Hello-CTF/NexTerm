@@ -656,3 +656,73 @@ func TestE2EEWorkspaceCopiesASnippetWithADescription(t *testing.T) {
 		t.Fatalf("result = %+v, snippets = %+v", result, entries["snippets"])
 	}
 }
+
+// A deleted host keeps its row and its kind. It is shown as deleted on either side, and never offered as a live one.
+func TestE2EEWorkspaceDeletedHosts(t *testing.T) {
+	now := ids.NowMS()
+	host := func(id, address string, deleted bool, sort int64) E2EEWorkspaceObject {
+		payload := assetObject{ID: id, Kind: "ssh", Name: "web", Host: &address, OptionsJSON: "{}", Tags: "[]", Sort: sort, CreatedAt: 1 + sort, UpdatedAt: now - 1000}
+		if deleted {
+			at := now - 500
+			payload.DeletedAt = &at
+		}
+		return object(id, KindAsset, payload)
+	}
+	type want struct{ copied, conflicts, kept int }
+	for name, test := range map[string]struct {
+		server, account, device *bool // whether the version is deleted, nil: there is none
+		sameAddress             bool
+		want                    want
+	}{
+		"deleted in the account":            {server: new(false), account: new(true), sameAddress: true, want: want{conflicts: 1}},
+		"deleted on the device":             {server: new(false), device: new(true), sameAddress: true, want: want{conflicts: 1}},
+		"deleted on the server":             {server: new(true), account: new(false), want: want{kept: 1}},
+		"deleted on the server, on device":  {server: new(true), device: new(false), want: want{kept: 1}},
+		"deleted on both":                   {server: new(true), account: new(true), want: want{kept: 1}},
+		"deleted on the server, not known":  {server: new(true), want: want{copied: 1}},
+		"only the place in the list":        {server: new(false), account: new(false), sameAddress: true, want: want{copied: 1}},
+		"the place and the address differs": {server: new(false), account: new(false), want: want{conflicts: 1}},
+	} {
+		w := newWorkspaceWorld(t)
+		id, other := ids.New(), "other"
+		if test.sameAddress {
+			other = "server"
+		}
+		if test.account != nil {
+			w.putAccount(t, host(id, other, *test.account, 7))
+		}
+		if test.device != nil {
+			w.keep(t, host(id, other, *test.device, 7))
+		}
+		before := w.encrypted(t, w.app)
+		moved := w.page(t, nil, pageItem("hosts", id, host(id, "server", *test.server, 3)))
+		if got := (want{len(moved.copied), len(moved.conflicts), len(moved.kept)}); got != test.want || len(moved.review) != 0 {
+			t.Errorf("%s: %+v, want %+v, %+v", name, got, test.want, moved)
+			continue
+		}
+		after := w.encrypted(t, w.app)
+		if same := reflect.DeepEqual(before, after); same != (test.account != nil || test.want.copied == 0) {
+			t.Errorf("%s: the account is unchanged: %v", name, same)
+		}
+		if test.want.copied > 0 && *test.server && !strings.Contains(after[id], `"deletedAt"`) {
+			t.Errorf("%s: %s", name, after[id])
+		}
+		if test.want.conflicts == 0 {
+			continue
+		}
+		conflict := moved.conflicts[0]
+		fields := []string{}
+		for _, field := range conflict.Fields {
+			fields = append(fields, field.Field)
+			if field.Field == "address" && field.Server != "server" {
+				t.Errorf("%s: %+v", name, field)
+			}
+		}
+		deleted := test.account != nil && *test.account || test.device != nil && *test.device
+		if conflict.AccountDeleted != deleted || conflict.OnDevice != (test.device != nil) || deleted && conflict.AccountUpdatedAt != now-500 ||
+			!slices.Contains(fields, "address") || !deleted && len(fields) != 1 ||
+			slices.ContainsFunc(fields, func(field string) bool { return undecided(contentField{key: field}) }) {
+			t.Errorf("%s: %+v", name, conflict)
+		}
+	}
+}

@@ -187,7 +187,7 @@ func (s *Service) itemsInAccount(ctx context.Context, refs []E2EEWorkspaceItemRe
 					}
 					absent[workspaceKey(kind, item.ID)] = len(item.Objects) == 0 || slices.ContainsFunc(item.Objects, func(object E2EEWorkspaceObject) bool {
 						current, ok := objects[object.ID]
-						return !ok || !current.live() || !holdsEntries(object, current)
+						return !ok || !current.live() || compareDeleted(current.kind, current.plaintext) || !holdsEntries(object, current)
 					})
 				}
 				return err

@@ -331,7 +331,9 @@ func conflictFields(kind string, server []byte, otherKind string, other []byte, 
 	ours := map[string]contentField{}
 	if len(other) > 0 {
 		for _, field := range contentFields(otherKind, other) {
-			ours[field.key] = field
+			if !undecided(field) {
+				ours[field.key] = field
+			}
 		}
 	}
 	add := func(first, second contentField) {
@@ -359,6 +361,9 @@ func conflictFields(kind string, server []byte, otherKind string, other []byte, 
 		result = append(result, field)
 	}
 	for _, field := range contentFields(kind, server) {
+		if undecided(field) {
+			continue
+		}
 		held, found := ours[field.key]
 		delete(ours, field.key)
 		if !found || !sameValue(field.value, held.value) {
@@ -369,6 +374,11 @@ func conflictFields(kind string, server []byte, otherKind string, other []byte, 
 		add(contentField{}, ours[key])
 	}
 	return result
+}
+
+// undecided reports whether a conflict leaves the field out.
+func undecided(field contentField) bool {
+	return workspaceBookkeeping[field.key] || field.key == "deletedAt"
 }
 
 func sameValue(a, b json.RawMessage) bool {
