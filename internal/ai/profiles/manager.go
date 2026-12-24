@@ -341,6 +341,9 @@ func (m *Manager) ResolvedProfile(ctx context.Context, id string) (Profile, erro
 	if !ok {
 		return Profile{}, fmt.Errorf("%w: %s", ErrProfileNotFound, id)
 	}
+	if profile.Received {
+		return Profile{}, errNotChosen
+	}
 	key, err := m.resolveAPIKey(profile)
 	if err != nil {
 		return Profile{}, err
@@ -349,10 +352,22 @@ func (m *Manager) ResolvedProfile(ctx context.Context, id string) (Profile, erro
 	return profile, nil
 }
 
+// ClientFor returns the client of a profile, or of the active one without an id. A received profile has to be chosen on
+// this device first, whoever names it: a job or a setting could have come from the same place.
 func (m *Manager) ClientFor(ctx context.Context, id string, options ...provider.Option) (*provider.Client, error) {
 	if id == "" {
 		return m.ActiveClient(ctx, options...)
 	}
+	if profile, ok, err := m.Profile(ctx, id); err != nil {
+		return nil, err
+	} else if ok && profile.Received {
+		return nil, errNotChosen
+	}
+	return m.TestClient(ctx, id, options...)
+}
+
+// TestClient is ClientFor for a test that the user starts for the profile, also before choosing it.
+func (m *Manager) TestClient(ctx context.Context, id string, options ...provider.Option) (*provider.Client, error) {
 	ownerID, entry, err := m.stateFor(ctx)
 	if err != nil {
 		return nil, err

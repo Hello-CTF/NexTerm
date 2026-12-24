@@ -171,32 +171,58 @@ type E2EEWorkspaceApproval struct {
 	Content string `json:"content"`
 }
 
-// E2EEWorkspaceReview is an item that holds something the user has to see before it is copied: a command that runs on this
-// device or on a host, a check that would be off,
-// an enabled recognition rule, or a changed skill of the app. It stays open without the consent. An
-// item can be a conflict as well; then it needs both decisions, and one request can carry both.
+// E2EEWorkspaceReview is an item that the user has to see before it is copied. It stays open without the consent. An item
+// can be a conflict as well; then it needs both decisions, and one request can carry both.
+//
+// Everything in it is read on this device from the checked content that would be copied, never from what the server says
+// about the item.
 type E2EEWorkspaceReview struct {
 	E2EEWorkspaceItemRef
-	Name string `json:"name"`
-	// Content is computed on this device from everything the item holds.
+	Name    string `json:"name"`
+	NameCut bool   `json:"nameCut,omitempty"`
+	// NameExists: the account or this device has another entry of this kind with the name.
+	NameExists bool               `json:"nameExists,omitempty"`
+	Level      E2EEWorkspaceLevel `json:"level"`
+	// Content is computed on this device from everything the item holds, also from what is cut in Fields.
 	Content string                     `json:"content"`
 	Fields  []E2EEWorkspaceReviewField `json:"fields"`
 }
 
-// E2EEWorkspaceReviewField is one value as it is stored. Field is a technical name such as proxyCommand, startupCommand,
-// initialCommand, shell, shellArgs, env, envText, agentSocket, forwardAgent, pattern, state and keys (of a recognition rule),
-// autoAcceptUnknownHost, acceptInvalidCerts, tls.insecureSkipVerify, legacyTLS, aiRead, description, body or disabled (of a
-// skill of the app). Other names are possible: an option this version does not know is shown as well.
+// E2EEWorkspaceLevel says why an item is in a review.
+type E2EEWorkspaceLevel string
+
+const (
+	// E2EEWorkspaceActs: it can run something, lowers a check, works at once, has the name of another entry, or holds
+	// something that this version does not know.
+	E2EEWorkspaceActs E2EEWorkspaceLevel = "acts"
+	// E2EEWorkspaceTarget: an address together with a credential.
+	E2EEWorkspaceTarget E2EEWorkspaceLevel = "target"
+)
+
+// E2EEWorkspaceReviewField is one value of the item. All values are there, those with Acts first. These names are fixed:
+// type, address, port, user, credential, jumpHost, proxy and tls. A name can come more than once. All other names are the
+// technical ones of the stored content, such as proxyCommand, env or pattern.
 type E2EEWorkspaceReviewField struct {
 	Field string `json:"field"`
-	Text  string `json:"text"`
+	// Text is the value as it is stored. For a credential, a jump host or another entry it is the name of that entry.
+	Text string `json:"text"`
+	Cut  bool   `json:"cut,omitempty"`
+	// Secret marks a value that is there and not shown.
+	Secret bool `json:"secret,omitempty"`
+	// Acts marks the values that are the reason for the level acts.
+	Acts bool `json:"acts,omitempty"`
+	// InTransfer: the entry that the value names comes from the server as well and was not trusted before.
+	InTransfer bool `json:"inTransfer,omitempty"`
+	// Missing: the value names an entry that neither the account nor this device nor the transfer has. Text is its id.
+	Missing bool `json:"missing,omitempty"`
 }
 
 type E2EEWorkspaceTransferResult struct {
 	Transferred int64                   `json:"transferred"`
 	Unavailable int64                   `json:"unavailable"`
 	Conflicts   []E2EEWorkspaceConflict `json:"conflicts"`
-	// Review are the items that were not copied because the user has to see what they hold first.
+	// Review are the items that were not copied because the user has to see what they hold first. It is complete for the
+	// kinds of the request: a server with more of them than a person can look at ends the transfer with a problem.
 	Review []E2EEWorkspaceReview `json:"review"`
 	// Waiting are items whose copy is in the account but does not count, because something they refer to is neither there
 	// nor given up. They stay open.
@@ -212,19 +238,36 @@ type E2EEWorkspaceWaiting struct {
 	Missing []E2EEWorkspaceReference `json:"missing"`
 }
 
-// E2EEWorkspaceConflict is an item whose version in the encrypted account differs. The user keeps the one of the account
-// with E2EEWorkspaceGiveUpRequest.KeepAccount, or takes the one of the server with E2EEWorkspaceTransferRequest.UseServer.
+// E2EEWorkspaceConflict is an item whose version in the encrypted account, or on this device, differs. The user keeps the
+// one of the account with E2EEWorkspaceGiveUpRequest.KeepAccount, or takes the one of the server with
+// E2EEWorkspaceTransferRequest.UseServer.
 type E2EEWorkspaceConflict struct {
 	E2EEWorkspaceItemRef
-	Name            string `json:"name"`
-	ServerUpdatedAt int64  `json:"serverUpdatedAt"`
+	Name    string `json:"name"`
+	NameCut bool   `json:"nameCut,omitempty"`
+	// NameExists: the account or this device has yet another entry of this kind with the name.
+	NameExists      bool  `json:"nameExists,omitempty"`
+	ServerUpdatedAt int64 `json:"serverUpdatedAt"`
 	// AccountUpdatedAt is the time of the deletion when AccountDeleted is set.
 	AccountUpdatedAt int64 `json:"accountUpdatedAt"`
 	AccountDeleted   bool  `json:"accountDeleted"`
-	// ServerValue and AccountValue show the key type and fingerprint of a known host. AccountValue is empty when the account
-	// trusts only keys of other types for the host; taking the one of the server adds it then.
-	ServerValue  string `json:"serverValue,omitempty"`
-	AccountValue string `json:"accountValue,omitempty"`
+	// OnDevice: the account has no version. AccountUpdatedAt, AccountDeleted and the account side of Fields describe the
+	// one of this device, which does not sync or was not sent yet. KeepAccount leaves such an item alone; to stay with the
+	// version of the device the user gives the item up.
+	OnDevice bool `json:"onDevice,omitempty"`
+	// Fields are all values that differ. It is empty when the other version is deleted or cannot be read.
+	Fields []E2EEWorkspaceConflictField `json:"fields"`
+}
+
+// E2EEWorkspaceConflictField has a name like in E2EEWorkspaceReviewField. A side without the value is empty. Secret stands
+// for two different values that are not shown.
+type E2EEWorkspaceConflictField struct {
+	Field      string `json:"field"`
+	Server     string `json:"server"`
+	Account    string `json:"account"`
+	ServerCut  bool   `json:"serverCut,omitempty"`
+	AccountCut bool   `json:"accountCut,omitempty"`
+	Secret     bool   `json:"secret,omitempty"`
 }
 
 // E2EEWorkspaceExportRequest saves every open item of the kinds, or of all kinds with the fate export, to one zip file at

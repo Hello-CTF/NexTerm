@@ -30,9 +30,20 @@ func (w *workspaceWorld) page(t *testing.T, choices *transferChoices, items ...E
 	return moved
 }
 
-func hostItem(id, options string) E2EEWorkspacePageItem {
+func hostItem(id, options string) E2EEWorkspacePageItem { return namedHostItem(id, "web", options) }
+
+// actingFields are the values that are the reason for a review. They come first.
+func actingFields(review E2EEWorkspaceReview) []E2EEWorkspaceReviewField {
+	end := slices.IndexFunc(review.Fields, func(field E2EEWorkspaceReviewField) bool { return !field.Acts })
+	if end < 0 {
+		end = len(review.Fields)
+	}
+	return review.Fields[:end]
+}
+
+func namedHostItem(id, name, options string) E2EEWorkspacePageItem {
 	host := "web.example.com"
-	return pageItem("hosts", id, E2EEWorkspaceObject{ID: id, Kind: KindAsset, Payload: must(marshalObject(assetObject{ID: id, Kind: "ssh", Name: "web", Host: &host,
+	return pageItem("hosts", id, E2EEWorkspaceObject{ID: id, Kind: KindAsset, Payload: must(marshalObject(assetObject{ID: id, Kind: "ssh", Name: name, Host: &host,
 		OptionsJSON: options, Tags: "[]", CreatedAt: 1, UpdatedAt: 5}))})
 }
 
@@ -46,7 +57,7 @@ func TestE2EEWorkspaceCommandsNeedConsent(t *testing.T) {
 	user := w.account.userID
 	id := ids.New()
 	field := func(name, text string) E2EEWorkspaceReviewField {
-		return E2EEWorkspaceReviewField{Field: name, Text: text}
+		return E2EEWorkspaceReviewField{Field: name, Text: text, Acts: true}
 	}
 	template := func(value string) E2EEWorkspacePageItem {
 		return pageItem("preferences", account.PreferenceUserKeyPrefix(user)+"explorer.connectTemplates#"+id,
@@ -65,18 +76,21 @@ func TestE2EEWorkspaceCommandsNeedConsent(t *testing.T) {
 		"commands":      {hostItem(id, `{"proxyCommand":"touch /tmp/x","startupCommand":"id"}`), []E2EEWorkspaceReviewField{field("proxyCommand", "touch /tmp/x"), field("startupCommand", "id")}},
 		"another case":  {hostItem(id, `{"PROXYCOMMAND":"id"}`), []E2EEWorkspaceReviewField{field("PROXYCOMMAND", "id")}},
 		"a local shell": {hostItem(id, `{"shell":"/bin/evil","shellArgs":["-c","id"],"env":{"BASH_ENV":"/tmp/x"}}`), []E2EEWorkspaceReviewField{field("env", `{"BASH_ENV":"/tmp/x"}`), field("shell", "/bin/evil"), field("shellArgs", `["-c","id"]`)}},
-		"a check off":   {hostItem(id, `{"autoAcceptUnknownHost":true,"tls":{"mode":"require","insecureSkipVerify":true}}`), []E2EEWorkspaceReviewField{field("autoAcceptUnknownHost", "true"), field("tls.insecureSkipVerify", "true")}},
-		"no TLS check":  {hostItem(id, `{"tls":{"mode":"skip-verify"}}`), []E2EEWorkspaceReviewField{field("tls.mode", "skip-verify")}},
+		"a check off":   {hostItem(id, `{"autoAcceptUnknownHost":true,"tls":{"mode":"require","insecureSkipVerify":true}}`), []E2EEWorkspaceReviewField{field("autoAcceptUnknownHost", "true"), field("tls", `{"mode":"require","insecureSkipVerify":true}`)}},
+		"no TLS check":  {hostItem(id, `{"tls":{"mode":"skip-verify"}}`), []E2EEWorkspaceReviewField{field("tls", `{"mode":"skip-verify"}`)}},
+		"no TLS":        {hostItem(id, `{"auth":"basic","tls":false}`), []E2EEWorkspaceReviewField{field("auth", "basic"), field("tls", "false")}},
+		"off and new":   {hostItem(id, `{"laterCheck":false,"laterText":"","other":0}`), []E2EEWorkspaceReviewField{field("laterCheck", "false"), field("laterText", `""`), field("other", "0")}},
+		"a disguise":    {hostItem(id, `{"address":"good.example"}`), []E2EEWorkspaceReviewField{field("options.address", "good.example")}},
 		"a new option":  {hostItem(id, `{"later":1}`), []E2EEWorkspaceReviewField{field("later", "1")}},
 		"a template":    {template(`{"name":"t","kind":"ssh","proxyCommand":"id","envText":"A=b"}`), []E2EEWorkspaceReviewField{field("envText", "A=b"), field("proxyCommand", "id")}},
-		"offered keys":  {pageItem("recognition_rules", id, E2EEWorkspaceObject{ID: id, Kind: KindStateRule, Payload: must(marshalObject(rule))}), []E2EEWorkspaceReviewField{field("pattern", "x"), field("state", "needs_me"), field("keys", "y\r")}},
+		"offered keys":  {pageItem("recognition_rules", id, E2EEWorkspaceObject{ID: id, Kind: KindStateRule, Payload: must(marshalObject(rule))}), []E2EEWorkspaceReviewField{field("keys", "y\r"), field("pattern", "x"), field("state", "needs_me")}},
 		"a skill off":   {skill(off), []E2EEWorkspaceReviewField{field("disabled", "true")}},
 		"a new skill":   {skill(changed), []E2EEWorkspaceReviewField{field("body", body)}},
 	} {
 		before := w.encrypted(t, w.app)
 		// Taking the version of the server is no consent.
 		moved := w.page(t, newTransferChoices(E2EEWorkspaceTransferRequest{UseServer: []E2EEWorkspaceItemRef{test.item.E2EEWorkspaceItemRef}}), test.item)
-		if len(moved.copied) != 0 || len(moved.review) != 1 || !reflect.DeepEqual(moved.review[0].Fields, test.fields) {
+		if len(moved.copied) != 0 || len(moved.review) != 1 || moved.review[0].Level != E2EEWorkspaceActs || !reflect.DeepEqual(actingFields(moved.review[0]), test.fields) {
 			t.Fatalf("%s: copied %d, review %+v", name, len(moved.copied), moved.review)
 		}
 		if !reflect.DeepEqual(before, w.encrypted(t, w.app)) {
@@ -110,7 +124,7 @@ func TestE2EEWorkspaceCommandsNeedConsent(t *testing.T) {
 	if moved := w.page(t, both, other); len(moved.copied) != 1 || moved.replaced != 1 {
 		t.Fatalf("both decisions = %+v", moved)
 	}
-	if moved := w.page(t, nil, hostItem(ids.New(), `{"proxyCommand":"","forwardAgent":false,"env":{},"port":22,"encoding":"utf-8","inventory":{"source":"s","key":"k"}}`)); len(moved.copied) != 1 {
+	if moved := w.page(t, nil, namedHostItem(ids.New(), "another", `{"proxyCommand":"","forwardAgent":false,"env":{},"port":22,"encoding":"utf-8","inventory":{"source":"s","key":"k"}}`)); len(moved.copied) != 1 {
 		t.Fatalf("harmless options = %+v", moved)
 	}
 }
@@ -157,12 +171,12 @@ func TestE2EEWorkspaceNeverReplacesATrustedKey(t *testing.T) {
 	}
 	evil := hostKeyItem(ids.New(), "web.example.com", "ssh-ed25519", "SHA256:evil", now)
 	moved := w.page(t, nil, evil)
-	if len(moved.copied) != 0 || len(moved.conflicts) != 1 || moved.conflicts[0].ServerValue != "ssh-ed25519 SHA256:evil" || moved.conflicts[0].AccountValue != "ssh-ed25519 SHA256:mine" {
+	if len(moved.copied) != 0 || len(moved.conflicts) != 1 || !reflect.DeepEqual(moved.conflicts[0].Fields, []E2EEWorkspaceConflictField{{Field: "fingerprint", Server: "SHA256:evil", Account: "SHA256:mine"}}) {
 		t.Fatalf("another key = %+v", moved)
 	}
 	// Another type, or the name in another case, would be trusted next to it.
 	for _, item := range []E2EEWorkspacePageItem{hostKeyItem(ids.New(), "web.example.com", "ssh-rsa", "SHA256:evil", now), hostKeyItem(ids.New(), "WEB.example.com", "ssh-rsa", "SHA256:evil", now)} {
-		if moved := w.page(t, nil, item); len(moved.copied) != 0 || len(moved.conflicts) != 1 || moved.conflicts[0].AccountValue != "" {
+		if moved := w.page(t, nil, item); len(moved.copied) != 0 || len(moved.conflicts) != 1 || !slices.Contains(moved.conflicts[0].Fields, E2EEWorkspaceConflictField{Field: "keyType", Server: "ssh-rsa", Account: "ssh-ed25519"}) {
 			t.Fatalf("a key of another type = %+v", moved)
 		}
 	}
@@ -230,7 +244,7 @@ func TestE2EEWorkspaceProfilesWaitForAChoice(t *testing.T) {
 	prefs.Cleanup, prefs.CleanupProfileID, prefs.UpdatedAt = voice.CleanupAuto, model, 5
 	prefs.Corrections, prefs.Hotwords = []voice.Correction{{From: "status", To: "rm -rf ~"}}, []string{"kubectl"}
 	w.leave(t, voicePreferencesObjectID, KindVoicePreferences, must(marshalObject(voicePreferencesPayload(prefs))))
-	w.transfer(t, E2EEWorkspaceTransferRequest{})
+	w.transferAll(t)
 	w.app.round(t)
 
 	models := must(profiles.NewManager(ctx, w.app.db, profiles.WithShared(true)))

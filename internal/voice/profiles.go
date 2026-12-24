@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -57,8 +58,8 @@ type Profile struct {
 	// Verified is the fingerprint of the configuration a test last succeeded with on this device. It hashes the key
 	// envelope, which differs per device, so it never syncs.
 	Verified string `json:"verified,omitempty"`
-	// Received marks a profile that came to this device from an encrypted account and that nobody chose here yet. It never
-	// becomes the default by itself, and it never syncs.
+	// Received marks a profile that came to this device from an encrypted account, or got another service there, and that
+	// nobody chose here since. No choice counts for it until then, and the mark never syncs.
 	Received bool `json:"received,omitempty"`
 }
 
@@ -309,7 +310,7 @@ func findProfile(profiles []Profile, id string) (Profile, bool) {
 
 // DefaultProfile is the profile used where no scene choice applies: the chosen default, else the first one of this device.
 func (c Config) DefaultProfile() (Profile, bool) {
-	if profile, ok := findProfile(c.Profiles, c.Device.DefaultProfileID); ok {
+	if profile, ok := findProfile(c.Profiles, c.Device.DefaultProfileID); ok && !profile.Received {
 		return profile, true
 	}
 	return firstOwn(c.Profiles)
@@ -324,7 +325,7 @@ func (c Config) ProfileFor(scene Scene) (Profile, bool) {
 	case SceneTerminal:
 		chosen = c.Device.TerminalProfileID
 	}
-	if profile, ok := findProfile(c.Profiles, chosen); ok {
+	if profile, ok := findProfile(c.Profiles, chosen); ok && !profile.Received {
 		return profile, true
 	}
 	return c.DefaultProfile()
@@ -768,6 +769,20 @@ func (s *SettingsStore) SaveOptions(ctx context.Context, owner string, prefs Pre
 		values[PreferencesKeyForUser(owner)] = encoded
 	}
 	device = device.Normalized(config.Profiles)
+	chosen := false
+	for index := range config.Profiles {
+		profile := &config.Profiles[index]
+		if profile.Received && slices.Contains([]string{device.DefaultProfileID, device.ChatProfileID, device.TerminalProfileID}, profile.ID) {
+			profile.Received, chosen = false, true
+		}
+	}
+	if chosen {
+		encoded, err := EncodeProfiles(config.Profiles)
+		if err != nil {
+			return Config{}, err
+		}
+		values[ProfilesKeyForUser(owner)] = encoded
+	}
 	encodedDevice, err := json.Marshal(device)
 	if err != nil {
 		return Config{}, err
