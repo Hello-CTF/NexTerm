@@ -66,6 +66,7 @@ func newCronConnectFixture(t *testing.T) *cronConnectFixture {
 	return &cronConnectFixture{services: services, database: database, owner: owner, other: other, trigger: trigger}
 }
 
+// createSSHAsset stores a host that counts as connected by hand, so the tests reach the gates behind that check.
 func (f *cronConnectFixture) createSSHAsset(t *testing.T, name, host, tags string) store.AssetRow {
 	t.Helper()
 	port := int32(22)
@@ -75,6 +76,7 @@ func (f *cronConnectFixture) createSSHAsset(t *testing.T, name, host, tags strin
 	if err != nil {
 		t.Fatal(err)
 	}
+	confirmTestConnection(t, f.database, row.ID)
 	return row
 }
 
@@ -440,6 +442,7 @@ func TestCronConnectDialRejectsStoredAutoAcceptWithActuallyUnknownKey(t *testing
 	if err := production.Services.Store.SettingSet(ctx, cron.ConnectOptInSettingKey, "true"); err != nil {
 		t.Fatal(err)
 	}
+	confirmTestConnection(t, production.Services.Store, assetID)
 	connector := newCronConnector(&production.Services)
 	trigger := cron.Trigger{RunID: "run-1", JobID: "job-1", OwnerKind: cron.OwnerKindOpen}
 	if _, err := connector.Connect(ctx, trigger, assetID); !errors.Is(err, ssh.ErrHostKeyPending) {
@@ -498,6 +501,7 @@ func TestCronConnectDialRejectsUnknownJumpHop(t *testing.T) {
 	}
 	connector := newCronConnector(&production.Services)
 	trigger := cron.Trigger{RunID: "run-1", JobID: "job-1", OwnerKind: cron.OwnerKindOpen}
+	confirmTestConnection(t, production.Services.Store, targetAssetID)
 	_, err := connector.Connect(ctx, trigger, targetAssetID)
 	if !errors.Is(err, ssh.ErrHostKeyPending) {
 		t.Fatalf("connect error = %v, want host key pending for the jump hop", err)

@@ -79,7 +79,7 @@ describe("asset and device tree entry for restored workspace previews", () => {
 
     expect(await connectAsset({ id: "asset-ssh", name: "saved ssh", kind: "ssh" })).toEqual({ ok: true });
 
-    expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-ssh");
+    expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-ssh", false);
     const state = useUi.getState();
     const workspace = state.workspaces[0];
     expect(state.workspaces).toHaveLength(1);

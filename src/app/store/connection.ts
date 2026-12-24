@@ -32,6 +32,7 @@ import { reconnectRestoredWorkspace } from "./workspaceRestore";
 import { confirmSuspectReconnect, reconnectWorkspaceConnection } from "./workspaceReconnect";
 import { t } from "../../i18n";
 import { KUBE_ASSET_KIND } from "../../ipc/kubeApi";
+import { requestKubeConnect } from "../../features/kube/kubeFocus";
 import { hideMobileHome } from "../shell/mobileHome";
 import { withNote } from "../../ui/listText";
 
@@ -598,7 +599,7 @@ async function runConnectAsset(
 
   try {
     if (!(await ensureVaultReadyFor(asset, epoch)) || !currentConnectionEpoch(epoch)) return { ok: false, canceled: true };
-    const info = await connectWithHostKeyConfirm(() => sessionApi.connect(asset.id), () => currentConnectionEpoch(epoch));
+    const info = await connectWithHostKeyConfirm(() => sessionApi.connect(asset.id, false), () => currentConnectionEpoch(epoch));
     if (!currentConnectionEpoch(epoch)) return info ? discardStaleSession(info) : { ok: false, canceled: true };
     if (!info) {
       pushToast("info", t("Connection canceled"));
@@ -654,6 +655,7 @@ async function openKubeCluster(asset: ConnectAssetInput, epoch: number): Promise
   }
   hideMobileHome();
   // One cluster tab per asset: opening the asset again focuses it.
+  requestKubeConnect(asset.id);
   useUi.getState().addTab({ id: `kube:${asset.id}`, kind: "kube", title: stored.name, assetId: asset.id, closable: true });
   useConnectHistory.getState().record(asset.id);
   return { ok: true };
@@ -816,8 +818,9 @@ async function runConnectDevice(
 // original open. Quick connections retain their non-secret target and request fresh credentials.
 export async function reconnectDeadHost(
   ws: Pick<Workspace, "assetId" | "assetKind" | "title" | "quickTarget" | "deletedTarget">,
-  options?: { isCurrent?: () => boolean },
+  options?: { isCurrent?: () => boolean; automatic?: boolean },
 ): Promise<SessionInfo | null> {
+  const automatic = options?.automatic ?? false;
   const epoch = useUi.getState().workspaceRuntimeEpoch;
   const context = captureConnectionAttempt();
   const isCurrent = () => currentConnectionEpoch(epoch) && (options?.isCurrent?.() ?? true);
@@ -841,7 +844,9 @@ export async function reconnectDeadHost(
   if (ws.assetKind === "device" && ws.assetId) {
     return finish(sessionApi.connectDevice(ws.assetId.slice("device/".length), ws.title));
   }
-  if (ws.assetId) return finish(connectWithHostKeyConfirm(() => sessionApi.connect(ws.assetId as string), isCurrent));
+  if (ws.assetId) return finish(connectWithHostKeyConfirm(() => sessionApi.connect(ws.assetId as string, automatic), isCurrent));
+  // A quick connection has no record of its own, and its jump host may have changed since: it waits for the user.
+  if (ws.quickTarget && automatic) throw ownError(t("Reconnect \"{title}\" by hand", { title: ws.title }));
   if (ws.quickTarget) {
     const target = ws.quickTarget;
     const password = target.authKind === "password"
@@ -864,6 +869,6 @@ export async function reconnectDeadHost(
       ...(target.jumpAssetId ? { jumpAssetId: target.jumpAssetId } : {}),
     }), isCurrent));
   }
-  if (ws.assetKind === "local") return finish(sessionApi.connectLocal());
+  if (ws.assetKind === "local") return finish(sessionApi.connectLocal(automatic));
   throw ownError(t("\"{title}\" has no recoverable host target; reconnect from the asset tree", { title: ws.title }));
 }

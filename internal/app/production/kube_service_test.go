@@ -70,6 +70,7 @@ func createKubeAsset(t *testing.T, ctx context.Context, database *store.Store, c
 	if err != nil {
 		t.Fatal(err)
 	}
+	confirmTestConnection(t, database, row.ID)
 	return row.ID
 }
 

@@ -68,7 +68,7 @@ func newSurfaceConnector(services *ProductionServices, optInKey, productionOptIn
 			productionOptInKey:  productionOptInKey,
 		},
 		Dial: func(ctx context.Context, trigger cron.Trigger, assetID string) (string, error) {
-			return dialAssetStrict(ctx, services, trigger.OwnerID, assetID)
+			return dialAssetStrict(ctx, services, trigger.OwnerID, assetID, aiConnectReason(ctx))
 		},
 		Settings: services.Store,
 	}

@@ -23,13 +23,13 @@ import { readRemoteDesktopOptions, type RemoteDesktopOptions } from "../explorer
 import { RemoteEngineError, type ClientCallbacks, type ClientFactory, type EngineFailure, type RemoteClient, type RemoteProtocol, type RemoteStatus } from "./remoteTypes";
 import { t } from "../../i18n";
 
-const flowApi: FlowApi = {
-  prepare: (assetId) => remoteDesktopApi.prepare(assetId),
+const flowApi = (automatic: boolean): FlowApi => ({
+  prepare: (assetId) => remoteDesktopApi.prepare(assetId, automatic),
   certificate: (assetId) => remoteDesktopApi.certificate(assetId),
   trust: (assetId, fingerprint) => remoteDesktopApi.trustCertificate(assetId, fingerprint),
   setPassword: (ticket, password) => remoteDesktopApi.setPassword(ticket, password),
   releaseSecret: (ticket) => remoteDesktopApi.releaseSecret(ticket),
-};
+});
 
 const flowUi: FlowUi = {
   askPassword: (prepared) =>
@@ -97,7 +97,7 @@ export function useRemoteSession(tabId: string, assetId: string, viewportRef: Re
   // Start times of the automatic reconnects in the current window; a manual reconnect clears them.
   const reconnectsRef = useRef<number[]>([]);
   const timers = useRef<{ countdown: number | null; retry: number | null }>({ countdown: null, retry: null });
-  const connectRef = useRef<() => void>(() => undefined);
+  const connectRef = useRef<(automatic?: boolean) => void>(() => undefined);
   // Whether the flow behind the live client asked the user for a password; such a session is not reconnected by
   // itself, because nobody is there to type it again.
   const promptedRef = useRef(false);
@@ -155,13 +155,13 @@ export function useRemoteSession(tabId: string, assetId: string, viewportRef: Re
       timers.current.retry = window.setTimeout(() => {
         clearTimers();
         reconnectsRef.current = [...reconnectsRef.current, Date.now()];
-        connectRef.current();
+        connectRef.current(true);
       }, delay);
     },
     [clearTimers, settle, tabId],
   );
 
-  const connect = useCallback(() => {
+  const connect = useCallback((automatic = false) => {
     const gen = ++generation.current;
     clearTimers();
     dropClient();
@@ -206,7 +206,7 @@ export function useRemoteSession(tabId: string, assetId: string, viewportRef: Re
       };
       const result = await runConnectFlow(
         {
-          api: flowApi,
+          api: flowApi(automatic),
           ui: flowUi,
           cancelled: () => gen !== generation.current,
           open: async (prepared, secret) => {

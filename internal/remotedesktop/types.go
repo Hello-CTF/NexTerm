@@ -48,6 +48,15 @@ type Asset struct {
 	HasPassword bool
 	// AuthNone is the asset's explicit "use no password" choice; no group default and no prompt applies.
 	AuthNone bool
+	// Target is the fingerprint of the connection these settings make.
+	Target string
+}
+
+// ConnectionGate decides whether an automatic reconnect may use an asset; see store.ConnectionGate.
+type ConnectionGate interface {
+	Choose(ownerID, assetID, fingerprint string)
+	Require(ctx context.Context, ownerID, assetID, name, fingerprint string) error
+	Confirm(ctx context.Context, ownerID, assetID, fingerprint string)
 }
 
 // Options are the keys read from the asset OptionsJSON.

@@ -367,8 +367,12 @@ function normalizeDurableReadiness(value: { state: string; reason?: string }): D
 }
 
 export const sessionApi = {
-  connect: (assetId: string) =>
-    call<SessionInfo>("session_connect", { args: { assetId } }),
+  // Whether someone connected to the asset here with its present settings.
+  connectionKnown: (assetId: string) => call("asset_connection_known", { assetId }),
+  // automatic marks a connect the user did not ask for: the backend then refuses a host nobody connected to here with
+  // its present settings.
+  connect: (assetId: string, automatic = false) =>
+    call<SessionInfo>("session_connect", { args: automatic ? { assetId, automatic } : { assetId } }),
   connectQuick: (args: {
     host: string;
     port: number;
@@ -387,7 +391,7 @@ export const sessionApi = {
   quickConnectDefaultUser: () => call("session_quick_connect_user"),
   // The machine name of a local session's host, for matching terminal file:// links.
   localHostname: (sessionId: string) => call("session_local_hostname", { sessionId }),
-  connectLocal: () => call("session_connect_local") as Promise<SessionInfo>,
+  connectLocal: (automatic = false) => call("session_connect_local", automatic ? { automatic } : {}) as Promise<SessionInfo>,
   connectDevice: (deviceId: string, name: string) =>
     call("session_connect_device", { args: { deviceId, name } }) as Promise<SessionInfo>,
   disconnect: (sessionId: string) =>
@@ -396,7 +400,9 @@ export const sessionApi = {
   // terminals or its host holds persistent ones. Resolves whether the session was released.
   releaseIdle: (sessionId: string, keepDurable: boolean) =>
     call("session_release_idle", { sessionId, keepDurable }) as Promise<boolean>,
-  reconnect: (sessionId: string) => call("session_reconnect", { sessionId }),
+  // An automatic reconnect keeps the settings the session connected with; one the user asks for reads the stored ones.
+  reconnect: (sessionId: string, automatic = false) =>
+    call("session_reconnect", automatic ? { sessionId, automatic } : { sessionId }),
   // Checks the session's connection now: a dead connection reconnects at once and a pending
   // reconnect backoff is cut short. Results also arrive as session status events.
   probeLiveness: (sessionId: string) => call("session_liveness_probe", { sessionId }),
@@ -1537,7 +1543,8 @@ export interface TableDescribe {
 }
 
 export const remoteDesktopApi = {
-  prepare: (assetId: string) => call("remotedesktop_prepare", { assetId }),
+  prepare: (assetId: string, automatic = false) =>
+    call("remotedesktop_prepare", automatic ? { assetId, automatic } : { assetId }),
   releaseSecret: (ticket: string) => call("remotedesktop_release_secret", { ticket }),
   setPassword: (ticket: string, password: string) => call("remotedesktop_set_password", { ticket, password }),
   certificate: (assetId: string) => call("remotedesktop_certificate", { assetId }),

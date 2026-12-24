@@ -113,7 +113,7 @@ func (s *Service) Close() error {
 
 func (s *Service) Connect(ctx context.Context, args ConnectArgs) (ConnectResult, error) {
 	userEpoch := s.userRevocations.Epoch(ipc.OwnerID(ctx))
-	connection, err := s.open(ctx, args)
+	connection, inline, err := s.open(ctx, args)
 	if err != nil {
 		return ConnectResult{}, err
 	}
@@ -150,38 +150,41 @@ func (s *Service) Connect(ctx context.Context, args ConnectArgs) (ConnectResult,
 		s.loginSessions[id] = map[string]struct{}{loginSessionID: {}}
 	}
 	s.mu.Unlock()
+	if inline.connected != nil {
+		inline.connected(ctx)
+	}
 	return ConnectResult{ConnID: id}, nil
 }
 
 // open dials and authenticates without registering the handle. Connect and TestAsset share it so a
 // connection test follows exactly the TLS, tunnel and credential rules of a real connect.
-func (s *Service) open(ctx context.Context, args ConnectArgs) (managedConnection, error) {
+func (s *Service) open(ctx context.Context, args ConnectArgs) (managedConnection, InlineConnection, error) {
 	inline, err := s.connectionArgs(ctx, args)
 	if err != nil {
-		return nil, err
+		return nil, InlineConnection{}, err
 	}
 	tlsConfig, err := makeTLSConfig(inline.Host, inline.TLS)
 	if err != nil {
-		return nil, badParam(err)
+		return nil, InlineConnection{}, badParam(err)
 	}
 
 	kind := strings.ToLower(inline.Kind)
 	switch kind {
 	case "mysql", "postgres", "redis":
 	default:
-		return nil, badParam(msg.Errorf("Unsupported database type %s", inline.Kind))
+		return nil, InlineConnection{}, badParam(msg.Errorf("Unsupported database type %s", inline.Kind))
 	}
 	var dialContext DialContextFunc
 	if inline.viaAssetID != "" {
 		if s.newDialer == nil {
-			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The database SSH tunnel is not configured"))
+			return nil, InlineConnection{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The database SSH tunnel is not configured"))
 		}
 		dialContext, err = s.newDialer(ctx, inline.viaAssetID)
 		if err != nil {
-			return nil, err
+			return nil, InlineConnection{}, err
 		}
 		if dialContext == nil {
-			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The database SSH tunnel dialer is not configured"))
+			return nil, InlineConnection{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The database SSH tunnel dialer is not configured"))
 		}
 	} else if dial := s.egress.Dialer(ctx, nil); dial != nil {
 		dialContext = DialContextFunc(dial)
@@ -226,7 +229,7 @@ func (s *Service) open(ctx context.Context, args ConnectArgs) (managedConnection
 		if inline.Database != "" {
 			database, err = strconv.Atoi(inline.Database)
 			if err != nil || database < 0 {
-				return nil, badParam(msg.Errorf("The Redis database number must be a non-negative integer"))
+				return nil, InlineConnection{}, badParam(msg.Errorf("The Redis database number must be a non-negative integer"))
 			}
 		}
 		connection, err = s.openRedis(ctx, RedisConfig{
@@ -240,10 +243,10 @@ func (s *Service) open(ctx context.Context, args ConnectArgs) (managedConnection
 		})
 	}
 	if err != nil {
-		return nil, err
+		return nil, InlineConnection{}, err
 	}
 
-	return connection, nil
+	return connection, inline, nil
 }
 
 func (s *Service) Disconnect(ctx context.Context, id string) error {
@@ -362,6 +365,7 @@ func (s *Service) connectionArgs(ctx context.Context, args ConnectArgs) (InlineC
 		Database:   options.Database,
 		TLS:        options.TLS,
 		viaAssetID: strings.TrimSpace(options.ViaAssetID),
+		connected:  asset.Connected,
 	}
 	if asset.Host != nil {
 		inline.Host = *asset.Host

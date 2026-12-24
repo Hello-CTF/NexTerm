@@ -402,7 +402,7 @@ describe("asset row actions on coarse pointers", () => {
     );
     if (!connectItem) throw new Error("connect item not found");
     click(connectItem);
-    await waitForRendered(() => expect(mocks.connect).toHaveBeenCalledWith("a1"));
+    await waitForRendered(() => expect(mocks.connect).toHaveBeenCalledWith("a1", false));
     expect(document.querySelector('[role="menu"]')).toBeNull();
   });
 
@@ -565,7 +565,7 @@ describe("asset row keyboard and remote desktop menu", () => {
     expect(mocks.connect).not.toHaveBeenCalled();
 
     press(row, "Enter");
-    await waitForRendered(() => expect(mocks.connect).toHaveBeenCalledWith("a1"));
+    await waitForRendered(() => expect(mocks.connect).toHaveBeenCalledWith("a1", false));
   });
 
   it("offers a second connection to a remote desktop from the row menu", async () => {

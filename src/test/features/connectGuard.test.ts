@@ -406,7 +406,7 @@ describe("connectAsset asset workspace deduplication", () => {
 
     const outcome = (await connectAsset(SSH_ASSET)) as ConnectOutcome;
     expect(outcome).toEqual({ ok: true });
-    expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1");
+    expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1", false);
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
     const { workspaces, activeWorkspaceId } = useUi.getState();
     expect(workspaces).toHaveLength(1);
@@ -621,7 +621,7 @@ describe("connectAsset unlocks the credential vault before connecting", () => {
 
     const outcome = (await connectAsset(lockedAsset)) as ConnectOutcome;
     expect(outcome).toEqual({ ok: true });
-    expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-9");
+    expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-9", false);
   });
 
   it("also unlocks the credential vault before connecting database assets", async () => {
@@ -647,7 +647,7 @@ describe("connectAsset unlocks the credential vault before connecting", () => {
     const outcome = (await connectAsset(lockedAsset)) as ConnectOutcome;
     expect(outcome).toEqual({ ok: true });
     expect(mocks.promptText).not.toHaveBeenCalled();
-    expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-9");
+    expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-9", false);
   });
 });
 

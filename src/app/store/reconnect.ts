@@ -47,7 +47,7 @@ function workspaceSession(workspaceId: string): SessionRuntimeInfo | undefined {
 export async function reconnectWorkspaceSession(
   workspace: Pick<Workspace, "assetId" | "assetKind" | "title" | "quickTarget"> & { id?: string },
   session: SessionInfo,
-  options?: { timeoutMs?: number; intervalMs?: number; isCurrent?: () => boolean },
+  options?: { timeoutMs?: number; intervalMs?: number; isCurrent?: () => boolean; automatic?: boolean },
 ): Promise<SessionInfo | null> {
   const epoch = useUi.getState().workspaceRuntimeEpoch;
   const context = captureConnectionAttempt();
@@ -63,7 +63,7 @@ export async function reconnectWorkspaceSession(
     if (gone && workspace.id) {
       const replaced = workspaceSession(workspace.id);
       if (replaced?.status === "connected") return replaced;
-      const outcome = await reconnectRestoredWorkspace(workspace.id, { preserveUserFocus: true });
+      const outcome = await reconnectRestoredWorkspace(workspace.id, { preserveUserFocus: true, automatic: options?.automatic });
       if (!isCurrent()) return null;
       if (!outcome.ok && outcome.canceled) return null;
       if (!outcome.ok) throw ownError(outcome.error ?? t("Unknown error"));
@@ -77,7 +77,7 @@ export async function reconnectWorkspaceSession(
 
 export function reconnectSessionAndWait(
   session: SessionInfo,
-  options?: { timeoutMs?: number; intervalMs?: number; isCurrent?: () => boolean },
+  options?: { timeoutMs?: number; intervalMs?: number; isCurrent?: () => boolean; automatic?: boolean },
 ): Promise<SessionInfo | null> {
   const epoch = useUi.getState().workspaceRuntimeEpoch;
   const key = JSON.stringify([epoch, session.id]);
@@ -89,6 +89,7 @@ export function reconnectSessionAndWait(
     options?.timeoutMs ?? SESSION_RECONNECT_WAIT_MS,
     options?.intervalMs ?? 600,
     isCurrent,
+    options?.automatic ?? false,
   ).finally(() => {
     if (inflightReconnects.get(key) === promise) inflightReconnects.delete(key);
   });
@@ -111,6 +112,7 @@ async function runReconnectAndWait(
   timeoutMs: number,
   intervalMs: number,
   isCurrent: () => boolean,
+  automatic: boolean,
 ): Promise<SessionInfo | null> {
   // Events observed from here on are fresh evidence for this reconnect attempt; anything tracked
   // earlier belongs to the previous generation and must not settle the wait.
@@ -137,7 +139,9 @@ async function runReconnectAndWait(
   const staleConnectedPossible = startStatus === "connected" || startStatus === "connecting" || startStatus === "reconnecting";
   if (!isCurrent()) return null;
   try {
-    if (!(await confirmHostKeyIfNeeded(session.assetId ?? "", session.kind, isCurrent))) return null;
+    // The check reaches the host as it is stored now, which an automatic reconnect must not; the reconnect itself still
+    // refuses a host key that is unknown or changed.
+    if (!automatic && !(await confirmHostKeyIfNeeded(session.assetId ?? "", session.kind, isCurrent))) return null;
   } catch (error) {
     if (!isCurrent()) return null;
     throw error;
@@ -145,7 +149,7 @@ async function runReconnectAndWait(
   if (!isCurrent()) return null;
   let started: boolean;
   try {
-    started = await sessionApi.reconnect(session.id);
+    started = await sessionApi.reconnect(session.id, automatic);
   } catch (error) {
     if (!isCurrent()) return null;
     throw error;

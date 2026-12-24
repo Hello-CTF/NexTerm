@@ -152,7 +152,7 @@ describe("New terminal after disconnect: one-click reconnect", () => {
 
     expect(mocks.probeHostKey).toHaveBeenCalledWith("a1");
     expect(mocks.sessionReconnect).toHaveBeenCalledTimes(1);
-    expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1");
+    expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1", false);
     expect(useUi.getState().sessions.find((s) => s.id === "s1")?.status).toBe("connected");
     const toasts = useUi.getState().toasts;
     expect(toasts.some((t) => t.text.includes("Reconnecting"))).toBe(true);

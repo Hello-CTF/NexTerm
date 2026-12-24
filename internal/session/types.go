@@ -86,6 +86,12 @@ type Asset struct {
 	Options           any
 	StoreBacked       bool   `json:"-"`
 	ConfigFingerprint string `json:"-"`
+	// TargetFingerprint covers the target and its jump hosts as they were when this asset was read, RouteFingerprint the
+	// jump hosts alone; the connector refuses a route that no longer matches. Empty when nothing is checked.
+	TargetFingerprint string `json:"-"`
+	RouteFingerprint  string `json:"-"`
+	// ByHand marks a connection a person asked for; its success is what later allows unattended ones.
+	ByHand bool `json:"-"`
 }
 
 const (

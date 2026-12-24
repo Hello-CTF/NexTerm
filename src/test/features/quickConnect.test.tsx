@@ -443,7 +443,7 @@ describe("QuickConnect keyboard access", () => {
     setInputValue(input, "web-01");
     await flush();
     pressKey(input, "Enter");
-    await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledWith("a-web"));
+    await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledWith("a-web", false));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
 
     const onClose2 = vi.fn();
@@ -576,7 +576,7 @@ describe("QuickConnect Retry keyboard activation is not hijacked by the Enter sh
     pressKey(input, "Enter");
     const alert = await waitForAlert(view.container);
     expect(mocks.sessionConnect).toHaveBeenCalledTimes(1);
-    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("a-web");
+    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("a-web", false);
 
     setInputValue(input, "web-02");
     await flush();
@@ -592,7 +592,7 @@ describe("QuickConnect Retry keyboard activation is not hijacked by the Enter sh
     expect(event.defaultPrevented).toBe(false);
     await flush();
     expect(mocks.sessionConnect).toHaveBeenCalledTimes(1);
-    expect(mocks.sessionConnect).not.toHaveBeenCalledWith("a-web2");
+    expect(mocks.sessionConnect).not.toHaveBeenCalledWith("a-web2", false);
   });
 
   it("preserves native Enter behavior on a focused retry button after a probe error without connecting", async () => {
@@ -865,7 +865,7 @@ describe("QuickConnect ad-hoc connections", () => {
         credId: "cred-1",
       }),
     );
-    await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledWith("a-new"));
+    await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledWith("a-new", false));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mocks.sessionConnectQuick).not.toHaveBeenCalled();
     expect(mocks.quickConnectDefaultUser).toHaveBeenCalled();
@@ -896,7 +896,7 @@ describe("QuickConnect ad-hoc connections", () => {
     await flush();
 
     click(options(view.container)[1] as HTMLButtonElement);
-    await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledWith("a-new"));
+    await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledWith("a-new", false));
     const alert = await waitForAlert(view.container);
     expect(alert.textContent).toContain("connect boom");
     expect(mocks.deleteCredential).not.toHaveBeenCalled();
@@ -913,7 +913,7 @@ describe("QuickConnect ad-hoc connections", () => {
     await flush();
 
     click(options(view.container)[1] as HTMLButtonElement);
-    await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledWith(CREATED_ASSET.id));
+    await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledWith(CREATED_ASSET.id, false));
     await waitFor(() => {
       expect(view.container.querySelector('section[aria-label="This issue"]')?.textContent)
         .toContain("created connection failed");
@@ -1079,7 +1079,7 @@ describe("QuickConnect first connection and returning paths", () => {
       "ZmFrZS1xdWljay1rZXk=",
     );
     await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledTimes(2));
-    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("a-new");
+    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("a-new", false);
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
@@ -1105,7 +1105,7 @@ describe("QuickConnect first connection and returning paths", () => {
     const view = mountOverlay({ onClose });
     await waitFor(() => expect(actionButton(view.container, "Open local terminal")).toBeTruthy());
     click(actionButton(view.container, "Open local terminal"));
-    await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledWith("a-local"));
+    await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledWith("a-local", false));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
@@ -1242,7 +1242,7 @@ describe("QuickConnect workspace problems", () => {
     click(reconnect!);
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mocks.sessionConnect).toHaveBeenCalledTimes(2);
-    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("a-web");
+    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("a-web", false);
   });
 
   it("offers only copy and details after the original asset disappears", async () => {

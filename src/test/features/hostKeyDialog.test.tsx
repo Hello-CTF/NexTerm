@@ -222,7 +222,7 @@ describe("Host key confirmation when creating a terminal (App openNewTerminal)",
     expect(text).toContain("SHA256:newfp");
 
     clickButton(dialog() as HTMLElement, "OK");
-    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
     expect(mocks.knownHostAccept).toHaveBeenCalledWith(
       "10.0.0.8",
       22,
@@ -248,7 +248,7 @@ describe("Host key confirmation when creating a terminal (App openNewTerminal)",
 
     clickWorkspaceNewTerminal();
     await flush();
-    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
     expect(dialog()).toBeNull();
     expect(mocks.knownHostAccept).not.toHaveBeenCalled();
   });
@@ -273,7 +273,7 @@ describe("Host key confirmation when creating a terminal (App openNewTerminal)",
     await waitFor(() => expect(dialog()).not.toBeNull());
 
     clickButton(dialog() as HTMLElement, "OK");
-    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
     expect(mocks.knownHostAccept).toHaveBeenCalledWith(
       "10.0.0.8",
       22,
@@ -345,7 +345,7 @@ describe("Host key confirmation when creating a terminal (App openNewTerminal)",
     expect(text).toContain("SHA256:jumpnew");
 
     clickButton(dialog() as HTMLElement, "OK");
-    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
     expect(mocks.knownHostAccept).toHaveBeenCalledWith(
       "jump.example",
       22,
@@ -394,7 +394,7 @@ describe("Host key confirmation when creating a terminal (App openNewTerminal)",
 
     clickWorkspaceNewTerminal();
     await flush();
-    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
     expect(dialog()).toBeNull();
   });
 
@@ -411,7 +411,7 @@ describe("Host key confirmation when creating a terminal (App openNewTerminal)",
 
     clickWorkspaceNewTerminal();
     await flush();
-    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
     expect(mocks.probeHostKey).not.toHaveBeenCalled();
     expect(dialog()).toBeNull();
   });
@@ -502,7 +502,7 @@ describe("Host key confirmation dialog deduplication", () => {
     await act(async () => {
       await connectPromise;
     });
-    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
 
     expect(document.querySelectorAll('[role="alertdialog"]')).toHaveLength(0);
     expect(mocks.knownHostAccept).toHaveBeenCalledWith(
