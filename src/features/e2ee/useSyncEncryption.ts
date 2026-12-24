@@ -66,7 +66,6 @@ export function useSyncEncryption(): Read & { reload: () => void } {
     reload();
     return () => {
       disposed = true;
-      sequence.current++;
       offs.forEach((off) => off());
     };
   }, [load, reload]);
