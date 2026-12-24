@@ -2480,7 +2480,7 @@
   "The paste content contains a carriage return (\\r); remove it and submit with enter=true to avoid the pasted content running early": "paste の内容に復帰文字(\\r)が含まれています。削除して enter=true で送信してください。貼り付け内容が先に実行されるのを防ぎます",
   "The paste content contains a control character (U+%04X); set allow_control=true if you confirm it must be sent as is": "paste の内容に制御文字(U+%04X)が含まれています。そのまま送信する必要がある場合は allow_control=true を設定してください",
   "The paste upload directory is invalid: %w": "貼り付けアップロード先のディレクトリが無効です: %w",
-  "The pasted SSH config exceeds the size limit of %d KB. Import it in batches.": "貼り付けた SSH 設定がサイズ上限の %d KB を超えています。分けてインポートしてください",
+  "The pasted SSH config exceeds the size limit of %d MiB. Import it in batches.": "貼り付けた SSH 設定がサイズ上限の %d MiB を超えています。分けてインポートしてください",
   "The path %s is not inside the selected download folder": "パス %s は選択したダウンロードフォルダー内にありません",
   "The path cannot contain .. segments": "パスに .. セグメントを含めることはできません",
   "The path cannot contain control characters": "パスに制御文字を含めることはできません",

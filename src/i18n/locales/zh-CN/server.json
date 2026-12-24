@@ -2480,7 +2480,7 @@
   "The paste content contains a carriage return (\\r); remove it and submit with enter=true to avoid the pasted content running early": "paste 内容包含回车符（\\r）；请移除并使用 enter=true 提交，避免粘贴内容提前执行",
   "The paste content contains a control character (U+%04X); set allow_control=true if you confirm it must be sent as is": "paste 内容包含控制字符（U+%04X）；确认需要原样发送时请设置 allow_control=true",
   "The paste upload directory is invalid: %w": "粘贴上传目录无效：%w",
-  "The pasted SSH config exceeds the size limit of %d KB. Import it in batches.": "粘贴的 SSH 配置超过大小上限 %d KB，请分批导入",
+  "The pasted SSH config exceeds the size limit of %d MiB. Import it in batches.": "粘贴的 SSH 配置超过大小上限 %d MiB，请分批导入",
   "The path %s is not inside the selected download folder": "路径 %s 不在所选下载文件夹内",
   "The path cannot contain .. segments": "路径不能包含 .. 段",
   "The path cannot contain control characters": "路径不能包含控制字符",

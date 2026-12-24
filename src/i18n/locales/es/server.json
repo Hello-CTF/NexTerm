@@ -2480,7 +2480,7 @@
   "The paste content contains a carriage return (\\r); remove it and submit with enter=true to avoid the pasted content running early": "El contenido de paste contiene retornos de carro (\\r); quítelos y use enter=true para enviar, de modo que el contenido pegado no se ejecute antes de tiempo",
   "The paste content contains a control character (U+%04X); set allow_control=true if you confirm it must be sent as is": "El contenido de paste contiene caracteres de control (U+%04X); si confirma que debe enviarse tal cual, establezca allow_control=true",
   "The paste upload directory is invalid: %w": "El directorio de subida por pegado no es válido: %w",
-  "The pasted SSH config exceeds the size limit of %d KB. Import it in batches.": "La configuración SSH pegada supera el límite de tamaño de %d KB; impórtala por partes",
+  "The pasted SSH config exceeds the size limit of %d MiB. Import it in batches.": "La configuración SSH pegada supera el límite de tamaño de %d MiB; impórtala por partes",
   "The path %s is not inside the selected download folder": "La ruta %s no está dentro de la carpeta de descarga seleccionada",
   "The path cannot contain .. segments": "La ruta no puede contener segmentos ..",
   "The path cannot contain control characters": "La ruta no puede contener caracteres de control",

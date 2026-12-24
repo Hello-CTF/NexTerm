@@ -2480,7 +2480,7 @@
   "The paste content contains a carriage return (\\r); remove it and submit with enter=true to avoid the pasted content running early": "paste 내용에 캐리지 리턴(\\r)이 포함되어 있습니다. 제거하고 enter=true로 제출하여 붙여넣은 내용이 먼저 실행되지 않게 하세요",
   "The paste content contains a control character (U+%04X); set allow_control=true if you confirm it must be sent as is": "paste 내용에 제어 문자(U+%04X)가 포함되어 있습니다. 그대로 전송해야 한다면 allow_control=true로 설정하세요",
   "The paste upload directory is invalid: %w": "붙여넣기 업로드 디렉터리가 올바르지 않습니다: %w",
-  "The pasted SSH config exceeds the size limit of %d KB. Import it in batches.": "붙여넣은 SSH 설정이 크기 한도 %d KB를 초과했습니다. 나누어 가져오세요",
+  "The pasted SSH config exceeds the size limit of %d MiB. Import it in batches.": "붙여넣은 SSH 설정이 크기 한도 %d MiB를 초과했습니다. 나누어 가져오세요",
   "The path %s is not inside the selected download folder": "경로 %s는 선택한 다운로드 폴더 안에 있지 않습니다",
   "The path cannot contain .. segments": "경로에 .. 세그먼트를 포함할 수 없습니다",
   "The path cannot contain control characters": "경로에 제어 문자를 포함할 수 없습니다",
