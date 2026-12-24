@@ -47,6 +47,8 @@ export interface AppRailProps {
   workspace: Workspace | null | undefined;
   hasDbAssets: boolean;
   actions: WorkspaceActions;
+  // Sync waits for a sign-in. The rail says so as well, because the status bar is hidden on a phone in landscape.
+  syncSignIn?: boolean;
   // What the header offers, set while landscape fullscreen hides it: the rail then carries these entries as well.
   headerActions?: {
     onOpenPalette: () => void;
@@ -64,6 +66,7 @@ export function AppRail({
   workspace,
   hasDbAssets,
   actions,
+  syncSignIn = false,
   headerActions,
 }: AppRailProps) {
   const backgroundCount = useBackgroundSessionCount(workspace, backgroundAvailable);
@@ -137,11 +140,11 @@ export function AppRail({
     hint: string;
     icon: typeof IconServer;
     onClick: () => void;
-    badge?: number;
+    badge?: number | "!";
     // attention marks a badge that counts things waiting for the user.
     attention?: boolean;
     active?: boolean;
-    aria?: { "aria-current"?: "true"; "aria-pressed"?: boolean };
+    aria?: { "aria-current"?: "true"; "aria-pressed"?: boolean; "aria-label"?: string };
     // keepsDrawer leaves the overlay drawer alone: the item opens a drawer itself, or only closes the overview.
     keepsDrawer?: boolean;
   };
@@ -243,7 +246,8 @@ export function AppRail({
   const railBottom: RailItem[] = [
     { key: "devices", label: t("Devices"), hint: t("Enrolled devices and remote terminals"), icon: IconMonitor, onClick: actions.openDevices },
     { key: "audit", label: t("Audit log"), hint: t("Records of user and AI actions"), icon: IconShieldCheck, onClick: actions.openAudit },
-    { key: "settings", label: t("Settings"), hint: t("Appearance, shortcuts, AI, vault, sync"), icon: IconSettings, onClick: actions.openSettings },
+    { key: "settings", label: t("Settings"), hint: t("Appearance, shortcuts, AI, vault, sync"), icon: IconSettings, onClick: actions.openSettings,
+      ...(syncSignIn ? { hint: t("Sync stopped · Sign in again"), badge: "!" as const, attention: true, aria: { "aria-label": `${t("Settings")} · ${t("Sync stopped · Sign in again")}` }, onClick: actions.openSyncSettings } : {}) },
   ];
 
   const headerItems: RailItem[] = headerActions
@@ -340,7 +344,7 @@ export function AppRail({
       onClick={() => activate(it)}
     >
       <it.icon size={17} />
-      {it.badge ? <span className={`nx-rail-count ${it.attention ? "is-attention" : ""}`} aria-hidden>{it.badge > 99 ? "99+" : it.badge}</span> : null}
+      {it.badge ? <span className={`nx-rail-count ${it.attention ? "is-attention" : ""}`} aria-hidden>{typeof it.badge === "number" && it.badge > 99 ? "99+" : it.badge}</span> : null}
     </button>
   );
 

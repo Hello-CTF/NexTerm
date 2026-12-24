@@ -73,7 +73,9 @@ func (e *Engine) connectLocked(ctx context.Context, config RemoteConfig, change 
 		return LinkConnectResult{}, err
 	}
 	outcome, err := client.login(ctx, config.Username, config.Password)
+	e.savedPassword.later = nil
 	if err != nil {
+		e.noteRefused(ctx, config, err)
 		return LinkConnectResult{}, err
 	}
 	if outcome.mfaTicket != "" {
@@ -94,6 +96,54 @@ func (e *Engine) connectLocked(ctx context.Context, config RemoteConfig, change 
 		return LinkConnectResult{}, err
 	}
 	return LinkConnectResult{State: LinkConnectConnected}, nil
+}
+
+// savedPassword remembers with the saved link that the server refused its password.
+type savedPassword struct {
+	// later is the last answer to an automatic sign-in that asked to wait, and until the end of that wait.
+	later   error
+	until   time.Time
+	now     func() time.Time
+	refused func(ctx context.Context, config RemoteConfig) bool
+	refuse  func(ctx context.Context, config RemoteConfig)
+}
+
+func (e *Engine) noteRefused(ctx context.Context, config RemoteConfig, err error) {
+	if errors.Is(err, errWrongPassword) && e.savedPassword.refuse != nil {
+		e.savedPassword.refuse(ctx, config)
+	}
+}
+
+// signInSaved signs in without the user. After the server refused the saved password that stops until the user signs in or
+// saves the link again: every further attempt would extend the time in which the server refuses the right one, too. When
+// the server asks to wait, nothing is sent until then. Pages and rounds ask for a session every few seconds. The caller
+// holds opMu.
+func (e *Engine) signInSaved(ctx context.Context, config RemoteConfig, client *remoteClient) (*loginOutcome, error) {
+	if e.savedPassword.refused != nil && e.savedPassword.refused(ctx, config) {
+		return nil, savedPasswordRefused(errWrongPassword)
+	}
+	if e.savedPassword.now == nil { // an engine without a service
+		e.savedPassword.now = time.Now
+	}
+	if e.savedPassword.later != nil && e.savedPassword.now().Before(e.savedPassword.until) {
+		return nil, e.savedPassword.later
+	}
+	outcome, err := client.login(ctx, config.Username, config.Password)
+	e.savedPassword.later = nil
+	var wait *signInWait
+	if errors.As(err, &wait) {
+		e.savedPassword.later, e.savedPassword.until = err, e.savedPassword.now().Add(time.Duration(wait.seconds)*time.Second)
+	}
+	if errors.Is(err, errWrongPassword) {
+		e.noteRefused(ctx, config, err)
+		return nil, savedPasswordRefused(err)
+	}
+	return outcome, err
+}
+
+func savedPasswordRefused(cause error) error {
+	return &e2eeReasonError{reason: E2EEReasonSignInAgain, cause: ipc.WrapError(ipc.CodeForbidden,
+		msg.T("The server does not accept the saved password of this account. Sign in again in the sync settings."), cause)}
 }
 
 func (e *Engine) takePending(key string) *pendingLinkLogin {
@@ -231,7 +281,7 @@ func (e *Engine) renewSession(ctx context.Context, config RemoteConfig, session 
 	if err != nil {
 		return err
 	}
-	outcome, err := client.login(ctx, config.Username, config.Password)
+	outcome, err := e.signInSaved(ctx, config, client)
 	switch {
 	case err != nil && (unreachable(err) || errors.Is(err, errSignInLater)):
 		return later(err)

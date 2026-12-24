@@ -4551,6 +4551,7 @@ export type Status = {
   warnings?: string[];
   paused: boolean;
   vaultLocked: boolean;
+  signInAgain?: boolean;
   ignored?: Record<string, number>;
   encryption?: string;
   encryptionEnding?: boolean;

@@ -159,6 +159,7 @@ function AppShell() {
       workspace: ws,
       hasDbAssets,
       actions,
+      syncSignIn: sync.signInAgain,
       headerActions: layout.landscapeFull
         ? { onOpenPalette: openCommandPalette, onOpenWorkspaceSwitcher: openWorkspaceSwitcher, onOpenAi: () => setRightOpen(true) }
         : undefined,

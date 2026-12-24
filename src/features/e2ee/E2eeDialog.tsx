@@ -3,17 +3,18 @@ import { createPortal } from "react-dom";
 import { useCoarsePointer } from "../../app/shell";
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
 import { t } from "../../i18n";
-import { AccountMoved } from "./accountMoved";
+import { AccountMoved, SIGNED_OUT } from "./accountMoved";
 import { encryptionStateText } from "./e2eeText";
 import { OpenSignIn } from "./openSignIn";
 import "./e2ee.css";
 
 function MovedText({ state }: { state: string }) {
+  const signedOut = state === SIGNED_OUT;
   const { text, next } = encryptionStateText(state);
   return (
     <div className="flex flex-col gap-2" role="status">
-      <p className="text-amber-300">{t("The account changed while this window was open, so this cannot go on here.")}</p>
-      {state === "" ? <p>{t("The account is not end-to-end encrypted now.")}</p> : <><p>{text}</p>{next && <p>{next}</p>}</>}
+      <p className="text-amber-300">{signedOut ? t("This device is no longer signed in to the account, so this cannot go on here.") : t("The account changed while this window was open, so this cannot go on here.")}</p>
+      {signedOut ? null : state === "" ? <p>{t("The account is not end-to-end encrypted now.")}</p> : <><p>{text}</p>{next && <p>{next}</p>}</>}
       <p className="nx-hint">{t("Close this window and continue in the settings.")}</p>
     </div>
   );

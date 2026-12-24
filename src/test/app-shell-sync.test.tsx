@@ -288,6 +288,21 @@ describe("status bar sync state", () => {
     expect(document.querySelector(".nx-statusbar-side")?.textContent ?? "").not.toContain("Sync failed");
   });
 
+  it("says outside the settings that sync waits for a sign-in, and not that it failed", async () => {
+    mocks.syncLinkGet.mockResolvedValue(SAVED_LINK);
+    mocks.syncStatus.mockResolvedValue({
+      configured: true, loggedIn: false, signInAgain: true, username: "alice", seq: 1, verifiedAt: 1,
+      lastError: "The server does not accept the saved password of this account.", lastAttemptAt: "2026-01-02T03:04:00.000Z",
+    });
+    mounted = mountApp();
+    await flushUntil(() => document.querySelector(".nx-statusbar-side[data-required]") !== null);
+    expect(document.querySelector(".nx-statusbar-side")!.textContent).toBe("Sync stopped · Sign in again");
+    expect(syncFailureControl()).toBeNull();
+    // A phone in landscape has no status bar, but the rail.
+    const settings = document.querySelector('.nx-rail button[aria-label="Settings · Sync stopped · Sign in again"]')!;
+    expect(settings.querySelector(".nx-rail-count.is-attention")).not.toBeNull();
+  });
+
   it("shows a locked configured sync as paused rather than failed", async () => {
     mocks.syncLinkGet.mockResolvedValue(SAVED_LINK);
     mocks.syncStatus.mockResolvedValue({

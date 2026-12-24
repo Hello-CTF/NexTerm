@@ -140,8 +140,8 @@ func switchPost(ctx context.Context, c *remoteClient, path string, request, resp
 	if rpcErr != nil {
 		if detail, ok := rpcErr.Detail.(map[string]any); ok {
 			reason, _ := detail["reason"].(string)
-			if seconds, _ := detail["retry_after"].(float64); reason == string(E2EEReasonThrottled) {
-				return e2eeThrottled(int(min(seconds, 1e6)))
+			if reason == string(E2EEReasonThrottled) {
+				return e2eeThrottled(E2EEReasonThrottled, retryAfter(rpcErr))
 			}
 			if refused := e2eeFail(E2EEReason(reason)); reason != "" && refused.Error() != "" {
 				return refused

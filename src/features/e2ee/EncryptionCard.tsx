@@ -10,7 +10,7 @@ import { IconRefresh, IconShieldCheck } from "../../ui/icons";
 import { joinNames } from "../../ui/listText";
 import { t } from "../../i18n";
 import { reportSettingVisible } from "../settings/settingsIndex";
-import { AccountMoved, APPROVED, JOINING, movedFrom } from "./accountMoved";
+import { AccountMoved, APPROVED, JOINING, movedFrom, SIGNED_OUT } from "./accountMoved";
 import { DecisionDialog, FORGETTABLE, type Decision } from "./Decisions";
 import { DisableDialog } from "./DisableDialog";
 import { E2eeDialog } from "./E2eeDialog";
@@ -98,20 +98,21 @@ export function EncryptionCard() {
   useEffect(() => reportSettingVisible("account-encryption", visible), [visible]);
   useEffect(() => () => reportSettingVisible("account-encryption", false), []);
   const generation = useAccountGeneration((status ?? latest)?.userId);
-  return <AccountEncryption key={generation} status={status} latest={offered ? latest : null} version={version} reload={reload} />;
+  return <AccountEncryption key={generation} status={status} latest={offered ? latest : null} signedOut={!!latest && !latest.loggedIn && !latest.paused} version={version} reload={reload} />;
 }
 
 /**
  * Tells the window inside when the account left the states in which the window works. The state in which it was opened is
  * no change: right after a change of the encryption the last status can still be the one before it.
  */
-function WhileAccount({ works, state = "", children }: { works?: readonly string[]; state?: string; children: ReactNode }) {
+function WhileAccount({ works, state = "", signedOut = false, children }: { works?: readonly string[]; state?: string; signedOut?: boolean; children: ReactNode }) {
   const [opened] = useState(state);
-  return <AccountMoved.Provider value={works && state !== opened ? movedFrom(works, state) : null}>{children}</AccountMoved.Provider>;
+  const moved = works && state !== opened ? movedFrom(works, state) : null;
+  return <AccountMoved.Provider value={moved === "" && signedOut ? SIGNED_OUT : moved}>{children}</AccountMoved.Provider>;
 }
 
-function AccountEncryption({ status, latest, version, reload }: { status: SyncStatus | null; /** Set for a signed-in account whose kind is known. */
-  latest: SyncStatus | null; version: number; reload: () => void }) {
+function AccountEncryption({ status, latest, signedOut, version, reload }: { status: SyncStatus | null; /** Set for a signed-in account whose kind is known. */
+  latest: SyncStatus | null; signedOut: boolean; version: number; reload: () => void }) {
   const ordinary = !status && latest !== null;
   const unfinished = useUnfinishedSwitch(ordinary || status?.encryption === "active" || status?.encryption === "disabled", version);
   const [change, setChange] = useState<Change | null>(null);
@@ -148,7 +149,7 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
           reload={reload}
         />
       ) : null}
-      {change && <WhileAccount key={change.kind === "decide" ? change.decision : change.kind} works={works} state={status?.encryption}>
+      {change && <WhileAccount key={change.kind === "decide" ? change.decision : change.kind} works={works} state={status?.encryption} signedOut={signedOut}>
       {change?.kind === "enable" && <EnableDialog account={account} onRefused={setRefused} onForget={() => setChange({ kind: "decide", decision: "forget-attempt" })} onServerData={() => { setChange({ kind: "server-data" }); reload(); }} onClose={close} />}
       {change?.kind === "server-data" && <ServerDataDialog onClose={close} />}
       {change?.kind === "disable" && (
@@ -168,7 +169,7 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
         <DecisionDialog key={change.decision} decision={change.decision} status={(status ?? latest)!} onDecide={(decision) => setChange({ kind: "decide", decision })} onClose={close} />
       )}
       </WhileAccount>}
-      {replaceKey && <WhileAccount works={APPROVED} state={status?.encryption}><ReplaceKeyDialog account={account} onClose={() => { setReplaceKey(false); reload(); }} /></WhileAccount>}
+      {replaceKey && <WhileAccount works={APPROVED} state={status?.encryption} signedOut={signedOut}><ReplaceKeyDialog account={account} onClose={() => { setReplaceKey(false); reload(); }} /></WhileAccount>}
     </>
   );
 }

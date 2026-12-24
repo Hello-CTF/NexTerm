@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"net/url"
 	"runtime"
+	"strconv"
 	"strings"
 	stdsync "sync"
 	"sync/atomic"
@@ -83,6 +84,22 @@ func (c *remoteClient) recentFailure() *renewalFailure {
 // errSignInLater marks an answer to a sign-in that says nothing about the password: too many attempts, or an error of
 // the server or of something in front of it.
 var errSignInLater = errors.New("sync: the server does not take sign-ins now")
+
+// signInWait is errSignInLater with the time the server names.
+type signInWait struct{ seconds int }
+
+const (
+	// signInWaitDefault is for servers up to 2.0, which name no time.
+	signInWaitDefault = 60
+	// signInWaitMax is the longest wait of a server for a sign-in.
+	signInWaitMax = 3600
+)
+
+func (w *signInWait) Error() string        { return errSignInLater.Error() }
+func (w *signInWait) Is(target error) bool { return target == errSignInLater }
+
+// errWrongPassword marks the clear answer that the user name or password is wrong.
+var errWrongPassword = errors.New("sync: the server does not accept the password")
 
 const (
 	// renewalOpen: not tried for this session.
@@ -673,7 +690,12 @@ func remoteStatusError(status int, rpcErr *ipc.Error) error {
 
 func accountRouteError(response *http.Response) error {
 	var cause error
-	if response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= http.StatusInternalServerError {
+	if response.StatusCode == http.StatusTooManyRequests {
+		cause = &signInWait{seconds: signInWaitDefault}
+		if seconds, err := strconv.Atoi(response.Header.Get("Retry-After")); err == nil && seconds > 0 {
+			cause = &signInWait{seconds: min(seconds, signInWaitMax)}
+		}
+	} else if response.StatusCode >= http.StatusInternalServerError {
 		cause = errSignInLater
 	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
@@ -684,6 +706,14 @@ func accountRouteError(response *http.Response) error {
 		Error *ipc.Error `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &failure); err == nil && failure.Error != nil {
+		if wrong := account.ErrWrongCredentials; response.StatusCode == http.StatusForbidden && failure.Error.Code == wrong.Code && failure.Error.Message == wrong.Message {
+			cause = errWrongPassword
+		}
+		if wait, ok := cause.(*signInWait); ok {
+			if seconds := retryAfter(failure.Error); seconds > 0 {
+				wait.seconds = min(seconds, signInWaitMax)
+			}
+		}
 		return ipc.WrapError(failure.Error.Code, msg.Sprintf("Remote sign-in failed: %s", failure.Error.Message), cause)
 	}
 	return ipc.WrapError(ipc.CodeForbidden, msg.T("Remote sign-in failed"), cause)

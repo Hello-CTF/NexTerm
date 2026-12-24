@@ -64,7 +64,13 @@ export function StatusBar({ vaultStatus, sync, onOpenVaultProtection, onOpenSync
           </button>
         ) : null}
       </div>
-      <div className="nx-statusbar-side">
+      <div className="nx-statusbar-side" data-required={sync.signInAgain || undefined}>
+        {sync.signInAgain && (
+          <button type="button" className={ITEM} title={sync.title} onClick={onOpenSyncSettings}>
+            <IconNetwork size={11} />
+            {t("Sync stopped · Sign in again")}
+          </button>
+        )}
         {sync.failed ? (
           <button
             type="button"

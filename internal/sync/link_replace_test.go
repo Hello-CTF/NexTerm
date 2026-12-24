@@ -252,3 +252,28 @@ func TestAnotherAccountTakesEffectAtOnce(t *testing.T) {
 		t.Fatal("the session of another account was ended")
 	}
 }
+
+// The first thing after a start is a sign-in when no session is saved. A password that was refused before is not tried.
+func TestStartWithARefusedPassword(t *testing.T) {
+	ctx := context.Background()
+	f := newLinkReplaceFixture(t)
+	f.changePassword(t, "alice-pw-456")
+	service := f.instance.service
+	service.engine.resetSession()
+	service.engine.clearPersistedSession(ctx)
+	before := f.logins.Load()
+	for range 3 {
+		service.probeSavedLink(ctx)
+		if status, err := service.Status(ctx); err != nil || !status.SignInAgain || status.LoggedIn || status.LastError == "" {
+			t.Fatalf("status = %+v, %v", status, err)
+		}
+	}
+	if tried := f.logins.Load() - before; tried != 1 {
+		t.Fatalf("%d sign-ins", tried)
+	}
+	if value, _, err := f.instance.db.SettingGet(ctx, settingLink); err != nil || strings.Contains(value, "refused") || strings.Contains(value, "alice") {
+		t.Fatalf("readable link: %q, %v", value, err)
+	}
+	f.set(t, LinkPatch{Password: testPtr("alice-pw-456")}, LinkConnectConnected)
+	f.requireUsable(t)
+}

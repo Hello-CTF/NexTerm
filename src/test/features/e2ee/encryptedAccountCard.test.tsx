@@ -180,6 +180,17 @@ describe("a change that only a background round learns of", () => {
     expect(mocks.api.keyReplace).not.toHaveBeenCalled();
   });
 
+  it("tells a sign-out from an account without encryption", async () => {
+    await mountCard("active");
+    await press("Turn off end-to-end encryption…");
+    await round("", { loggedIn: false });
+    expect(dialog()!.textContent).toContain("no longer signed in to the account");
+    expect(dialog()!.textContent).not.toContain("not end-to-end encrypted");
+    expect(footer()).toEqual(["Close"]);
+    await round("");
+    expect(dialog()!.textContent).toContain("The account is not end-to-end encrypted now.");
+  });
+
   it("cancels the approval of a window that is closed after the change", async () => {
     mocks.api.pairShow.mockResolvedValue({ pairing: flow(), qrText: "qr" });
     await mountCard("active");
