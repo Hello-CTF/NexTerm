@@ -7274,6 +7274,7 @@
   "The server was asked to turn encryption on, and the answer was lost. It is not known whether encryption is on. Until then this device sends nothing. Keep the account key.": "Der Server wurde gebeten, die Verschlüsselung einzuschalten, und die Antwort ging verloren. Es ist nicht bekannt, ob die Verschlüsselung an ist. Bis dahin sendet dieses Gerät nichts. Bewahren Sie den Kontoschlüssel auf.",
   "The service did not return a valid result. Try again later.": "Der Dienst hat kein gültiges Ergebnis geliefert. Bitte versuchen Sie es später erneut.",
   "The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy.": "Der Dienst hat kein gültiges Ergebnis geliefert. Bitte versuchen Sie es später erneut; falls das Problem bestehen bleibt, prüfen Sie Dienstversion oder Netzwerk-Proxy.",
+  "The session ended before this was finished. Sign in again.": "Die Sitzung endete, bevor der Vorgang abgeschlossen war. Melden Sie sich erneut an.",
   "The session ends after disconnecting": "Die Sitzung endet nach dem Trennen",
   "The session of the source file is closed": "Die Sitzung der Quelldatei ist geschlossen",
   "The session of this file is closed": "Die Sitzung dieser Datei ist geschlossen",

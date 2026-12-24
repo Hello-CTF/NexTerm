@@ -7195,6 +7195,7 @@
   "The server was asked to turn encryption on, and the answer was lost. It is not known whether encryption is on. Until then this device sends nothing. Keep the account key.": "サーバーに暗号化をオンにするよう求めましたが、応答が失われました。暗号化がオンになったかどうかは不明です。それまで、このデバイスは何も送信しません。アカウントキーを保管しておいてください。",
   "The service did not return a valid result. Try again later.": "サービスから有効な結果が返されませんでした。しばらくしてから再試行してください",
   "The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy.": "サービスから有効な結果が返されませんでした。しばらくしてから再試行してください。問題が続く場合は、サービスのバージョンまたはネットワークプロキシを確認してください",
+  "The session ended before this was finished. Sign in again.": "完了する前にセッションが終了しました。もう一度サインインしてください。",
   "The session ends after disconnecting": "切断するとセッションが終了します",
   "The session of the source file is closed": "元のファイルのセッションは閉じられています",
   "The session of this file is closed": "このファイルのセッションは閉じられています",

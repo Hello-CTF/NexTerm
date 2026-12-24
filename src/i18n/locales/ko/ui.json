@@ -7195,6 +7195,7 @@
   "The server was asked to turn encryption on, and the answer was lost. It is not known whether encryption is on. Until then this device sends nothing. Keep the account key.": "서버에 암호화를 켜 달라고 요청했지만 응답이 유실되었습니다. 암호화가 켜졌는지 알 수 없습니다. 그때까지 이 장치는 아무것도 보내지 않습니다. 계정 키를 보관하세요.",
   "The service did not return a valid result. Try again later.": "서비스가 유효한 결과를 반환하지 않았습니다. 잠시 후 다시 시도하세요",
   "The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy.": "서비스가 유효한 결과를 반환하지 않았습니다. 잠시 후 다시 시도하고, 계속되면 서비스 버전이나 네트워크 프록시를 확인하세요",
+  "The session ended before this was finished. Sign in again.": "완료되기 전에 세션이 종료되었습니다. 다시 로그인하세요.",
   "The session ends after disconnecting": "연결을 해제하면 세션이 종료됩니다",
   "The session of the source file is closed": "원본 파일의 세션이 닫혔습니다",
   "The session of this file is closed": "이 파일의 세션이 닫혔습니다",

@@ -218,15 +218,32 @@ function formatGroups(canonical: string): string {
   return canonical.replace(/(.{4})/g, "$1-").replace(/-$/, "");
 }
 
-async function fetchAndUnwrapDEK(password: string): Promise<Uint8Array> {
+async function fetchAndUnwrapDEK(get: AuthGet, password: string): Promise<Uint8Array> {
+  const epoch = currentAuthSessionEpoch();
   const view = await authApi.dekGet();
-  const r = await unwrapDEKWithPassword(
+  ensureSameSession(get, epoch, null);
+  const dek = await unwrapDEKWithPassword(
     password,
     base64ToBytes(view.dek_envelope),
     base64ToBytes(view.kdf_salt),
     view.kdf_params,
   );
-  return r;
+  ensureSameSession(get, epoch, dek);
+  return dek;
+}
+
+// ensureSameSession drops the key and refuses to go on when the session changed during a wait. Deriving a key takes
+// long enough for another tab to switch the account or for the session to end, and the key belongs to the old one.
+function ensureSameSession(get: AuthGet, epoch: number, dek: Uint8Array | null): void {
+  if (currentAuthSessionEpoch() === epoch) return;
+  // A new session of the same account keeps using the key it already has.
+  if (dek !== get().dek) zeroize(dek);
+  throw sessionChangedError(get);
+}
+
+function sessionChangedError(get: AuthGet): AuthApiError {
+  const message = get().user ? t("The account was switched and the old request was canceled") : t("The session ended before this was finished. Sign in again.");
+  return new AuthApiError("account_changed", ownText(message), 0);
 }
 
 type AuthSet = (partial: Partial<AuthState>) => void;
@@ -258,8 +275,10 @@ function enterEncryptedAccount(set: AuthSet, get: AuthGet, session: AccountSessi
   return true;
 }
 
-// adoptDek keeps an unlocked data key, unless the account became encrypted while it was being unlocked.
-function adoptDek(set: AuthSet, get: AuthGet, userId: string | undefined, dek: Uint8Array, more: Partial<AuthState> = {}): void {
+// adoptDek keeps an unlocked data key, unless the session changed since epoch or the account became encrypted while
+// it was being unlocked.
+function adoptDek(set: AuthSet, get: AuthGet, epoch: number, userId: string | undefined, dek: Uint8Array, more: Partial<AuthState> = {}): void {
+  ensureSameSession(get, epoch, dek);
   if (get().encrypted) {
     zeroize(dek);
     throw encryptedAccountError();
@@ -288,18 +307,20 @@ async function finishPasswordLogin(set: AuthSet, get: AuthGet, session: AccountS
     return;
   }
   // Users created by an admin may not have a DEK envelope yet: generate one locally with the login password and upload it (insert-only).
+  const epoch = currentAuthSessionEpoch();
   let dek: Uint8Array;
   let recovery: RecoveryKeyIssue | null = null;
   try {
-    dek = await fetchAndUnwrapDEK(password);
+    dek = await fetchAndUnwrapDEK(get, password);
   } catch (e) {
     if (!isNotFoundError(e)) throw e;
     dek = generateDEK();
     const built = await buildEnvelopes(password, dek);
+    ensureSameSession(get, epoch, dek);
     await authApi.dekUpload(built.fields);
     recovery = built.recovery;
   }
-  adoptDek(set, get, session.user.id, dek, { gate: "ready", ...(recovery ? { pendingRecoveryKey: recovery } : {}) });
+  adoptDek(set, get, epoch, session.user.id, dek, { gate: "ready", ...(recovery ? { pendingRecoveryKey: recovery } : {}) });
   syncPreferenceStore(true);
 }
 
@@ -543,10 +564,15 @@ export const useAuth = create<AuthState>((set, get) => ({
       return;
     }
     const dek = generateDEK();
+    const epoch = currentAuthSessionEpoch();
+    const userId = get().user?.id;
     try {
       const { fields, recovery } = await buildEnvelopes(newPassword, dek);
+      ensureSameSession(get, epoch, dek);
       await authApi.changePassword({ oldPassword: tempPassword, newPassword, ...fields });
       const session = await authApi.me();
+      // The answer may name another account; its page has already taken over, and this key is not its key.
+      if (session.user.id !== userId) throw sessionChangedError(get);
       if (enterEncryptedAccount(set, get, session)) {
         zeroize(dek);
         return;
@@ -573,10 +599,12 @@ export const useAuth = create<AuthState>((set, get) => ({
         await authApi.changePassword({ oldPassword, newPassword });
         return null;
       }
-      const dek = get().dek ?? (await fetchAndUnwrapDEK(oldPassword));
+      const epoch = currentAuthSessionEpoch();
+      const dek = get().dek ?? (await fetchAndUnwrapDEK(get, oldPassword));
       const { fields, recovery } = await buildEnvelopes(newPassword, dek);
+      ensureSameSession(get, epoch, dek);
       await authApi.changePassword({ oldPassword, newPassword, ...fields });
-      adoptDek(set, get, get().user?.id, dek, { pendingRecoveryKey: recovery });
+      adoptDek(set, get, epoch, get().user?.id, dek, { pendingRecoveryKey: recovery });
       return recovery;
     } catch (e) {
       set({ error: toAppError(e) });
@@ -610,8 +638,9 @@ export const useAuth = create<AuthState>((set, get) => ({
     set({ error: null });
     try {
       if (get().encrypted) throw encryptedAccountError();
-      const dek = await fetchAndUnwrapDEK(password);
-      adoptDek(set, get, get().user?.id, dek);
+      const epoch = currentAuthSessionEpoch();
+      const dek = await fetchAndUnwrapDEK(get, password);
+      adoptDek(set, get, epoch, get().user?.id, dek);
     } catch (e) {
       set({ error: toAppError(e) });
       throw e;
@@ -620,12 +649,13 @@ export const useAuth = create<AuthState>((set, get) => ({
 
   verifyPassword: async (password) => {
     if (get().encrypted) throw encryptedAccountError();
-    const dek = await fetchAndUnwrapDEK(password);
+    const epoch = currentAuthSessionEpoch();
+    const dek = await fetchAndUnwrapDEK(get, password);
     if (get().dek !== null) {
       zeroize(dek);
       return;
     }
-    adoptDek(set, get, get().user?.id, dek);
+    adoptDek(set, get, epoch, get().user?.id, dek);
   },
 
   lockDEK: () => {
