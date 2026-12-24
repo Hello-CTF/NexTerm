@@ -331,7 +331,7 @@ func (f *workspaceFixture) seed(t *testing.T, owner string) {
 			row.Value, row.UpdatedAt = restricted.Mark, 1 // as the deletion writes them again
 		}
 		if key == restricted.Key(restricted.Permission, owner) {
-			row.Value = restricted.RulesLost // for the seeded permissions, which nobody can read
+			row.Value = restricted.RulesAndHostLost // for the seeded permissions, which nobody can read
 		}
 		if err := f.db.GORM().Create(&row).Error; err != nil {
 			t.Fatal(err)
