@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/coder/websocket"
 )
@@ -50,7 +49,7 @@ func jsonHandler(body string, status int) http.Handler {
 func TestCompressResponsesGzipsLargeJSONAndKeepsStatus(t *testing.T) {
 	body := `{"items":[` + strings.Repeat(`{"name":"entry","size":1234},`, 200) + `{}]}`
 	for _, status := range []int{http.StatusOK, http.StatusInternalServerError} {
-		handler := compressResponses(false, jsonHandler(body, status))
+		handler := compressResponses(jsonHandler(body, status))
 		response := doRequest(t, handler, http.MethodPost, "/rpc", map[string]string{"Accept-Encoding": "gzip, br"})
 		if response.StatusCode != status {
 			t.Fatalf("status = %d, want %d", response.StatusCode, status)
@@ -81,7 +80,13 @@ func TestCompressResponsesLeavesUnsuitableResponsesAlone(t *testing.T) {
 		{"tiny", jsonHandler(`{"ok":true}`, 200), map[string]string{"Accept-Encoding": "gzip"}},
 		{"no accept", jsonHandler(large, 200), nil},
 		{"gzip refused", jsonHandler(large, 200), map[string]string{"Accept-Encoding": "gzip;q=0"}},
-		{"range", jsonHandler(large, 200), map[string]string{"Accept-Encoding": "gzip", "Range": "bytes=0-10"}},
+		{"part of a range", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Content-Range", "bytes 0-4095/9000")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = io.WriteString(w, large)
+		}), map[string]string{"Accept-Encoding": "gzip", "Range": "bytes=0-4095"}},
+		{"only zstd", jsonHandler(large, 200), map[string]string{"Accept-Encoding": "zstd"}},
 		{"png", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = io.WriteString(w, large)
@@ -94,7 +99,7 @@ func TestCompressResponsesLeavesUnsuitableResponsesAlone(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			response := doRequest(t, compressResponses(false, tc.handler), http.MethodPost, "/rpc", tc.header)
+			response := doRequest(t, compressResponses(tc.handler), http.MethodPost, "/rpc", tc.header)
 			if encoding := response.Header.Get("Content-Encoding"); encoding == "gzip" {
 				t.Fatalf("response was gzipped")
 			}
@@ -106,36 +111,32 @@ func TestCompressResponsesLeavesUnsuitableResponsesAlone(t *testing.T) {
 	}
 }
 
-func TestCompressResponsesBlobSniffsText(t *testing.T) {
-	binary := bytes.Repeat([]byte{0, 1, 2, 3, 0xff, 0xfe}, 1000)
-	text := []byte(strings.Repeat("hello world\n", 500))
-	serve := func(data []byte) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/octet-stream")
-			http.ServeContent(w, r, "f", time.Time{}, bytes.NewReader(data))
-		})
+func TestCompressResponsesAnswersHeadWithoutBody(t *testing.T) {
+	response := doRequest(t, compressResponses(jsonHandler(strings.Repeat("x", 4096), 200)), http.MethodHead, "/rpc", map[string]string{"Accept-Encoding": "gzip"})
+	if response.StatusCode != http.StatusOK || response.Header.Get("Content-Encoding") != "" {
+		t.Fatalf("status = %d, headers = %v", response.StatusCode, response.Header)
 	}
-	handler := func(data []byte) http.Handler { return compressResponses(true, serve(data)) }
-	response := doRequest(t, handler(text), http.MethodGet, "/files/blob", map[string]string{"Accept-Encoding": "gzip"})
-	raw, _ := io.ReadAll(response.Body)
-	if response.Header.Get("Content-Encoding") != "gzip" || !bytes.Equal(gunzipBody(t, raw), text) {
-		t.Fatalf("text blob not gzipped: %q", response.Header.Get("Content-Encoding"))
-	}
-	response = doRequest(t, handler(binary), http.MethodGet, "/files/blob", map[string]string{"Accept-Encoding": "gzip"})
-	raw, _ = io.ReadAll(response.Body)
-	if response.Header.Get("Content-Encoding") != "" || !bytes.Equal(raw, binary) {
-		t.Fatal("binary blob must pass through untouched")
-	}
-	response = doRequest(t, handler(text), http.MethodGet, "/files/blob", map[string]string{"Accept-Encoding": "gzip", "Range": "bytes=0-9"})
-	raw, _ = io.ReadAll(response.Body)
-	if response.StatusCode != http.StatusPartialContent || response.Header.Get("Content-Encoding") != "" || string(raw) != string(text[:10]) {
-		t.Fatalf("range response altered: %d %q", response.StatusCode, raw)
-	}
+}
+
+// The handlers limit request bodies themselves, so they must see them as they came.
+func TestCompressResponsesLeavesRequestBodiesAlone(t *testing.T) {
+	var body bytes.Buffer
+	writer := gzip.NewWriter(&body)
+	_, _ = writer.Write(make([]byte, 1<<20))
+	_ = writer.Close()
+	sent := body.Len()
+	request := httptest.NewRequest(http.MethodPost, "/sync/v2/push", &body)
+	request.Header.Set("Content-Encoding", "gzip")
+	compressResponses(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		if got, err := io.ReadAll(r.Body); err != nil || len(got) != sent || r.Header.Get("Content-Encoding") != "gzip" {
+			t.Errorf("handler read %d of %d bytes, %v, headers %v", len(got), sent, err, r.Header)
+		}
+	})).ServeHTTP(httptest.NewRecorder(), request)
 }
 
 func TestCompressResponsesStreamsOnFlush(t *testing.T) {
 	release := make(chan struct{})
-	handler := compressResponses(false, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := compressResponses(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
 		_, _ = io.WriteString(w, strings.Repeat("a", 2048))
 		w.(http.Flusher).Flush()
@@ -169,7 +170,7 @@ func TestCompressResponsesStreamsOnFlush(t *testing.T) {
 }
 
 func TestCompressResponsesKeepsWebSocketUpgradeWorking(t *testing.T) {
-	handler := compressResponses(false, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := compressResponses(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, nil)
 		if err != nil {
 			return

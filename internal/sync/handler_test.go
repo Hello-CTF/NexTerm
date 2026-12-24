@@ -151,7 +151,7 @@ func TestObjectHandlerProtocolGateAndConflict(t *testing.T) {
 	}
 }
 
-func TestObjectHandlerGzipRequestAndResponse(t *testing.T) {
+func TestObjectHandlerGzipRequest(t *testing.T) {
 	ctx := context.Background()
 	db, err := store.OpenInMemory(ctx)
 	if err != nil {
@@ -180,57 +180,8 @@ func TestObjectHandlerGzipRequestAndResponse(t *testing.T) {
 	request.Header.Set("Content-Encoding", "gzip")
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusOK || recorder.Header().Get("Content-Encoding") != "" {
-		t.Fatalf("small response should stay uncompressed: status=%d headers=%v", recorder.Code, recorder.Header())
-	}
-
-	pull := func(acceptEncoding string) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodPost, "/sync/v2/pull", bytes.NewReader([]byte(`{"protocol":4}`))).WithContext(ctx)
-		request.Header.Set("Accept-Encoding", acceptEncoding)
-		recorder := httptest.NewRecorder()
-		handler.ServeHTTP(recorder, request)
-		return recorder
-	}
-	recorder = pull("gzip")
-	if recorder.Code != http.StatusOK || recorder.Header().Get("Content-Encoding") != "gzip" {
-		t.Fatalf("large response should use gzip: status=%d headers=%v", recorder.Code, recorder.Header())
-	}
-	reader, err := gzip.NewReader(recorder.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var response PullResponse
-	if err := json.NewDecoder(reader).Decode(&response); err != nil {
-		t.Fatal(err)
-	}
-	_ = reader.Close()
-	if len(response.Objects) != 1 || len(response.Objects[0].Blob) != 2048 {
-		t.Fatalf("gzip pull response=%+v", response)
-	}
-	if recorder = pull("gzip;q=0"); recorder.Header().Get("Content-Encoding") != "" {
-		t.Fatalf("gzip;q=0 must stay uncompressed: headers=%v", recorder.Header())
-	}
-}
-
-func TestSyncResponseWriterSkipsGzipWhenLarger(t *testing.T) {
-	recorder := httptest.NewRecorder()
-	writer := newSyncResponseWriter(recorder, true)
-	payload := make([]byte, 2048)
-	state := uint32(1)
-	for i := range payload {
-		state ^= state << 13
-		state ^= state >> 17
-		state ^= state << 5
-		payload[i] = byte(state)
-	}
-	if _, err := writer.Write(payload); err != nil {
-		t.Fatal(err)
-	}
-	if err := writer.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if recorder.Header().Get("Content-Encoding") != "" || !bytes.Equal(recorder.Body.Bytes(), payload) {
-		t.Fatalf("larger gzip must fall back to identity: headers=%v body=%d", recorder.Header(), recorder.Body.Len())
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("compressed push: status=%d body=%s", recorder.Code, recorder.Body)
 	}
 }
 
