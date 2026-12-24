@@ -79,6 +79,16 @@ func (i *interruptible) interrupt(run int64) bool {
 	return true
 }
 
+// WakeRequest starts a round. User is set when the user asked for it, not when the app came back.
+type WakeRequest struct {
+	User bool `json:"user,omitempty"`
+}
+
+type userRoundKey struct{}
+
+// askedByUser reports whether the user started the round of ctx.
+func askedByUser(ctx context.Context) bool { return ctx.Value(userRoundKey{}) != nil }
+
 type backgroundState struct {
 	mu    stdsync.Mutex
 	since time.Time

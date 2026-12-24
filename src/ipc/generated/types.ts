@@ -5130,6 +5130,10 @@ export type WakeAssetResult = {
   note?: string;
 };
 
+export type WakeRequest = {
+  user?: boolean;
+};
+
 export type WatchConditionDTO = {
   type: string;
   pattern: string;

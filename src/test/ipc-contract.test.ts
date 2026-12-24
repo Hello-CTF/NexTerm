@@ -274,7 +274,8 @@ describe("sync vertical facade IPC contracts", () => {
       { command: "sync_link_set", payload: linkPatch, invoke: () => syncApi.linkSet(linkPatch) },
       { command: "sync_link_set", payload: linkPatch, invoke: () => remoteLinkApi.linkSet(linkPatch) },
       { command: "sync_status", payload: null, invoke: () => syncApi.status() },
-      { command: "sync_wake", payload: null, invoke: () => syncApi.wake() },
+      { command: "sync_wake", payload: { user: false }, invoke: () => syncApi.wake() },
+      { command: "sync_wake", payload: { user: true }, invoke: () => syncApi.wake(true) },
       { command: "sync_apply_objects", payload: { objects: [{ id: "object-1", kind: "preference", payload: { nested: [1, true, null] } }] }, invoke: () => syncApi.applyObjects([{ id: "object-1", kind: "preference", payload: { nested: [1, true, null] } }]) },
       { command: "sync_collect_assets", payload: { includeDeleted: true, afterId: "asset-1", limit: 64 }, invoke: () => syncApi.collectAssets(true, "asset-1", 64) },
       { command: "sync_collect_tombstones", payload: { afterId: "tombstone-1", limit: 32 }, invoke: () => syncApi.collectTombstones("tombstone-1", 32) },
@@ -290,12 +291,12 @@ describe("sync vertical facade IPC contracts", () => {
       { command: "sync_kind_opt_in_set", payload: { knownHost: true, aiProfile: false }, invoke: () => syncApi.kindOptInSet({ knownHost: true, aiProfile: false }) },
     ];
 
-    expect(cases).toHaveLength(23);
+    expect(cases).toHaveLength(24);
     for (const [index, test] of cases.entries()) {
       await test.invoke();
       expectManifestEnvelope(calls[index], test.command, test.payload);
     }
-    expect(calls).toHaveLength(23);
+    expect(calls).toHaveLength(24);
   });
 
   it("preserves optional omission for links, bundle passwords and scoped preference updates", async () => {
