@@ -3,6 +3,7 @@ package mount
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -33,6 +34,9 @@ func TestWindowsPasswordUsesInteractiveConPTYRoute(t *testing.T) {
 	commands := requireCommandCount(t, runner, 1)
 	if !commands[0].interactive {
 		t.Fatal("password command did not request the ConPTY route")
+	}
+	if args := strings.Join(commands[0].args, " "); strings.Contains(args, "secret") {
+		t.Fatalf("arguments %q contain the password", args)
 	}
 }
 

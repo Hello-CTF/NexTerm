@@ -7,7 +7,6 @@ toolchain go1.27.5
 require (
 	github.com/Azure/go-ntlmssp v0.1.2-0.20261111092545-5846b35b583b
 	github.com/Microsoft/go-winio v0.6.4
-	github.com/UserExistsError/conpty v0.1.4
 	github.com/anthropics/anthropic-sdk-go/v2 v2.26.0
 	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/clipperhouse/uax29/v2 v2.7.0
