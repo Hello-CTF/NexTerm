@@ -763,6 +763,10 @@
     "one": "{count} session",
     "other": "{count} sessions"
   },
+  "{count} signed-in apps belong to none of these devices. They may be waiting for approval, and they cannot read your data.": {
+    "one": "{count} signed-in app belongs to none of these devices. It may be waiting for approval, and it cannot read your data.",
+    "other": "{count} signed-in apps belong to none of these devices. They may be waiting for approval, and they cannot read your data."
+  },
   "{count} similar notifications": {
     "one": "{count} similar notification",
     "other": "{count} similar notifications"

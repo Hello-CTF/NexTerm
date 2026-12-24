@@ -48,6 +48,13 @@ func (r *Runner) RecoverRuns(ctx context.Context) error {
 	}
 	var recoverErrs []error
 	for _, row := range active {
+		if err := r.refuseOwner(ctx, row.OwnerID); err != nil {
+			// A closed account's run stays exactly as it is. Any other error means the check itself failed.
+			if ipc.NormalizeError(err).Code != ipc.CodeForbidden {
+				recoverErrs = append(recoverErrs, err)
+			}
+			continue
+		}
 		if err := r.recoverRun(ctx, row, byID[row.ID]); err != nil {
 			recoverErrs = append(recoverErrs, err)
 		}

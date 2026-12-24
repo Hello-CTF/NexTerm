@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => {
 		assetList: vi.fn(),
 		sessionList: vi.fn(),
 		vaultStatus: vi.fn(),
-		refresh: vi.fn(),
 		disconnect: vi.fn(),
 		closeTab: vi.fn(),
 		logout: vi.fn(),
@@ -49,7 +48,6 @@ vi.mock("../features/settings/useWebAutoSync", () => ({
 	useDesktopAutoSync: () => {},
 	useWebAutoSync: () => {},
 }));
-vi.mock("../features/auth/AuthGate", () => ({ AuthGate: () => null }));
 vi.mock("../features/terminal/TerminalPane", () => ({ TerminalPane: () => null }));
 vi.mock("../features/terminal/BackgroundSessions", () => ({ BackgroundSessions: () => null }));
 vi.mock("../features/terminal/TranscriptHistoryPanel", () => ({ TranscriptHistoryPanel: () => null }));
@@ -89,7 +87,6 @@ const USER: AccountUser = {
 };
 const OTHER_USER: AccountUser = { ...USER, id: "u-2", username: "bob" };
 const originalResetAccountWorkspaces = useUi.getState().resetAccountWorkspaces;
-const originalRefresh = useAuth.getState().refresh;
 
 let mounted: MountedView | null = null;
 let client: QueryClient | null = null;
@@ -131,7 +128,10 @@ function seed(): void {
 async function mountReadyShell(): Promise<void> {
 	client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	mounted = mount(createElement(QueryClientProvider, { client }, createElement(App)));
-	await flushUntil(() => mocks.refresh.mock.calls.length > 0);
+	// The account-switch wiring subscribes after a dynamic import.
+	await act(async () => {
+		await vi.dynamicImportSettled();
+	});
 	await flush();
 }
 
@@ -161,10 +161,7 @@ function expectDevicePreserved(): void {
 // The shell loads these panels through React.lazy or dynamic imports. A cold import transforms the module
 // in real time, which no tick budget bounds under machine load, so warm them before flushUntil counts ticks.
 beforeAll(async () => {
-	await Promise.all([
-		import("../app/AutoSync"),
-		import("../features/auth/AuthGate"),
-	]);
+	await import("../app/AutoSync");
 });
 
 beforeEach(() => {
@@ -174,7 +171,6 @@ beforeEach(() => {
 	mocks.assetList.mockResolvedValue([]);
 	mocks.sessionList.mockResolvedValue([]);
 	mocks.vaultStatus.mockResolvedValue({ initialized: true, unlocked: true });
-	mocks.refresh.mockResolvedValue(undefined);
 	mocks.closeTab.mockImplementation((id: string, mode?: "kill" | "detach") => {
 		order.push(`close:${id}:${mode}`);
 		return Promise.resolve(true);
@@ -191,7 +187,6 @@ beforeEach(() => {
 		status: { initialized: true, registration_open: false, auth: "on" },
 		user: USER,
 		gate: "ready",
-		refresh: mocks.refresh,
 		error: null, cleanupError: null,
 	});
 	seed();
@@ -208,7 +203,7 @@ afterEach(() => {
 		sessions: [],
 		activeWorkspaceId: null,
 	});
-	useAuth.setState({ user: null, gate: "loading", refresh: originalRefresh, error: null, cleanupError: null });
+	useAuth.setState({ user: null, gate: "loading", error: null, cleanupError: null });
 });
 
 describe("AppShell auth account cleanup ordering", () => {

@@ -133,6 +133,7 @@ vi.mock("../app/JumpPalette", () => ({ JumpPalette: () => null }));
 vi.mock("../app/TakeoverBanner", () => ({ TakeoverBanner: () => null }));
 
 import App from "../app/App";
+import { AuthGate } from "../features/auth/AuthGate";
 import { useUi } from "../app/store";
 import { useAuth } from "../features/auth/store";
 import { SESSION_IDENTITY_CHANGED_EVENT } from "../ipc/authApi";
@@ -180,12 +181,15 @@ let authed = false;
 
 let mounted: MountedView | undefined;
 
+// WebRoot shows the gate next to a workspace that is already running, so a sign-out and the next sign-in in the same
+// page go through these transitions with the app mounted.
 function mountApp(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })): MountedView {
   return mount(
     createElement(
       QueryClientProvider,
       { client },
       createElement(App),
+      createElement(AuthGate),
     ),
   );
 }

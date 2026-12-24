@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/netip"
@@ -22,7 +23,10 @@ const (
 	loginDeviceCookiePath = "/auth"
 	loginDeviceCookieTTL  = 180 * 24 * time.Hour
 	csrfHeaderName        = "X-NexTerm-CSRF"
-	maxAccountBody        = 64 << 10
+	// e2eeHeaderName with the value 1 says that the client supports end-to-end encrypted accounts. It is a
+	// compatibility hint that lets such an account sign in and grants nothing else.
+	e2eeHeaderName = "X-NexTerm-E2EE"
+	maxAccountBody = 64 << 10
 
 	// Session and CSRF failures uniformly give the next step (refresh or re-login); wording stays consistent across server and fleet.
 	// The CSRF text must keep the "CSRF" keyword: the frontend isCsrfRejection (src/ipc/commands.ts, webFiles.ts) relies on it to detect and auto-refresh/retry.
@@ -111,6 +115,41 @@ func (s *Server) loginDeviceKnown(r *http.Request, username string) bool {
 	return err == nil && cookie.Value != "" && s.accounts.LoginDeviceKnown(cookie.Value, username)
 }
 
+// refuseE2EELogin returns the refusal for a client that does not support encryption signing in to an encrypted
+// account. The mode comes from the database; call it only after the password or ticket proved the account, because
+// the answer reveals the mode.
+func (s *Server) refuseE2EELogin(r *http.Request, userID string) error {
+	if r.Header.Get(e2eeHeaderName) == "1" {
+		return nil
+	}
+	mode, err := s.accounts.E2EEMode(r.Context(), userID)
+	if err != nil {
+		return err
+	}
+	if mode.Encrypted() {
+		return forClient(r, account.ErrE2EEAccount)
+	}
+	return nil
+}
+
+// forClient chooses the text of ErrE2EEAccount: a page of an older version that is still open in a browser is not helped
+// by an update of this device. It decides about nothing else, so what the request says about itself is enough.
+func forClient(r *http.Request, err error) error {
+	client := strings.ToLower(strings.TrimSpace(r.Header.Get("X-NexTerm-Client")))
+	browser := client == "browser" || client == "mobile" || client == "" && strings.HasPrefix(r.UserAgent(), "Mozilla/")
+	if browser && errors.Is(err, account.ErrE2EEAccount) {
+		return account.ErrE2EEAccountBrowser
+	}
+	return err
+}
+
+func loginErrorResult(err error) string {
+	if errors.Is(err, account.ErrE2EEAccount) {
+		return loginRefused
+	}
+	return loginError
+}
+
 func (s *Server) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
@@ -127,7 +166,26 @@ func clientIP(r *http.Request) string {
 	return realip.FromRequest(r)
 }
 
+// declaresNativeApp reports whether the client says it is a native app. The desktop and mobile apps send "desktop";
+// the web page sends "browser", or "mobile" on a phone. Unlike sessionClientName it does not guess from the user
+// agent.
+func declaresNativeApp(r *http.Request) bool {
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-NexTerm-Client")), "desktop")
+}
+
+// sessionPlatform is the operating system a native app names in a header of its own, next to X-NexTerm-Client, which
+// stays "desktop" for all of them because servers up to 2.0 know no other native app.
+func sessionPlatform(r *http.Request) string {
+	if !declaresNativeApp(r) {
+		return ""
+	}
+	return account.SessionPlatform(r.Header.Get("X-NexTerm-Platform"))
+}
+
 func sessionClientName(r *http.Request) string {
+	if platform := sessionPlatform(r); platform == "android" || platform == "ios" {
+		return msg.T("NexTerm mobile")
+	}
 	switch strings.ToLower(strings.TrimSpace(r.Header.Get("X-NexTerm-Client"))) {
 	case "desktop":
 		return msg.T("NexTerm desktop")
@@ -199,6 +257,10 @@ func (s *Server) accountGuard(next http.Handler) http.Handler {
 		}
 		if token, ok := sessionCookie(r); ok {
 			if identity, err := s.accounts.ValidateSession(r.Context(), token); err == nil {
+				if err := s.bindOwnerCall(r.Context(), identity); err != nil {
+					writeAccountFailure(w, err)
+					return
+				}
 				r = r.WithContext(withAccountIdentity(r.Context(), identity))
 			}
 		}

@@ -2,8 +2,10 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"testing"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/dbtest"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -251,5 +253,41 @@ func TestDatabaseEngineSyncE2E(t *testing.T) {
 	}
 	if report := syncDevice(t, deviceB, server, "alice", "alice-pw-123"); report.Pulled+report.Applied+report.Pushed != 0 {
 		t.Fatalf("deviceB must be quiescent: %+v", report)
+	}
+}
+
+// Only the encryption switch may change the sealed flag: a refused write leaves the head row as it is, and a head
+// created by an ordinary push is not sealed.
+func TestDatabaseObjectStoreHeadWritesKeepSealed(t *testing.T) {
+	db := newDatabaseSyncStore(t)
+	ctx := context.Background()
+	userID := createDatabaseSyncUser(t, ctx, db)
+	objectStore := newObjectStore(db.GORM())
+	readHead := func() store.UserSyncHead {
+		t.Helper()
+		var row store.UserSyncHead
+		if err := db.GORM().Where("user_id = ?", userID).First(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	_, _, head, _, err := objectStore.push(ctx, userID, genesisHead(userID), []WireObject{{ID: "opaque", Blob: []byte("opaque-data")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if readHead().Sealed {
+		t.Fatal("an ordinary push sealed the account")
+	}
+	if err := db.GORM().Model(&store.UserSyncHead{}).Where("user_id = ?", userID).Update("sealed", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := objectStore.push(ctx, userID, head, []WireObject{{ID: "second", Blob: []byte("x")}}); !errors.Is(err, account.ErrE2EEAccount) {
+		t.Fatalf("push to a sealed head = %v", err)
+	}
+	if _, _, err := objectStore.deleteObject(ctx, userID, "opaque", head, hashBlobHex([]byte("opaque-data"))); !errors.Is(err, account.ErrE2EEAccount) {
+		t.Fatalf("delete from a sealed head = %v", err)
+	}
+	if row := readHead(); row.HeadHash != head || !row.Sealed {
+		t.Fatalf("head after refused writes = %+v, want %s and sealed", row, head)
 	}
 }

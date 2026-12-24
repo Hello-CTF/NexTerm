@@ -16,6 +16,10 @@ const registrationSettingKey = "auth.registration_open"
 // mcpEnabledSettingKey holds the administrator's switch for the server's MCP endpoint; it is off until turned on.
 const mcpEnabledSettingKey = "auth.mcp_enabled"
 
+// e2eeForbiddenSettingKey holds the administrator's veto on turning on end-to-end encryption; without it every account
+// decides for itself.
+const e2eeForbiddenSettingKey = "auth.e2ee_forbidden"
+
 func (a *Accounts) CountUsers(ctx context.Context) (int, error) {
 	appUser := a.q.AppUser
 	count, err := appUser.WithContext(ctx).Count()
@@ -45,6 +49,11 @@ func (a *Accounts) SetUserDisabled(ctx context.Context, userID string, disabled 
 	}
 	var reenabled *User
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if disabled {
+			if err := a.haltWorkspaceDeletion(ctx, tx, userID); err != nil {
+				return err
+			}
+		}
 		appUser := a.q.AppUser
 		current, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 		if err == gorm.ErrRecordNotFound {
@@ -158,6 +167,28 @@ func (a *Accounts) setStringSetting(ctx context.Context, key, value string) erro
 		Columns:   []clause.Column{{Name: "key"}},
 		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
 	}).Create(&store.Setting{Key: key, Value: value, UpdatedAt: a.now()}).Error; err != nil {
+		return dbError(err)
+	}
+	return nil
+}
+
+// E2EEForbidden reports whether the administrator forbids turning on end-to-end encryption. Accounts that have it keep it
+// and may turn it off.
+func (a *Accounts) E2EEForbidden(ctx context.Context) (bool, error) {
+	return a.boolSetting(ctx, e2eeForbiddenSettingKey)
+}
+
+func (a *Accounts) SetE2EEForbidden(ctx context.Context, forbidden bool) error {
+	return a.setBoolSetting(ctx, e2eeForbiddenSettingKey, forbidden)
+}
+
+// haltWorkspaceDeletion ends a running deletion of the readable data of an encrypted account, so that it does not go on
+// by itself when the account can be used again. Call it before the first write of the transaction.
+func (a *Accounts) haltWorkspaceDeletion(ctx context.Context, tx *gorm.DB, userID string) error {
+	if _, err := a.lockE2EE(ctx, tx, userID); err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return dbError(err)
+	}
+	if err := store.HaltE2EEWorkspaceDeletion(ctx, a.db, tx, a.q, userID); err != nil {
 		return dbError(err)
 	}
 	return nil

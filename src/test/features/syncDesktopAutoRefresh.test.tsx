@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => {
     getExposure: vi.fn(),
     cronBoundJobs: vi.fn(),
     syncStatusHandlers: [] as Array<(payload: unknown) => void>,
+    roundHandlers: [] as Array<(payload: unknown) => void>,
   };
 });
 
@@ -42,10 +43,11 @@ vi.mock("../../ipc/remoteApi", async (importOriginal) => {
 });
 vi.mock("../../ipc/events", () => ({
   listenEvent: vi.fn((event: string, handler: (payload: unknown) => void) => {
-    if (event === "sync://status") mocks.syncStatusHandlers.push(handler);
+    const handlers = event === "sync://status" ? mocks.syncStatusHandlers : event === "sync://round-complete" ? mocks.roundHandlers : [];
+    handlers.push(handler);
     return Promise.resolve(() => {
-      const index = mocks.syncStatusHandlers.indexOf(handler);
-      if (index >= 0) mocks.syncStatusHandlers.splice(index, 1);
+      const index = handlers.indexOf(handler);
+      if (index >= 0) handlers.splice(index, 1);
     });
   }),
 }));
@@ -88,6 +90,7 @@ function fireSyncStatus(): void {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.syncStatusHandlers.length = 0;
+  mocks.roundHandlers.length = 0;
   mocks.getExposure.mockResolvedValue({ enabled: false, state: "off" });
   loggedIn = false;
   lastError = "";
@@ -229,5 +232,62 @@ describe("Desktop login controls", () => {
     await act(async () => confirmation.resolve(true));
     expect(mocks.linkSet).not.toHaveBeenCalled();
     expect(mounted.container.textContent).toContain("Signed in bob");
+    await flushUntil(() => mounted!.container.textContent!.includes("so nothing was done"));
+  });
+
+  it("shows another account that no event reported, and says why nobody was signed out", async () => {
+    loggedIn = true;
+    mounted = mountCard();
+    await flushUntil(() => mounted!.container.textContent?.includes("Signed in alice") === true);
+    mocks.linkGet.mockResolvedValue({ ...LINK, username: "bob" });
+    mocks.status.mockResolvedValue({ ...statusPayload(), username: "bob", userId: "u-2" });
+    clickButton(mounted.container, "Sign out");
+    await flushUntil(() => mounted!.container.textContent!.includes("so nothing was done"));
+    expect(mounted.container.textContent).toContain("Signed in bob");
+    expect(mocks.linkSet).not.toHaveBeenCalled();
+  });
+
+  it.each(["before the click", "while the question is open"])("signs out a device whose session ended %s", async (when) => {
+    loggedIn = true;
+    const confirmation = deferred<boolean>();
+    mocks.ask.mockReturnValue(confirmation.promise);
+    mocks.linkSet.mockImplementation(async () => {
+      const cleared = { ...LINK, username: "", hasPassword: false };
+      mocks.linkGet.mockResolvedValue(cleared);
+      return { ...cleared, connect: "" };
+    });
+    mounted = mountCard();
+    await flushUntil(() => mounted!.container.textContent?.includes("Signed in alice") === true);
+    if (when === "before the click") loggedIn = false;
+    clickButton(mounted.container, "Sign out");
+    await flushUntil(() => mocks.ask.mock.calls.length > 0);
+    if (when !== "before the click") {
+      loggedIn = false;
+      act(() => mocks.roundHandlers.forEach((handler) => handler({})));
+      await flushUntil(() => mounted!.container.textContent!.includes("Not signed in"));
+    }
+    await act(async () => confirmation.resolve(true));
+    await flushUntil(() => mocks.linkSet.mock.calls.length > 0);
+    expect(mocks.linkSet).toHaveBeenCalledExactlyOnceWith({ username: "", password: "" });
+    expect(mounted.container.textContent).not.toContain("so nothing was done");
+  });
+
+  it("takes over a lost session at the end of a round", async () => {
+    loggedIn = true;
+    mounted = mountCard();
+    await flushUntil(() => mounted!.container.textContent?.includes("Signed in alice") === true);
+    loggedIn = false;
+    act(() => mocks.roundHandlers.forEach((handler) => handler({})));
+    await flushUntil(() => mounted!.container.textContent!.includes("Not signed in"));
+  });
+
+  it("can be signed out while the server refuses the saved password", async () => {
+    mocks.status.mockImplementation(() => Promise.resolve({ ...statusPayload(), signInAgain: true }));
+    mocks.linkSet.mockResolvedValue({ ...LINK, username: "", hasPassword: false, connect: "" });
+    mounted = mountCard();
+    await flushUntil(() => mounted!.container.querySelector('[data-testid="sign-in-again"]') !== null);
+    clickButton(mounted.container, "Sign out");
+    await flushUntil(() => mocks.linkSet.mock.calls.length > 0);
+    expect(mocks.linkSet).toHaveBeenCalledExactlyOnceWith({ username: "", password: "" });
   });
 });

@@ -29,6 +29,7 @@ func newUserSyncHead(db *gorm.DB, opts ...gen.DOOption) userSyncHead {
 	_userSyncHead.ALL = field.NewAsterisk(tableName)
 	_userSyncHead.UserID = field.NewString(tableName, "user_id")
 	_userSyncHead.HeadHash = field.NewString(tableName, "head_hash")
+	_userSyncHead.Sealed = field.NewBool(tableName, "sealed")
 	_userSyncHead.User = userSyncHeadBelongsToUser{
 		db: db.Session(&gorm.Session{}),
 
@@ -46,6 +47,7 @@ type userSyncHead struct {
 	ALL      field.Asterisk
 	UserID   field.String
 	HeadHash field.String
+	Sealed   field.Bool
 	User     userSyncHeadBelongsToUser
 
 	fieldMap map[string]field.Expr
@@ -65,6 +67,7 @@ func (u *userSyncHead) updateTableName(table string) *userSyncHead {
 	u.ALL = field.NewAsterisk(table)
 	u.UserID = field.NewString(table, "user_id")
 	u.HeadHash = field.NewString(table, "head_hash")
+	u.Sealed = field.NewBool(table, "sealed")
 
 	u.fillFieldMap()
 
@@ -93,9 +96,10 @@ func (u *userSyncHead) GetFieldByName(fieldName string) (field.OrderExpr, bool) 
 }
 
 func (u *userSyncHead) fillFieldMap() {
-	u.fieldMap = make(map[string]field.Expr, 3)
+	u.fieldMap = make(map[string]field.Expr, 4)
 	u.fieldMap["user_id"] = u.UserID
 	u.fieldMap["head_hash"] = u.HeadHash
+	u.fieldMap["sealed"] = u.Sealed
 
 }
 

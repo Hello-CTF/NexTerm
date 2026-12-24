@@ -65,6 +65,11 @@
     copyDocument: (token, index) => request("copyDocument", [token, index]),
     cancelDocument: (token, index) => request("cancelDocument", [token, index]),
     releaseFolder: (token) => request("releaseFolder", [token]),
+    // The camera scanner for QR codes (QrScanner.java).
+    scanQr: (labels) => request("scanQr", [labels]),
+    openAppSettings: () => request("openAppSettings", []),
+    // Blocks screenshots, recordings and the picture in the recent apps while a secret is shown.
+    setScreenProtect: (on) => request("setScreenProtect", [on]),
     setSystemBarsLight: (light) => request("setSystemBarsLight", [light]),
   };
 })();

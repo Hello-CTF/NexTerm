@@ -212,7 +212,11 @@ func (m *MobileSaves) Ready(path, name string) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.put(MobileSave{Path: path, Name: name, State: MobileSaveReady})
+	if err := m.put(MobileSave{Path: path, Name: name, State: MobileSaveReady}); err != nil {
+		return err
+	}
+	atomicfile.SyncDir(m.ledger)
+	return nil
 }
 
 // Pending lists the recorded files. Entries whose file is gone were dealt with and are dropped.

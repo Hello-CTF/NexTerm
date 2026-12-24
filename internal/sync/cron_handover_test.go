@@ -113,6 +113,8 @@ func TestAdoptedCronJobRunsOnOneDevice(t *testing.T) {
 	if err != nil || conversation.Title != "disk report" {
 		t.Fatalf("conversation = %+v, %v", conversation, err)
 	}
+	// A round that begins in the millisecond of the adoption does not confirm it; the next one would.
+	time.Sleep(2 * time.Millisecond)
 	due := time.Now()
 	if mayRun(t, b, "job", due.Add(-time.Hour)) {
 		t.Fatal("the job ran here before the account confirmed the adoption")

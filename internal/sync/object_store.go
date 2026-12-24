@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -85,6 +86,26 @@ func validObjectID(id string) bool {
 	return true
 }
 
+// requireOrdinary refuses an encrypted account, whose objects no longer live in this store. sealed comes from the
+// head row the caller read: the switch sets it under the row lock push and delete take. The mode is checked as well,
+// because a server older than the sealed column can have dropped or recreated the head row; it is read after the
+// lock and before any other plain read, so MySQL's REPEATABLE READ snapshot cannot predate the lock.
+func (o *objectStore) requireOrdinary(ctx context.Context, db *gorm.DB, userID string, sealed bool) error {
+	if sealed {
+		return account.ErrE2EEAccount
+	}
+	mode, err := account.ReadE2EEMode(ctx, o.q, o.db, db, userID)
+	if err != nil {
+		return err
+	}
+	if mode.Encrypted() {
+		return account.ErrE2EEAccount
+	}
+	return nil
+}
+
+// currentHead returns the head of an account and refuses a sealed one, which also ends a long poll that was waiting
+// when the account was switched.
 func (o *objectStore) currentHead(ctx context.Context, userID string) (string, error) {
 	head := o.q.UserSyncHead
 	row, err := head.WithContext(ctx).Where(head.UserID.Eq(userID)).First()
@@ -93,6 +114,9 @@ func (o *objectStore) currentHead(ctx context.Context, userID string) (string, e
 	}
 	if err != nil {
 		return "", ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
+	}
+	if row.Sealed {
+		return "", account.ErrE2EEAccount
 	}
 	return row.HeadHash, nil
 }
@@ -119,7 +143,13 @@ type appliedEntry struct {
 func (o *objectStore) push(ctx context.Context, userID, knownHead string, objects []WireObject) (applied, skipped int, head string, maxSeq int64, returnErr error) {
 	if len(objects) == 0 {
 		current, err := o.currentHead(ctx, userID)
-		return 0, 0, current, 0, err
+		if err != nil {
+			return 0, 0, "", 0, err
+		}
+		if err := o.requireOrdinary(ctx, o.db, userID, false); err != nil {
+			return 0, 0, "", 0, err
+		}
+		return 0, 0, current, 0, nil
 	}
 	if len(objects) > maxPushObjects {
 		return 0, 0, "", 0, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("A single push contains more than %d objects", maxPushObjects))
@@ -137,6 +167,10 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 		row, err := q.First()
 		if err != nil {
 			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
+		}
+		// Refuse before the head comparison: a client answers a head conflict by merging and pushing again.
+		if err := o.requireOrdinary(ctx, tx, userID, row.Sealed); err != nil {
+			return err
 		}
 		current := row.HeadHash
 		if current != knownHead {
@@ -206,6 +240,9 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 		if errors.Is(err, errHeadMismatch) {
 			return 0, 0, "", 0, errHeadMismatch
 		}
+		if errors.Is(err, account.ErrE2EEAccount) {
+			return 0, 0, "", 0, account.ErrE2EEAccount
+		}
 		return 0, 0, "", 0, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return applied, skipped, head, maxSeq, nil
@@ -229,13 +266,14 @@ func (o *objectStore) deleteObject(ctx context.Context, userID, id, knownHead, b
 		row, err := store.QueryOn(o.db, tx, headModel.WithContext(ctx)).
 			Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where(headModel.UserID.Eq(userID)).First()
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return errHeadMismatch
-		}
-		if err != nil {
+		missing := errors.Is(err, gorm.ErrRecordNotFound)
+		if err != nil && !missing {
 			return err
 		}
-		if row.HeadHash != knownHead {
+		if err := o.requireOrdinary(ctx, tx, userID, !missing && row.Sealed); err != nil {
+			return err
+		}
+		if missing || row.HeadHash != knownHead {
 			return errHeadMismatch
 		}
 		objectModel := o.q.UserSyncObject
@@ -273,6 +311,9 @@ func (o *objectStore) deleteObject(ctx context.Context, userID, id, knownHead, b
 	})
 	if errors.Is(err, errHeadMismatch) {
 		return "", 0, errHeadMismatch
+	}
+	if errors.Is(err, account.ErrE2EEAccount) {
+		return "", 0, account.ErrE2EEAccount
 	}
 	if err != nil {
 		return "", 0, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)

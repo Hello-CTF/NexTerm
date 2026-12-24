@@ -46,7 +46,7 @@ func (s *Server) transcriptSharesEnabled() bool {
 }
 
 // mountTranscriptShareRoutes mounts the account-side management routes.
-func (s *Server) mountTranscriptShareRoutes(mux *http.ServeMux) {
+func (s *Server) mountTranscriptShareRoutes(mux *routeMux) {
 	if !s.transcriptSharesEnabled() {
 		return
 	}
@@ -56,7 +56,7 @@ func (s *Server) mountTranscriptShareRoutes(mux *http.ServeMux) {
 }
 
 // mountTranscriptReplayRoutes mounts the public replay page and its ciphertext.
-func (s *Server) mountTranscriptReplayRoutes(mux *http.ServeMux, page http.Handler) {
+func (s *Server) mountTranscriptReplayRoutes(mux *routeMux, page http.Handler) {
 	if !s.transcriptSharesEnabled() {
 		return
 	}

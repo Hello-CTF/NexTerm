@@ -30,15 +30,21 @@ func (e *Engine) rememberAccount(ctx context.Context, key, userID string) {
 	}
 }
 
+// forgetAccount drops the recorded id with the link it belongs to: with a locked vault nothing else tells them apart.
+func (e *Engine) forgetAccount(ctx context.Context) {
+	if e.store == nil {
+		return
+	}
+	if err := e.store.SettingDelete(ctx, settingLinkAccount); err != nil {
+		e.logger.Warn("sync account id clear failed", "error", err)
+	}
+}
+
 // rememberedAccount returns the account id recorded for the saved link, or "" when the link changed since, is not
 // configured or cannot be read (a locked vault).
 func (s *Service) rememberedAccount(ctx context.Context) string {
-	raw, found, err := s.store.SettingGet(ctx, settingLinkAccount)
-	if err != nil || !found {
-		return ""
-	}
-	var account linkAccount
-	if json.Unmarshal([]byte(raw), &account) != nil || account.UserID == "" {
+	account := s.lastAccount(ctx)
+	if account.UserID == "" {
 		return ""
 	}
 	link, err := s.LinkGet(ctx)
@@ -46,4 +52,13 @@ func (s *Service) rememberedAccount(ctx context.Context) string {
 		return ""
 	}
 	return account.UserID
+}
+
+// lastAccount returns the account of the last session, whatever link is saved now.
+func (s *Service) lastAccount(ctx context.Context) (account linkAccount) {
+	raw, found, err := s.store.SettingGet(ctx, settingLinkAccount)
+	if err != nil || !found || json.Unmarshal([]byte(raw), &account) != nil {
+		return linkAccount{}
+	}
+	return account
 }

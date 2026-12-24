@@ -1,12 +1,16 @@
 package sync
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"maps"
+	"slices"
+	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -30,7 +34,7 @@ type RepairUndecryptableResult struct {
 }
 
 func syncCompareToken(session *remoteSession, optIn kindOptIn) string {
-	mac := hmac.New(sha256.New, session.dek)
+	mac := hmac.New(sha256.New, session.credentialKey())
 	_, _ = mac.Write([]byte("nexterm/sync/compare/v1\x00" + session.key + "\x00" + session.userID + "\x00" + session.credentialHash))
 	for _, spec := range optInSpecs {
 		if optIn[spec.id] {
@@ -39,6 +43,7 @@ func syncCompareToken(session *remoteSession, optIn kindOptIn) string {
 			_, _ = mac.Write([]byte{0})
 		}
 	}
+	_, _ = mac.Write([]byte(session.revision()))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
@@ -48,7 +53,12 @@ func repairStale() error {
 
 // RepairUndecryptable is called only after a desktop user confirms one compare row. It rechecks
 // the current account, DEK, opt-in settings, local copy and cloud ciphertext before a CAS write.
-func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecryptableRequest) (RepairUndecryptableResult, error) {
+func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecryptableRequest) (_ RepairUndecryptableResult, returnErr error) {
+	defer func() {
+		if errors.Is(returnErr, errHeadMismatch) {
+			returnErr = repairStale()
+		}
+	}()
 	if err := s.requireDesktop(); err != nil {
 		return RepairUndecryptableResult{}, err
 	}
@@ -86,7 +96,7 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 	if currentUserID != session.userID {
 		return RepairUndecryptableResult{}, repairStale()
 	}
-	if err := s.engine.verifySessionDEK(ctx, remoteConfigFromSecret(secret), session); err != nil {
+	if err := session.verify(ctx, remoteConfigFromSecret(secret), session); err != nil {
 		return RepairUndecryptableResult{}, err
 	}
 	optIn, err := s.engine.loadKindOptIn(ctx, session.userID)
@@ -97,14 +107,14 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 	if session.userID != request.UserID || subtle.ConstantTimeCompare([]byte(expectedToken), []byte(request.CompareToken)) != 1 {
 		return RepairUndecryptableResult{}, repairStale()
 	}
-	idsResponse, err := session.client.ids(ctx)
+	idsResponse, err := session.list(ctx, "")
 	if err != nil {
 		return RepairUndecryptableResult{}, err
 	}
 	var entry IDEntry
 	found := false
 	for _, candidate := range idsResponse.Entries {
-		if candidate.ID == request.ID {
+		if candidate.ID == request.ID || candidate.ID == session.listedID(request.ID) {
 			entry = candidate
 			found = true
 			break
@@ -113,16 +123,16 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 	if !found || entry.Seq != request.RemoteSeq || entry.BlobHash != request.RemoteBlobHash {
 		return RepairUndecryptableResult{}, repairStale()
 	}
-	pullResponse, err := session.client.pull(ctx, idsResponse.MaxSeq, []string{request.ID}, maxPullBytes)
+	pullResponse, err := session.pull(ctx, idsResponse.MaxSeq, []string{entry.ID}, maxPullBytes)
 	if err != nil {
 		return RepairUndecryptableResult{}, err
 	}
 	if pullResponse.Head != idsResponse.Head || len(pullResponse.Objects) != 1 ||
-		pullResponse.Objects[0].ID != request.ID || pullResponse.Objects[0].Seq != entry.Seq ||
+		pullResponse.Objects[0].ID != entry.ID || pullResponse.Objects[0].Seq != entry.Seq ||
 		hashBlobHex(pullResponse.Objects[0].Blob) != entry.BlobHash {
 		return RepairUndecryptableResult{}, repairStale()
 	}
-	if _, _, err := tryOpenObject(session.dek, pullResponse.Objects[0].Blob, request.ID); err == nil {
+	if opened, err := session.open(pullResponse.Objects[0]); err == nil && !opened.retired {
 		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeForbidden, msg.T("The server data can now be read. Refresh the comparison."))
 	}
 
@@ -142,17 +152,14 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 		if !localFound || local.kind != request.LocalKind || objectPayloadHash(local.plaintext) != request.LocalPayloadHash {
 			return RepairUndecryptableResult{}, repairStale()
 		}
-		blob, err := sealObject(session.dek, local.plaintext, request.ID, local.kind)
+		blob, err := session.seal(request.ID, local, false)
 		if err != nil {
 			return RepairUndecryptableResult{}, err
 		}
-		if err := s.engine.verifySessionDEK(ctx, remoteConfigFromSecret(secret), session); err != nil {
+		if err := session.verify(ctx, remoteConfigFromSecret(secret), session); err != nil {
 			return RepairUndecryptableResult{}, err
 		}
-		response, err := session.client.push(ctx, idsResponse.Head, []WireObject{{ID: request.ID, Blob: blob}})
-		if errors.Is(err, errHeadMismatch) {
-			return RepairUndecryptableResult{}, repairStale()
-		}
+		response, err := session.push(ctx, idsResponse.Head, []WireObject{{ID: request.ID, Blob: blob}})
 		if err != nil {
 			return RepairUndecryptableResult{}, err
 		}
@@ -163,6 +170,9 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 	}
 	if localFound || len(localReport.Warnings) != 0 {
 		return RepairUndecryptableResult{}, repairStale()
+	}
+	if found, err := s.localCopyListedAs(ctx, session, objects, entry.ID); err != nil || found {
+		return RepairUndecryptableResult{}, cmp.Or(err, repairStale())
 	}
 	// Built-in assets and recordings with per-record sync disabled are omitted by
 	// collectLocalObjects but still count as local same-ID copies for a delete.
@@ -176,13 +186,10 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 	} else if !isNotFound(err) {
 		return RepairUndecryptableResult{}, err
 	}
-	if err := s.engine.verifySessionDEK(ctx, remoteConfigFromSecret(secret), session); err != nil {
+	if err := session.verify(ctx, remoteConfigFromSecret(secret), session); err != nil {
 		return RepairUndecryptableResult{}, err
 	}
-	response, err := session.client.deleteObject(ctx, idsResponse.Head, request.ID, entry.BlobHash)
-	if errors.Is(err, errHeadMismatch) {
-		return RepairUndecryptableResult{}, repairStale()
-	}
+	response, err := session.remove(ctx, idsResponse.Head, entry.ID, entry.BlobHash)
 	if err != nil {
 		return RepairUndecryptableResult{}, err
 	}
@@ -190,4 +197,22 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeForbidden, msg.T("The server did not confirm the clear. Refresh the comparison."))
 	}
 	return RepairUndecryptableResult{Repaired: true}, nil
+}
+
+// localCopyListedAs finds a local copy of an encrypted object whose real id is unknown because it cannot be opened.
+// Assets and recordings are looked up in their tables too, because some of them are left out of objects.
+func (s *Service) localCopyListedAs(ctx context.Context, session *remoteSession, objects map[string]localObject, listed string) (bool, error) {
+	if !strings.HasPrefix(listed, wireAliasPrefix) {
+		return false, nil
+	}
+	ids := slices.Collect(maps.Keys(objects))
+	asset, transcript := s.store.Query().AssetRow, s.store.Query().TranscriptRow
+	var assetIDs, transcriptIDs []string
+	if err := asset.WithContext(ctx).Pluck(asset.ID, &assetIDs); err != nil {
+		return false, syncDBError(err)
+	}
+	if err := transcript.WithContext(ctx).Pluck(transcript.ID, &transcriptIDs); err != nil {
+		return false, syncDBError(err)
+	}
+	return slices.ContainsFunc(slices.Concat(ids, assetIDs, transcriptIDs), func(id string) bool { return session.listedID(id) == listed }), nil
 }

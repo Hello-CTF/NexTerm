@@ -504,7 +504,7 @@ func TestEngineAIGrantConverge(t *testing.T) {
 		t.Fatalf("reloaded guard must allow the resurrected grant: %+v", decision)
 	}
 
-	// Rule revocation propagates via tombstone; the mode clear propagates the same way.
+	// Rule revocation propagates via tombstone, and so does the mode clear.
 	if err := grantsA.RevokeRule(userCtx, rule.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -521,8 +521,9 @@ func TestEngineAIGrantConverge(t *testing.T) {
 	if decision := deviceRuleEvaluate(t, deviceB, ctx, "dev-1", "write_file", "/var/log/app.log"); decision.Action == guard.ActionAllow {
 		t.Fatal("revoked rule must not allow on B")
 	}
-	if _, ok := deviceModeForTest(t, ctx, deviceManager(t, deviceB, ctx), "dev-1"); ok {
-		t.Fatal("cleared mode must be gone on B")
+	// The general mode of B asks where the removed one denied, so B stays strict.
+	if mode, ok := deviceModeForTest(t, ctx, deviceManager(t, deviceB, ctx), "dev-1"); !ok || mode != guard.ReadOnly {
+		t.Fatalf("the removal on A loosened B: %v %v", mode, ok)
 	}
 
 	for _, device := range []*testDevice{deviceA, deviceB} {
@@ -760,6 +761,9 @@ func TestApplyAIGrantNormalizesEdgeSpaces(t *testing.T) {
 	}
 	if _, ok := grantForTest(t, ctx, grants, "dev-1"); ok {
 		t.Fatal("tombstone did not delete the normalized entry")
+	}
+	if err := manager.Set(ctx, guard.Config{Mode: guard.ReadOnly}); err != nil { // otherwise the removal would loosen the host
+		t.Fatal(err)
 	}
 	if applied, _ := engine.applyAIGrantTombstone(ctx, "mode/dev-1", 300, &SyncReport{}); !applied {
 		t.Fatal("mode tombstone was not applied")

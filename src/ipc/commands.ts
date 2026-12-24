@@ -1952,7 +1952,8 @@ export const syncApi = {
     }) as Promise<import("./types").AccountLink>,
 
   status: () => call("sync_status") as Promise<import("./types").SyncStatus>,
-  wake: () => ignoreResult(call("sync_wake")),
+  /** user: the user asked for the round, so it also signs in while the app waits after a refused password. */
+  wake: (user = false) => ignoreResult(call("sync_wake", { user })),
 
   applyObjects: (objects: import("./types").SyncApplyObject[]) =>
     call("sync_apply_objects", { args: { objects } }) as Promise<import("./types").SyncApplyResult>,

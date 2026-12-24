@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -49,13 +50,64 @@ func (knownHostKeyAssignment) Build(builder clause.Builder) {
 	builder.WriteString(" END")
 }
 
+// knownHostDeletionLead is how far ahead of this clock a deletion still counts for a new key. Sync skips what is further ahead.
+const knownHostDeletionLead = 24 * time.Hour
+
+// knownHostAcceptTime dates a key that is accepted now. Another computer with a clock that is ahead may have dated the key
+// it replaces, or the key that was removed before it, later than now; the new one has to be later still, because the newer
+// one wins on every device. A deletion does not name its host, so the latest one counts whatever host it was for.
+func (s *Store) knownHostAcceptTime(ctx context.Context, tx *gorm.DB, host string, port int32, keyType string) (int64, error) {
+	now := ids.NowMS()
+	at := now
+	knownHost, tombstone := s.q.KnownHostRow, s.q.SyncTombstone
+	row, err := s.queryOn(tx, knownHost.WithContext(ctx)).
+		Where(knownHost.Host.Eq(host), knownHost.Port.Eq(port), knownHost.KeyType.Eq(keyType)).
+		Where(ownerConditions(ctx, knownHost.TableName())...).
+		First()
+	if err == nil {
+		at = max(at, row.AddedAt+1)
+	} else if !isNoRows(err) {
+		return 0, err
+	}
+	deleted, err := s.queryOn(tx, tombstone.WithContext(ctx)).
+		Where(tombstone.Kind.Eq(SyncTombstoneKindKnownHost), tombstone.DeletedAt.Gte(now), tombstone.DeletedAt.Lte(now+knownHostDeletionLead.Milliseconds())).
+		Where(ownerConditions(ctx, tombstone.TableName())...).
+		Order(tombstone.DeletedAt.Desc()).
+		First()
+	if err == nil {
+		at = max(at, deleted.DeletedAt+1)
+	} else if !isNoRows(err) {
+		return 0, err
+	}
+	return at, nil
+}
+
+// knownHostRemovalTime dates the removal of a key: later than the key, whatever clock dated that.
+func (s *Store) knownHostRemovalTime(ctx context.Context, tx *gorm.DB, id string) (int64, error) {
+	knownHost := s.q.KnownHostRow
+	row, err := s.queryOn(tx, knownHost.WithContext(ctx)).
+		Where(knownHost.ID.Eq(id)).
+		Where(ownerConditions(ctx, knownHost.TableName())...).
+		First()
+	if isNoRows(err) {
+		return ids.NowMS(), nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return nextWriteVersion(row.AddedAt), nil
+}
+
 // KnownHostAccept records a fingerprint-only trust decision. Any key material recorded for the endpoint is
 // kept while the fingerprint is unchanged and cleared when the fingerprint changes; the material is filled
 // in by the next acceptance that carries the complete public key.
 func (s *Store) KnownHostAccept(ctx context.Context, host string, port int32, keyType, fingerprint string) error {
 	knownHost := s.q.KnownHostRow
-	row := KnownHostRow{ID: ids.New(), Host: host, Port: port, KeyType: keyType, Fingerprint: fingerprint, OpToken: ids.New(), AddedAt: ids.NowMS(), OwnerID: ipc.OwnerID(ctx)}
-	err := inBusyRetry(func() error {
+	row := KnownHostRow{ID: ids.New(), Host: host, Port: port, KeyType: keyType, Fingerprint: fingerprint, OpToken: ids.New(), OwnerID: ipc.OwnerID(ctx)}
+	err := inBusyRetry(func() (err error) {
+		if row.AddedAt, err = s.knownHostAcceptTime(ctx, s.db, host, port, keyType); err != nil {
+			return err
+		}
 		return knownHost.WithContext(ctx).
 			Clauses(clause.OnConflict{
 				Columns: []clause.Column{{Name: "owner_id"}, {Name: "host"}, {Name: "port"}, {Name: "key_type"}},
@@ -111,7 +163,11 @@ func (s *Store) KnownHostAcceptForMirror(ctx context.Context, host string, port 
 			// read afterwards is the definitive state at write time — an empty endpoint can never hide a
 			// committed row from the conflict check or from the previous snapshot.
 			for attempt := 0; attempt < 3; attempt++ {
-				accepted = KnownHostRow{ID: ids.New(), Host: host, Port: port, KeyType: keyType, Fingerprint: fingerprint, Key: key, OpToken: ids.New(), AddedAt: ids.NowMS(), OwnerID: ipc.OwnerID(ctx)}
+				addedAt, err := s.knownHostAcceptTime(ctx, tx, host, port, keyType)
+				if err != nil {
+					return err
+				}
+				accepted = KnownHostRow{ID: ids.New(), Host: host, Port: port, KeyType: keyType, Fingerprint: fingerprint, Key: key, OpToken: ids.New(), AddedAt: addedAt, OwnerID: ipc.OwnerID(ctx)}
 				if err := s.queryOn(tx, knownHost.WithContext(ctx)).
 					Clauses(clause.OnConflict{
 						Columns:   []clause.Column{{Name: "owner_id"}, {Name: "host"}, {Name: "port"}, {Name: "key_type"}},
@@ -124,7 +180,6 @@ func (s *Store) KnownHostAcceptForMirror(ctx context.Context, host string, port 
 					Where(knownHost.Host.Eq(host), knownHost.Port.Eq(port), knownHost.KeyType.Eq(keyType)).
 					Where(ownerConditions(ctx, knownHost.TableName())...)
 				var row *model.KnownHostRow
-				var err error
 				if tx.Dialector.Name() == "postgres" || tx.Dialector.Name() == "mysql" {
 					row, err = scope.Clauses(clause.Locking{Strength: "UPDATE"}).First()
 				} else {
@@ -144,6 +199,7 @@ func (s *Store) KnownHostAcceptForMirror(ctx context.Context, host string, port 
 				if !replace && previousRow.Fingerprint != fingerprint {
 					return ErrKnownHostConflict
 				}
+				accepted.AddedAt = max(accepted.AddedAt, previousRow.AddedAt+1)
 				updated, err := s.queryOn(tx, knownHost.WithContext(ctx)).
 					Where(knownHost.ID.Eq(row.ID)).
 					Where(ownerConditions(ctx, knownHost.TableName())...).
@@ -189,8 +245,11 @@ func (s *Store) KnownHostFillKeyMaterial(ctx context.Context, host string, port 
 // compensation purposes.
 func (s *Store) KnownHostAcceptWithKey(ctx context.Context, host string, port int32, keyType, fingerprint, key string) (KnownHostRow, error) {
 	knownHost := s.q.KnownHostRow
-	row := KnownHostRow{ID: ids.New(), Host: host, Port: port, KeyType: keyType, Fingerprint: fingerprint, Key: key, OpToken: ids.New(), AddedAt: ids.NowMS(), OwnerID: ipc.OwnerID(ctx)}
-	err := inBusyRetry(func() error {
+	row := KnownHostRow{ID: ids.New(), Host: host, Port: port, KeyType: keyType, Fingerprint: fingerprint, Key: key, OpToken: ids.New(), OwnerID: ipc.OwnerID(ctx)}
+	err := inBusyRetry(func() (err error) {
+		if row.AddedAt, err = s.knownHostAcceptTime(ctx, s.db, host, port, keyType); err != nil {
+			return err
+		}
 		return knownHost.WithContext(ctx).
 			Clauses(clause.OnConflict{
 				Columns:   []clause.Column{{Name: "owner_id"}, {Name: "host"}, {Name: "port"}, {Name: "key_type"}},
@@ -233,9 +292,14 @@ func (s *Store) KnownHostListAllOwners(ctx context.Context) ([]KnownHostRow, err
 }
 
 func (s *Store) KnownHostRemove(ctx context.Context, id string) error {
+	userID, linked := s.SyncUser(ctx)
 	err := inBusyRetry(func() error {
 		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			optIn, err := s.knownHostSyncOptInTx(ctx, tx)
+			optIn, err := s.knownHostSyncOptInTx(ctx, tx, userID, linked)
+			if err != nil {
+				return err
+			}
+			deletedAt, err := s.knownHostRemovalTime(ctx, tx, id)
 			if err != nil {
 				return err
 			}
@@ -249,7 +313,7 @@ func (s *Store) KnownHostRemove(ctx context.Context, id string) error {
 			if !optIn {
 				return nil
 			}
-			return s.syncTombstonePut(ctx, tx, id, SyncTombstoneKindKnownHost, ids.NowMS())
+			return s.syncTombstonePut(ctx, tx, id, SyncTombstoneKindKnownHost, deletedAt)
 		})
 	})
 	if err != nil {
@@ -258,9 +322,8 @@ func (s *Store) KnownHostRemove(ctx context.Context, id string) error {
 	return nil
 }
 
-func (s *Store) knownHostSyncOptInTx(ctx context.Context, tx *gorm.DB) (bool, error) {
-	userID, hasIdentity := SyncOptInUserID(ctx)
-	if !hasIdentity {
+func (s *Store) knownHostSyncOptInTx(ctx context.Context, tx *gorm.DB, userID string, linked bool) (bool, error) {
+	if !linked {
 		return false, nil
 	}
 	setting := s.q.Setting
@@ -314,6 +377,7 @@ func (s *Store) KnownHostCompensateAccept(ctx context.Context, host string, port
 func (s *Store) KnownHostRemoveForMirror(ctx context.Context, id string) (KnownHostRow, bool, error) {
 	var removed KnownHostRow
 	found := false
+	userID, linked := s.SyncUser(ctx)
 	err := inBusyRetry(func() error {
 		// Each retry is a new transaction: the returned snapshot may only come from the transaction
 		// that actually committed, never from a rolled-back one.
@@ -344,12 +408,12 @@ func (s *Store) KnownHostRemoveForMirror(ctx context.Context, id string) (KnownH
 				Delete(); err != nil {
 				return err
 			}
-			optIn, err := s.knownHostSyncOptInTx(ctx, tx)
+			optIn, err := s.knownHostSyncOptInTx(ctx, tx, userID, linked)
 			if err != nil {
 				return err
 			}
 			if optIn {
-				if err := s.syncTombstonePut(ctx, tx, id, SyncTombstoneKindKnownHost, ids.NowMS()); err != nil {
+				if err := s.syncTombstonePut(ctx, tx, id, SyncTombstoneKindKnownHost, nextWriteVersion(row.AddedAt)); err != nil {
 					return err
 				}
 			}

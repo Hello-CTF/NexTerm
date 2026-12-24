@@ -45,6 +45,9 @@ func (r *Runner) resolveScope(ctx context.Context, conversationID string, scope 
 }
 
 func (r *Runner) validateExecutionRequest(ctx context.Context) error {
+	if err := r.refuseOwner(ctx, ipc.OwnerID(ctx)); err != nil {
+		return err
+	}
 	if !r.config.ServerMode || ipc.OwnerID(ctx) != "" || owner.OpenAccess(ctx) {
 		return nil
 	}

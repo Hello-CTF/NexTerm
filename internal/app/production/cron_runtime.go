@@ -308,7 +308,9 @@ func dialAssetStrict(ctx context.Context, services *ProductionServices, ownerID,
 
 type cronRuntime struct {
 	// waiting reports whether sync holds a job back; nil when it never does.
-	waiting        func(context.Context, cron.Job) bool
+	waiting func(context.Context, cron.Job) bool
+	// gate holds the jobs of an encrypted account back.
+	gate           ownerGate
 	scheduler      *cron.Scheduler
 	conversations  conversationLookup
 	profiles       profileLookup
@@ -684,6 +686,9 @@ func (c *cronRuntime) registerCommands(dispatcher *ipc.Dispatcher) error {
 				jobs, err := c.scheduler.List(ctx, input.SessionID)
 				for index := range jobs {
 					jobs[index].WaitingForSync = c.waiting != nil && c.waiting(ctx, jobs[index])
+					if err := c.gate.refuse(ctx, jobs[index].OwnerID); err != nil {
+						jobs[index].ClosedReason = err.Error()
+					}
 				}
 				return jobs, cronIPCError(err)
 			})

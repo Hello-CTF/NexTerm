@@ -13,11 +13,14 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"runtime"
+	"strconv"
 	"strings"
 	stdsync "sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
@@ -41,13 +44,85 @@ type remoteClient struct {
 	base     string
 	insecure bool
 	proxy    netproxy.Manual
+	// e2ee declares support for end-to-end encrypted accounts at sign-in.
+	e2ee bool
 	// authMu guards the mutable session credentials: concurrent remoteCalls share one client, and me() refreshes the CSRF token in place.
 	authMu      stdsync.RWMutex
 	cookieToken string
 	csrfToken   string
 	// deviceToken is the login device token; it outlives the session cookie across logout and expiry.
 	deviceToken string
+	// mode is the end-to-end encryption mode the server last named for the account, empty for an ordinary one.
+	mode string
+	// userID is the account the last sign-in answer named.
+	userID string
+	// encrypted says that the client belongs to an encrypted session.
+	encrypted atomic.Bool
+	// renewal says what became of signing in again for a sessionNotNative refusal.
+	renewal atomic.Int32
+	// unrenewed is the last failure to renew the session that says nothing about the password.
+	unrenewed atomic.Pointer[renewalFailure]
 }
+
+type renewalFailure struct {
+	at  time.Time
+	err error
+}
+
+// renewalPause is the time between two attempts after such a failure. All devices of a user renew their sessions right
+// after the upgrade of the server, which limits sign-ins.
+const renewalPause = time.Minute
+
+// recentFailure returns the failure within renewalPause, if any.
+func (c *remoteClient) recentFailure() *renewalFailure {
+	if failure := c.unrenewed.Load(); failure != nil && time.Since(failure.at) < renewalPause {
+		return failure
+	}
+	return nil
+}
+
+// errSignInLater marks an answer to a sign-in that says nothing about the password: too many attempts, or an error of
+// the server or of something in front of it.
+var errSignInLater = errors.New("sync: the server does not take sign-ins now")
+
+// signInWait is errSignInLater with the time the server names.
+type signInWait struct{ seconds int }
+
+const (
+	// signInWaitDefault is for servers up to 2.0, which name no time.
+	signInWaitDefault = 60
+	// signInWaitMax is the longest wait of a server for a sign-in.
+	signInWaitMax = 3600
+)
+
+func (w *signInWait) Error() string        { return errSignInLater.Error() }
+func (w *signInWait) Is(target error) bool { return target == errSignInLater }
+
+// errWrongPassword marks the clear answer that the user name or password is wrong.
+var errWrongPassword = errors.New("sync: the server does not accept the password")
+
+const (
+	// renewalOpen: not tried for this session.
+	renewalOpen int32 = iota
+	// renewalDone: this session is the result, so another refusal has a different reason.
+	renewalDone
+	// renewalNeedsUser: the saved password is not enough.
+	renewalNeedsUser
+)
+
+// sessionNotNative is the refusal of a session that the server does not know as one of a native app, because it was
+// issued by a server up to 2.0, which did not record it. Signing in again solves it; see Engine.renewSession.
+type sessionNotNative struct{ error }
+
+func (e *sessionNotNative) Unwrap() error { return e.error }
+
+func isSessionNotNative(err error) bool {
+	var refused *sessionNotNative
+	return errors.As(err, &refused)
+}
+
+// errWebPage marks an answer that was a web page instead of data. A server up to 2.0 answers an unknown GET so.
+var errWebPage = errors.New("sync: the answer is a web page")
 
 func (c *remoteClient) sessionTokens() (cookie, csrf string) {
 	c.authMu.RLock()
@@ -109,6 +184,7 @@ type accountSessionView struct {
 		MustChangePassword bool   `json:"must_change_password"`
 	} `json:"user"`
 	CSRFToken string `json:"csrf_token"`
+	E2EEMode  string `json:"e2ee_mode"`
 }
 
 // loginOutcome classifies the /auth/login 200 response: an established session (optionally with forced password change) or an MFA challenge.
@@ -118,6 +194,13 @@ type loginOutcome struct {
 	resetRequired bool
 	mfaTicket     string
 	mfaExpiresAt  int64
+}
+
+// setClientHeaders says at sign-in what kind of client this is. X-NexTerm-Client is "desktop" for every native app,
+// phones included: servers up to 2.0 know no other one. They ignore the platform.
+func setClientHeaders(request *http.Request) {
+	request.Header.Set("X-NexTerm-Client", "desktop")
+	request.Header.Set("X-NexTerm-Platform", runtime.GOOS)
 }
 
 func (c *remoteClient) login(ctx context.Context, username, password string) (*loginOutcome, error) {
@@ -131,7 +214,10 @@ func (c *remoteClient) login(ctx context.Context, username, password string) (*l
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("X-NexTerm-Client", "desktop")
+	setClientHeaders(request)
+	if c.e2ee {
+		request.Header.Set(e2eeSupportHeader, "1")
+	}
 	if deviceToken := c.deviceTokenValue(); deviceToken != "" {
 		request.AddCookie(&http.Cookie{Name: loginDeviceCookieName, Value: deviceToken})
 	}
@@ -154,7 +240,7 @@ func (c *remoteClient) login(ctx context.Context, username, password string) (*l
 	if view.Ticket != "" {
 		return &loginOutcome{mfaTicket: view.Ticket, mfaExpiresAt: view.ExpiresAt}, nil
 	}
-	if err := c.holdSession(response, view.CSRFToken); err != nil {
+	if err := c.holdSession(response, view.accountSessionView); err != nil {
 		return nil, err
 	}
 	return &loginOutcome{
@@ -175,7 +261,10 @@ func (c *remoteClient) loginTOTP(ctx context.Context, ticket, code string) error
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("X-NexTerm-Client", "desktop")
+	setClientHeaders(request)
+	if c.e2ee {
+		request.Header.Set(e2eeSupportHeader, "1")
+	}
 	response, err := c.httpClient().Do(request)
 	if err != nil {
 		return ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Unable to connect to the remote sync service: %s", err.Error()), err)
@@ -188,11 +277,11 @@ func (c *remoteClient) loginTOTP(ctx context.Context, ticket, code string) error
 	if err := json.NewDecoder(response.Body).Decode(&session); err != nil {
 		return ipc.WrapError(ipc.CodeInternal, msg.T("The remote sign-in response has an invalid structure"), err)
 	}
-	return c.holdSession(response, session.CSRFToken)
+	return c.holdSession(response, session)
 }
 
-// holdSession takes the login response's session cookie, login device token and CSRF token into memory.
-func (c *remoteClient) holdSession(response *http.Response, csrfToken string) error {
+// holdSession takes the login response's session cookie, login device token, CSRF token and account mode into memory.
+func (c *remoteClient) holdSession(response *http.Response, session accountSessionView) error {
 	cookie := ""
 	deviceToken := ""
 	hasDeviceToken := false
@@ -215,7 +304,7 @@ func (c *remoteClient) holdSession(response *http.Response, csrfToken string) er
 		c.deviceToken = deviceToken
 	}
 	c.cookieToken = cookie
-	c.csrfToken = csrfToken
+	c.csrfToken, c.mode, c.userID = session.CSRFToken, session.E2EEMode, session.User.ID
 	c.authMu.Unlock()
 	return nil
 }
@@ -229,7 +318,7 @@ func (c *remoteClient) me(ctx context.Context) (string, error) {
 		return "", ipc.NewError(ipc.CodeInternal, msg.T("The remote session response is missing the user ID"))
 	}
 	c.authMu.Lock()
-	c.csrfToken = session.CSRFToken
+	c.csrfToken, c.mode = session.CSRFToken, session.E2EEMode
 	c.authMu.Unlock()
 	return session.User.ID, nil
 }
@@ -559,12 +648,18 @@ func (c *remoteClient) doOnce(request *http.Request, out any, csrf bool) (int, h
 			Error *ipc.Error `json:"error"`
 		}
 		if err := json.Unmarshal(raw, &failure); err == nil && failure.Error != nil {
+			if detail, ok := failure.Error.Detail.(map[string]any); ok && response.StatusCode == http.StatusForbidden && detail["reason"] == account.SessionNotNative {
+				return 0, nil, nil, &sessionNotNative{ipc.NewError(failure.Error.Code, failure.Error.Message)}
+			}
 			return response.StatusCode, response.Header, failure.Error, nil
 		}
 		return response.StatusCode, response.Header, nil, nil
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {
+			if mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type")); mediaType == "text/html" {
+				err = errors.Join(errWebPage, err)
+			}
 			return 0, nil, nil, ipc.WrapError(ipc.CodeInternal, invalidResponseMessage(response.Header.Get("Content-Type")), err)
 		}
 	}
@@ -594,6 +689,15 @@ func remoteStatusError(status int, rpcErr *ipc.Error) error {
 }
 
 func accountRouteError(response *http.Response) error {
+	var cause error
+	if response.StatusCode == http.StatusTooManyRequests {
+		cause = &signInWait{seconds: signInWaitDefault}
+		if seconds, err := strconv.Atoi(response.Header.Get("Retry-After")); err == nil && seconds > 0 {
+			cause = &signInWait{seconds: min(seconds, signInWaitMax)}
+		}
+	} else if response.StatusCode >= http.StatusInternalServerError {
+		cause = errSignInLater
+	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
 		return ipc.WrapError(ipc.CodeDisconnected, msg.T("Failed to read the remote sign-in response"), err)
@@ -602,9 +706,17 @@ func accountRouteError(response *http.Response) error {
 		Error *ipc.Error `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &failure); err == nil && failure.Error != nil {
-		return ipc.NewError(failure.Error.Code, msg.Sprintf("Remote sign-in failed: %s", failure.Error.Message))
+		if wrong := account.ErrWrongCredentials; response.StatusCode == http.StatusForbidden && failure.Error.Code == wrong.Code && failure.Error.Message == wrong.Message {
+			cause = errWrongPassword
+		}
+		if wait, ok := cause.(*signInWait); ok {
+			if seconds := retryAfter(failure.Error); seconds > 0 {
+				wait.seconds = min(seconds, signInWaitMax)
+			}
+		}
+		return ipc.WrapError(failure.Error.Code, msg.Sprintf("Remote sign-in failed: %s", failure.Error.Message), cause)
 	}
-	return ipc.NewError(ipc.CodeForbidden, msg.T("Remote sign-in failed"))
+	return ipc.WrapError(ipc.CodeForbidden, msg.T("Remote sign-in failed"), cause)
 }
 
 func normalizeBase(raw string) (string, error) {

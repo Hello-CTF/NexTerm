@@ -190,3 +190,93 @@ func TestLoginIPThrottlePolicyAdmitsMoreThanPerCredential(t *testing.T) {
 		t.Fatal("address still refused after the first backoff")
 	}
 }
+
+// A refund gives back one attempt of the window and nothing else: the failure
+// streak, a running backoff and other keys stay.
+func TestLoginThrottleRefund(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	throttle := NewLoginThrottle()
+	throttle.SetNowForTest(func() time.Time { return now })
+	for i := range 4 * loginWindowLimit {
+		if !throttle.Allow("k") {
+			t.Fatalf("refunded attempt %d was refused", i)
+		}
+		throttle.Refund("k")
+	}
+	throttle.Refund("k")
+	throttle.Refund("unknown")
+	for i := range loginWindowLimit {
+		if !throttle.Allow("k") {
+			t.Fatalf("attempt %d of the full window was refused", i)
+		}
+	}
+	if throttle.Allow("k") {
+		t.Fatal("refunds granted more than the window")
+	}
+
+	now = now.Add(loginWindow)
+	throttle.Allow("k")
+	throttle.RecordFailure("k")
+	throttle.Refund("k")
+	if throttle.Peek("k") {
+		t.Fatal("a refund ended the backoff")
+	}
+	now = now.Add(loginBackoffBase)
+	if !throttle.Allow("k") {
+		t.Fatal("the first backoff did not end")
+	}
+	throttle.Refund("k")
+	throttle.RecordFailure("k")
+	now = now.Add(loginBackoffBase)
+	if throttle.Peek("k") {
+		t.Fatal("a refund cleared the failure streak: the second backoff must be longer")
+	}
+}
+
+func TestConfirmThrottle(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	throttle := NewLoginThrottleWithPolicy(ConfirmThrottlePolicy)
+	throttle.now = func() time.Time { return now }
+	fail := func() {
+		t.Helper()
+		if wait := throttle.Wait("alice"); wait != 0 || !throttle.Allow("alice") {
+			t.Fatalf("refused for %v", wait)
+		}
+		throttle.RecordFailure("alice")
+	}
+	for range 4 {
+		fail()
+	}
+	for _, want := range []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 16 * time.Minute, 32 * time.Minute, time.Hour, time.Hour} {
+		fail()
+		if wait := throttle.Wait("alice"); wait != want || throttle.Allow("alice") || throttle.Wait("bob") != 0 {
+			t.Fatalf("wait = %v, want %v", wait, want)
+		}
+		now = now.Add(want)
+	}
+	// A pause below a day gives no new free failures.
+	now = now.Add(22 * time.Hour)
+	fail()
+	if wait := throttle.Wait("alice"); wait != time.Hour {
+		t.Fatalf("wait = %v", wait)
+	}
+	now = now.Add(24 * time.Hour)
+	for range 4 {
+		fail()
+	}
+	throttle.RecordSuccess("alice")
+	for range 4 {
+		fail()
+	}
+
+	// Parallel requests whose failures are not counted yet.
+	admitted := 0
+	for range 50 {
+		if throttle.Allow("carol") {
+			admitted++
+		}
+	}
+	if admitted != ConfirmThrottlePolicy.WindowLimit || throttle.Wait("carol") != time.Minute {
+		t.Fatalf("%d parallel attempts, wait %v", admitted, throttle.Wait("carol"))
+	}
+}

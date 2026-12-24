@@ -121,7 +121,9 @@ privacy?: ModelPrivacyOverride,
 // Wire protocol; absent or "" is OpenAI-compatible chat completions.
 provider?: ModelProviderKind,
 // Anthropic only: absent or "" is adaptive thinking.
-thinking?: ModelThinkingMode, thinkingBudget?: number | null, };
+thinking?: ModelThinkingMode, thinkingBudget?: number | null,
+// Arrived from an encrypted account and not chosen on this device yet: the backend uses it for nothing but a test.
+received?: boolean, };
 
 export type ModelProviderKind = "" | "anthropic";
 
@@ -214,10 +216,39 @@ export type SyncStatus = {
   seq: number,
   verifiedAt: number,
   lastError: string,
+  // The server refused the saved password. Nothing signs in or syncs until the user does; loggedIn is false.
+  signInAgain?: boolean,
   lastAttemptAt?: string,
   lastSuccessAt?: string,
+  // Sync waits for the credential vault to be unlocked; the kind of the account is not known then.
+  paused?: boolean,
   // Objects of the account this device skips because their sync switch is off, by switch.
   ignored?: Partial<Record<keyof SyncKindOptIn, number>>,
+  // Set for an account this device knows as end-to-end encrypted; every value but "active" stops sync.
+  encryption?: SyncEncryptionState,
+  // Set while a device is turning encryption off: the account is still encrypted, and the server refuses changes.
+  encryptionEnding?: boolean,
+  // Set while encryption is "restored": what the server shows, for the question to the user.
+  encryptionServer?: SyncEncryptionServer,
+  // Changes with the verified list of member devices, for example when one joins with the account key elsewhere.
+  encryptionMembers?: string,
+  // Other addresses of this account whose keys this device keeps without using them for the linked one.
+  encryptionElsewhere?: { url: string, username: string }[],
+};
+
+export type SyncEncryptionState =
+  | "active" | "needs_approval" | "removed" | "rollback" | "restored" | "downgraded" | "switching" | "switched_elsewhere" | "other_account"
+  | "unconfirmed_ordinary" | "disabled" | "unreadable_keys";
+
+export type SyncEncryptionServer = {
+  // Names exactly this state; accepting takes it back.
+  token: string,
+  logLength: number,
+  manifestVersion: number,
+  knownLogLength: number,
+  knownManifestVersion: number,
+  // The server lost the removal of a device or account key, so a removed device may have written to it.
+  removalLost: boolean,
 };
 
 export type SyncReport = {

@@ -9,12 +9,14 @@ import { authApi, authAvailable, type AccountDevice, type AccountLoginSession, t
 import { remoteAccountApi } from "../../ipc/remoteApi";
 import { DESKTOP } from "../../ipc/env";
 import { useAuth } from "../auth/store";
+import { useSyncEncryption } from "../e2ee/useSyncEncryption";
 import { useDesktopAccount, useDesktopAccountScope } from "../auth/desktopAccount";
 import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
 import { copyText as copyToClipboard } from "../../ui/clipboard";
 import { describeError } from "../../ui/errorText";
 import { formatTime } from "../../ui/format";
+import { reportAccountChanged } from "./accountChanged";
 import { ListPager, usePagedList } from "./ListPager";
 import { PasswordChangeForm } from "../../ui/PasswordChangeForm";
 import { SecretInput } from "../../ui/SecretInput";
@@ -64,6 +66,10 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
   const sessionsRequest = useRef(0);
   const passwordRequest = useRef(0);
   const status = useAuth((s) => s.status);
+  // The store knows it in the browser only; an app reads it from the sync status.
+  const webEncrypted = useAuth((s) => s.encrypted);
+  const syncEncryption = useSyncEncryption().status;
+  const encrypted = webEncrypted || (syncEncryption !== null && syncEncryption.encryption !== "unconfirmed_ordinary");
   const gate = useAuth((s) => s.gate);
   const changePassword = useAuth((s) => s.changePassword);
   const logout = useAuth((s) => s.logout);
@@ -198,11 +204,15 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
 
   const revokeDevice = async (device: AccountDevice) => {
     const actionAccount = accountKey;
-    const ok = await ask(t("Revoke the device \"{name}\"?\n\nIt is signed out immediately. This cannot be undone.", { name: device.name }), {
+    const question = encrypted
+      ? t("Revoke the device \"{name}\"?\n\nIt is signed out immediately. This cannot be undone.\n\nThe encryption key stays the same. To replace it, also remove the device in the NexTerm app.", { name: device.name })
+      : t("Revoke the device \"{name}\"?\n\nIt is signed out immediately. This cannot be undone.", { name: device.name });
+    const ok = await ask(question, {
       title: t("Revoke device"),
       kind: "warning",
     });
-    if (!ok || !actionAccount || accountKeyRef.current !== actionAccount) return;
+    if (!ok) return;
+    if (!actionAccount || accountKeyRef.current !== actionAccount) return reportAccountChanged();
     await guarded(`device:${device.id}`, async () => {
       try {
         if (DESKTOP) {
@@ -225,7 +235,8 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
       t("Sign out session \"{name}\"?{value}", { name: session.name, value: session.current ? t("\n\nThis browser will be signed out immediately.") : t("\n\nThis session will be invalidated immediately.") }),
       { title: t("Sign out of session"), kind: "warning" },
     );
-    if (!ok || !actionAccount || accountKeyRef.current !== actionAccount) return;
+    if (!ok) return;
+    if (!actionAccount || accountKeyRef.current !== actionAccount) return reportAccountChanged();
     await guarded(`session:${session.id}`, async () => {
       try {
         if (session.current) await logout();
@@ -401,13 +412,15 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
       {sync}
 
       {!platformManaged && (
-        <section className="nx-card">
+        <section className="nx-card" data-setting="account-password">
           <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <IconLock size={15} className="text-neutral-400" />
             <span className="nx-card-title">{t("Change password")}</span>
           </div>
           <p className="nx-hint mb-3">
-            {t("Data will be protected by the new password; content already on the server is unaffected. A new recovery key is generated (the old one is voided) and other devices are signed out.")}
+            {encrypted
+              ? t("Other devices are signed out. The encryption key of your data does not change. If you forget the password, set a new one in the NexTerm app with the account key.")
+              : t("Data will be protected by the new password; content already on the server is unaffected. A new recovery key is generated (the old one is voided) and other devices are signed out.")}
           </p>
           {pwdOpen ? (
             <PasswordChangeForm
@@ -556,7 +569,9 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
           </button>
         </div>
         <p className="nx-hint mb-3">
-          {t("Revoking a device ends its sign-in sessions immediately.")}
+          {encrypted
+            ? t("Revoking a device ends its sign-in sessions immediately, but does not change the encryption key: the device may still know it. To replace the key, also remove the device in the NexTerm app.")
+            : t("Revoking a device ends its sign-in sessions immediately.")}
         </p>
 
         {devicesError && (

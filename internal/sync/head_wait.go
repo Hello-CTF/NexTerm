@@ -52,6 +52,10 @@ func watchHead(userID string) (<-chan struct{}, func()) {
 	}
 }
 
+// EndHeadWaits makes the account's waiting /sync/v2/wait requests look again, so one of an account that was just
+// encrypted is refused at once.
+func EndHeadWaits(userID string) { notifyHeadChanged(userID) }
+
 func notifyHeadChanged(userID string) {
 	headWatchers.Lock()
 	defer headWatchers.Unlock()
@@ -73,6 +77,11 @@ func (h *ObjectHandler) serveWait(w http.ResponseWriter, r *http.Request, userID
 	}
 	if request.Protocol != ProtocolVersion {
 		writeSyncError(w, http.StatusBadRequest, protocolMismatchError(request.Protocol))
+		return
+	}
+	// currentHead refuses a sealed account on every pass below, so a switch ends this poll at the next recheck, or at
+	// once when the switch calls notifyHeadChanged.
+	if !h.stillOrdinary(w, r, userID) {
 		return
 	}
 	timeout := time.Duration(request.TimeoutMS) * time.Millisecond

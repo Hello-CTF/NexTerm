@@ -7,6 +7,7 @@ import { WEB } from "./env";
 import { httpUrl } from "./env";
 import type { AppError } from "./commands";
 import { advanceAuthSessionEpoch, currentAuthSessionEpoch } from "./authSessionEpoch";
+import { noteAccountRefusal } from "./encryptedAccount";
 import { t } from "../i18n";
 import { ownText } from "../ui/errorText";
 
@@ -24,6 +25,8 @@ export interface AccountUser {
   created_at: number;
   updated_at: number;
   last_login_at: number;
+  /** account.E2EEMode ("ordinary", "enabling", "active", "disabling"), in the list of the administrator. Older servers leave it out. */
+  e2ee_mode?: string;
   // deleting marks an account whose deletion has not finished on the server; its state stays "disabled".
   deleting?: boolean;
 }
@@ -41,6 +44,13 @@ export interface AccountSession {
   session_tag: string;
   /** mfa_required policy: when enabled and user.mfa_enabled is false, the session is locked to completing TOTP enrollment only. */
   mfa_required: boolean;
+  /** Present only for an end-to-end encrypted account; read it through isEncryptedSession. */
+  e2ee_mode?: string;
+}
+
+/** Any mode counts, also one this version does not know: only an absent field means an ordinary account. */
+export function isEncryptedSession(session: AccountSession): boolean {
+  return Boolean(session.e2ee_mode);
 }
 
 // MfaChallenge is the intermediate state an account with TOTP bound gets after the password passes: exchange the ticket for a session.
@@ -101,6 +111,8 @@ export interface AdminSettings {
   // mcp_available is false where the server offers no MCP endpoint; mcp_enabled is the administrator's switch.
   mcp_available?: boolean;
   mcp_enabled?: boolean;
+  // e2ee_allowed lets accounts turn on end-to-end encryption; the ones that have it are not touched. Older servers leave it out.
+  e2ee_allowed?: boolean;
   // forward_private_targets lets remote forwards connect from the server to private network addresses.
   forward_private_targets?: boolean;
   // forward_denied_targets lists addresses and CIDRs no connection from the server may reach, remote forwards and the
@@ -229,12 +241,14 @@ function ensureAuthEpoch(startedEpoch: number): void {
   }
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, options: { csrf?: boolean; client?: boolean } = {}): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, options: { csrf?: boolean; client?: boolean; signIn?: boolean } = {}): Promise<T> {
   const startedEpoch = currentAuthSessionEpoch();
   const headers: Record<string, string> = { accept: "application/json" };
   if (body !== undefined) headers["content-type"] = "application/json";
   if (options.csrf && csrfToken) headers["X-NexTerm-CSRF"] = csrfToken;
-  if (options.client) headers["X-NexTerm-Client"] = browserClientKind();
+  if (options.client || options.signIn) headers["X-NexTerm-Client"] = browserClientKind();
+  // Says that this page knows end-to-end encrypted accounts; without it the server refuses to sign one in.
+  if (options.signIn) headers["X-NexTerm-E2EE"] = "1";
   let response: Response;
   try {
     response = await fetch(httpUrl(path), {
@@ -267,6 +281,7 @@ export async function request<T>(method: string, path: string, body?: unknown, o
     if (code === "mfa_enrollment_required") {
       window.dispatchEvent(new CustomEvent(MFA_ENROLLMENT_REQUIRED_EVENT));
     }
+    noteAccountRefusal({ code, message });
     throw new AuthApiError(code, message, response.status);
   }
   return payload as T;
@@ -323,11 +338,11 @@ export const authApi = {
       username,
       password,
       ...(deviceId ? { device_id: deviceId } : {}),
-    }, { client: true }),
+    }, { signIn: true }),
 
   // totpLogin exchanges the login ticket + dynamic code (or a one-time recovery code) for a session; establishes a cookie session like login.
   totpLogin: (ticket: string, code: string) =>
-    rememberedSessionRequest(request<AccountSession>("POST", "/auth/totp/login", { ticket, code }, { client: true })),
+    rememberedSessionRequest(request<AccountSession>("POST", "/auth/totp/login", { ticket, code }, { signIn: true })),
 
   totpStatus: () => request<TotpStatus>("GET", "/auth/totp"),
 
@@ -353,17 +368,18 @@ export const authApi = {
 
   // Handshake under platform-hosted mode (--auth=platform). The front gateway has already authenticated; only the
   // "platform owner" session needs to be exchanged here. Without this, users would see the init/login screens, neither of which should appear behind the gateway.
-  platformSession: () => rememberedSessionRequest(request<AccountSession>("POST", "/auth/platform-session", undefined, { client: true })),
+  platformSession: () => rememberedSessionRequest(request<AccountSession>("POST", "/auth/platform-session", undefined, { signIn: true })),
 
   logout: () => request<{ ok: boolean }>("POST", "/auth/logout", {}, { csrf: true }),
 
   logoutAll: () => request<{ revoked: number }>("POST", "/auth/logout-all", {}, { csrf: true }),
 
-  changePassword: (input: { oldPassword: string; newPassword: string } & Parameters<typeof envelopesBody>[0]) =>
+  // An end-to-end encrypted account has no key envelopes on the server, which refuses them.
+  changePassword: (input: { oldPassword: string; newPassword: string } & (Parameters<typeof envelopesBody>[0] | { dekEnvelope?: undefined })) =>
     request<{ ok: boolean }>("POST", "/auth/password", {
       old_password: input.oldPassword,
       new_password: input.newPassword,
-      ...envelopesBody(input),
+      ...(input.dekEnvelope ? envelopesBody(input) : {}),
     }, { csrf: true }),
 
   recoveryReset: (input: { username: string; recoveryKey: string; newPassword: string } & Parameters<typeof envelopesBody>[0]) =>
@@ -397,8 +413,9 @@ export const adminApi = {
   disableUser: (id: string) =>
     request<{ ok: boolean }>("POST", `/admin/users/${encodeURIComponent(id)}/disable`, {}, { csrf: true }),
 
+  // encrypted_data_kept: the account is end-to-end encrypted, so its data was not deleted. Older servers leave it out.
   resetUser: (id: string) =>
-    request<{ ok: boolean }>("POST", `/admin/users/${encodeURIComponent(id)}/reset`, {}, { csrf: true }),
+    request<{ ok: boolean; encrypted_data_kept?: boolean }>("POST", `/admin/users/${encodeURIComponent(id)}/reset`, {}, { csrf: true }),
 
   // Irreversibly deletes the account and all of its server-side data; warnings lists cleanup steps that did not finish.
   deleteUser: (id: string) =>
@@ -410,6 +427,7 @@ export const adminApi = {
     registrationOpen: boolean;
     mfaRequired?: boolean;
     mcpEnabled?: boolean;
+    e2eeAllowed?: boolean;
     forwardPrivateTargets?: boolean;
     forwardDeniedTargets?: string[];
     egressServerHost?: boolean;
@@ -421,6 +439,7 @@ export const adminApi = {
       registration_open: settings.registrationOpen,
       ...(settings.mfaRequired === undefined ? {} : { mfa_required: settings.mfaRequired }),
       ...(settings.mcpEnabled === undefined ? {} : { mcp_enabled: settings.mcpEnabled }),
+      ...(settings.e2eeAllowed === undefined ? {} : { e2ee_allowed: settings.e2eeAllowed }),
       ...(settings.forwardPrivateTargets === undefined ? {} : { forward_private_targets: settings.forwardPrivateTargets }),
       ...(settings.forwardDeniedTargets === undefined ? {} : { forward_denied_targets: settings.forwardDeniedTargets }),
       ...(settings.egressServerHost === undefined ? {} : { egress_server_host: settings.egressServerHost }),

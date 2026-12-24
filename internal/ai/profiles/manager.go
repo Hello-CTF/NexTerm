@@ -101,6 +101,13 @@ type unlockListenerSource interface {
 	AddUnlockListener(listener func())
 }
 
+// notChosenError is ErrNoActiveProfile for a device that has models, but only received ones.
+type notChosenError struct{ error }
+
+func (notChosenError) Is(target error) bool { return target == ErrNoActiveProfile }
+
+var errNotChosen = notChosenError{msg.New("A model has to be chosen on this device: the ones here came from your encrypted account. Enable one in Settings first")}
+
 type loadResult struct {
 	state     state
 	needsSave bool
@@ -229,7 +236,11 @@ func (m *Manager) ActiveClient(ctx context.Context, options ...provider.Option) 
 	}
 	m.mu.RLock()
 	profile, ok := entry.state.active()
+	received := len(entry.state.Profiles) > 0
 	m.mu.RUnlock()
+	if !ok && received {
+		return nil, errNotChosen
+	}
 	if !ok {
 		return nil, ErrNoActiveProfile
 	}
@@ -335,6 +346,9 @@ func (m *Manager) ResolvedProfile(ctx context.Context, id string) (Profile, erro
 	if !ok {
 		return Profile{}, fmt.Errorf("%w: %s", ErrProfileNotFound, id)
 	}
+	if profile.Received {
+		return Profile{}, errNotChosen
+	}
 	key, err := m.resolveAPIKey(profile)
 	if err != nil {
 		return Profile{}, err
@@ -343,10 +357,22 @@ func (m *Manager) ResolvedProfile(ctx context.Context, id string) (Profile, erro
 	return profile, nil
 }
 
+// ClientFor returns the client of a profile, or of the active one without an id. A received profile has to be chosen on
+// this device first, whoever names it: a job or a setting could have come from the same place.
 func (m *Manager) ClientFor(ctx context.Context, id string, options ...provider.Option) (*provider.Client, error) {
 	if id == "" {
 		return m.ActiveClient(ctx, options...)
 	}
+	if profile, ok, err := m.Profile(ctx, id); err != nil {
+		return nil, err
+	} else if ok && profile.Received {
+		return nil, errNotChosen
+	}
+	return m.TestClient(ctx, id, options...)
+}
+
+// TestClient is ClientFor for a test that the user starts for the profile, also before choosing it.
+func (m *Manager) TestClient(ctx context.Context, id string, options ...provider.Option) (*provider.Client, error) {
 	ownerID, entry, err := m.stateFor(ctx)
 	if err != nil {
 		return nil, err
@@ -405,6 +431,7 @@ func (m *Manager) Save(ctx context.Context, profile Profile) (Overview, error) {
 			profile.APIKey = ""
 		}
 	}
+	profile.Received = false
 	updated := false
 	for index := range next.Profiles {
 		if next.Profiles[index].ID == profile.ID {
@@ -452,7 +479,7 @@ func (m *Manager) Duplicate(ctx context.Context, id, name string) (Profile, erro
 		copied.Name = name
 	}
 	copied = copied.Normalized()
-	copied.UpdatedAt = nextProfileStamp(0)
+	copied.UpdatedAt, copied.Received = nextProfileStamp(0), false
 	next := entry.state.clone()
 	next.Profiles = append(next.Profiles, copied)
 	saved, err := save(ctx, m.settings, m.protector, ownerID, next)
@@ -491,6 +518,11 @@ func (m *Manager) Activate(ctx context.Context, id string) (Overview, error) {
 	}
 	next := entry.state.clone()
 	next.ActiveID = cloneString(&id)
+	for index := range next.Profiles {
+		if next.Profiles[index].ID == id {
+			next.Profiles[index].Received = false
+		}
+	}
 	saved, err := save(ctx, m.settings, m.protector, ownerID, next)
 	if err != nil {
 		return entry.state.overview(), err
@@ -513,11 +545,17 @@ func (m *Manager) Delete(ctx context.Context, id string) (Overview, error) {
 	if err != nil {
 		return Overview{}, err
 	}
-	next := entry.state.clone()
+	next, err := pinLegacyStamps(ctx, m.settings, ownerID, entry.state.clone())
+	if err != nil {
+		return entry.state.overview(), err
+	}
 	profiles := make([]Profile, 0, len(next.Profiles))
+	deletedAt := ids.NowMS()
 	for _, profile := range next.Profiles {
 		if profile.ID != id {
 			profiles = append(profiles, profile)
+		} else {
+			deletedAt = max(deletedAt, profile.UpdatedAt+1) // the clock that dated it may be ahead
 		}
 	}
 	if len(profiles) == len(next.Profiles) {
@@ -526,15 +564,11 @@ func (m *Manager) Delete(ctx context.Context, id string) (Overview, error) {
 	next.Profiles = profiles
 	next.ensureActive()
 	if deleter, ok := m.settings.(aiProfileSyncDeleter); ok {
-		next, err = pinLegacyStamps(ctx, m.settings, ownerID, next)
-		if err != nil {
-			return entry.state.overview(), err
-		}
 		saved, encoded, err := encodeState(ctx, m.protector, next)
 		if err != nil {
 			return entry.state.overview(), err
 		}
-		if err := deleter.AIProfilesDeleteTx(ctx, string(encoded), id, ids.NowMS()); err != nil {
+		if err := deleter.AIProfilesDeleteTx(ctx, string(encoded), id, deletedAt); err != nil {
 			return entry.state.overview(), err
 		}
 		entry.state = saved
@@ -547,7 +581,7 @@ func (m *Manager) Delete(ctx context.Context, id string) (Overview, error) {
 	}
 	entry.state = saved
 	delete(entry.circuits, id)
-	if err := m.recordDeleteTombstone(ctx, id); err != nil {
+	if err := m.recordDeleteTombstone(ctx, id, deletedAt); err != nil {
 		return entry.state.overview(), err
 	}
 	return entry.state.overview(), nil
@@ -704,11 +738,13 @@ func (s *state) ensureActive() {
 			}
 		}
 	}
-	if len(s.Profiles) == 0 {
-		s.ActiveID = nil
-		return
+	s.ActiveID = nil
+	for _, profile := range s.Profiles {
+		if !profile.Received {
+			s.ActiveID = cloneString(&profile.ID)
+			return
+		}
 	}
-	s.ActiveID = cloneString(&s.Profiles[0].ID)
 }
 
 func (s state) active() (Profile, bool) {

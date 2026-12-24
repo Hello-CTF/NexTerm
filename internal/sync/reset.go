@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -68,8 +69,9 @@ func (s *Service) SignOutForErase(ctx context.Context) (EraseSignOut, error) {
 	s.engine.resetSessionLocked()
 	s.engine.clearPersistedSession(ctx)
 	s.engine.clearDevice(ctx)
+	s.endFlows()
 	s.settingsMu.Lock()
-	err := s.store.SettingDelete(ctx, settingLink)
+	err := errors.Join(s.engine.clearE2EE(ctx), s.store.SettingDelete(ctx, settingLink))
 	s.settingsMu.Unlock()
 	s.dropCronAdoptions(ctx)
 	return result, err

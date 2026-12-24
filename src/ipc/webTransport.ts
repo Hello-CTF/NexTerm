@@ -1,5 +1,6 @@
 
 import { clientId, wsUrl } from "./env";
+import { isWorkspaceClosed } from "./encryptedAccount";
 import { INPUT_MAX_PENDING_BYTES, reportInputFailure, reportInputOverflow } from "./inputFailure";
 
 type ChannelMessage = unknown;
@@ -149,7 +150,7 @@ export function disposeChannel(channelId: string) {
 }
 
 function connect(entry: ChannelEntry) {
-  if (entry.disposed) return;
+  if (entry.disposed || isWorkspaceClosed()) return;
   let ws: WebSocket;
   try {
     ws = new WebSocket(
@@ -355,7 +356,7 @@ export function onEventsResync(cb: () => void): () => void {
 }
 
 function connectEvents() {
-  if (events.ws) return;
+  if (events.ws || isWorkspaceClosed()) return;
   let ws: WebSocket;
   try {
     const query = events.hasConnected ? `?since=${events.lastId}` : "";

@@ -1790,6 +1790,18 @@
       "channel": false,
       "stream": "none"
     },
+    "qr_open_settings": {
+      "scope": "qr-scan",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "qr_scan": {
+      "scope": "qr-scan",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "redis_command": {
       "scope": "redis",
       "nested": false,
@@ -2392,6 +2404,276 @@
       "stream": "none"
     },
     "sync_digest": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_accept_restored": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_confirm_disabled": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_confirm_ordinary": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_device_remove": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_devices": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_disable_cancel": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_disable_check": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_disable_prepare": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_disable_start": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_enable_cancel": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_enable_check": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_enable_confirm_key": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_enable_prepare": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_enable_retired": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_enable_start": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_forget": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_forget_everywhere": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_key_check": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_key_join_cancel": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_key_join_check": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_key_join_confirm": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_key_new": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_key_replace": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_pair_cancel": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_pair_code": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_pair_confirm": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_pair_enter_code": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_pair_poll": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_pair_scan": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_pair_show": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_rejoin": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_request_refuse": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_requests": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_reset_password": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_switch_give_up": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_switch_resume": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_switch_status": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_delete": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_export": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_give_up": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_inventory": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_items": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_status": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_stop": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_transfer": {
       "scope": "sync",
       "nested": false,
       "channel": false,

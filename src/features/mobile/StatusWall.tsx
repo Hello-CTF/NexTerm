@@ -311,8 +311,8 @@ export function StatusWall({ onOpened, onClose, onOpenAssets }: StatusWallProps)
               {unreachable.map((host) => (
                 <li key={host.key} className="flex items-baseline gap-2 text-[12px]" data-wall-host={host.key} data-host-status={host.status}>
                   <IconServer size={12} className="shrink-0 self-center text-[var(--nx-fg-soft)]" />
-                  <span className="truncate text-[var(--nx-fg)]">{host.name}</span>
-                  <span className="shrink-0 text-[var(--nx-fg-soft)]">
+                  <span className="max-w-[45%] shrink-0 truncate text-[var(--nx-fg)]">{host.name}</span>
+                  <span className="min-w-0 break-words text-[var(--nx-fg-soft)]">
                     {unknownHostText(host)}
                   </span>
                 </li>

@@ -30,6 +30,9 @@ const (
 	loginLocked      = "locked"
 	loginMFARequired = "mfa_required"
 	loginError       = "error"
+	// loginRefused is a verified password or ticket of an encrypted account
+	// from a client that does not support encryption.
+	loginRefused = "refused"
 )
 
 var loginSeries = []struct{ step, result string }{
@@ -38,11 +41,13 @@ var loginSeries = []struct{ step, result string }{
 	{loginStepPassword, loginThrottled},
 	{loginStepPassword, loginMFARequired},
 	{loginStepPassword, loginError},
+	{loginStepPassword, loginRefused},
 	{loginStepTOTP, loginSuccess},
 	{loginStepTOTP, loginFailure},
 	{loginStepTOTP, loginThrottled},
 	{loginStepTOTP, loginLocked},
 	{loginStepTOTP, loginError},
+	{loginStepTOTP, loginRefused},
 }
 
 type loginKey struct{ step, result string }

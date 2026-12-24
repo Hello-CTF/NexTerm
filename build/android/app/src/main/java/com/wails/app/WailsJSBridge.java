@@ -106,6 +106,7 @@ public class WailsJSBridge implements WebViewCompat.WebMessageListener {
                 break;
             default:
                 if (DocumentFolders.call(bridge.getActivity(), method, payload, value -> answer(replyProxy, id, value))) break;
+                if (QrScanner.call(bridge.getActivity(), method, payload, value -> answer(replyProxy, id, value))) break;
                 ordered.execute(() -> {
                     Object value = null;
                     try {
@@ -146,6 +147,9 @@ public class WailsJSBridge implements WebViewCompat.WebMessageListener {
             case "setSystemBarsLight":
                 // Dark system bar icons for a light page theme (true), light icons for a dark one.
                 bridge.setSystemBarsLight(args.getBoolean(0));
+                return true;
+            case "setScreenProtect":
+                bridge.setScreenProtect(args.getBoolean(0) ? 1 : 0);
                 return true;
             case "openExternal":
                 return openExternal(args.getString(0));

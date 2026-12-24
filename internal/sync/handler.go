@@ -85,15 +85,18 @@ type DeleteResponse struct {
 // ObjectHandler is the HTTP entry of the server-side blind store: it only recognizes the session identity, never interprets object content, and never records object details.
 type ObjectHandler struct {
 	store  *objectStore
+	e2ee   *e2eeStore
 	logger *slog.Logger
 	events ipc.Emitter
+	// workspace is nil without an engine, which reads the data of the browser workspace.
+	workspace *workspaceServer
 }
 
 func NewObjectHandler(db *gorm.DB, logger *slog.Logger) *ObjectHandler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &ObjectHandler{store: newObjectStore(db), logger: logger}
+	return &ObjectHandler{store: newObjectStore(db), e2ee: newE2EEStore(db), logger: logger}
 }
 
 func (h *ObjectHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +109,11 @@ func (h *ObjectHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok || userID == "" {
 		writeSyncError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, msg.T("The session is invalid or missing; sign in again")))
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, e2eePathPrefix) {
+		w.Header().Del(protocolHeader)
+		h.serveE2EE(w, r, userID)
 		return
 	}
 	switch r.URL.Path {
@@ -200,6 +208,9 @@ func (h *ObjectHandler) servePull(w http.ResponseWriter, r *http.Request, userID
 		writeSyncError(w, syncErrorStatus(err), err)
 		return
 	}
+	if !h.stillOrdinary(w, r, userID) {
+		return
+	}
 	if len(objects) > 0 {
 		h.logger.Info("sync pull", "user", userID, "since_seq", request.SinceSeq, "returned", len(objects), "next_seq", nextSeq, "cursor_done", cursorDone)
 	}
@@ -232,6 +243,9 @@ func (h *ObjectHandler) serveIDs(w http.ResponseWriter, r *http.Request, userID 
 		return
 	}
 	if request.KnownHead != "" && request.KnownHead == head {
+		if !h.stillOrdinary(w, r, userID) {
+			return
+		}
 		writeSyncJSON(w, http.StatusOK, IDsResponse{Protocol: ProtocolVersion, Head: head, MaxSeq: maxSeq, Unchanged: true})
 		return
 	}
@@ -241,10 +255,23 @@ func (h *ObjectHandler) serveIDs(w http.ResponseWriter, r *http.Request, userID 
 		writeSyncError(w, syncErrorStatus(err), err)
 		return
 	}
+	if !h.stillOrdinary(w, r, userID) {
+		return
+	}
 	h.logger.Info("sync ids", "user", userID, "entries", len(entries), "max_seq", maxSeq)
 	writeSyncJSON(w, http.StatusOK, IDsResponse{
 		Protocol: ProtocolVersion, Entries: entries, Head: head, MaxSeq: maxSeq,
 	})
+}
+
+// stillOrdinary answers with the refusal and returns false for an encrypted account. It runs after the reads of an
+// answer, so an account that is switched meanwhile never sends a partly cleared object list as a complete one.
+func (h *ObjectHandler) stillOrdinary(w http.ResponseWriter, r *http.Request, userID string) bool {
+	if err := h.store.requireOrdinary(r.Context(), h.store.db, userID, false); err != nil {
+		writeSyncError(w, syncErrorStatus(err), err)
+		return false
+	}
+	return true
 }
 
 // shortSyncHead keeps only the first 8 characters of the sync head for log correlation; the full head never goes into logs.

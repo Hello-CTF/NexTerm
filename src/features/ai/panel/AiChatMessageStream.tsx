@@ -1,35 +1,46 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { modelApi } from "../../../ipc/commands";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { modelApi, type ModelProfilesView } from "../../../ipc/commands";
 import { IconAlert, IconArrowDown, IconRefresh, IconBot, IconShield, IconInfo, IconList } from "../../../ui/icons";
 import { useUi } from "../../../app/store";
 import { PLAN_EXECUTE_MESSAGE, confirmTitle, toolLabel, CONFIRM_HELP, permanentScopeText, interceptionRuleFromCard } from "./aiSidebarShared";
 import { CONFIRM_ACTION_LABELS, CONFIRM_ALWAYS_BLOCK_LABEL } from "./aiConfirmLabels";
 import { ChatBubble, ConfirmBody, ProductionEnvironmentChallenge, ToolGroupSummary } from "./AiMessageBubbles";
 import { type ToolGroup, groupToolRuns, pendingConfirmCallIds, toolNeedsAttention } from "../toolGroups";
+import { ChooseModel, needsModelChoice, ReceivedModel } from "../ChooseModel";
+import { useChatModelChoice } from "../chatModelChoice";
 import type { AiChatCtx } from "./aiChatCtx";
 import type { ChatItem, ConfirmItem } from "../conversation";
 import { continuableOutcomeId, useContinueRun } from "./continueRun";
 import { t as tr, translateMessage } from "../../../i18n";
 import { labeled } from "../../../ui/listText";
 
-// Onboarding: with no model profile the composer cannot work, so the empty
-// conversation says so and offers the next step.
-function NoModelHint({ onConfigure }: { onConfigure: () => void }) {
+// Without a model the composer cannot work, so the panel says so and offers the next step: adding one in an empty
+// conversation, or choosing one of those that arrived by sync, which older conversations need as well.
+function NoModelHint({ tabKey, empty, onConfigure }: { tabKey: string; empty: boolean; onConfigure: () => void }) {
   const revision = useUi((s) => s.modelProfilesRevision);
-  const [none, setNone] = useState(false);
+  const choice = useChatModelChoice(tabKey);
+  const [view, setView] = useState<ModelProfilesView | null>(null);
+  const shown = useRef(false);
   useEffect(() => {
     let alive = true;
     Promise.resolve(modelApi.overview()).then(
-      (view) => {
-        if (alive) setNone((view?.profiles?.length ?? 1) === 0);
+      (next) => {
+        // In a conversation the hint is the exception: without one before or now there is nothing to draw again.
+        const hint = !!next?.profiles && (empty || needsModelChoice(next) || next.profiles.some(({ received }) => received));
+        if (!alive || (!hint && !shown.current)) return;
+        shown.current = hint;
+        setView(hint ? next : null);
       },
       () => {},
     );
     return () => {
       alive = false;
     };
-  }, [revision]);
-  if (!none) return null;
+  }, [revision, empty]);
+  const chosen = view?.profiles.find(({ id }) => id === choice);
+  if (needsModelChoice(view) && !chosen) return <ChooseModel profiles={view?.profiles ?? []} />;
+  if (chosen?.received) return <ReceivedModel profile={chosen} activeId={view?.activeId} />;
+  if (!empty || view?.profiles.length !== 0) return null;
   return (
     <div className="flex flex-col items-center gap-2">
       <div className="text-xs text-amber-300">{tr("No model is configured, so the AI cannot answer for now.")}</div>
@@ -109,9 +120,10 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
                 <IconBot size={19} />
               </span>
               <div className="text-xs text-neutral-400">{tr("Type below to start a new conversation.")}</div>
-              <NoModelHint onConfigure={() => setModelPanelOpen(true)} />
+              <NoModelHint tabKey={ctx.tabKey} empty onConfigure={() => setModelPanelOpen(true)} />
             </div>
           )}
+          {conv.items.length > 0 && !busy && <div className="sticky top-0 z-10 mb-2 max-h-48 overflow-y-auto bg-neutral-900 empty:hidden"><NoModelHint tabKey={ctx.tabKey} empty={false} onConfigure={() => setModelPanelOpen(true)} /></div>}
           {virtual.range.padTop > 0 && (
             <div style={{ height: virtual.range.padTop }} aria-hidden="true" />
           )}

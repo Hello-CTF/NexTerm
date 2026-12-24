@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -85,10 +86,17 @@ func (s *Service) kindOptInUserID(ctx context.Context) (string, bool) {
 	return "", false
 }
 
-// SyncUserID names the account whose sync switches apply to this request: the request's identity, or else the
-// account the desktop engine is signed in to.
+// SyncUserID names the account whose sync switches apply to this request: the request's identity, or else the linked
+// account of the device, also while the device is offline or its session is not restored yet.
 func (s *Service) SyncUserID(ctx context.Context) (string, bool) {
-	return s.kindOptInUserID(ctx)
+	userID, err := s.preferenceUserID(ctx)
+	if err != nil {
+		// A locked vault hides the link, which cannot change until it is unlocked. The id is stored next to it.
+		if _, linkErr := s.LinkGet(ctx); linkErr != nil {
+			userID = s.lastAccount(ctx).UserID
+		}
+	}
+	return userID, userID != ""
 }
 
 // KindOptInGet returns the owning user's opt-in; with no identity (anonymous and desktop engine not logged in) it returns all false (default off) without error.
@@ -177,7 +185,10 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 			})
 		},
 		func() error {
-			return ipc.Register(dispatcher, CommandWake, func(_ context.Context, _ *ipc.Call, _ struct{}) (struct{}, error) {
+			return ipc.Register(dispatcher, CommandWake, func(_ context.Context, _ *ipc.Call, input WakeRequest) (struct{}, error) {
+				if input.User {
+					s.userRound.Store(true)
+				}
 				s.resume(true)
 				return struct{}{}, nil
 			})
@@ -207,6 +218,9 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		// session and CSRF are enforced by the /rpc transport layer in account mode; offline shared workspaces (no account) stay anonymously usable.
 		func() error {
 			return s.registerBundleCommands(dispatcher)
+		},
+		func() error {
+			return errors.Join(s.registerE2EECommands(dispatcher), s.registerE2EESwitchCommands(dispatcher), s.registerE2EEWorkspaceCommands(dispatcher), s.registerE2EEDecisionCommands(dispatcher))
 		},
 		// Browser collect reads: offline shared workspaces (no account) stay anonymously usable; session and CSRF are enforced by the /rpc transport layer in account mode.
 		func() error {

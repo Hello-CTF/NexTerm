@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
@@ -32,6 +34,8 @@ type accountUserView struct {
 	LastLoginAt        int64         `json:"last_login_at"`
 	// Deleting marks an account whose deletion has not finished; its state stays disabled for older clients.
 	Deleting bool `json:"deleting,omitempty"`
+	// E2EEMode is an account.E2EEMode, sent in the list of the administrator only.
+	E2EEMode account.E2EEMode `json:"e2ee_mode,omitempty"`
 }
 
 func newAccountUserView(user *account.User) accountUserView {
@@ -88,6 +92,9 @@ type accountSessionInfoView struct {
 	LastSeenAt int64  `json:"last_seen_at"`
 	ExpiresAt  int64  `json:"expires_at"`
 	Current    bool   `json:"current"`
+	NativeApp  bool   `json:"native_app,omitempty"`
+	Platform   string `json:"platform,omitempty"`
+	E2EEMember string `json:"e2ee_member,omitempty"`
 }
 
 func writeAccountJSON(w http.ResponseWriter, status int, payload any) {
@@ -99,6 +106,28 @@ func writeAccountJSON(w http.ResponseWriter, status int, payload any) {
 
 func writeAccountError(w http.ResponseWriter, status int, err *ipc.Error) {
 	writeAccountJSON(w, status, ipc.Failure(err))
+}
+
+// writeThrottled refuses an attempt that has to wait. The seconds are 0 when the wait ended in the meantime.
+func writeThrottled(w http.ResponseWriter, seconds int, text string) {
+	refused := ipc.NewError(ipc.CodeForbidden, text)
+	if seconds > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		refused = refused.WithDetail(map[string]any{"reason": "throttled", "retry_after": seconds})
+	}
+	writeAccountError(w, http.StatusTooManyRequests, refused)
+}
+
+func waitSeconds(wait time.Duration) int { return int((max(wait, 0) + time.Second - 1) / time.Second) }
+
+func signInThrottledText(seconds int) string {
+	switch {
+	case seconds <= 0:
+		return msg.T("Too many sign-in attempts. Try again later.")
+	case seconds > 120:
+		return msg.Sprintf("Too many sign-in attempts. Try again in %d min.", (seconds+59)/60)
+	}
+	return msg.Sprintf("Too many sign-in attempts. Try again in %d s.", seconds)
 }
 
 func writeAccountFailure(w http.ResponseWriter, err error) {
@@ -152,7 +181,7 @@ func (s *Server) adminRoutes() []adminRoute {
 	}
 }
 
-func (s *Server) mountAdminRoutes(mux *http.ServeMux) {
+func (s *Server) mountAdminRoutes(mux *routeMux) {
 	for _, route := range s.adminRoutes() {
 		inner := route.handler
 		if route.csrfRequired {
@@ -166,7 +195,7 @@ func (s *Server) mountAdminRoutes(mux *http.ServeMux) {
 	}
 }
 
-func (s *Server) mountAccountRoutes(mux *http.ServeMux) {
+func (s *Server) mountAccountRoutes(mux *routeMux) {
 	if s.accounts == nil {
 		return
 	}
@@ -187,6 +216,7 @@ func (s *Server) mountAccountRoutes(mux *http.ServeMux) {
 	public("POST /auth/totp/login", s.serveAccountTOTPLogin)
 	public("POST /auth/register", s.serveAccountRegister)
 	public("POST /auth/recovery/reset", s.serveAccountRecoveryReset)
+	public("POST /auth/e2ee/reset", s.serveAccountE2EEReset)
 
 	session("GET /auth/me", s.serveAccountMe)
 	session("GET /auth/dek", s.serveAccountDEKGet)
@@ -202,6 +232,7 @@ func (s *Server) mountAccountRoutes(mux *http.ServeMux) {
 	sessionCSRF("POST /auth/totp/confirm", s.serveAccountTOTPConfirm)
 	sessionCSRF("DELETE /auth/totp", s.serveAccountTOTPDisable)
 	sessionCSRF("DELETE /auth/devices/{id}", s.serveAccountDeviceRevoke)
+	s.mountApprovalRoutes(session, sessionCSRF)
 
 	s.mountAdminRoutes(mux)
 
@@ -225,7 +256,11 @@ type accountStatusView struct {
 	Initialized      bool   `json:"initialized"`
 	RegistrationOpen bool   `json:"registration_open"`
 	Auth             string `json:"auth"`
+	// E2EE is the version of end-to-end encrypted accounts this server supports; older servers do not send it.
+	E2EE int `json:"e2ee"`
 }
+
+const e2eeSupportVersion = 1
 
 // effectiveAuthMode reports the effective access-control mode, not the configured value: loopback mode listening on a
 // non-loopback address equals on (consistent with authRequired derivation and the README), and the browser side
@@ -248,7 +283,7 @@ func (s *Server) serveAccountStatus(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
-	writeAccountJSON(w, http.StatusOK, accountStatusView{Initialized: users > 0, RegistrationOpen: registration, Auth: s.effectiveAuthMode()})
+	writeAccountJSON(w, http.StatusOK, accountStatusView{Initialized: users > 0, RegistrationOpen: registration, Auth: s.effectiveAuthMode(), E2EE: e2eeSupportVersion})
 }
 
 type accountInitRequest struct {
@@ -267,6 +302,8 @@ type accountSessionView struct {
 	SessionTag string `json:"session_tag"`
 	// MFARequired delivers the mfa_required policy with the session, letting the frontend gate unbound sessions into forced binding.
 	MFARequired bool `json:"mfa_required"`
+	// E2EEMode is sent only for an end-to-end encrypted account, so nothing changes for ordinary ones.
+	E2EEMode string `json:"e2ee_mode,omitempty"`
 }
 
 func (s *Server) newAccountSessionView(r *http.Request, user *account.User, sessionID string) (accountSessionView, error) {
@@ -284,7 +321,15 @@ func (s *Server) newAccountSessionView(r *http.Request, user *account.User, sess
 	if err != nil {
 		return accountSessionView{}, err
 	}
-	return accountSessionView{User: view, CSRFToken: csrfToken, SessionTag: accountSessionTag(sessionID), MFARequired: required}, nil
+	session := accountSessionView{User: view, CSRFToken: csrfToken, SessionTag: accountSessionTag(sessionID), MFARequired: required}
+	mode, err := s.accounts.E2EEMode(r.Context(), user.ID)
+	if err != nil {
+		return accountSessionView{}, err
+	}
+	if mode.Encrypted() {
+		session.E2EEMode = string(mode)
+	}
+	return session, nil
 }
 
 // accountSessionTag is a one-way tag of the session ID. Unlike the CSRF token
@@ -318,13 +363,18 @@ func (s *Server) writeAccountSession(w http.ResponseWriter, r *http.Request, use
 		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("The account status has changed. Sign in again.")))
 		return ""
 	}
+	// Every way to a session ends here, so no sign-in route can skip this check.
+	if err := s.refuseE2EELogin(r, user.ID); err != nil {
+		writeAccountFailure(w, err)
+		return ""
+	}
 	// Stamp the login first so a store error leaves no orphaned session behind.
 	if err := s.accounts.RecordLogin(r.Context(), user); err != nil {
 		writeAccountFailure(w, err)
 		return ""
 	}
 	token, session, err := s.accounts.IssueSessionWithMetadata(r.Context(), user.ID, deviceID, account.SessionMetadata{
-		ClientName: sessionClientName(r), Origin: clientIP(r),
+		ClientName: sessionClientName(r), Origin: clientIP(r), NativeApp: declaresNativeApp(r), Platform: sessionPlatform(r),
 	})
 	if err != nil {
 		writeAccountFailure(w, err)
@@ -426,22 +476,29 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	key := loginThrottleKey(r, request.Username)
 	ipKey := ipThrottleKey(r, "login-ip")
 	userKey := loginUserThrottleKey(request.Username)
+	repeated := s.accountThrottle.login.WaitsAgain(key, request.Password)
 	// Every bucket is checked before any spends an attempt, so a request one
 	// bucket refuses costs the others nothing. A client holding a login device
 	// token for this account is exempt from the per-username backoff, which
 	// only exists to slow guessing spread over many addresses, and from the
 	// shared overflow guards of full tables; its own guards still apply.
 	var admitted bool
-	if s.loginDeviceKnown(r, request.Username) {
-		admitted = s.accountThrottle.loginIP.PeekOwn(ipKey) && s.accountThrottle.login.PeekOwn(key) &&
+	known := s.loginDeviceKnown(r, request.Username)
+	if known {
+		admitted = !repeated && s.accountThrottle.loginIP.PeekOwn(ipKey) && s.accountThrottle.login.PeekOwn(key) &&
 			s.accountThrottle.loginIP.AllowOwn(ipKey) && s.accountThrottle.login.AllowOwn(key)
 	} else {
-		admitted = s.accountThrottle.loginIP.Peek(ipKey) && s.accountThrottle.login.Peek(key) && s.accountThrottle.loginUser.Peek(userKey) &&
+		admitted = !repeated && s.accountThrottle.loginIP.Peek(ipKey) && s.accountThrottle.login.Peek(key) && s.accountThrottle.loginUser.Peek(userKey) &&
 			s.accountThrottle.loginIP.Allow(ipKey) && s.accountThrottle.login.Allow(key)
 	}
 	if !admitted {
+		s.accountThrottle.login.RefusedPassword(key, request.Password)
 		s.metrics.login(loginStepPassword, loginThrottled)
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many sign-in attempts. Try again later.")))
+		wait := max(s.accountThrottle.loginIP.WaitOwn(ipKey), s.accountThrottle.login.WaitOwn(key))
+		if !known {
+			wait = max(s.accountThrottle.loginIP.Wait(ipKey), s.accountThrottle.login.Wait(key), s.accountThrottle.loginUser.Wait(userKey))
+		}
+		writeThrottled(w, waitSeconds(wait), signInThrottledText(waitSeconds(wait)))
 		return
 	}
 	// The password hash is verified outside the revocation lock so slow key
@@ -451,9 +508,14 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	// that lands after the epoch capture fails the issuance epoch check.
 	authenticated, err := s.accounts.Authenticate(r.Context(), request.Username, request.Password)
 	if err != nil {
-		s.accountThrottle.login.RecordFailure(key)
-		s.accountThrottle.loginIP.RecordFailure(ipKey)
-		s.accountThrottle.loginUser.RecordFailure(userKey)
+		if ipc.NormalizeError(err).Code != ipc.CodeForbidden {
+			s.accountThrottle.login.Refund(key) // the server failed, which says nothing about the password
+		} else if s.accountThrottle.login.RecordWrongPassword(key, request.Password) {
+			s.accountThrottle.loginIP.RecordFailure(ipKey)
+			s.accountThrottle.loginUser.RecordFailure(userKey)
+		} else {
+			s.accountThrottle.login.Refund(key) // the address still pays for the hash
+		}
 		s.metrics.login(loginStepPassword, passwordLoginResult(err))
 		writeAccountFailure(w, err)
 		s.auditPasswordLoginFailure(r, request.Username, err)
@@ -470,6 +532,22 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	user, err := s.accounts.ConfirmAuthenticated(r.Context(), authenticated)
 	if err != nil {
 		s.metrics.login(loginStepPassword, loginError)
+		writeAccountFailure(w, err)
+		return
+	}
+	if err := s.refuseE2EELogin(r, user.ID); err != nil {
+		// Released clients repeat a refused login about once a minute for ever.
+		// Give back the attempt it spent, so old devices do not use up the
+		// window of updated ones behind the same address, but do not record a
+		// success: that would clear the failure streak of somebody guessing
+		// from that address, and for an account with MFA disarm the password
+		// step before the second factor passed. It is not a failure either and
+		// is not audited; the login metric counts it.
+		if errors.Is(err, account.ErrE2EEAccount) {
+			s.accountThrottle.login.Refund(key)
+			s.accountThrottle.loginIP.Refund(ipKey)
+		}
+		s.metrics.login(loginStepPassword, loginErrorResult(err))
 		writeAccountFailure(w, err)
 		return
 	}
@@ -554,7 +632,8 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 	}
 	key := recoveryThrottleKey(r, request.Username)
 	if !s.accountThrottle.recovery.Allow(key) {
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later")))
+		seconds := waitSeconds(s.accountThrottle.recovery.Wait(key))
+		writeThrottled(w, seconds, syncservice.ThrottledText(seconds))
 		return
 	}
 	// Derive the new password hash before the revocation lock, as login does;
@@ -562,7 +641,7 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 	reset, err := s.accounts.PrepareRecoveryReset(r.Context(), request.Username, request.RecoveryKey, request.NewPassword, request.toEnvelopes())
 	if err != nil {
 		s.accountThrottle.recovery.RecordFailure(key)
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	// Serialize with logins and envelope uploads: the recovery reset revokes
@@ -573,16 +652,64 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 	defer s.accountRevocationMu.Unlock()
 	if err := s.accounts.CommitRecoveryReset(r.Context(), reset); err != nil {
 		s.accountThrottle.recovery.RecordFailure(key)
+		writeAccountFailure(w, forClient(r, err))
+		return
+	}
+	s.accountThrottle.recovery.RecordSuccess(key)
+	s.finishPasswordReset(r, audits, request.Username, map[string]any{})
+	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// finishPasswordReset ends what a committed reset invalidates beyond the sessions: the second-factor lock, MCP
+// tokens and live connections. It requires accountRevocationMu.
+func (s *Server) finishPasswordReset(r *http.Request, audits *auditQueue, username string, payload map[string]any) {
+	user, err := s.accounts.GetUserByUsername(r.Context(), username)
+	if err != nil || user == nil {
+		return
+	}
+	s.unlockMFA(r, user.ID, "recovery_reset", "")
+	payload["mcp_tokens_revoked"] = s.revokeMCPTokens(r.Context(), user.ID)
+	audits.self(user.ID, "password_recovery_reset", payload)
+	s.closeUserConnections(user.ID, "")
+}
+
+type accountE2EEResetRequest struct {
+	Username    string `json:"username"`
+	ResetToken  string `json:"reset_token"`
+	NewPassword string `json:"new_password"`
+}
+
+// serveAccountE2EEReset sets a new password for the holder of the account key of an encrypted account. The token is
+// derived from that key and opens no data; the ciphertext, mode and second factor stay.
+func (s *Server) serveAccountE2EEReset(w http.ResponseWriter, r *http.Request) {
+	var request accountE2EEResetRequest
+	if err := decodeAccountJSON(w, r, &request); err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
+	key := recoveryThrottleKey(r, request.Username)
+	if !s.accountThrottle.recovery.Allow(key) {
+		seconds := waitSeconds(s.accountThrottle.recovery.Wait(key))
+		writeThrottled(w, seconds, syncservice.ThrottledText(seconds))
+		return
+	}
+	reset, err := s.accounts.PrepareE2EEReset(r.Context(), request.Username, request.ResetToken, request.NewPassword)
+	if err != nil {
+		s.accountThrottle.recovery.RecordFailure(key)
+		writeAccountFailure(w, err)
+		return
+	}
+	audits := s.newAuditQueue(r)
+	defer audits.flush()
+	s.accountRevocationMu.Lock()
+	defer s.accountRevocationMu.Unlock()
+	if err := s.accounts.CommitE2EEReset(r.Context(), reset); err != nil {
+		s.accountThrottle.recovery.RecordFailure(key)
 		writeAccountFailure(w, err)
 		return
 	}
 	s.accountThrottle.recovery.RecordSuccess(key)
-	if user, lookupErr := s.accounts.GetUserByUsername(r.Context(), request.Username); lookupErr == nil && user != nil {
-		s.unlockMFA(r, user.ID, "recovery_reset", "")
-		revoked := s.revokeMCPTokens(r.Context(), user.ID)
-		audits.self(user.ID, "password_recovery_reset", map[string]any{"mcp_tokens_revoked": revoked})
-		s.closeUserConnections(user.ID, "")
-	}
+	s.finishPasswordReset(r, audits, request.Username, map[string]any{"method": "account_key"})
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -699,7 +826,7 @@ func (s *Server) serveAccountSessionList(w http.ResponseWriter, r *http.Request)
 			ID: session.ID, Name: name, Origin: origin,
 			DeviceID: session.DeviceID, DeviceName: session.DeviceName,
 			CreatedAt: session.CreatedAt, LastSeenAt: session.LastSeenAt, ExpiresAt: session.ExpiresAt,
-			Current: session.ID == identity.SessionID,
+			Current: session.ID == identity.SessionID, NativeApp: session.NativeApp, Platform: session.Platform, E2EEMember: session.E2EEMember,
 		})
 	}
 	writeAccountJSON(w, http.StatusOK, map[string][]accountSessionInfoView{"sessions": views})
@@ -807,7 +934,7 @@ func (s *Server) serveAccountPasswordChange(w http.ResponseWriter, r *http.Reque
 	// lock, as login does; the commit applies only if the hash is unchanged.
 	change, err := s.accounts.PreparePasswordChange(r.Context(), identity.UserID, request.OldPassword, request.NewPassword, request.toEnvelopes())
 	if err != nil {
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	// Serialize with logins and envelope uploads: the password change revokes
@@ -817,7 +944,7 @@ func (s *Server) serveAccountPasswordChange(w http.ResponseWriter, r *http.Reque
 	s.accountRevocationMu.Lock()
 	defer s.accountRevocationMu.Unlock()
 	if err := s.accounts.CommitPasswordChange(r.Context(), change, identity.SessionID); err != nil {
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	s.unlockMFA(r, identity.UserID, "password_change", "")
@@ -842,7 +969,7 @@ func (s *Server) serveAccountDEKGet(w http.ResponseWriter, r *http.Request) {
 	epoch := s.accounts.Epoch(identity.UserID)
 	envelopes, err := s.accounts.GetUserDEKEnvelopes(r.Context(), identity.UserID)
 	if err != nil {
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	s.accountRevocationMu.Lock()
@@ -883,7 +1010,7 @@ func (s *Server) serveAccountDEKUpload(w http.ResponseWriter, r *http.Request) {
 			writeAccountError(w, http.StatusConflict, ipc.NewError(ipc.CodeBadParam, msg.T("The data key already exists; no need to upload it again")))
 			return
 		}
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -928,10 +1055,16 @@ func (s *Server) serveAdminUserList(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
+	modes, err := s.accounts.E2EEModes(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
 	views := make([]accountUserView, 0, len(users))
 	for _, user := range users {
 		view := newAccountUserView(user)
 		view.MFAEnabled = mfaEnabled[user.ID]
+		view.E2EEMode = cmp.Or(modes[user.ID], account.E2EEOrdinary)
 		views = append(views, view)
 	}
 	writeAccountJSON(w, http.StatusOK, map[string][]accountUserView{"users": views})
@@ -986,11 +1119,12 @@ func (s *Server) serveAdminUserDisable(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serveAdminUserReset(w http.ResponseWriter, r *http.Request) {
-	// Serialize with logins and envelope uploads: the admin reset deletes key
-	// material and bumps the account epoch as one atomic generation change.
+	// Serialize with logins and envelope uploads: the admin reset deletes the key
+	// material of an ordinary account and bumps the account epoch as one atomic generation change.
 	s.accountRevocationMu.Lock()
 	defer s.accountRevocationMu.Unlock()
-	if err := s.accounts.AdminResetUser(r.Context(), r.PathValue("id")); err != nil {
+	keptEncrypted, err := s.accounts.AdminResetUserKeeping(r.Context(), r.PathValue("id"))
+	if err != nil {
 		writeAccountFailure(w, err)
 		return
 	}
@@ -999,12 +1133,17 @@ func (s *Server) serveAdminUserReset(w http.ResponseWriter, r *http.Request) {
 		adminID = identity.UserID
 	}
 	s.unlockMFA(r, r.PathValue("id"), "admin_reset", adminID)
-	noteAdminAudit(r, r.PathValue("id"), "state", "must_change_password", "data_key", "totp", "sessions")
+	noteAdminAudit(r, r.PathValue("id"), "state", "must_change_password", "totp", "sessions")
+	if keptEncrypted {
+		noteAdminAuditDetail(r, "encrypted_data_kept", true)
+	} else {
+		noteAdminAudit(r, r.PathValue("id"), "data_key")
+	}
 	if s.revokeMCPTokens(r.Context(), r.PathValue("id")) > 0 {
 		noteAdminAudit(r, r.PathValue("id"), "mcp_tokens")
 	}
 	s.closeUserConnections(r.PathValue("id"), "")
-	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true, "encrypted_data_kept": keptEncrypted})
 }
 
 // accountAdminDeleteView reports a completed deletion; Warnings lists the cleanup steps that did not finish.
@@ -1167,6 +1306,8 @@ type accountAdminSettingsView struct {
 	// MCPAvailable reports whether this server can serve MCP clients at all; MCPEnabled is the administrator's switch.
 	MCPAvailable bool `json:"mcp_available"`
 	MCPEnabled   bool `json:"mcp_enabled"`
+	// E2EEAllowed lets accounts turn on end-to-end encryption; it does not touch the ones that have it.
+	E2EEAllowed bool `json:"e2ee_allowed"`
 	// ForwardPrivateTargets lets remote forwards reach private network addresses from the server.
 	ForwardPrivateTargets bool `json:"forward_private_targets"`
 	// ForwardDeniedTargets lists further addresses and CIDRs that no connection from the server may reach: remote
@@ -1187,6 +1328,7 @@ type accountAdminSettingsPutRequest struct {
 	RegistrationOpen         bool      `json:"registration_open"`
 	MFARequired              *bool     `json:"mfa_required"`
 	MCPEnabled               *bool     `json:"mcp_enabled"`
+	E2EEAllowed              *bool     `json:"e2ee_allowed"`
 	ForwardPrivateTargets    *bool     `json:"forward_private_targets"`
 	ForwardDeniedTargets     *[]string `json:"forward_denied_targets"`
 	EgressServerHost         *bool     `json:"egress_server_host"`
@@ -1207,6 +1349,11 @@ func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mcpEnabled, err := s.accounts.MCPEnabled(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
+	e2eeForbidden, err := s.accounts.E2EEForbidden(r.Context())
 	if err != nil {
 		writeAccountFailure(w, err)
 		return
@@ -1242,7 +1389,7 @@ func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeAccountJSON(w, http.StatusOK, accountAdminSettingsView{
-		RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled,
+		RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled, E2EEAllowed: !e2eeForbidden,
 		ForwardPrivateTargets: forwardPrivate, ForwardDeniedTargets: forwardDenied,
 		EgressServerHost: egressServerHost, EgressPrivateTargets: egressPrivate, EgressUnresolvedViaProxy: egressUnresolved,
 		EgressPinProxyTargets: egressPin,
@@ -1294,6 +1441,15 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 		// Turning MCP off ends the sessions and calls in flight; new requests are refused by the switch.
 		if !*request.MCPEnabled && s.mcp != nil {
 			s.mcp.CloseAll()
+		}
+	}
+	if request.E2EEAllowed != nil {
+		if forbidden, err := s.accounts.E2EEForbidden(r.Context()); err != nil || forbidden == *request.E2EEAllowed {
+			noteAdminAudit(r, "", "e2ee_allowed")
+		}
+		if err := s.accounts.SetE2EEForbidden(r.Context(), !*request.E2EEAllowed); err != nil {
+			writeAccountFailure(w, err)
+			return
 		}
 	}
 	// Once a forward target setting is written, running remote forwards are checked again even if a later write of

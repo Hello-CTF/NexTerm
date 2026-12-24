@@ -897,6 +897,7 @@ export type CronJob = {
   deviceName?: string;
   foreignDevice?: boolean;
   waitingForSync?: boolean;
+  closedReason?: string;
   configUpdatedAt?: string;
 };
 
@@ -1172,6 +1173,527 @@ export type DockerPrunePreviewIPCRequest = {
 export type DurableReadinessDTO = {
   state: string;
   reason?: string;
+};
+
+export type E2EEAcceptRestoredResult = {
+  report: SyncReport;
+  unknown?: E2EEUnknownObjects | null;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEAccountRequest = {
+  account: E2EEAddress;
+};
+
+export type E2EEActionResult = {
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEAddress = {
+  url: string;
+  username: string;
+};
+
+export type E2EEConfirmDisabledRequest = {
+  account: E2EEAddress;
+  acceptDamage?: boolean;
+};
+
+export type E2EEConfirmDisabledResult = {
+  earlierKey: boolean;
+  message?: string;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEDeviceRemoveRequest = {
+  memberId: string;
+  seenMemberIds: string[];
+  keyId?: string;
+  keepAccountKey?: boolean;
+};
+
+export type E2EEDevicesResult = {
+  members: E2EEMember[];
+  unlinkedSessions: number;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEDisableCancelResult = {
+  off: boolean;
+  cancelled: boolean;
+  entryValid: boolean;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEDisableCheckResult = {
+  kinds: Record<string, number>;
+  unreadable: E2EEUnreadable[];
+  unexpected: number;
+  running: boolean;
+  own: boolean;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEDisablePrepareResult = {
+  id?: string;
+  recoveryKey?: string;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEDisableStartRequest = {
+  id: string;
+  password: string;
+  code?: string;
+  giveUp?: E2EEUnreadable[];
+  discardUnexpected?: number;
+};
+
+export type E2EEEnableCheckResult = {
+  kinds: Record<string, number>;
+  unreadable: E2EEUnreadable[];
+  missing: string[];
+  vaultUnprotected: boolean;
+  running: boolean;
+  own: boolean;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEEnableConfirmKeyRequest = {
+  id: string;
+  groups: string[];
+};
+
+export type E2EEEnablePrepareRequest = {
+  label?: string;
+};
+
+export type E2EEEnablePrepareResult = {
+  id?: string;
+  accountKey?: string;
+  askGroups?: number[];
+  keyKept: boolean;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEEnableStartRequest = {
+  password?: string;
+  code?: string;
+  giveUp?: E2EEUnreadable[];
+  accountKey?: string;
+};
+
+export type E2EEForgetEverywhereRequest = {
+  account: E2EEAddress;
+  confirmed?: E2EEKeptAddresses | null;
+};
+
+export type E2EEForgetEverywhereResult = {
+  unconfirmed?: E2EEKeptAddresses | null;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEKeptAddresses = {
+  addresses: E2EEAddress[];
+  unknown?: boolean;
+};
+
+export type E2EEKeyCheckResult = {
+  current: boolean;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEKeyJoinConfirmRequest = {
+  id: string;
+  label?: string;
+};
+
+export type E2EEKeyJoinResult = {
+  id?: string;
+  members: E2EEMember[];
+  joined: boolean;
+  unconfirmedIds?: string[];
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEKeyReplaceRequest = {
+  keyId: string;
+};
+
+export type E2EEMember = {
+  id: string;
+  label: string;
+  fingerprint: string;
+  thisDevice: boolean;
+  nameTaken?: boolean;
+  addedAt?: number;
+  platform?: string;
+  sessions: number;
+  lastSeenAt?: number;
+};
+
+export type E2EENewKeyResult = {
+  id?: string;
+  accountKey?: string;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEPairCancelRequest = {
+  id?: string;
+};
+
+export type E2EEPairCodeRequest = {
+  requestId?: string;
+  label?: string;
+};
+
+export type E2EEPairConfirmRequest = {
+  id: string;
+};
+
+export type E2EEPairEnterCodeRequest = {
+  id: string;
+  code: string;
+};
+
+export type E2EEPairResult = {
+  pairing: E2EEPairing | null;
+  qrText?: string;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEPairScanRequest = {
+  qrText: string;
+  label?: string;
+};
+
+export type E2EEPairShowRequest = {
+  label?: string;
+};
+
+export type E2EEPairing = {
+  id: string;
+  approver: boolean;
+  state: string;
+  label?: string;
+  fingerprint?: string;
+  nameTaken?: boolean;
+  code?: string;
+  attemptsLeft?: number;
+  expiresInMs: number;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEProblem = {
+  reason: string;
+  state?: string;
+  message: string;
+  memberId?: string;
+  retryAfter?: number;
+};
+
+export type E2EERequestIDRequest = {
+  requestId: string;
+};
+
+export type E2EERequestsResult = {
+  requests: E2EEWaiting[];
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEResetPasswordRequest = {
+  url?: string;
+  username?: string;
+  accountKey: string;
+  newPassword: string;
+  insecure?: boolean | null;
+  proxy?: LinkProxyPatch | null;
+};
+
+export type E2EEResetPasswordResult = {
+  reset: boolean;
+  link?: LinkResult | null;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EERestoreRequest = {
+  token: string;
+  unknown?: string;
+  unknownToken?: string;
+};
+
+export type E2EERetiredObject = {
+  id: string;
+  kind: string;
+  content: unknown;
+};
+
+export type E2EERetiredResult = {
+  objects: E2EERetiredObject[];
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEServerState = {
+  token: string;
+  logLength: number;
+  manifestVersion: number;
+  knownLogLength: number;
+  knownManifestVersion: number;
+  removalLost: boolean;
+};
+
+export type E2EESwitchProgress = {
+  disable: boolean;
+  step: string;
+  done: number;
+  total: number;
+};
+
+export type E2EESwitchResult = {
+  done: boolean;
+  unreadable: E2EEUnreadable[];
+  copied: number;
+  leftOut: number;
+  retired: number;
+  earlierKey: boolean;
+  message?: string;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EESwitchStatus = {
+  phase: string;
+  started: boolean;
+  disable: boolean;
+  unconfirmed: boolean;
+  mode?: string;
+  elsewhere: boolean;
+  refusal?: E2EEProblem | null;
+  unexpected?: number;
+  progress?: E2EESwitchProgress | null;
+};
+
+export type E2EETypedKeyRequest = {
+  accountKey: string;
+};
+
+export type E2EEUnknownObject = {
+  id: string;
+  kind: string;
+  name: string;
+  switchedOff: boolean;
+};
+
+export type E2EEUnknownObjects = {
+  token: string;
+  count: number;
+  kinds: Record<string, number>;
+  switchedOff: number;
+  objects: E2EEUnknownObject[];
+};
+
+export type E2EEUnreadable = {
+  id: string;
+  kind?: string;
+  blobHash: string;
+  bytes: number;
+  tooLarge?: boolean;
+};
+
+export type E2EEWaiting = {
+  id: string;
+  label?: string;
+  platform?: string;
+  name: string;
+  origin: string;
+  createdAt: number;
+  expiresInMs: number;
+};
+
+export type E2EEWorkspaceApproval = E2EEWorkspaceItemRef & {
+  content: string;
+};
+
+export type E2EEWorkspaceConflict = E2EEWorkspaceItemRef & {
+  name: string;
+  nameCut?: boolean;
+  nameExists?: boolean;
+  serverUpdatedAt: number;
+  accountUpdatedAt: number;
+  accountDeleted: boolean;
+  onDevice?: boolean;
+  fields: E2EEWorkspaceConflictField[];
+};
+
+export type E2EEWorkspaceConflictField = {
+  field: string;
+  server: string;
+  account: string;
+  serverCut?: boolean;
+  accountCut?: boolean;
+  secret?: boolean;
+};
+
+export type E2EEWorkspaceDeleteRequest = {
+  digest: string;
+  deletable: number;
+  lost: number;
+  accountKept: number;
+  password: string;
+  code?: string;
+};
+
+export type E2EEWorkspaceEntry = {
+  kind: string;
+  fate: string;
+  undecided: boolean;
+  items: number;
+  bytes: number;
+  transferred: number;
+  exported: number;
+  givenUp: number;
+  accountKept: number;
+  open: number;
+  unavailable: number;
+  locked: number;
+  partial?: string[];
+};
+
+export type E2EEWorkspaceExportRequest = {
+  path: string;
+  kinds?: string[];
+  again?: boolean;
+};
+
+export type E2EEWorkspaceExportResult = {
+  path?: string;
+  saved: number;
+  exported: number;
+  suggested?: string;
+  unavailable: number;
+  bytes: number;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEWorkspaceFull = E2EEWorkspaceItemRef & {
+  name: string;
+  nameCut?: boolean;
+  list: string;
+};
+
+export type E2EEWorkspaceGiveUpRequest = {
+  items: E2EEWorkspaceItemRef[];
+  undo?: boolean;
+  keepAccount?: boolean;
+};
+
+export type E2EEWorkspaceGiveUpResult = {
+  givenUp: number;
+  changed: number;
+  missing: number;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEWorkspaceInventory = {
+  digest: string;
+  entries: E2EEWorkspaceEntry[];
+  deletable: number;
+  lost: number;
+  accountKept: number;
+  open: number;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEWorkspaceItem = E2EEWorkspaceItemRef & {
+  name: string;
+  bytes: number;
+  records: number;
+  updatedAt?: number;
+  state: string;
+  unavailable?: string;
+  references?: E2EEWorkspaceReference[];
+};
+
+export type E2EEWorkspaceItemRef = {
+  kind: string;
+  id: string;
+  hash: string;
+};
+
+export type E2EEWorkspaceItemsRequest = {
+  kind: string;
+  after?: string;
+  onlyOpen?: boolean;
+};
+
+export type E2EEWorkspaceItemsResult = {
+  items: E2EEWorkspaceItem[];
+  next?: string;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEWorkspaceProgress = {
+  step: string;
+  kind?: string;
+  done: number;
+  total: number;
+};
+
+export type E2EEWorkspaceReference = {
+  kind: string;
+  id: string;
+  name: string;
+  state: string;
+};
+
+export type E2EEWorkspaceReview = E2EEWorkspaceItemRef & {
+  name: string;
+  nameCut?: boolean;
+  nameExists?: boolean;
+  level: string;
+  content: string;
+  fields: E2EEWorkspaceReviewField[];
+};
+
+export type E2EEWorkspaceReviewField = {
+  field: string;
+  text: string;
+  cut?: boolean;
+  secret?: boolean;
+  acts?: boolean;
+  inTransfer?: boolean;
+  missing?: boolean;
+};
+
+export type E2EEWorkspaceStatus = {
+  state: string;
+  digest?: string;
+  total: number;
+  deleted: number;
+  left: number;
+  missing: number;
+  progress?: E2EEWorkspaceProgress | null;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEWorkspaceTransferRequest = {
+  kinds?: string[];
+  useServer?: E2EEWorkspaceItemRef[];
+  approve?: E2EEWorkspaceApproval[];
+};
+
+export type E2EEWorkspaceTransferResult = {
+  transferred: number;
+  unavailable: number;
+  conflicts: E2EEWorkspaceConflict[];
+  review: E2EEWorkspaceReview[];
+  full: E2EEWorkspaceFull[];
+  waiting: E2EEWorkspaceWaiting[];
+  replaced: number;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEWorkspaceWaiting = E2EEWorkspaceItemRef & {
+  name: string;
+  missing: E2EEWorkspaceReference[];
 };
 
 export type EmbedCheck = {
@@ -3088,6 +3610,17 @@ export type PruneResult = {
   freedBytes: number;
 };
 
+export type QrScanAnswer = {
+  kind: string;
+  text?: string;
+};
+
+export type QrScanLabels = {
+  hint: string;
+  cancel: string;
+  unavailable: string;
+};
+
 export type QueryResult = {
   columns: string[];
   rows: unknown[][];
@@ -4058,7 +4591,13 @@ export type Status = {
   warnings?: string[];
   paused: boolean;
   vaultLocked: boolean;
+  signInAgain?: boolean;
   ignored?: Record<string, number>;
+  encryption?: string;
+  encryptionEnding?: boolean;
+  encryptionElsewhere?: E2EEAddress[];
+  encryptionServer?: E2EEServerState | null;
+  encryptionMembers?: string;
 };
 
 export type Step = {
@@ -4158,6 +4697,18 @@ export type SyncDigest = {
   appVersion: string;
   desktop: boolean;
   assets: DigestEntry[];
+};
+
+export type SyncReport = {
+  pulled: number;
+  applied: number;
+  pullSkipped: number;
+  decryptFailed: number;
+  pushed: number;
+  conflicts: number;
+  head: string;
+  seq: number;
+  warnings?: string[];
 };
 
 export type SystemNotification = {
@@ -4805,6 +5356,10 @@ export type WakeAssetResult = {
   bytes: number;
   sentAtMs: number;
   note?: string;
+};
+
+export type WakeRequest = {
+  user?: boolean;
 };
 
 export type WatchConditionDTO = {

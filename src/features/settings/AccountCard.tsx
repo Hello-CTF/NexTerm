@@ -24,6 +24,7 @@ import {
 import { t, translateMessage } from "../../i18n";
 import { joinClauses } from "../../ui/listText";
 import { SecretInput } from "../../ui/SecretInput";
+import { reportAccountChanged } from "./accountChanged";
 
 function stateBadge(user: AccountUser, deleting: boolean): { text: string; tone: string } {
   // A deletion in flight, or one the server has not finished, is not an ordinary disabled account.
@@ -46,6 +47,9 @@ function deniedText(settings: AdminSettings): string {
 function egressPrivate(settings: AdminSettings): boolean {
   return settings.egress_private_targets !== false;
 }
+
+/** As the server decides it: an account that is still being switched on is an ordinary one, and an unknown mode is not. */
+const isEncrypted = (user: AccountUser) => !!user.e2ee_mode && user.e2ee_mode !== "ordinary" && user.e2ee_mode !== "enabling";
 
 export function AccountCard() {
   const pushToast = useUi((s) => s.pushToast);
@@ -70,6 +74,7 @@ export function AccountCard() {
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [registrationDraft, setRegistrationDraft] = useState(false);
   const [mfaDraft, setMfaDraft] = useState(false);
+  const [e2eeDraft, setE2eeDraft] = useState(true);
   const [forwardPrivateDraft, setForwardPrivateDraft] = useState(false);
   const [forwardDeniedDraft, setForwardDeniedDraft] = useState("");
   const [serverHostDraft, setServerHostDraft] = useState(false);
@@ -106,6 +111,7 @@ export function AccountCard() {
         setSettings(s);
         setRegistrationDraft(s.registration_open);
         setMfaDraft(s.mfa_required);
+        setE2eeDraft(s.e2ee_allowed !== false);
         setForwardPrivateDraft(!!s.forward_private_targets);
         setForwardDeniedDraft(deniedText(s));
         setServerHostDraft(!!s.egress_server_host);
@@ -126,6 +132,7 @@ export function AccountCard() {
     setSettings(null);
     setRegistrationDraft(false);
     setMfaDraft(false);
+    setE2eeDraft(true);
     setForwardPrivateDraft(false);
     setForwardDeniedDraft("");
     setServerHostDraft(false);
@@ -182,7 +189,8 @@ export function AccountCard() {
       t("Disable the user \"{username}\"?\n\nAll their sessions end immediately and they cannot sign in (you can reset them later).", { username: target.username }),
       { title: t("Disable user"), kind: "warning" },
     );
-    if (!ok || !stillCurrent()) return;
+    if (!ok) return;
+    if (!stillCurrent()) return reportAccountChanged();
     try {
       if (DESKTOP) {
         await remoteAccountApi.adminSetUserState(target.id, "disabled");
@@ -202,18 +210,21 @@ export function AccountCard() {
     const actionEpoch = identityEpoch.current;
     const stillCurrent = () => currentIdentity.current === actionIdentity && identityEpoch.current === actionEpoch;
     const ok = await ask(
-      t("Reset the user \"{username}\"?\n\nTheir data key, all sessions and two-factor binding are cleared.\nThey must set a new password at next sign-in, and server ciphertext must be re-synced from a device that still holds the data.", { username: target.username }),
+      isEncrypted(target) ? t("Reset the user \"{username}\"?\n\nAll their sessions and two-factor binding are cleared, and they must set a new password at next sign-in.\nThe account is end-to-end encrypted. Its encrypted data and approved devices are kept, and you still cannot read the data.", { username: target.username })
+        : t("Reset the user \"{username}\"?\n\nTheir data key, all sessions and two-factor binding are cleared.\nThey must set a new password at next sign-in, and server ciphertext must be re-synced from a device that still holds the data.", { username: target.username }),
       { title: t("Reset user"), kind: "warning" },
     );
-    if (!ok || !stillCurrent()) return;
+    if (!ok) return;
+    if (!stillCurrent()) return reportAccountChanged();
     try {
+      let kept = false;
       if (DESKTOP) {
         await remoteAccountApi.adminSetUserState(target.id, "reset_required");
       } else {
-        await adminApi.resetUser(target.id);
+        kept = (await adminApi.resetUser(target.id)).encrypted_data_kept === true;
       }
       if (!stillCurrent()) return;
-      pushToast("success", t("Reset \"{username}\"", { username: target.username }));
+      pushToast("success", kept ? t("Reset \"{username}\". The encrypted data was kept.", { username: target.username }) : t("Reset \"{username}\"", { username: target.username }));
       await load();
     } catch (e) {
       if (stillCurrent()) pushToast("error", describeError(e));
@@ -228,7 +239,8 @@ export function AccountCard() {
       t("Permanently delete the user \"{username}\"?\n\nThe account and all its server data (assets, credentials, sync ciphertext, terminal records, AI sessions and scheduled tasks, registered devices and shares) are deleted immediately and cannot be recovered.\nAll their sessions and device connections are dropped at once.", { username: target.username }),
       { title: t("Delete user"), kind: "warning", confirmLabel: t("Delete permanently") },
     );
-    if (!ok || !stillCurrent()) return;
+    if (!ok) return;
+    if (!stillCurrent()) return reportAccountChanged();
     const settle = () => setDeletingIds((ids) => {
       const next = new Set(ids);
       next.delete(target.id);
@@ -265,7 +277,7 @@ export function AccountCard() {
     const items: MenuItem[] = [];
     if (target.state === "active") items.push({ kind: "item", label: t("Disable"), onSelect: () => void disableUser(target) });
     items.push(
-      { kind: "item", label: t("Reset"), hint: t("Clears the data key, all sessions and the two-factor authentication binding. The user must set a new password at the next sign-in."), onSelect: () => void resetUser(target) },
+      { kind: "item", label: t("Reset"), hint: isEncrypted(target) ? t("Clears all sessions and the two-factor authentication binding. The user must set a new password at the next sign-in. The encrypted data is kept.") : t("Clears the data key, all sessions and the two-factor authentication binding. The user must set a new password at the next sign-in."), onSelect: () => void resetUser(target) },
       { kind: "separator" },
       { kind: "item", label: t("Delete"), hint: t("Permanently delete this user and all of their data on the server"), icon: <IconTrash size={13} />, danger: true, onSelect: () => void deleteUser(target) },
     );
@@ -282,6 +294,7 @@ export function AccountCard() {
       const next = await adminApi.settingsPut({
         registrationOpen: registrationDraft,
         mfaRequired: mfaDraft,
+        ...(settings.e2ee_allowed === undefined ? {} : { e2eeAllowed: e2eeDraft }),
         forwardPrivateTargets: forwardPrivateDraft,
         forwardDeniedTargets: deniedEntries(forwardDeniedDraft),
         egressServerHost: serverHostDraft,
@@ -293,6 +306,7 @@ export function AccountCard() {
       setSettings(next);
       setRegistrationDraft(next.registration_open);
       setMfaDraft(next.mfa_required);
+      setE2eeDraft(next.e2ee_allowed !== false);
       setForwardPrivateDraft(!!next.forward_private_targets);
       setForwardDeniedDraft(deniedText(next));
       setServerHostDraft(!!next.egress_server_host);
@@ -415,6 +429,7 @@ export function AccountCard() {
                   </span>
                   {u.role === "superadmin" && <span className="nx-badge shrink-0 nx-badge-blue">{t("Super administrator")}</span>}
                   <span className={`nx-badge shrink-0 ${st.tone}`}>{st.text}</span>
+                  {isEncrypted(u) && <span className="nx-badge shrink-0 nx-badge-green">{t("End-to-end encrypted")}</span>}
                   {u.mfa_enabled ? (
                     <span className="nx-badge shrink-0 nx-badge-green">{t("Two-factor authentication is on")}</span>
                   ) : settings?.mfa_required ? (
@@ -480,6 +495,19 @@ export function AccountCard() {
             </span>
           </span>
         </label>
+        {settings?.e2ee_allowed !== undefined && (
+          <label className="flex items-start gap-2" data-setting="e2ee-allowed">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={e2eeDraft} onChange={(e) => setE2eeDraft(e.target.checked)} />
+            <span className="text-[12.5px] text-neutral-200">
+              {t("Allow end-to-end encryption (Preview)")}
+              <span className="nx-hint block">
+                {e2eeDraft
+                  ? t("On by default. Users can turn it on for their own account. You then cannot read their synced data or restore it for them.")
+                  : t("Nobody can turn it on. Accounts that already use it keep it and can turn it off themselves.")}
+              </span>
+            </span>
+          </label>
+        )}
         <section className="mt-1 flex flex-col gap-2.5" aria-labelledby="nx-outbound-connections" data-setting="outbound-connections">
           <div>
             <h3 id="nx-outbound-connections" className="text-[12.5px] font-medium text-neutral-100">{t("Outbound connections")}</h3>
@@ -588,7 +616,7 @@ export function AccountCard() {
         <div>
           <button
             className="nx-btn nx-btn-outline nx-btn-sm"
-            disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required && forwardPrivateDraft === !!settings.forward_private_targets && serverHostDraft === !!settings.egress_server_host && privateDraft === egressPrivate(settings) && unresolvedDraft === !!settings.egress_unresolved_via_proxy && pinDraft === !!settings.egress_pin_proxy_targets && deniedEntries(forwardDeniedDraft).join("\n") === deniedText(settings))}
+            disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required && e2eeDraft === (settings.e2ee_allowed !== false) && forwardPrivateDraft === !!settings.forward_private_targets && serverHostDraft === !!settings.egress_server_host && privateDraft === egressPrivate(settings) && unresolvedDraft === !!settings.egress_unresolved_via_proxy && pinDraft === !!settings.egress_pin_proxy_targets && deniedEntries(forwardDeniedDraft).join("\n") === deniedText(settings))}
             onClick={() => void saveSettings()}
           >
             {settingsBusy ? t("Saving…") : t("Save")}

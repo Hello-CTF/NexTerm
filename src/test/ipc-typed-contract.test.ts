@@ -55,12 +55,11 @@ describe("typed IPC call contract", () => {
   // graph — deterministic CPU work, not an async wait that could be awaited
   // away. Measured cost with the types:[] trim above: ~2.5s standalone,
   // 7-13s under heavy host contention (load average 45-60 from sibling test
-  // runs). The explicit 30s budget is sized to that measured cost (roughly
-  // 12x headroom over standalone, 2.3x over the worst observed load); it is a
-  // compute budget for each compile itself, authorized for these
-  // compile-type tests only, not a behavioral threshold and not a global
-  // timeout loosening.
-  const COMPILE_BUDGET_MS = 30_000;
+  // runs), and both exceeded 30s next to the race suite in task verify. The
+  // explicit budget leaves room for that; it is a compute budget for each
+  // compile itself, for these compile-type tests only, not a behavioral
+  // threshold and not a global timeout loosening.
+  const COMPILE_BUDGET_MS = 120_000;
 
   it("rejects unknown, dynamic and incorrectly shaped calls while preserving current legacy-command overloads", () => {
     const probe = resolve("src/test/__ipc_typed_contract_probe.ts");
@@ -230,7 +229,8 @@ void call("sync_link_get");
 void call("sync_link_set", { args: linkPatch });
 void call("sync_bundle_read", { args: bundleRead });
 void call("sync_preferences_set", { args: preferenceUpdate });
-void call("sync_wake");
+void call("sync_wake", {});
+void call("sync_wake", { user: true });
 void call("sync_apply_objects", { args: { objects: [{ id: "object-1", kind: "preference", payload: { free: ["form", null] } }] } });
 void call("sync_kind_opt_in_set", { args: { knownHost: false } });
 void call("sync_collect_credentials", { args: { revealSecrets: false } });

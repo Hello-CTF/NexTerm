@@ -23,6 +23,8 @@ export function voiceErrorMessage(error: VoiceError, mobile: boolean): string {
         : mobile
           ? t("No speech recognition service is configured, and this environment has no built-in browser speech recognition. Choose a service in Settings, or use the dictation key on the system keyboard.")
           : t("No speech recognition service is configured, and this environment has no built-in browser speech recognition. Choose a speech recognition service in Settings.");
+    case "not-chosen":
+      return t("Voice input profiles arrived by sync, but none is chosen on this device yet. Set one as the default in the voice input settings.");
     case "network":
       if (error.detail) return error.detail;
       return t("The browser's built-in speech recognition is unavailable or cannot reach the network. You can switch to another speech recognition service in Settings.");
@@ -40,7 +42,7 @@ export function voiceErrorMessage(error: VoiceError, mobile: boolean): string {
 
 /** Whether an error is fixed in the voice settings, so the panel offers a link there. */
 export function voiceErrorNeedsSettings(error: VoiceError): boolean {
-  return error.kind === "not-configured" || error.kind === "provider" || error.kind === "network" || error.kind === "speech-service";
+  return error.kind === "not-configured" || error.kind === "not-chosen" || error.kind === "provider" || error.kind === "network" || error.kind === "speech-service";
 }
 
 export function terminalBlockMessage(block: TerminalVoiceBlock): string {

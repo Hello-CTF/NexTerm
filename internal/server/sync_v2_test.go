@@ -49,7 +49,8 @@ func TestSyncV2RoutesRequireSessionAndCSRF(t *testing.T) {
 	fixture := newSyncV2Fixture(t)
 	fixture.initSuperadmin(t, "alice", "alice-pw-123")
 
-	for _, path := range []string{"/sync/v2/push", "/sync/v2/delete", "/sync/v2/pull", "/sync/v2/ids"} {
+	for _, path := range []string{"/sync/v2/push", "/sync/v2/delete", "/sync/v2/pull", "/sync/v2/ids",
+		"/sync/e2ee/commit", "/sync/e2ee/state", "/sync/e2ee/ids", "/sync/e2ee/pull", "/sync/e2ee/wait"} {
 		call := fixture.call(t, http.MethodPost, path, map[string]any{"protocol": 2}, nil, "", nil)
 		if call.status != http.StatusUnauthorized {
 			t.Fatalf("%s without session status=%d body=%v", path, call.status, call.body)
@@ -73,7 +74,15 @@ func TestSyncV2RoutesRequireSessionAndCSRF(t *testing.T) {
 	if call.status != http.StatusOK {
 		t.Fatalf("delete with session status=%d body=%v", call.status, call.body)
 	}
-	for _, path := range []string{"/sync/v2/pull", "/sync/v2/ids"} {
+	call = fixture.call(t, http.MethodPost, "/sync/e2ee/commit", map[string]any{"protocol": 1}, session, "", nil)
+	if call.status != http.StatusForbidden {
+		t.Fatalf("encrypted commit without CSRF status=%d body=%v", call.status, call.body)
+	}
+	call = fixture.call(t, http.MethodPost, "/sync/e2ee/commit", map[string]any{"protocol": 1}, session, session.csrf, nil)
+	if call.status != http.StatusOK {
+		t.Fatalf("encrypted commit with session status=%d body=%v", call.status, call.body)
+	}
+	for _, path := range []string{"/sync/v2/pull", "/sync/v2/ids", "/sync/e2ee/state", "/sync/e2ee/ids", "/sync/e2ee/pull", "/sync/e2ee/wait"} {
 		call = fixture.call(t, http.MethodPost, path, map[string]any{"protocol": 2}, session, "", nil)
 		if call.status != http.StatusOK {
 			t.Fatalf("%s with session status=%d body=%v", path, call.status, call.body)

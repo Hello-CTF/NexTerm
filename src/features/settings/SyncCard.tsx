@@ -42,11 +42,16 @@ import { describeError } from "../../ui/errorText";
 import { SecretInput } from "../../ui/SecretInput";
 import { Select } from "../../ui/Select";
 import { formatTime } from "../../ui/format";
+import { ACCOUNT_CHANGED, reportAccountChanged } from "./accountChanged";
 import { AuthCard } from "./AuthCard";
 import { DesktopAccountSummary } from "./DesktopAccountSummary";
 import { AccountCard } from "./AccountCard";
+import { BrowserEncryptionNote, EncryptionCard } from "../e2ee/EncryptionCard";
+import { OpenSignIn } from "../e2ee/openSignIn";
+import { ForgotPassword } from "../e2ee/ForgotPassword";
 import { EraseLocalDataCard } from "./EraseLocalDataCard";
 import { ServerSecurityLink } from "./ServerSecurityLink";
+import { withHttps } from "./serverAddress";
 import { showSettingsSection } from "./settingsNavigation";
 import { isImeKeyEvent } from "../../ui/imeKeyEvent";
 import { SYNC_AUTO_BADGE, SYNC_CONSOLE_TITLE, SYNC_INTERVAL_LABEL, SYNC_MERGE_GUIDE, SyncIgnoredNotice, SyncOptInSection, type SyncIgnoredCounts } from "./syncOptIns";
@@ -75,17 +80,21 @@ import { t as tr, translateMessage } from "../../i18n";
 // On desktop the connection card is the account; AuthCard then adds only the security cards.
 // visible is false while the settings group it belongs to is not on screen.
 export function SyncCard({ visible = true }: { visible?: boolean }) {
+  const [signInRequest, setSignInRequest] = useState(0);
+  const openSignIn = useCallback(() => setSignInRequest((n) => n + 1), []);
   if (WEB) {
     return (
       <>
         <AuthCard sync={<WebSyncConsole />} />
+        <BrowserEncryptionNote />
         <AccountCard />
       </>
     );
   }
   return (
     <>
-      <DesktopLinkCard visible={visible} />
+      <DesktopLinkCard visible={visible} signInRequest={signInRequest} />
+      <OpenSignIn.Provider value={openSignIn}><EncryptionCard /></OpenSignIn.Provider>
       <AuthCard />
       <AccountCard />
       <EraseLocalDataCard />
@@ -106,6 +115,12 @@ type LinkStep =
 
 type DesktopSyncStatus = SyncStatus & { paused?: boolean; vaultLocked?: boolean };
 
+// On its own line, because the reason before it may already end with a full stop.
+const SYNC_RETRY = tr("Retrying next cycle.");
+
+/** The state of an encrypted account stops sync. Its card says why and what to do, so nothing else reports the consequences. */
+const stoppedByEncryption = (status: SyncStatus | null) => !!status?.encryption && status.encryption !== "active";
+
 type LinkDraft = {
   url: string;
   username: string;
@@ -122,13 +137,6 @@ const EMPTY_LINK_DRAFT: LinkDraft = {
   url: "", username: "", password: "", insecure: false,
   proxyType: "", proxyHost: "", proxyPort: "", proxyUsername: "", proxyPassword: "",
 };
-
-// withHttps completes an address typed without a scheme as HTTPS; plain HTTP has to be typed out.
-function withHttps(url: string): string {
-  const trimmed = url.trim();
-  if (!trimmed || trimmed.includes("://")) return trimmed;
-  return `https://${trimmed.replace(/^\/+/, "")}`;
-}
 
 function draftFromLink(link: AccountLink): Pick<LinkDraft, "url" | "username" | "insecure" | "proxyType" | "proxyHost" | "proxyPort" | "proxyUsername"> {
   const proxy = link.proxy;
@@ -157,7 +165,12 @@ function proxyPatch(draft: LinkDraft): AccountLinkProxyPatch {
   };
 }
 
-function DesktopLinkCard({ visible }: { visible: boolean }) {
+interface LinkedAccount { url: string; username: string; userId?: string }
+const linkedAccount = (link: AccountLink | null, status: DesktopSyncStatus | null): LinkedAccount => ({ url: link?.url ?? "", username: link?.username ?? "", userId: status?.userId });
+/** A lost session has no user id. It is still the same account, and signing out of it must work. */
+const sameAccount = (a: LinkedAccount, b: LinkedAccount) => a.url === b.url && a.username === b.username && (!a.userId || !b.userId || a.userId === b.userId);
+
+function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Rises when the user wants to sign in again while signed in. */ signInRequest: number }) {
   const pushToast = useUi((s) => s.pushToast);
   const qc = useQueryClient();
 
@@ -166,13 +179,15 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
   const [draft, setDraft] = useState<LinkDraft>(EMPTY_LINK_DRAFT);
   const draftEdited = useRef(false);
   const [step, setStep] = useState<LinkStep>({ kind: "form" });
+  const [again, setAgain] = useState(false);
+  const cardRef = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState<null | "login" | "mfa" | "reset" | "logout">(null);
   const [loaded, setLoaded] = useState(false);
   const active = useRef(true);
   const loadSequence = useRef(0);
   const logoutPending = useRef(false);
-  const currentAccount = useRef("");
-  currentAccount.current = JSON.stringify([link?.url, status?.userId, status?.username, status?.loggedIn]);
+  const currentAccount = useRef<LinkedAccount>({ url: "", username: "" });
+  currentAccount.current = linkedAccount(link, status);
   const lastIdentity = useRef("");
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -201,7 +216,7 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
     setLoadError(null);
     return Promise.all([syncApi.linkGet(), syncApi.status()])
       .then(([l, s]) => {
-        if (sequence !== loadSequence.current) return;
+        if (sequence !== loadSequence.current) return s;
         setLink(l);
         setStatus(s);
         setLoaded(true);
@@ -212,9 +227,11 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
           lastIdentity.current = identity;
           void qc.invalidateQueries({ queryKey: ["sync-link"] });
         }
+        return s;
       })
       .catch((e: unknown) => {
         if (sequence === loadSequence.current) setLoadError(describeError(e));
+        return null;
       });
   }, [qc]);
 
@@ -223,28 +240,56 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
     void load();
     // When background auto-sync establishes the session or records a probe failure, it broadcasts via sync://status and the card auto-refreshes.
     let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void listenEvent("sync://status", () => {
-      if (!disposed) void load();
-    }).then((off) => {
-      if (disposed) off();
-      else unlisten = off;
-    });
+    const offs: (() => void)[] = [];
+    // A background round that loses the session reports only its end.
+    for (const topic of ["sync://status", "sync://round-complete"]) {
+      void listenEvent(topic, () => {
+        if (!disposed) void load();
+      }).then((off) => {
+        if (disposed) off();
+        else offs.push(off);
+      });
+    }
     return () => {
       disposed = true;
       active.current = false;
       loadSequence.current += 1;
-      unlisten?.();
+      offs.forEach((off) => off());
     };
   }, [load]);
 
+  // The old session goes on syncing until the new one takes its place, so nothing is signed out here.
+  const repeating = again && !!status?.loggedIn;
+  // Nothing signs in by itself any more, so the reason stands still and the form waits for the user.
+  const refused = !!status?.signInAgain && !status.loggedIn;
+  // A link that was never verified has not synced yet: its first sign-in failed.
+  const syncedBefore = !!status?.verifiedAt;
+  /** What the form was opened for, which decides what a finished sign-in means. */
+  const purpose = useRef<"start" | "resume" | "repeat">("start");
+  const formOpen = refused || !!status?.loggedIn ? again : true;
+  const showForm = useCallback(() => {
+    cardRef.current?.scrollIntoView?.({ block: "center" });
+    cardRef.current?.querySelector<HTMLElement>("#sync-pass, #sync-mfa-code")?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    if (signInRequest === 0) return;
+    purpose.current = "repeat";
+    setError(null);
+    setAgain(true);
+    const frame = requestAnimationFrame(showForm);
+    return () => cancelAnimationFrame(frame);
+  }, [signInRequest, showForm]);
+
   const finishLogin = async () => {
+    const finished = purpose.current;
+    purpose.current = "start";
+    setAgain(false);
     setStep({ kind: "form" });
     setLoaded(false);
     void qc.invalidateQueries({ queryKey: ["sync-link"] });
     refreshDesktopSyncAccess();
     await load();
-    pushToast("success", tr("Sign-in details saved. Automatic sync is on."));
+    pushToast("success", finished === "resume" ? tr("Signed in again. This device syncs again.") : finished === "repeat" ? tr("Signed in again. You can repeat the step now.") : tr("Sign-in details saved. Automatic sync is on."));
   };
 
   const login = async () => {
@@ -253,7 +298,7 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
     const url = withHttps(draft.url);
     if (url !== draft.url) setDraft((d) => ({ ...d, url }));
     try {
-      const r = await remoteLinkApi.linkSet({
+      const r = await remoteLinkApi.linkSet(repeating ? { ...(draft.password ? { password: draft.password } : {}) } : {
         url,
         username: draft.username.trim(),
         ...(draft.password ? { password: draft.password } : {}),
@@ -270,6 +315,18 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
         setNewPassword("");
         setConfirmPassword("");
         setStep({ kind: "reset" });
+        return;
+      }
+      // The form always sends a complete link, which is saved and then tried. So any other answer is a failed sign-in.
+      if (r.connect !== "connected") {
+        void qc.invalidateQueries({ queryKey: ["sync-link"] });
+        refreshDesktopSyncAccess();
+        // A refused password turns a first sign-in into a stopped one, whose form is closed unless it was opened.
+        setAgain(true);
+        const next = await load();
+        // Any other failure is tried again by itself, and a form left open would then cover the signed-in account.
+        if (next && !next.loggedIn && !next.signInAgain) setAgain(false);
+        setError(translateMessage(r.lastError) || tr("Sign-in did not work. Try again in a moment."));
         return;
       }
       await finishLogin();
@@ -348,10 +405,15 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
   };
 
   const logout = async () => {
-    if (logoutPending.current || busy !== null || !status?.loggedIn) return;
+    if (logoutPending.current || busy !== null || (!status?.loggedIn && !refused)) return;
     const account = currentAccount.current;
     logoutPending.current = true;
     setError(null);
+    const changed = async () => {
+      if (!active.current) return reportAccountChanged();
+      await load();
+      setError(ACCOUNT_CHANGED);
+    };
     try {
       let exposing = false;
       try {
@@ -362,13 +424,16 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
       const exposureNote = exposing ? tr("Exposing this machine's terminals stops while you are signed out.") : "";
       if (!(await ask(tr("Sign out? This device will stop signing in and syncing automatically. Data on this device and on the server is kept. {exposureNote}", { exposureNote: joinSentences([exposureNote, await cronKeepsRunningNote()].filter(Boolean)) }), {
         title: tr("Sign out"), kind: "warning",
-      })) || !active.current || currentAccount.current !== account) return;
+      }))) return;
+      if (!active.current || !sameAccount(currentAccount.current, account)) return await changed();
       setBusy("logout");
       const [latestLink, latestStatus] = await Promise.all([syncApi.linkGet(), syncApi.status()]);
-      if (!active.current || JSON.stringify([latestLink.url, latestStatus.userId, latestStatus.username, latestStatus.loggedIn]) !== account) return;
+      if (!active.current || !sameAccount(linkedAccount(latestLink, latestStatus), account)) return await changed();
       loadSequence.current += 1;
       const cleared = await remoteLinkApi.linkSet({ username: "", password: "" });
       if (!active.current) return;
+      purpose.current = "start";
+      setAgain(false);
       setLink(cleared);
       setStatus(null);
       setLoaded(false);
@@ -391,11 +456,11 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
   const proxyReady = !draft.proxyType || (!!draft.proxyHost.trim() && proxyPort(draft.proxyPort) !== null);
   const proxyPortInvalid = !!draft.proxyType && !!draft.proxyPort.trim() && proxyPort(draft.proxyPort) === null;
   const savedProxyPassword = !!link?.proxy?.hasPassword && link.proxy.type === draft.proxyType;
-  const loginReady = busy === null && !!draft.url.trim() && !!draft.username.trim() && (!!draft.password || !!link?.hasPassword) && proxyReady;
+  const loginReady = busy === null && (repeating || (!!draft.url.trim() && !!draft.username.trim() && proxyReady)) && (!!draft.password || (!!link?.hasPassword && !refused));
 
   return (
     <>
-    <section className="nx-card">
+    <section ref={cardRef} className="nx-card" data-testid="server-account-card">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconServer size={15} className="text-neutral-400" />
         <span className="nx-card-title">{tr("Server account")}</span>
@@ -404,11 +469,11 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
         ) : !loaded ? (
           <span className="nx-badge">{tr("Reading account…")}</span>
         ) : (
-          <span className="nx-badge">{tr("Not signed in")}</span>
+          <span className={`nx-badge ${refused ? "nx-badge-amber" : ""}`}>{refused && syncedBefore ? tr("Sign in again") : tr("Not signed in")}</span>
         )}
       </div>
 
-      {!status?.loggedIn && (
+      {!status?.loggedIn && !refused && (
         <p className="nx-hint mb-3.5">{tr("After sign-in, data syncs automatically between this machine and the server. Local use works without signing in.")}</p>
       )}
 
@@ -425,7 +490,29 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
 
       {!loaded && !loadError && <p role="status" className="nx-hint">{tr("Checking sign-in status…")}</p>}
 
-      {step.kind === "form" && status?.loggedIn && (
+      {refused && step.kind === "form" && (
+        <div className="nx-alert mb-3 flex flex-col items-start gap-2" role="status" data-testid="sign-in-again">
+          <p>{tr("The server does not accept the password of \"{name}\". This device does not sync until you sign in.", { name: link?.username ?? "" })}</p>
+          {syncedBefore && <p>{tr("Its data and any changes it has not sent yet are kept.")}</p>}
+          {!formOpen && (
+            <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" onClick={() => {
+              purpose.current = syncedBefore ? "resume" : "start";
+              setError(null);
+              setAgain(true);
+              requestAnimationFrame(showForm);
+            }}>
+              {syncedBefore ? tr("Sign in again…") : tr("Sign in…")}
+            </button>
+          )}
+          {!formOpen && (
+            <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy !== null} onClick={() => void logout()}>
+              {busy === "logout" ? tr("Signing out…") : tr("Sign out")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {step.kind === "form" && status?.loggedIn && !repeating && (
         <>
           <DesktopAccountSummary />
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -439,7 +526,7 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
         </>
       )}
 
-      {step.kind === "form" && loaded && !status?.loggedIn && (
+      {step.kind === "form" && loaded && formOpen && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -447,36 +534,45 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
           }}
         >
           <div className="flex flex-col gap-2">
-            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-              <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-url">
-                {tr("Server")}
-              </label>
-              <input
-                id="sync-url"
-                className="nx-input min-w-0 flex-1 font-mono"
-                placeholder="nexterm.example.com"
-                value={draft.url}
-                autoComplete="url"
-                onChange={(e) => updateDraft({ url: e.target.value })}
-                onBlur={() => {
-                  const url = withHttps(draft.url);
-                  if (url !== draft.url) updateDraft({ url });
-                }}
-              />
-            </div>
-            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-              <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-user">
-                {tr("Account")}
-              </label>
-              <input
-                id="sync-user"
-                className="nx-input min-w-0 flex-1"
-                placeholder={tr("Username")}
-                value={draft.username}
-                autoComplete="username"
-                onChange={(e) => updateDraft({ username: e.target.value })}
-              />
-            </div>
+            {repeating ? (
+              <>
+                <p className="nx-hint">{tr("Sign in again to this account. This device keeps its data, its keys and its unsent changes.")}</p>
+                <p className="nx-hint break-all">{link?.url}</p>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                  <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-url">
+                    {tr("Server")}
+                  </label>
+                  <input
+                    id="sync-url"
+                    className="nx-input min-w-0 flex-1 font-mono"
+                    placeholder="nexterm.example.com"
+                    value={draft.url}
+                    autoComplete="url"
+                    onChange={(e) => updateDraft({ url: e.target.value })}
+                    onBlur={() => {
+                      const url = withHttps(draft.url);
+                      if (url !== draft.url) updateDraft({ url });
+                    }}
+                  />
+                </div>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                  <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-user">
+                    {tr("Account")}
+                  </label>
+                  <input
+                    id="sync-user"
+                    className="nx-input min-w-0 flex-1"
+                    placeholder={tr("Username")}
+                    value={draft.username}
+                    autoComplete="username"
+                    onChange={(e) => updateDraft({ username: e.target.value })}
+                  />
+                </div>
+              </>
+            )}
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-pass">
                 {tr("Password")}
@@ -485,14 +581,14 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
                 <SecretInput
                   id="sync-pass"
                   kind="password"
-                  placeholder={link?.hasPassword ? tr("Leave empty to keep the saved password") : tr("Account password")}
+                  placeholder={link?.hasPassword && !refused ? tr("Leave empty to keep the saved password") : tr("Account password")}
                   value={draft.password}
                   autoComplete="current-password"
                   onChange={(password) => updateDraft({ password })}
                 />
               </div>
             </div>
-            <div className="mt-1 border-t border-neutral-800/60 pt-2">
+            {!repeating && <div className="mt-1 border-t border-neutral-800/60 pt-2">
               <button
                 type="button"
                 className="flex items-center gap-1.5 text-[12px] text-neutral-400 transition-colors hover:text-neutral-100"
@@ -614,7 +710,7 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
                   </label>
                 </div>
               )}
-            </div>
+            </div>}
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -622,10 +718,19 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
               {busy === "login" ? <IconRefresh size={12} className="animate-spin" /> : <IconLock size={12} />}
               {busy === "login" ? tr("Signing in…") : tr("Sign in")}
             </button>
-            {status?.lastError && !syncPaused && <span className="nx-hint text-amber-300">{tr("Last failure: {lastError}", { lastError: status.lastError })}</span>}
+            {(repeating || refused) && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy !== null} onClick={() => { purpose.current = "start"; setAgain(false); setError(null); }}>{tr("Cancel")}</button>}
+            {status?.lastError && !syncPaused && !error && !refused && !stoppedByEncryption(status) && <span className="nx-hint text-amber-300">{tr("Last failure: {lastError}", { lastError: translateMessage(status.lastError) })}</span>}
           </div>
         </form>
       )}
+      {/* Outside the form, whose submit handler would also get the events of the window. */}
+      <ForgotPassword
+        show={step.kind === "form" && loaded && !status?.loggedIn}
+        url={draft.url}
+        username={draft.username}
+        connection={{ insecure: draft.insecure, proxy: proxyPatch(draft) }}
+        disabled={busy !== null}
+      />
 
       {step.kind === "mfa" && (
         <div className="flex flex-col gap-2">
@@ -818,6 +923,7 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
   // A comparison pulls and decrypts everything, so it runs only while it can be seen; until then it is stale.
   const visibleRef = useRef(visible);
   const compareStaleRef = useRef(true);
+  const stopped = stoppedByEncryption(status);
 
   const load = useCallback(() => {
     return Promise.all([
@@ -861,6 +967,32 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
     if (visible && compareStaleRef.current) void loadCompare();
   }, [visible, loadCompare]);
 
+  // What was compared before or while sync stood still says nothing about the account as it is now.
+  useEffect(() => {
+    if (!stopped) return;
+    return () => {
+      compareStaleRef.current = true;
+      setSyncResult(null);
+      if (aliveRef.current && visibleRef.current) void loadCompare();
+    };
+  }, [stopped, loadCompare]);
+
+  // An approval or a decision changes the state without a round of sync.
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listenEvent("sync://status", () => {
+      syncApi.status().then((next) => !disposed && setStatus(next), () => undefined); // The next round reads it again.
+    }).then((off) => {
+      if (disposed) off();
+      else unlisten = off;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
@@ -903,7 +1035,7 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
     const before = status;
     const startedAt = Date.now();
     try {
-      await syncApi.wake();
+      await syncApi.wake(true);
       let timer: number | undefined;
       const finished = await new Promise<boolean>((resolve) => {
         roundWaitRef.current = () => resolve(true);
@@ -921,7 +1053,7 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
       if (!finished) {
         result = { ok: false, text: tr("Sync is taking a while and continues in the background. Check the result later.") };
       } else if (failed) {
-        result = { ok: false, text: tr("Sync failed: {lastError}", { lastError: fresh.lastError }) };
+        result = { ok: false, text: tr("Sync failed: {lastError}", { lastError: translateMessage(fresh.lastError) }) };
       } else if (before && fresh.seq === before.seq && fresh.head === before.head) {
         result = { ok: true, text: tr("Up to date; there are no changes to sync.") };
       } else {
@@ -989,6 +1121,25 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
     }
   };
 
+  if (stopped) {
+    return (
+      <section className="nx-card" data-testid="sync-stopped">
+        <div className="mb-1 flex flex-wrap items-center gap-2">
+          <IconServer size={15} className="text-neutral-400" />
+          <span className="nx-card-title">{SYNC_CONSOLE_TITLE}</span>
+          <span className="nx-badge nx-badge-amber">{tr("Paused")}</span>
+        </div>
+        {kindOptIn && <SyncOptInSection value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
+        {error && (
+          <div className="nx-alert nx-alert-danger mt-3 flex items-start gap-2">
+            <IconXCircle size={13} className="mt-0.5 shrink-0" />
+            <span className="min-w-0 flex-1 break-words">{error}</span>
+          </div>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -1040,9 +1191,7 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
       )}
 
       <p className="nx-hint mb-3">
-        {SYNC_MERGE_GUIDE}
-        {status?.lastSuccessAt && Date.parse(status.lastSuccessAt) > 0 &&
-          tr("Last sync: {value}.", { value: formatTime(Date.parse(status.lastSuccessAt)) })}
+        {joinSentences([SYNC_MERGE_GUIDE, ...(status?.lastSuccessAt && Date.parse(status.lastSuccessAt) > 0 ? [tr("Last sync: {value}.", { value: formatTime(Date.parse(status.lastSuccessAt)) })] : [])])}
       </p>
 
       {kindOptIn && <SyncOptInSection value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
@@ -1052,7 +1201,7 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
       {status?.lastError && !status.paused && !status.vaultLocked && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("Last sync failed: {lastError}. Retrying next cycle.", { lastError: status.lastError })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("Last sync failed: {lastError}", { lastError: translateMessage(status.lastError) })}<span className="block">{SYNC_RETRY}</span></span>
         </div>
       )}
 
@@ -2142,7 +2291,7 @@ function CompareConsole() {
         if (!(await ask(tr("Overwrite the undecryptable data on the server with the local \"{name}\"? This replaces the existing ciphertext on the server.", { name: row.name }), {
           title: tr("Repair server data with this device's copy"), kind: "warning",
         }))) return;
-        if (!stillCurrent()) return;
+        if (!stillCurrent()) return reportAccountChanged();
         const localNow = await loadLocalEntities(view, dek);
         const replacement = localNow.entities.find((entity) => entity.id === id);
         if (!replacement) throw new Error(tr("The local copy with the same ID no longer exists. Try reading again."));
@@ -2152,9 +2301,9 @@ function CompareConsole() {
           throw new Error(tr("The local copy changed after the comparison. Refresh the comparison."));
         }
         const cloud = await currentUndecryptableObject(row.undecryptableEntry, dek);
-        if (!stillCurrent()) return;
+        if (!stillCurrent()) return reportAccountChanged();
         const objects = await sealAll(dek, [replacement]);
-        if (!stillCurrent()) return;
+        if (!stillCurrent()) return reportAccountChanged();
         if (!(await optInMatches(view, stillCurrent))) throw new Error(tr("The content type settings have changed; refresh the comparison"));
         const response = await syncV2Api.push(cloud.head, objects);
         if (response.applied !== 1) throw new Error(tr("The server did not confirm the repair. Try reading the comparison again."));
@@ -2167,7 +2316,7 @@ function CompareConsole() {
       if (!(await ask(tr("No usable local data {id} in this comparison. Clear this undecryptable server copy of unknown type? If another device still holds an old local copy, a later sync may upload it again.", { id }), {
         title: tr("Clear the server copy that cannot be decrypted"), kind: "warning",
       }))) return;
-      if (!stillCurrent()) return;
+      if (!stillCurrent()) return reportAccountChanged();
       const localNow = await loadLocalEntities(allKindOptIn(), dek);
       if (localNow.warnings.length > 0) {
         throw new Error(tr("Local content was not read completely. Unlock the credential vault or fix the read errors, then refresh the comparison."));
@@ -2179,7 +2328,7 @@ function CompareConsole() {
         throw new Error(tr("This device now has a session record with the same ID. Check that record's sync settings first."));
       }
       const cloud = await currentUndecryptableObject(row.undecryptableEntry, dek);
-      if (!stillCurrent()) return;
+      if (!stillCurrent()) return reportAccountChanged();
       if (!(await optInMatches(view, stillCurrent))) throw new Error(tr("The content type settings have changed; refresh the comparison"));
       const response = await syncV2Api.deleteObject(cloud.head, id, cloud.blobHash);
       if (!response.deleted) throw new Error(tr("The server did not confirm the clear. Try reading the comparison again."));
@@ -2258,9 +2407,11 @@ function CompareConsole() {
       </div>
 
       <p className="nx-hint mb-3">
-        {SYNC_MERGE_GUIDE}
-        {lastSuccessAt !== null && tr("Last sync: {value}.", { value: formatTime(lastSuccessAt) })}
-        {refreshBusy ? tr("Reading data from this device and the server…") : tr("{length} to apply, {pushCount} to push.", { length: applySet.length, pushCount })}
+        {joinSentences([
+          SYNC_MERGE_GUIDE,
+          ...(lastSuccessAt !== null ? [tr("Last sync: {value}.", { value: formatTime(lastSuccessAt) })] : []),
+          refreshBusy ? tr("Reading data from this device and the server…") : tr("{length} to apply, {pushCount} to push.", { length: applySet.length, pushCount }),
+        ])}
       </p>
 
       {kindOptIn && <SyncOptInSection value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
@@ -2270,7 +2421,7 @@ function CompareConsole() {
       {error && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("Sync failed: {error}. Retrying next cycle.", { error })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("Sync failed: {error}", { error })}<span className="block">{SYNC_RETRY}</span></span>
         </div>
       )}
 

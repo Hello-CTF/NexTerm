@@ -107,6 +107,8 @@
         <key>NSAllowsLocalNetworking</key>
         <true/>
     </dict>
+    <key>NSCameraUsageDescription</key>
+    <string>NexTerm 只在你扫描二维码时使用相机；画面只在本机处理，不会保存</string>
     <key>NSFaceIDUsageDescription</key>
     <string>使用面容 ID 快速解锁 NexTerm 数据密钥</string>
     <key>NSMicrophoneUsageDescription</key>

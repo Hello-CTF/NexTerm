@@ -2872,12 +2872,16 @@ export function AssetEditor({
         if (initialGroup) {
           const opened = groupDefaultsRequest(groupDefaultsFrom(initialGroup));
           let changed: typeof defaults | undefined;
+          let revision = openedRevision;
           if (JSON.stringify(defaults) !== JSON.stringify(opened)) {
-            const now = (await assetApi.groupList()).find((group) => group.id === initialGroup.id) ?? initialGroup;
+            const read = (await assetApi.groupList()).find((group) => group.id === initialGroup.id);
             if (stale()) return;
+            const now = read ?? initialGroup;
+            // Values merged from a newer row were not entered here, so this save must not vouch for them.
+            if (read?.revision !== openedRevision) revision = undefined;
             changed = editedGroupDefaults(opened, defaults, groupDefaultsRequest(groupDefaultsFrom(now)));
           }
-          await assetApi.groupUpdate(initialGroup.id, name, (initialGroup.parentId ?? null) === groupId ? undefined : groupId, changed, openedRevision);
+          await assetApi.groupUpdate(initialGroup.id, name, (initialGroup.parentId ?? null) === groupId ? undefined : groupId, changed, revision);
         } else if (groupId) await (hasDefaults ? assetApi.groupCreate(name, groupId, defaults) : assetApi.groupCreate(name, groupId));
         else await (hasDefaults ? assetApi.groupCreate(name, undefined, defaults) : assetApi.groupCreate(name));
         if (stale()) return;

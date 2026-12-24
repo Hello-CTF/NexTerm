@@ -54,6 +54,7 @@ type eventWaker struct {
 	mu      sync.Mutex
 	recent  map[string][]time.Time
 	waiting map[string]bool
+	runs    map[string]eventRun
 	group   sync.WaitGroup
 }
 
@@ -64,7 +65,7 @@ func newEventWaker(executor eventExecutor, notify func(context.Context, string),
 	root, stop := context.WithCancel(context.Background())
 	return &eventWaker{
 		executor: executor, notify: notify, now: time.Now, after: time.After, logger: logger,
-		root: root, stop: stop, recent: map[string][]time.Time{}, waiting: map[string]bool{},
+		root: root, stop: stop, recent: map[string][]time.Time{}, waiting: map[string]bool{}, runs: map[string]eventRun{},
 	}
 }
 
@@ -118,22 +119,28 @@ func (w *eventWaker) Wake(ctx context.Context, conversationID string, event watc
 	// cancellation; Close cancels it through the waker's root.
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	stopCancel := context.AfterFunc(w.root, cancel)
+	run := eventRun{ownerID: ownerID, cancel: cancel, done: make(chan struct{})}
+	w.mu.Lock()
+	w.runs[conversationID] = run
+	w.mu.Unlock()
 	go func() {
+		defer close(run.done)
 		defer w.group.Done()
 		defer stopCancel()
 		defer cancel()
 		defer func() {
 			w.mu.Lock()
 			delete(w.waiting, conversationID)
+			delete(w.runs, conversationID)
 			w.mu.Unlock()
 		}()
 		deadline := w.now().Add(eventWakeBusyFor)
 		for {
 			err := w.executor.Execute(runCtx, trigger)
 			if !errors.Is(err, cron.ErrRunSkipped) {
-				if err != nil && w.root.Err() != nil {
-					// Shutdown stopped the run; that is not a failure to report.
-					w.logger.Info("terminal event run stopped by shutdown", "conversation", conversationID, "watch", event.WatchID)
+				if err != nil && runCtx.Err() != nil {
+					// Shutdown or stopOwner ended the run; that is not a failure to report.
+					w.logger.Info("terminal event run stopped", "conversation", conversationID, "watch", event.WatchID)
 				} else if err != nil {
 					w.logger.Warn("terminal event run stopped", "conversation", conversationID, "watch", event.WatchID, "error", err)
 					if w.notify != nil {
@@ -152,6 +159,36 @@ func (w *eventWaker) Wake(ctx context.Context, conversationID string, event watc
 			}
 		}
 	}()
+}
+
+// eventRun is a wake in progress, waiting or running.
+type eventRun struct {
+	ownerID string
+	cancel  context.CancelFunc
+	done    chan struct{}
+}
+
+// stopOwner cancels the account's event runs and retries and waits for them until ctx ends.
+func (w *eventWaker) stopOwner(ctx context.Context, ownerID string) {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	var runs []eventRun
+	for _, run := range w.runs {
+		if run.ownerID == ownerID {
+			run.cancel()
+			runs = append(runs, run)
+		}
+	}
+	w.mu.Unlock()
+	for _, run := range runs {
+		select {
+		case <-run.done:
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 // Close cancels in-flight event runs and busy retries, then waits for them

@@ -484,6 +484,7 @@ func run(args []string) int {
 		AccountCleanup:        application.CleanupAccount,
 		AccountCleanupPrepare: application.PrepareAccountCleanup,
 		AccountPurge:          accountPurgeFor(application.Services.Sessions, accountForwardsFor(application.Services.Forward)),
+		AccountStop:           application.StopOwner,
 		MCP:                   mcpService,
 		Settings:              settings,
 		AuditFunc:             audit,
@@ -548,6 +549,10 @@ func run(args []string) int {
 	// An account deletion a crash or failed purge interrupted finishes before the server admits requests.
 	if err := transport.ResumeAccountDeletions(ctx); err != nil {
 		logger.Error("resume account deletions", "error", err)
+	}
+	transport.UseWorkspaceFiles(application.SyncObjectHandler())
+	if err := transport.ResumeEncryptionCleanups(ctx, application.SyncObjectHandler()); err != nil {
+		logger.Error("resume encryption cleanups", "error", err)
 	}
 	if err := application.Serve(ctx, core.ServeConfig{
 		Listen:         invocation.Listen,

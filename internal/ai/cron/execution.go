@@ -7,18 +7,21 @@ import (
 	"time"
 )
 
-func (s *Scheduler) execute(ctx context.Context, job Job) {
+// execute runs a claimed job. stopCtx is a child of ctx that StopOwner cancels.
+func (s *Scheduler) execute(ctx, stopCtx context.Context, job Job) {
 	defer s.wg.Done()
 	defer s.releaseExecutionSlot()
 	defer func() {
 		s.mu.Lock()
 		if s.local[job.ID] == job.Run.ID {
 			delete(s.local, job.ID)
+			s.active[job.ID].stop(nil)
+			delete(s.active, job.ID)
 		}
 		s.mu.Unlock()
 	}()
 
-	runContext, cancel := context.WithTimeout(contextWithOwner(ctx, job.OwnerID, job.OwnerKind), job.Timeout)
+	runContext, cancel := context.WithTimeout(contextWithOwner(stopCtx, job.OwnerID, job.OwnerKind), job.Timeout)
 	defer cancel()
 	results := make(chan error, 1)
 	trigger := Trigger{
@@ -44,12 +47,12 @@ func (s *Scheduler) execute(ctx context.Context, job Job) {
 		select {
 		case err := <-results:
 			if terminalErr == nil {
-				terminalErr = executionError(runContext, job.Timeout, err)
+				terminalErr = executionError(runContext, stopCtx, job.Timeout, err)
 			}
 			s.finishExecution(ctx, job, terminalErr)
 			return
 		case <-done:
-			terminalErr = executionError(runContext, job.Timeout, nil)
+			terminalErr = executionError(runContext, stopCtx, job.Timeout, nil)
 			renewContext = context.WithoutCancel(ctx)
 			done = nil
 		case <-ticker.C:
@@ -79,7 +82,14 @@ func (s *Scheduler) callExecutor(ctx context.Context, trigger Trigger) (err erro
 	return s.executor.Execute(ctx, trigger)
 }
 
-func executionError(ctx context.Context, timeout time.Duration, err error) error {
+// executionError explains the end of a run. stopCtx tells a stop apart, because the run's own context hides the values
+// of its parents, the cause included.
+func executionError(ctx, stopCtx context.Context, timeout time.Duration, err error) error {
+	if err != nil || ctx.Err() != nil {
+		if errors.Is(context.Cause(stopCtx), ErrOwnerStopped) {
+			return ErrOwnerStopped
+		}
+	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return fmt.Errorf("%w after %s", ErrExecutionTimeout, timeout)
 	}
@@ -129,7 +139,7 @@ func (s *Scheduler) finish(ctx context.Context, job Job, executionErr error, now
 	job.LastCoalesced = run.Coalesced
 	job.UpdatedAt = now
 	switch {
-	case errors.Is(executionErr, ErrRunSkipped):
+	case errors.Is(executionErr, ErrRunSkipped), errors.Is(executionErr, ErrOwnerStopped):
 		// A skip is not a failure: the job keeps its failure count and the
 		// next occurrence runs on schedule. A one-shot job has no next
 		// occurrence, so it tries again after the failure backoff.

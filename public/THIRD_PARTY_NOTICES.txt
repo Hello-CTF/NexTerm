@@ -1,4 +1,4 @@
-NexTerm third-party notices (remote desktop, PDF preview)
+NexTerm third-party notices (remote desktop, PDF preview, QR code scanner)
 
 noVNC 1.7.0
   License: MPL-2.0 (Mozilla Public License 2.0)
@@ -25,3 +25,16 @@ PDF.js 6.5.438 (npm: pdfjs-dist 6.5.438)
   - wasm: OpenJPEG (BSD-2-Clause), PDFium JBIG2 decoder (BSD-3-Clause), qcms (MIT) and their PDF.js bindings
     (Apache-2.0 / BSD-2-Clause / MIT); license texts are shipped alongside
   - iccs: CGATS001Compat ICC profile (CC0-1.0)
+
+ZXing core 3.5.4 (Maven: com.google.zxing:core 3.5.4), Android app only
+  License: Apache-2.0
+  Source:  https://github.com/zxing/zxing
+  Copyright ZXing authors. Licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+  NexTerm ships the unmodified library.
+
+Android Jetpack CameraX 1.7.0 (Maven: androidx.camera), Android app only
+  License: Apache-2.0; its native image library contains libyuv (BSD-3-Clause, Copyright The LibYuv Project Authors)
+  Source:  https://github.com/androidx/androidx/tree/androidx-main/camera
+  Copyright The Android Open Source Project. Licensed under the Apache License 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+  NexTerm ships the unmodified library.

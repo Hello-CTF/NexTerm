@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { aiCommandApi, type AiCommandGenerateRequest } from "../../ipc/aiCommandApi";
-import { modelApi } from "../../ipc/commands";
+import { modelApi, type ModelProfilesView } from "../../ipc/commands";
+import { ChooseModel, needsModelChoice } from "../ai/ChooseModel";
 import { useUi } from "../../app/store";
 import { describeError } from "../../ui/errorText";
 import { copyText } from "../../ui/clipboard";
@@ -40,7 +41,10 @@ export function AiCommandPrompt({
 }) {
   const [prompt, setPrompt] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
-  const [noModel, setNoModel] = useState(false);
+  const [models, setModels] = useState<ModelProfilesView | null>(null);
+  const modelRevision = useUi((s) => s.modelProfilesRevision);
+  const choose = needsModelChoice(models);
+  const noModel = choose || models?.profiles.length === 0;
   const [inserting, setInserting] = useState(false);
   const requestRef = useRef(0);
 
@@ -48,15 +52,17 @@ export function AiCommandPrompt({
     let alive = true;
     Promise.resolve(modelApi.overview()).then(
       (view) => {
-        if (alive) setNoModel((view?.profiles?.length ?? 1) === 0);
+        if (alive) setModels(view?.profiles ? view : null);
       },
       () => undefined,
     );
     return () => {
       alive = false;
-      // A reply that arrives after the popover closed is dropped.
-      requestRef.current += 1;
     };
+  }, [modelRevision]);
+  useEffect(() => () => {
+    // A reply that arrives after the popover closed is dropped.
+    requestRef.current += 1;
   }, []);
 
   const generate = () => {
@@ -148,7 +154,9 @@ export function AiCommandPrompt({
         </button>
       </div>
 
-      {noModel ? (
+      {choose ? (
+        <div className="max-h-60 overflow-y-auto px-0.5"><ChooseModel profiles={models?.profiles ?? []} /></div>
+      ) : noModel ? (
         <div className="flex items-center gap-2 px-0.5 text-[11.5px] text-amber-300">
           {t("No model is configured, so AI cannot generate commands yet.")}
           <button className="nx-btn nx-btn-primary nx-btn-xs" onClick={openAiSidebar}>

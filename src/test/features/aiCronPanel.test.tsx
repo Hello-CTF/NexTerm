@@ -165,6 +165,16 @@ describe("CronPanel", () => {
     mounted = undefined;
   });
 
+  it("says that a model has to be chosen on this device before tasks can follow it", async () => {
+    mocks.modelOverview.mockResolvedValue({ ...OVERVIEW, activeId: null });
+    mounted = mount(createElement(CronPanel, { conversationId: CONV_ID, onClose: mocks.onClose }));
+    await flush();
+    await flush();
+    expect(mounted.container.textContent).toContain("Tasks without a model of their own cannot run on this device until you choose one.");
+    expect(mounted.container.textContent).toContain("Follow conversation (no model chosen on this device)");
+    expect(mounted.container.querySelectorAll('[data-testid="choose-model"] li button')).toHaveLength(3);
+  });
+
   it("reads and displays only the current conversation's scheduled jobs", async () => {
     mounted = mountPanel();
     expect(mounted.container.textContent).toContain("Reading…");
@@ -186,6 +196,16 @@ describe("CronPanel", () => {
     const badges = [...mounted.container.querySelectorAll(".nx-badge")].map((badge) => badge.textContent);
     expect(badges).toContain("Waiting for sync");
     expect(mounted.container.textContent).toContain("unlock the credential vault if it is locked");
+  });
+
+  it("says why the server does not run the jobs of a closed account", async () => {
+    mocks.list.mockResolvedValue([{ ...JOB_A, waitingForSync: true, closedReason: "Use the NexTerm app instead." }]);
+    mounted = mountPanel();
+    await flush();
+    const badges = [...mounted.container.querySelectorAll(".nx-badge")].map((badge) => badge.textContent);
+    expect(badges).toContain("Not running on the server");
+    expect(badges).not.toContain("Waiting for sync");
+    expect(mounted.container.textContent).toContain("Use the NexTerm app instead.");
   });
 
   it("shows the bound host name and unattended command guidance", async () => {

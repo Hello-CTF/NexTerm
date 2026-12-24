@@ -1,4 +1,5 @@
 /* Permission prompts shown by iOS in the system language. */
+"NSCameraUsageDescription" = "NexTerm usa la cámara solo mientras escaneas un código QR; la imagen se procesa en este dispositivo y nunca se guarda";
 "NSFaceIDUsageDescription" = "Usar Face ID para desbloquear rápidamente la clave de datos de NexTerm";
 "NSLocationWhenInUseUsageDescription" = "El componente web integrado puede solicitar acceso a la ubicación; NexTerm nunca obtiene su ubicación por sí mismo";
 "NSMicrophoneUsageDescription" = "NexTerm graba audio mientras usas la entrada de voz y lo envía al servicio de reconocimiento de voz que elegiste; las grabaciones nunca se guardan";

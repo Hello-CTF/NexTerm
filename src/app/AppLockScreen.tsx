@@ -156,7 +156,8 @@ function AppLockScreen() {
   // A browser session that ended (sign-out here or in another tab, expiry, revocation) hands over to the account
   // gate: signing in again proves the password, so the lock is lifted under the gate rather than stacked over it.
   useEffect(() => {
-    if (WEB && gate !== "loading" && gate !== "ready") unlockApp();
+    // An account that became encrypted keeps the lock until WebRoot has made the user sign in again.
+    if (WEB && gate !== "loading" && gate !== "ready" && gate !== "account") unlockApp();
   }, [gate]);
 
   useEffect(() => {

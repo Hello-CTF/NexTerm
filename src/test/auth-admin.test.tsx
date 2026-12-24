@@ -497,4 +497,29 @@ describe("AccountCard outbound connection switches", () => {
     expect(checkbox("egress-server-host").checked).toBe(true);
     expect(checkbox("egress-private-targets").checked).toBe(false);
   });
+
+  it("offers the encryption switch only to a server that has it, and tells what a reset keeps", async () => {
+    mocks.users.mockResolvedValue({ users: [{ ...SELF, e2ee_mode: "ordinary" }, { ...ALICE, e2ee_mode: "active" }] });
+    mocks.settingsGet.mockResolvedValue({ registration_open: false, mfa_required: false, e2ee_allowed: true });
+    mocks.settingsPut.mockImplementation(async (next: { e2eeAllowed?: boolean }) => ({ registration_open: false, mfa_required: false, e2ee_allowed: next.e2eeAllowed }));
+    mocks.ask.mockResolvedValue(false);
+    mounted = mountCard();
+    const { container } = mounted;
+    await flushUntil(() => container.querySelector('[data-setting="e2ee-allowed"]') !== null && !!userRow(container, "alice"));
+    expect(userRow(container, "alice")!.textContent).toContain("End-to-end encrypted");
+    expect(userRow(container, "root")!.textContent).not.toContain("End-to-end encrypted");
+    act(() => container.querySelector<HTMLInputElement>('[data-setting="e2ee-allowed"] input')!.click());
+    expect(container.textContent).toContain("Accounts that already use it keep it");
+    clickButton(container, "Save");
+    await flushUntil(() => mocks.settingsPut.mock.calls.length > 0);
+    expect(mocks.settingsPut.mock.calls[0][0]).toMatchObject({ e2eeAllowed: false });
+    chooseUserAction(container, "alice", "Reset");
+    await flushUntil(() => mocks.ask.mock.calls.length > 0);
+    expect(mocks.ask.mock.calls[0][0]).toContain("Its encrypted data and approved devices are kept");
+    mocks.ask.mockResolvedValue(true);
+    mocks.resetUser.mockResolvedValue({ ok: true, encrypted_data_kept: true });
+    chooseUserAction(container, "alice", "Reset");
+    await flushUntil(() => mocks.resetUser.mock.calls.length > 0);
+    await flushUntil(() => mocks.toast.mock.calls.some((call) => String(call[1]).includes("The encrypted data was kept.")));
+  });
 });

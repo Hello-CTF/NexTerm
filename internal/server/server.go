@@ -67,6 +67,10 @@ type AccountCleanupPrepareFunc func(ctx context.Context, ownerID, cleanupID stri
 // disabled and every row it owns is removed afterwards.
 type AccountPurgeFunc func(ctx context.Context, ownerID string) error
 
+// AccountStopFunc ends everything that runs for an account outside its requests, deletes nothing and returns what it
+// could not stop.
+type AccountStopFunc func(ctx context.Context, ownerID string) error
+
 type Config struct {
 	Options    Options
 	Dispatcher *ipc.Dispatcher
@@ -105,6 +109,8 @@ type Config struct {
 	AccountCleanupPrepare AccountCleanupPrepareFunc
 	// AccountPurge stops an account's live server-side state when an administrator deletes it; nil skips it.
 	AccountPurge AccountPurgeFunc
+	// AccountStop ends what runs for an account in the background; StopAccount calls it.
+	AccountStop AccountStopFunc
 	// MCP is served at /mcp when the server has accounts and is not sync-only; nil serves no MCP endpoint.
 	MCP MCPService
 	// ForwardTargetsChanged is called after the administrator changes the remote forward target settings; nil
@@ -142,6 +148,7 @@ type Server struct {
 	handler               http.Handler
 	logger                *slog.Logger
 	sockets               socketTracker
+	ownerCalls            ownerCalls
 	closeOnce             sync.Once
 	closeErr              error
 	webSocket             WebSocketConfig
@@ -185,6 +192,9 @@ type Server struct {
 	accountCleanup        AccountCleanupFunc
 	accountCleanupPrepare AccountCleanupPrepareFunc
 	accountPurge          AccountPurgeFunc
+	accountStop           AccountStopFunc
+	// stopWait is defaultStopWait outside tests.
+	stopWait time.Duration
 	// mcp is the mounted MCP endpoint; nil without one.
 	mcp MCPService
 	// blobStore is the staging store mounted under /files/blob, purged per owner when an account is deleted.
@@ -212,6 +222,10 @@ type accountThrottles struct {
 	init      *account.LoginThrottle
 	register  *account.LoginThrottle
 	mfa       *account.LoginThrottle
+	// confirm bounds the passwords a signed-in account confirms, for example to change its encryption.
+	confirm *account.LoginThrottle
+	// approvalSession and approvalAccount bound the device approval requests one session and one account can open.
+	approvalSession, approvalAccount *account.LoginThrottle
 	// mcpBearer bounds MCP requests per client address whose bearer secret opens no token.
 	mcpBearer *account.LoginThrottle
 	// mcpBad remembers secrets that opened no token, so a throttled address repeating one costs no database lookup.
@@ -346,14 +360,17 @@ func New(config Config) (*Server, error) {
 		forwardTargetsChanged: config.ForwardTargetsChanged,
 		egressTargetsChanged:  config.EgressTargetsChanged,
 		accountThrottle: accountThrottles{
-			login:     account.NewLoginThrottle(),
-			loginIP:   account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
-			loginUser: account.NewLoginThrottleWithPolicy(account.LoginUserThrottlePolicy),
-			recovery:  account.NewLoginThrottle(),
-			init:      account.NewLoginThrottle(),
-			register:  account.NewLoginThrottle(),
-			mfa:       account.NewLoginThrottle(),
-			mcpBearer: account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
+			login:           account.NewLoginThrottle(),
+			loginIP:         account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
+			loginUser:       account.NewLoginThrottleWithPolicy(account.LoginUserThrottlePolicy),
+			recovery:        account.NewLoginThrottleWithPolicy(account.ConfirmThrottlePolicy),
+			init:            account.NewLoginThrottle(),
+			register:        account.NewLoginThrottle(),
+			mfa:             account.NewLoginThrottle(),
+			confirm:         account.NewLoginThrottleWithPolicy(account.ConfirmThrottlePolicy),
+			mcpBearer:       account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
+			approvalSession: account.NewLoginThrottleWithPolicy(approvalSessionPolicy),
+			approvalAccount: account.NewLoginThrottleWithPolicy(approvalAccountPolicy),
 		},
 		mfaTickets:        newMFATicketStore(),
 		mfaLock:           newMFALockout(),
@@ -373,6 +390,8 @@ func New(config Config) (*Server, error) {
 		accountCleanup:            config.AccountCleanup,
 		accountCleanupPrepare:     config.AccountCleanupPrepare,
 		accountPurge:              config.AccountPurge,
+		accountStop:               config.AccountStop,
+		stopWait:                  defaultStopWait,
 		metrics:                   newServerMetrics(),
 	}
 	if config.Accounts != nil {
@@ -413,7 +432,7 @@ func New(config Config) (*Server, error) {
 		s.stopTranscriptSweep = s.startTranscriptSweep()
 	}
 
-	s.handler = s.metrics.countRequests(s.transportGuard(captureRoute(s.routes(config))))
+	s.handler = s.metrics.countRequests(s.transportGuard(captureRoute(s.encryptedGate(s.routes(config)))))
 	// routes resolved the staging store; expire its abandoned uploads.
 	if s.blobStore != nil && !s.options.SyncOnly {
 		sweepCtx, stop := context.WithCancel(context.Background())
@@ -434,8 +453,8 @@ func New(config Config) (*Server, error) {
 	return s, nil
 }
 
-func (s *Server) routes(config Config) http.Handler {
-	mux := http.NewServeMux()
+func (s *Server) routes(config Config) *routeMux {
+	mux := newRouteMux()
 	mux.HandleFunc("GET /healthz", s.serveHealth)
 	mux.HandleFunc("GET /livez", s.serveLive)
 	s.mountAccountRoutes(mux)
@@ -447,7 +466,11 @@ func (s *Server) routes(config Config) http.Handler {
 					writeAccountError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, sessionReloginMessage))
 					return
 				}
-				next.ServeHTTP(w, r.WithContext(syncservice.WithUserID(r.Context(), identity.UserID)))
+				ctx := syncservice.WithUserID(r.Context(), identity.UserID)
+				ctx = syncservice.WithE2EESession(ctx, syncservice.E2EESession{ID: identity.SessionID, Committed: func(change syncservice.E2EEMembership) {
+					s.membershipChanged(r, identity, change)
+				}, Switch: s.switchAuthority(r, identity)})
+				next.ServeHTTP(w, r.WithContext(ctx))
 			})
 		}
 		mux.Handle("POST /sync/v2/push", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(inject(config.SyncObjects)))))
@@ -455,6 +478,13 @@ func (s *Server) routes(config Config) http.Handler {
 		mux.Handle("POST /sync/v2/pull", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/v2/ids", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/v2/wait", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
+		mux.Handle("POST /sync/e2ee/commit", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(inject(config.SyncObjects)))))
+		mux.Handle("POST /sync/e2ee/session", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(s.requireNativeSession(inject(config.SyncObjects))))))
+		s.mountSwitchRoutes(mux, inject(config.SyncObjects))
+		mux.Handle("POST /sync/e2ee/state", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
+		mux.Handle("POST /sync/e2ee/ids", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
+		mux.Handle("POST /sync/e2ee/pull", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
+		mux.Handle("POST /sync/e2ee/wait", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 	}
 	if s.options.SyncOnly {
 		// Peer sync RPC surface: only the digest/export/import three commands, under the same session and CSRF checks as the account RPC;

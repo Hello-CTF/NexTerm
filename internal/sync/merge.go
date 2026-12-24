@@ -92,6 +92,14 @@ func (report *SyncReport) flushClockSkewWarning() {
 	report.futureSkipped = 0
 }
 
+func (report *SyncReport) flushNewerWarning() {
+	if report.newerSkipped == 0 {
+		return
+	}
+	report.warnf(msg.T("%d objects were written by a newer version of NexTerm. They are kept unchanged in the account; update NexTerm on this device to use them."), report.newerSkipped)
+	report.newerSkipped = 0
+}
+
 func (report *SyncReport) warnf(format string, args ...any) {
 	if len(report.Warnings) >= maxSyncWarnings {
 		return
@@ -103,10 +111,15 @@ func (report *SyncReport) warnf(format string, args ...any) {
 // Known hosts, AI profiles, AI permissions, AI grants, and preferences are collected per the session user's opt-in: when off, the corresponding objects and their tombstones are not collected
 // (disabling sync must not delete remote objects).
 func (e *Engine) collectLocalObjects(ctx context.Context, report *SyncReport, optIn kindOptIn, userIDs ...string) (map[string]localObject, error) {
-	collection := &localCollection{objects: map[string]localObject{}, report: report, optIn: optIn, userID: firstUserID(userIDs)}
+	return e.collectLocalKinds(ctx, report, optIn, firstUserID(userIDs), func(string) bool { return true })
+}
+
+// collectLocalKinds is collectLocalObjects for some kinds.
+func (e *Engine) collectLocalKinds(ctx context.Context, report *SyncReport, optIn kindOptIn, userID string, wanted func(kind string) bool) (map[string]localObject, error) {
+	collection := &localCollection{objects: map[string]localObject{}, report: report, optIn: optIn, userID: userID}
 	for index := range syncKinds {
 		spec := &syncKinds[index]
-		if spec.collect == nil || !optIn.enabled(spec.optIn) || (spec.collectNeedsUser && collection.userID == "") {
+		if spec.collect == nil || !wanted(spec.kind) || !optIn.enabled(spec.optIn) || (spec.collectNeedsUser && collection.userID == "") {
 			continue
 		}
 		if err := spec.collect(e, ctx, collection); err != nil {
@@ -403,10 +416,17 @@ func (e *Engine) transcriptChunksAll(ctx context.Context, transcriptID string) (
 // applyRemoteObject decrypts and LWW-applies one remote object; apply failures are isolated as warnings and do not block the whole sync round.
 // identical means remote and local content match, counted as reconciled; when local wins, payload_hash is left empty so the blob hash difference drives the re-push.
 // known_host/AI profiles (including their tombstones) with opt-in hard-off are only counted and skipped: not applied and not reconciled, staying unreconciled for a later re-pull once enabled.
-func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object WireObjectSeq, dek []byte, report *SyncReport, optIn kindOptIn) error {
+func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, object WireObjectSeq, report *SyncReport, optIn kindOptIn) error {
 	report.Pulled++
-	kind, plaintext, err := tryOpenObject(dek, object.Blob, object.ID)
-	if err != nil && isRetiredObject(dek, object.Blob, object.ID) {
+	userID := session.userID
+	opened, err := session.open(object)
+	if err == nil && opened.id != object.ID {
+		if err := e.syncStateForget(ctx, userID, object.ID); err != nil {
+			return err
+		}
+		object.ID = opened.id
+	}
+	if err == nil && opened.retired {
 		// Recorded as seen so it is not pulled again; nothing local is collected for it, so it is never pushed.
 		report.PullSkipped++
 		return e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob))
@@ -416,6 +436,13 @@ func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object Wi
 		report.warnf(msg.T("Failed to decrypt object %s (key mismatch or corrupted data); quarantined"), object.ID)
 		return e.quarantineObject(ctx, userID, object.ID, hashBlob(object.Blob))
 	}
+	if opened.unknown {
+		// Held back like an unreadable object, so nothing overwrites it and an upgrade reads it again.
+		report.PullSkipped++
+		report.newerSkipped++
+		return e.quarantineObject(ctx, userID, object.ID, hashBlob(object.Blob))
+	}
+	kind, plaintext := opened.kind, opened.plaintext
 	delete(report.ignored, object.ID)
 	if !optIn.allowsRemote(kind, plaintext) {
 		report.PullSkipped++
@@ -1577,6 +1604,13 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 		}
 		record.APIKey = envelope
 	}
+	record.Received = local.Received
+	if receivesEncrypted(ctx) && (!exists || !sameModelService(payload, local)) {
+		record.Received = true
+		if state.ActiveID != nil && *state.ActiveID == record.ID {
+			state.ActiveID = nil
+		}
+	}
 	state.upsert(record)
 	state.ensureActive()
 	// The record keeps the remote edit time, so it never looks newer locally. The row time is only the fallback clock
@@ -1589,6 +1623,17 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 		return false, false
 	}
 	return true, false
+}
+
+// sameModelService reports whether prompts still go to the same place. A new key alone is an ordinary change.
+func sameModelService(payload aiProfileObject, local aiProfileRecord) bool {
+	proxy := func(value *string) string {
+		if value == nil {
+			return ""
+		}
+		return *value
+	}
+	return payload.BaseURL == local.BaseURL && payload.Provider == local.Provider && proxy(payload.Proxy) == proxy(local.Proxy)
 }
 
 func (e *Engine) applyAIProfileTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {

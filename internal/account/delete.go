@@ -30,6 +30,9 @@ func (a *Accounts) BeginDeleteUser(ctx context.Context, userID, actorID string) 
 	}
 	var target *User
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := a.haltWorkspaceDeletion(ctx, tx, userID); err != nil {
+			return err
+		}
 		appUser := a.q.AppUser
 		row, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -148,6 +151,10 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 				return err
 			},
 			func() error {
+				_, err := store.QueryOn(a.db, tx, q.DeviceP2PKey.WithContext(ctx)).Where(q.DeviceP2PKey.DeviceID.In(deviceIDs...)).Delete()
+				return err
+			},
+			func() error {
 				_, err := store.QueryOn(a.db, tx, q.DeviceMetrics.WithContext(ctx)).Where(q.DeviceMetrics.DeviceID.In(deviceIDs...)).Delete()
 				return err
 			},
@@ -186,7 +193,7 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 	}
 	owned := keys[:0]
 	for _, key := range keys {
-		if settingKeyNamesUser(key, userID) {
+		if SettingKeyNamesUser(key, userID) {
 			owned = append(owned, key)
 		}
 	}
@@ -236,6 +243,36 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 		},
 		func() error {
 			_, err := store.QueryOn(a.db, tx, q.UserSyncHead.WithContext(ctx)).Where(q.UserSyncHead.UserID.Eq(userID)).Delete()
+			return err
+		},
+		// End-to-end encryption. The state row goes first: every write of the other rows holds its lock, so a commit
+		// either finishes before the rows below are deleted or finds no account to write to.
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EE.WithContext(ctx)).Where(q.UserE2EE.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EERequest.WithContext(ctx)).Where(q.UserE2EERequest.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EEWorkspace.WithContext(ctx)).Where(q.UserE2EEWorkspace.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EEWorkspaceItem.WithContext(ctx)).Where(q.UserE2EEWorkspaceItem.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EEObject.WithContext(ctx)).Where(q.UserE2EEObject.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EELog.WithContext(ctx)).Where(q.UserE2EELog.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EEManifest.WithContext(ctx)).Where(q.UserE2EEManifest.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
@@ -328,6 +365,10 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 		},
 		func() error {
 			_, err := store.QueryOn(a.db, tx, q.SharePreviewLink.WithContext(ctx)).Where(q.SharePreviewLink.OwnerID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.ShareTranscriptLink.WithContext(ctx)).Where(q.ShareTranscriptLink.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		// Batch execution.
@@ -442,9 +483,9 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 	return nil
 }
 
-// settingKeyNamesUser reports whether a setting key embeds userID as a whole key segment (".user.<id>",
+// SettingKeyNamesUser reports whether a setting key embeds userID as a whole key segment (".user.<id>",
 // "user.layout.<id>", "sync.cursor.<id>", "sync.kh_tombstone.<id>.<host>"), not as part of a longer token.
-func settingKeyNamesUser(key, userID string) bool {
+func SettingKeyNamesUser(key, userID string) bool {
 	if userID == "" {
 		return false
 	}

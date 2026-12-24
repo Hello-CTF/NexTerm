@@ -162,7 +162,7 @@ describe("render counts for session-bound views", () => {
   it("the status bar re-renders only when a session count changes", () => {
     const probe = profiled(createElement(StatusBar, {
       vaultStatus: { attention: null, uninitialized: false, passwordless: false, text: "Credential vault unlocked" },
-      sync: { text: "Sync: local mode", title: undefined, className: "", warnings: [], showWarnings: false, failed: false },
+      sync: { text: "Sync: local mode", title: undefined, className: "", warnings: [], showWarnings: false, failed: false, signInAgain: false },
       onOpenVaultProtection: () => {},
       onOpenSyncSettings: () => {},
     }));
@@ -188,7 +188,7 @@ describe("render counts for session-bound views", () => {
   it("counts the sessions of the open workspaces and lists the rest apart", () => {
     const probe = profiled(createElement(StatusBar, {
       vaultStatus: { attention: null, uninitialized: false, passwordless: false, text: "Credential vault unlocked" },
-      sync: { text: "Sync: local mode", title: undefined, className: "", warnings: [], showWarnings: false, failed: false },
+      sync: { text: "Sync: local mode", title: undefined, className: "", warnings: [], showWarnings: false, failed: false, signInAgain: false },
       onOpenVaultProtection: () => {},
       onOpenSyncSettings: () => {},
     }));

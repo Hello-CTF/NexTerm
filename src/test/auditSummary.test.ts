@@ -58,4 +58,10 @@ describe("prettyValue", () => {
     expect(prettyValue({ a: [1] })).toBe('{\n  "a": [\n    1\n  ]\n}');
     expect(prettyValue(3)).toBe("3");
   });
+
+  it("says which way the encryption of an account was being changed", () => {
+    expect(summarizeAudit("e2ee_switch_begin", { disable: true, session_id: "s" })).toBe("Turn off encryption");
+    expect(summarizeAudit("e2ee_switch_cancel", { disable: false, session_id: "s" })).toBe("Turn on encryption");
+    expect(summarizeAudit("e2ee_enable", { session_id: "s" })).toBe("");
+  });
 });

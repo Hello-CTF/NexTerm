@@ -360,3 +360,33 @@ func TestAlwaysAskIgnoresGrantsRulesAndSessionApprovals(t *testing.T) {
 		t.Fatalf("assistant decision = %+v", decision)
 	}
 }
+
+// linkedGrantSettings is the store of a desktop, whose requests carry no identity.
+type linkedGrantSettings struct {
+	*grantSyncSettings
+	linked string
+}
+
+func (s *linkedGrantSettings) SyncUser(context.Context) (string, bool) {
+	return s.linked, s.linked != ""
+}
+
+func TestDeviceGrantRevokeOnADesktopRecordsSyncTombstone(t *testing.T) {
+	for linked, want := range map[string]int{"u-1": 1, "": 0} {
+		settings := &linkedGrantSettings{&grantSyncSettings{memorySettings: &memorySettings{values: make(map[string]string)}, optIn: true}, linked}
+		ctx := context.Background()
+		grants, err := NewGrants(ctx, settings, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := grants.Grant(ctx, "device-a", []GrantKind{GrantKindTerminalWrite}); err != nil {
+			t.Fatal(err)
+		}
+		if err := grants.Revoke(ctx, "device-a"); err != nil {
+			t.Fatal(err)
+		}
+		if len(settings.tombstones) != want {
+			t.Errorf("linked to %q: tombstones = %v", linked, settings.tombstones)
+		}
+	}
+}

@@ -225,6 +225,15 @@ func (m Mode) Valid() bool {
 	return m == ReadOnly || m == ReadWrite || m == Silent || m == FullAccess || m == Unattended
 }
 
+// modeRanks orders the modes by what they let the assistant do without the user. Nothing lifts a denial of read-only, while
+// a rule can lift one of an unattended run.
+var modeRanks = map[Mode]int{ReadOnly: 0, Unattended: 1, ReadWrite: 2, Silent: 3, FullAccess: 4}
+
+// LooserThan reports whether m lets the assistant do more than other. An unknown mode counts as the default one.
+func (m Mode) LooserThan(other Mode) bool {
+	return modeRanks[Config{Mode: m}.Normalized().Mode] > modeRanks[Config{Mode: other}.Normalized().Mode]
+}
+
 func (m *Manager) DeviceMode(ctx context.Context, deviceID string) (Mode, bool, error) {
 	entry, err := m.stateFor(ctx)
 	if err != nil {
@@ -302,7 +311,7 @@ func (m *Manager) SetDeviceMode(ctx context.Context, deviceID string, mode Mode)
 	if err != nil {
 		return err
 	}
-	clocks, err := m.nextDeviceModeClocks(ctx, deviceID, mode == "")
+	clocks, changedAt, err := m.nextDeviceModeClocks(ctx, deviceID, existed, mode == "")
 	if err != nil {
 		return err
 	}
@@ -315,7 +324,7 @@ func (m *Manager) SetDeviceMode(ctx context.Context, deviceID string, mode Mode)
 	}
 	entry.modes = next
 	if mode == "" {
-		if err := recordAIGrantTombstone(ctx, m.settings, AIGrantSyncModePrefix+deviceID); err != nil {
+		if err := recordAIGrantTombstone(ctx, m.settings, AIGrantSyncModePrefix+deviceID, changedAt); err != nil {
 			return err
 		}
 	}
@@ -323,24 +332,36 @@ func (m *Manager) SetDeviceMode(ctx context.Context, deviceID string, mode Mode)
 }
 
 // nextDeviceModeClocks returns the encoded clock map after deviceID's mode was
-// changed (or removed) now. Unreadable clock data is rebuilt rather than
-// blocking a permission change.
-func (m *Manager) nextDeviceModeClocks(ctx context.Context, deviceID string, removed bool) (string, error) {
+// changed (or removed) now, and when the mode it had was set. Unreadable clock
+// data is rebuilt rather than blocking a permission change.
+func (m *Manager) nextDeviceModeClocks(ctx context.Context, deviceID string, existed, removed bool) (string, int64, error) {
 	clocks := map[string]int64{}
 	raw, found, err := m.settings.SettingGet(ctx, DeviceModeClockSettingKeyForUser(ctx))
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if found && raw != "" && json.Unmarshal([]byte(raw), &clocks) != nil || clocks == nil {
 		clocks = map[string]int64{}
 	}
+	previous := clocks[deviceID]
+	if reader, ok := m.settings.(settingClock); ok && existed && previous <= 0 {
+		// Sync dates a mode without a clock of its own by the row.
+		if previous, _, err = reader.SettingUpdatedAt(ctx, DevicePermissionSettingKeyForUser(ctx)); err != nil {
+			return "", 0, err
+		}
+	}
 	if removed {
 		delete(clocks, deviceID)
-	} else {
-		clocks[deviceID] = max(ids.NowMS(), clocks[deviceID]+1)
+	} else if clocks[deviceID], err = nextGrantTime(ctx, m.settings, AIGrantSyncModePrefix+deviceID, ids.NowMS(), previous); err != nil {
+		return "", 0, err
 	}
 	encoded, err := json.Marshal(clocks)
-	return string(encoded), err
+	return string(encoded), previous, err
+}
+
+// settingClock is implemented by the store: reads when a row was last written.
+type settingClock interface {
+	SettingUpdatedAt(ctx context.Context, key string) (int64, bool, error)
 }
 
 type settingsBatchWriter interface {

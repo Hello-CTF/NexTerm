@@ -77,6 +77,8 @@ type SyncReport struct {
 	leftPending bool
 	// futureSkipped counts remote objects skipped for a revision beyond remoteClockTolerance this round.
 	futureSkipped int
+	// newerSkipped counts remote objects this build does not know this round.
+	newerSkipped int
 	// changedKinds names the kinds whose local copy this round changed,
 	// including the target kinds of applied tombstones.
 	changedKinds map[string]bool
@@ -121,15 +123,6 @@ type degradedObject struct {
 	warnings []string
 }
 
-type remoteSession struct {
-	key            string
-	userID         string
-	client         *remoteClient
-	dek            []byte
-	envelopeHash   string
-	credentialHash string
-}
-
 // persistedSession is the persisted account sync session envelope (setting sync.link.session, enc:v1:
 // vault envelope, protected at the same level as the saved link password), letting the desktop process restore the session without login after a restart.
 // Security posture change: the user DEK is persisted for the first time (previously memory-only); these fields never go into logs
@@ -143,10 +136,14 @@ type persistedSession struct {
 	DEK            []byte `json:"dek"`
 	EnvelopeHash   string `json:"envelopeHash,omitempty"`
 	CredentialHash string `json:"credentialHash,omitempty"`
+	// E2EE marks the session of an end-to-end encrypted account. It has no DEK; CredentialKey is a random key for
+	// CredentialHash.
+	E2EE          bool   `json:"e2ee,omitempty"`
+	CredentialKey []byte `json:"credentialKey,omitempty"`
 }
 
-func linkCredentialHash(config RemoteConfig, dek []byte) string {
-	mac := hmac.New(sha256.New, dek)
+func linkCredentialHash(config RemoteConfig, key []byte) string {
+	mac := hmac.New(sha256.New, key)
 	for _, field := range []string{config.URL, config.Username, config.Password} {
 		_, _ = mac.Write(binary.AppendUvarint(nil, uint64(len(field))))
 		_, _ = mac.Write([]byte(field))
@@ -174,31 +171,6 @@ func dekEnvelopeHash(envelopes *vault.UserDEKEnvelopes) string {
 	}
 	digest := sha256.Sum256(buf)
 	return hex.EncodeToString(digest[:])
-}
-
-// verifySessionDEK prevents an old in-memory or persisted DEK from writing new cloud state
-// after the account envelope changes. Unwrapping is needed only for a changed envelope.
-func (e *Engine) verifySessionDEK(ctx context.Context, config RemoteConfig, session *remoteSession) error {
-	envelopes, err := session.client.dekEnvelopes(ctx)
-	if err != nil {
-		return err
-	}
-	currentHash := dekEnvelopeHash(envelopes)
-	if session.envelopeHash == currentHash {
-		return nil
-	}
-	currentDEK, err := vault.UnwrapUserDEK(config.Password, envelopes.DEKEnvelope, envelopes.KDFSalt, envelopes.KDFParams)
-	if err != nil {
-		return err
-	}
-	matches := subtle.ConstantTimeCompare(currentDEK, session.dek) == 1
-	clear(currentDEK)
-	if !matches {
-		return ipc.NewError(ipc.CodeForbidden, msg.T("The account data key has changed. Reconnect the sync account."))
-	}
-	session.envelopeHash = currentHash
-	e.persistSession(ctx, config, session)
-	return nil
 }
 
 type transcriptCacheKey struct {
@@ -234,6 +206,8 @@ type Engine struct {
 	sessionMu sync.Mutex
 	session   *remoteSession
 	pending   map[string]*pendingLinkLogin
+	// savedPassword is empty for an engine without a saved link.
+	savedPassword savedPassword
 	// device is the in-memory copy of the saved login device token.
 	device *persistedDevice
 
@@ -244,6 +218,8 @@ type Engine struct {
 	transcriptCacheMu sync.RWMutex
 	transcriptCache   map[string]transcriptCacheEntry
 	aiShared          bool
+	// native is false in browser mode, which never handles an end-to-end encrypted account.
+	native bool
 
 	// skills is the AI skill manager whose per-owner cache synced overrides go through.
 	skillsMu sync.Mutex
@@ -278,7 +254,7 @@ func NewEngine(database *store.Store, credentialVault *vault.Vault, logger *slog
 	return &Engine{
 		store: database, vault: credentialVault, logger: logger, pending: map[string]*pendingLinkLogin{},
 		cursors:         map[string]syncCursor{},
-		transcriptCache: map[string]transcriptCacheEntry{}, aiShared: true,
+		transcriptCache: map[string]transcriptCacheEntry{}, aiShared: true, native: true,
 		relay: relayclient.New(relayclient.Options{}),
 	}
 }
@@ -334,18 +310,23 @@ func (e *Engine) syncLocked(ctx context.Context, config RemoteConfig) (SyncRepor
 			return report, err
 		}
 		userID = session.userID
-		if err := e.verifySessionDEK(ctx, config, session); err != nil {
-			if errors.Is(err, errSessionExpired) {
-				e.dropSession(session.key)
-				continue
-			}
-			e.logSyncRound(userID, report, err)
-			return report, err
+		conflict := false
+		if err = session.verify(ctx, config, session); err == nil {
+			conflict, err = e.syncOnce(ctx, session, &report)
 		}
-		conflict, err := e.syncOnce(ctx, session, &report)
 		if errors.Is(err, errSessionExpired) {
-			e.dropSession(session.key)
+			e.dropSession(session)
 			continue
+		}
+		if isSessionNotNative(err) {
+			// Sync does not need the new session: without one it goes on with the old one.
+			if err := e.renewSession(ctx, config, session, err); err != nil {
+				e.logger.Warn("sync session not renewed", "error", err)
+			}
+			continue
+		}
+		if errors.Is(err, errHeadMismatch) {
+			conflict, err = true, nil
 		}
 		if err != nil {
 			e.logSyncRound(userID, report, err)
@@ -399,7 +380,7 @@ func (e *Engine) cachedSession(config RemoteConfig) *remoteSession {
 	defer e.sessionMu.Unlock()
 	cached := e.session
 	if cached != nil && cached.key == key && subtle.ConstantTimeCompare(
-		[]byte(cached.credentialHash), []byte(linkCredentialHash(config, cached.dek))) == 1 {
+		[]byte(cached.credentialHash), []byte(linkCredentialHash(config, cached.credentialKey()))) == 1 {
 		return cached
 	}
 	return nil
@@ -413,13 +394,13 @@ func (e *Engine) ensureSession(ctx context.Context, config RemoteConfig) (*remot
 	cached := e.session
 	e.sessionMu.Unlock()
 	if cached != nil {
-		e.dropSession(cached.key)
+		e.dropSession(cached)
 	}
 	client, err := e.newLoginClient(ctx, config)
 	if err != nil {
 		return nil, err
 	}
-	outcome, err := client.login(ctx, config.Username, config.Password)
+	outcome, err := e.signInSaved(ctx, config, client)
 	if err != nil {
 		return nil, err
 	}
@@ -433,12 +414,35 @@ func (e *Engine) ensureSession(ctx context.Context, config RemoteConfig) (*remot
 }
 
 // establishSession completes session onboarding after the password channel has passed: fetch the identity and DEK envelope, unwrap the DEK,
-// cache the session, and persist it as a durable session.
+// cache the session, and persist it as a durable session. An end-to-end encrypted account has no DEK; its session can be
+// blocked, see remoteSession.blocked.
 func (e *Engine) establishSession(ctx context.Context, config RemoteConfig, client *remoteClient, password string) (*remoteSession, error) {
-	e.rememberDevice(ctx, config, client.deviceTokenValue())
+	return e.openSession(ctx, config, client, password, nil)
+}
+
+// openSession is establishSession with a step that runs once the new session is complete and before it replaces the
+// current one. When the step or anything before it fails, the current session stays.
+func (e *Engine) openSession(ctx context.Context, config RemoteConfig, client *remoteClient, password string, accept func() error) (*remoteSession, error) {
+	if accept == nil {
+		accept = func() error { return nil }
+	}
+	e.savedPassword.later = nil
 	userID, err := client.me(ctx)
+	var encrypted *encryptedAccount
+	if err == nil {
+		encrypted, err = e.openEncrypted(ctx, config, client, userID)
+	}
+	if encrypted == nil || encrypted.barred == "" {
+		e.rememberDevice(ctx, config, client.deviceTokenValue())
+	}
 	if err != nil {
 		return nil, err
+	}
+	if encrypted != nil {
+		if err := accept(); err != nil {
+			return nil, err
+		}
+		return e.adoptEncrypted(ctx, config, encrypted), nil
 	}
 	envelopes, err := client.dekEnvelopes(ctx)
 	if err != nil {
@@ -448,9 +452,14 @@ func (e *Engine) establishSession(ctx context.Context, config RemoteConfig, clie
 	if err != nil {
 		return nil, err
 	}
+	if err := accept(); err != nil {
+		clear(dek)
+		return nil, err
+	}
+	client.encrypted.Store(false)
 	e.sessionMu.Lock()
-	e.session = &remoteSession{key: remoteConfigKey(config), userID: userID, client: client, dek: dek,
-		envelopeHash: dekEnvelopeHash(envelopes), credentialHash: linkCredentialHash(config, dek)}
+	e.session = &remoteSession{key: remoteConfigKey(config), userID: userID, client: client, credentialHash: linkCredentialHash(config, dek),
+		accountProtocol: &ordinaryAccount{engine: e, client: client, dek: dek, envelopeHash: dekEnvelopeHash(envelopes)}}
 	session := e.session
 	e.sessionMu.Unlock()
 	e.persistSession(ctx, config, session)
@@ -465,11 +474,13 @@ func (e *Engine) persistSession(ctx context.Context, config RemoteConfig, sessio
 		return
 	}
 	cookie, csrf := session.client.sessionTokens()
-	encoded, err := json.Marshal(persistedSession{
+	saved := persistedSession{
 		URL: config.URL, Username: config.Username,
 		CookieToken: cookie, CSRFToken: csrf,
-		UserID: session.userID, DEK: session.dek, EnvelopeHash: session.envelopeHash, CredentialHash: session.credentialHash,
-	})
+		UserID: session.userID, CredentialHash: session.credentialHash,
+	}
+	session.persist(&saved)
+	encoded, err := json.Marshal(saved)
 	if err != nil {
 		e.logger.Warn("sync session persist failed", "error", err)
 		return
@@ -510,7 +521,7 @@ func (e *Engine) loadPersistedSession(ctx context.Context) (*persistedSession, b
 		e.clearPersistedSession(ctx)
 		return nil, false
 	}
-	if session.CookieToken == "" || session.UserID == "" || len(session.DEK) == 0 {
+	if session.CookieToken == "" || session.UserID == "" || (len(session.DEK) == 0 && !session.E2EE) || (session.E2EE && len(session.CredentialKey) == 0) {
 		e.clearPersistedSession(ctx)
 		return nil, false
 	}
@@ -526,8 +537,12 @@ func (e *Engine) clearPersistedSession(ctx context.Context) {
 // restoreSession rebuilds the remote session from a persisted session: me() verifies the cookie is still valid and the identity matches the saved one,
 // caching the session on success (no re-login, no DEK envelope unwrap); on failure the caller decides whether to clear it or fall back to password re-login.
 func (e *Engine) restoreSession(ctx context.Context, config RemoteConfig, persisted *persistedSession) (*remoteSession, error) {
+	credentialKey := persisted.DEK
+	if persisted.E2EE {
+		credentialKey = persisted.CredentialKey
+	}
 	if persisted.CredentialHash == "" || subtle.ConstantTimeCompare(
-		[]byte(persisted.CredentialHash), []byte(linkCredentialHash(config, persisted.DEK))) != 1 {
+		[]byte(persisted.CredentialHash), []byte(linkCredentialHash(config, credentialKey))) != 1 {
 		return nil, errSessionExpired
 	}
 	client, err := newRemoteClient(config)
@@ -542,22 +557,33 @@ func (e *Engine) restoreSession(ctx context.Context, config RemoteConfig, persis
 	if userID != persisted.UserID {
 		return nil, errSessionExpired
 	}
+	encrypted, err := e.openEncrypted(ctx, config, client, userID)
+	if err != nil {
+		return nil, err
+	}
+	if encrypted != nil {
+		session := e.adoptEncrypted(ctx, config, encrypted)
+		return session, session.blocked()
+	}
+	if persisted.E2EE {
+		return nil, errSessionExpired
+	}
 	dek := make([]byte, len(persisted.DEK))
 	copy(dek, persisted.DEK)
 	e.sessionMu.Lock()
-	e.session = &remoteSession{key: remoteConfigKey(config), userID: userID, client: client, dek: dek,
-		envelopeHash: persisted.EnvelopeHash, credentialHash: persisted.CredentialHash}
+	e.session = &remoteSession{key: remoteConfigKey(config), userID: userID, client: client, credentialHash: persisted.CredentialHash,
+		accountProtocol: &ordinaryAccount{engine: e, client: client, dek: dek, envelopeHash: persisted.EnvelopeHash}}
 	session := e.session
 	e.sessionMu.Unlock()
 	e.rememberAccount(ctx, session.key, session.userID)
 	return session, nil
 }
 
-func (e *Engine) dropSession(key string) {
+func (e *Engine) dropSession(session *remoteSession) {
 	e.sessionMu.Lock()
 	defer e.sessionMu.Unlock()
-	if e.session != nil && e.session.key == key {
-		clear(e.session.dek)
+	if e.session != nil && e.session == session {
+		e.session.wipe()
 		e.session = nil
 	}
 }
@@ -573,18 +599,18 @@ func (e *Engine) resetSessionLocked() {
 	e.sessionMu.Lock()
 	defer e.sessionMu.Unlock()
 	if e.session != nil {
-		clear(e.session.dek)
+		e.session.wipe()
 		e.session = nil
 	}
 	e.pending = map[string]*pendingLinkLogin{}
 	e.relay.Reset()
 }
 
-// remoteWaitTarget returns the logged-in session's client and the head this
-// device last saved, or ok=false without a session.
-func (e *Engine) remoteWaitTarget(ctx context.Context) (client *remoteClient, cursorHead string, ok bool, err error) {
+// remoteWaitTarget returns the logged-in session and the server position this
+// device last saw, or ok=false without a session.
+func (e *Engine) remoteWaitTarget(ctx context.Context) (session *remoteSession, position string, ok bool, err error) {
 	e.sessionMu.Lock()
-	session := e.session
+	session = e.session
 	e.sessionMu.Unlock()
 	if session == nil {
 		return nil, "", false, nil
@@ -593,7 +619,7 @@ func (e *Engine) remoteWaitTarget(ctx context.Context) (client *remoteClient, cu
 	if err != nil {
 		return nil, "", false, err
 	}
-	return session.client, cursor.Head, true, nil
+	return session, session.position(cursor), true, nil
 }
 
 func (e *Engine) hasSession() bool {
@@ -605,6 +631,9 @@ func (e *Engine) hasSession() bool {
 // syncOnce runs a single sync round; conflict=true means the head diverged during push and reconciliation must rerun before retrying.
 func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *SyncReport) (bool, error) {
 	userID := session.userID
+	if _, encrypted := session.accountProtocol.(*encryptedAccount); encrypted {
+		ctx = context.WithValue(ctx, receivesEncryptedKey{}, true)
+	}
 	// Unresolved-ref marks are valid for this round only: objects applied degraded during the pull phase are neither reconciled nor re-pushed; conflict retries clear and recompute them.
 	report.unresolvedRefs = nil
 	report.degraded = nil
@@ -621,12 +650,12 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	}
 	// A cursor saved by a fully reconciled round under the same opt-ins lets the
 	// server answer "unchanged" instead of listing every object ID again.
-	var knownHead []string
-	if cursor.Head != "" && cursor.ReconciledFor == optIn.key() && cursor.Ignored != nil {
-		knownHead = append(knownHead, cursor.Head)
+	knownHead := ""
+	if cursor.ReconciledFor == optIn.key() && cursor.Ignored != nil {
+		knownHead = cursor.Head
 	}
 	cursor.ReconciledFor = ""
-	idsResponse, err := session.client.ids(ctx, knownHead...)
+	idsResponse, err := session.list(ctx, knownHead)
 	if err != nil {
 		return false, err
 	}
@@ -636,7 +665,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	}
 	server := make(map[string]IDEntry, len(idsResponse.Entries))
 	unreconciled := make([]string, 0, len(idsResponse.Entries))
-	if idsResponse.Unchanged && len(knownHead) > 0 {
+	if idsResponse.Unchanged && knownHead != "" {
 		// The server is exactly as the last reconciled round left it, and that
 		// round recorded every server object in sync_state.
 		for id, state := range syncStates {
@@ -686,6 +715,19 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	if err != nil {
 		return false, err
 	}
+	// An object this device had not opened before the round is listed under another id than the local copy.
+	for id := range objects {
+		listed := session.listedID(id)
+		if listed == id {
+			continue
+		}
+		if entry, ok := server[listed]; ok {
+			server[id] = entry
+			if state, ok := syncStates[listed]; ok {
+				syncStates[id] = state
+			}
+		}
+	}
 	pending := make([]WireObject, 0, len(objects))
 	pendingHashes := make([]string, 0, len(objects))
 	for _, id := range sortObjectsForPush(objects) {
@@ -705,7 +747,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 		if found && statePayloadHash == payloadHash && onServer && stateBlobHash == serverEntry.BlobHash {
 			continue
 		}
-		blob, err := sealObjectWire(session.dek, local.plaintext, id, local.kind)
+		blob, err := session.seal(id, local, true)
 		if err != nil {
 			return false, err
 		}
@@ -714,7 +756,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	}
 	for len(pending) > 0 {
 		batch, batchHashes, rest, restHashes := takePushBatch(pending, pendingHashes)
-		response, err := session.client.push(ctx, cursor.Head, batch)
+		response, err := session.push(ctx, cursor.Head, batch)
 		if errors.Is(err, errHeadMismatch) {
 			return true, nil
 		}
@@ -741,7 +783,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	}
 	// Skipped objects are pulled again in every full listing, so that listing counts them all. One that arrived after
 	// an "unchanged" answer is counted by the listing it causes next round.
-	listed := !idsResponse.Unchanged || len(knownHead) == 0
+	listed := !idsResponse.Unchanged || knownHead == ""
 	if listed {
 		cursor.Ignored = countIgnored(report.ignored)
 	}
@@ -762,6 +804,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 // Returning completed=false means stall (reconciliation incomplete); the caller must not collect/push this round.
 func (e *Engine) pullAllAndApply(ctx context.Context, session *remoteSession, cursor *syncCursor, unreconciled []string, report *SyncReport, optIn kindOptIn) (bool, error) {
 	defer report.flushClockSkewWarning()
+	defer report.flushNewerWarning()
 	completed, err := e.pullPages(ctx, session, cursor, unreconciled, report, optIn)
 	if err != nil {
 		return false, err
@@ -788,13 +831,13 @@ func (e *Engine) pullPages(ctx context.Context, session *remoteSession, cursor *
 		if len(lookup) > maxPullIDLookup {
 			lookup = lookup[:maxPullIDLookup]
 		}
-		pullResponse, err := session.client.pull(ctx, cursor.Seq, lookup, maxPullBytes)
+		pullResponse, err := session.pull(ctx, cursor.Seq, lookup, maxPullBytes)
 		if err != nil {
 			return false, err
 		}
 		returned := 0
 		for _, object := range pullResponse.Objects {
-			if err := e.applyRemoteObject(ctx, session.userID, object, session.dek, report, optIn); err != nil {
+			if err := e.applyRemoteObject(ctx, session, object, report, optIn); err != nil {
 				return false, err
 			}
 			delete(remaining, object.ID)

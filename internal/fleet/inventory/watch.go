@@ -221,6 +221,7 @@ type WatchManager struct {
 	sync     SSHWatchSyncFunc
 	interval time.Duration
 	now      func() time.Time
+	closedBy func(ctx context.Context, ownerID string) bool
 
 	lifecycleMu sync.Mutex
 	mu          sync.Mutex
@@ -248,6 +249,11 @@ func WithWatchInterval(interval time.Duration) WatchOption {
 			manager.interval = interval
 		}
 	}
+}
+
+// WithWatchOwnerClosed makes Restore leave the watches of owners closed reports alone; their records stay.
+func WithWatchOwnerClosed(closed func(ctx context.Context, ownerID string) bool) WatchOption {
+	return func(manager *WatchManager) { manager.closedBy = closed }
 }
 
 func WithWatchClock(now func() time.Time) WatchOption {
@@ -311,7 +317,19 @@ func (m *WatchManager) Stop(ctx context.Context, ownerID string) error {
 	return m.stopLocked(ctx, strings.TrimSpace(ownerID))
 }
 
+// Pause cancels the owner's loop and keeps the persisted record for a later Restore. It is idempotent.
+func (m *WatchManager) Pause(ctx context.Context, ownerID string) error {
+	m.lifecycleMu.Lock()
+	defer m.lifecycleMu.Unlock()
+	return m.haltLocked(ctx, strings.TrimSpace(ownerID))
+}
+
 func (m *WatchManager) stopLocked(ctx context.Context, ownerID string) error {
+	waitErr := m.haltLocked(ctx, ownerID)
+	return errors.Join(waitErr, m.store.DeleteSSHWatch(context.WithoutCancel(ctx), ownerID))
+}
+
+func (m *WatchManager) haltLocked(ctx context.Context, ownerID string) error {
 	m.mu.Lock()
 	handle := m.watchers[ownerID]
 	if handle != nil {
@@ -319,12 +337,10 @@ func (m *WatchManager) stopLocked(ctx context.Context, ownerID string) error {
 		handle.cancel()
 	}
 	m.mu.Unlock()
-	var waitErr error
-	if handle != nil {
-		waitErr = waitSSHWatchHandle(ctx, handle)
+	if handle == nil {
+		return nil
 	}
-	deleteErr := m.store.DeleteSSHWatch(context.WithoutCancel(ctx), ownerID)
-	return errors.Join(waitErr, deleteErr)
+	return waitSSHWatchHandle(ctx, handle)
 }
 
 // Status reports the runtime state of the owner's active watch.
@@ -355,6 +371,9 @@ func (m *WatchManager) Restore(ctx context.Context) error {
 			return fmt.Errorf("persisted ssh watch: %w", err)
 		}
 		if _, active := m.Status(watch.OwnerID); active {
+			continue
+		}
+		if m.closedBy != nil && m.closedBy(ctx, watch.OwnerID) {
 			continue
 		}
 		if _, err := m.startLocked(ctx, watch, false); err != nil {

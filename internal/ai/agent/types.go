@@ -60,11 +60,6 @@ type baseChatModelClient interface {
 
 func activeProfileModel(manager *profiles.Manager) ModelFactory {
 	return func(ctx context.Context) (model.BaseChatModel, uint64, error) {
-		if _, ok, err := manager.ActiveProfile(ctx); err != nil {
-			return nil, 0, err
-		} else if !ok {
-			return nil, 0, msg.New("No active AI model configured")
-		}
 		client, err := manager.ActiveClient(ctx)
 		if err != nil {
 			return nil, 0, err
@@ -115,11 +110,13 @@ type Config struct {
 	// classification; nil issues no environment challenge.
 	HITLEnvironmentResolver func(context.Context, string) ([]string, error)
 	Now                     func() time.Time
-	Subagents               *tools.SubagentConfig
-	NewID                   func() string
-	MaxTurns                int
-	MaxImages               int
-	MaxImageBytes           int
+	// RefuseOwner returns an error while the account's runs are closed on this server; nil closes none.
+	RefuseOwner   func(ctx context.Context, ownerID string) error
+	Subagents     *tools.SubagentConfig
+	NewID         func() string
+	MaxTurns      int
+	MaxImages     int
+	MaxImageBytes int
 
 	MaxPendingSteers int
 

@@ -2300,6 +2300,22 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.productionSettingsUpdateRequest", ts: "ProductionSettingsUpdateRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.productionSettingsDTO", ts: "ProductionSettingsDTO" },
     },
+    "qr_open_settings": {
+      scope: "qr-scan",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "bool", ts: "boolean" },
+    },
+    "qr_scan": {
+      scope: "qr-scan",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/qrscan.Labels", ts: "QrScanLabels" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/qrscan.Result", ts: "QrScanAnswer" },
+    },
     "redis_command": {
       scope: "redis",
       nested: false,
@@ -3102,6 +3118,366 @@ export const ipcContractManifest = {
       input: { go: "struct{}", ts: "Record<string, never>" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.SyncDigest", ts: "SyncDigest" },
     },
+    "sync_e2ee_accept_restored": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EERestoreRequest", ts: "E2EERestoreRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEAcceptRestoredResult", ts: "E2EEAcceptRestoredResult" },
+    },
+    "sync_e2ee_confirm_disabled": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEConfirmDisabledRequest", ts: "E2EEConfirmDisabledRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEConfirmDisabledResult", ts: "E2EEConfirmDisabledResult" },
+    },
+    "sync_e2ee_confirm_ordinary": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEAccountRequest", ts: "E2EEAccountRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEActionResult", ts: "E2EEActionResult" },
+    },
+    "sync_e2ee_device_remove": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEDeviceRemoveRequest", ts: "E2EEDeviceRemoveRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEActionResult", ts: "E2EEActionResult" },
+    },
+    "sync_e2ee_devices": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEDevicesResult", ts: "E2EEDevicesResult" },
+    },
+    "sync_e2ee_disable_cancel": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEDisableCancelResult", ts: "E2EEDisableCancelResult" },
+    },
+    "sync_e2ee_disable_check": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEDisableCheckResult", ts: "E2EEDisableCheckResult" },
+    },
+    "sync_e2ee_disable_prepare": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEDisablePrepareResult", ts: "E2EEDisablePrepareResult" },
+    },
+    "sync_e2ee_disable_start": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEDisableStartRequest", ts: "E2EEDisableStartRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EESwitchResult", ts: "E2EESwitchResult" },
+    },
+    "sync_e2ee_enable_cancel": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEActionResult", ts: "E2EEActionResult" },
+    },
+    "sync_e2ee_enable_check": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEEnableCheckResult", ts: "E2EEEnableCheckResult" },
+    },
+    "sync_e2ee_enable_confirm_key": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEEnableConfirmKeyRequest", ts: "E2EEEnableConfirmKeyRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEActionResult", ts: "E2EEActionResult" },
+    },
+    "sync_e2ee_enable_prepare": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEEnablePrepareRequest", ts: "E2EEEnablePrepareRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEEnablePrepareResult", ts: "E2EEEnablePrepareResult" },
+    },
+    "sync_e2ee_enable_retired": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EERetiredResult", ts: "E2EERetiredResult" },
+    },
+    "sync_e2ee_enable_start": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEEnableStartRequest", ts: "E2EEEnableStartRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EESwitchResult", ts: "E2EESwitchResult" },
+    },
+    "sync_e2ee_forget": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEAccountRequest", ts: "E2EEAccountRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEActionResult", ts: "E2EEActionResult" },
+    },
+    "sync_e2ee_forget_everywhere": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEForgetEverywhereRequest", ts: "E2EEForgetEverywhereRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEForgetEverywhereResult", ts: "E2EEForgetEverywhereResult" },
+    },
+    "sync_e2ee_key_check": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EETypedKeyRequest", ts: "E2EETypedKeyRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEKeyCheckResult", ts: "E2EEKeyCheckResult" },
+    },
+    "sync_e2ee_key_join_cancel": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEActionResult", ts: "E2EEActionResult" },
+    },
+    "sync_e2ee_key_join_check": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EETypedKeyRequest", ts: "E2EETypedKeyRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEKeyJoinResult", ts: "E2EEKeyJoinResult" },
+    },
+    "sync_e2ee_key_join_confirm": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEKeyJoinConfirmRequest", ts: "E2EEKeyJoinConfirmRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEKeyJoinResult", ts: "E2EEKeyJoinResult" },
+    },
+    "sync_e2ee_key_new": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EENewKeyResult", ts: "E2EENewKeyResult" },
+    },
+    "sync_e2ee_key_replace": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEKeyReplaceRequest", ts: "E2EEKeyReplaceRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEActionResult", ts: "E2EEActionResult" },
+    },
+    "sync_e2ee_pair_cancel": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairCancelRequest", ts: "E2EEPairCancelRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairResult", ts: "E2EEPairResult" },
+    },
+    "sync_e2ee_pair_code": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairCodeRequest", ts: "E2EEPairCodeRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairResult", ts: "E2EEPairResult" },
+    },
+    "sync_e2ee_pair_confirm": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairConfirmRequest", ts: "E2EEPairConfirmRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairResult", ts: "E2EEPairResult" },
+    },
+    "sync_e2ee_pair_enter_code": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairEnterCodeRequest", ts: "E2EEPairEnterCodeRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairResult", ts: "E2EEPairResult" },
+    },
+    "sync_e2ee_pair_poll": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairResult", ts: "E2EEPairResult" },
+    },
+    "sync_e2ee_pair_scan": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairScanRequest", ts: "E2EEPairScanRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairResult", ts: "E2EEPairResult" },
+    },
+    "sync_e2ee_pair_show": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairShowRequest", ts: "E2EEPairShowRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairResult", ts: "E2EEPairResult" },
+    },
+    "sync_e2ee_rejoin": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEAccountRequest", ts: "E2EEAccountRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEActionResult", ts: "E2EEActionResult" },
+    },
+    "sync_e2ee_request_refuse": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EERequestIDRequest", ts: "E2EERequestIDRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEActionResult", ts: "E2EEActionResult" },
+    },
+    "sync_e2ee_requests": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EERequestsResult", ts: "E2EERequestsResult" },
+    },
+    "sync_e2ee_reset_password": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEResetPasswordRequest", ts: "E2EEResetPasswordRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEResetPasswordResult", ts: "E2EEResetPasswordResult" },
+    },
+    "sync_e2ee_switch_give_up": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEActionResult", ts: "E2EEActionResult" },
+    },
+    "sync_e2ee_switch_resume": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EESwitchResult", ts: "E2EESwitchResult" },
+    },
+    "sync_e2ee_switch_status": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EESwitchStatus", ts: "E2EESwitchStatus" },
+    },
+    "sync_e2ee_workspace_delete": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceDeleteRequest", ts: "E2EEWorkspaceDeleteRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceStatus", ts: "E2EEWorkspaceStatus" },
+    },
+    "sync_e2ee_workspace_export": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceExportRequest", ts: "E2EEWorkspaceExportRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceExportResult", ts: "E2EEWorkspaceExportResult" },
+    },
+    "sync_e2ee_workspace_give_up": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceGiveUpRequest", ts: "E2EEWorkspaceGiveUpRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceGiveUpResult", ts: "E2EEWorkspaceGiveUpResult" },
+    },
+    "sync_e2ee_workspace_inventory": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceInventory", ts: "E2EEWorkspaceInventory" },
+    },
+    "sync_e2ee_workspace_items": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceItemsRequest", ts: "E2EEWorkspaceItemsRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceItemsResult", ts: "E2EEWorkspaceItemsResult" },
+    },
+    "sync_e2ee_workspace_status": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceStatus", ts: "E2EEWorkspaceStatus" },
+    },
+    "sync_e2ee_workspace_stop": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceStatus", ts: "E2EEWorkspaceStatus" },
+    },
+    "sync_e2ee_workspace_transfer": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceTransferRequest", ts: "E2EEWorkspaceTransferRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEWorkspaceTransferResult", ts: "E2EEWorkspaceTransferResult" },
+    },
     "sync_export": {
       scope: "sync",
       nested: true,
@@ -3203,7 +3579,7 @@ export const ipcContractManifest = {
       nested: false,
       channel: false,
       stream: "none",
-      input: { go: "struct{}", ts: "Record<string, never>" },
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.WakeRequest", ts: "WakeRequest" },
       output: { go: "struct{}", ts: "Record<string, never>" },
     },
     "system_insets": {
@@ -5113,6 +5489,14 @@ export interface IPCCommandTypeMap {
     input: contractTypes.ProductionSettingsUpdateRequest;
     output: contractTypes.ProductionSettingsDTO;
   };
+  "qr_open_settings": {
+    input: Record<string, never>;
+    output: boolean;
+  };
+  "qr_scan": {
+    input: contractTypes.QrScanLabels;
+    output: contractTypes.QrScanAnswer;
+  };
   "redis_command": {
     input: contractTypes.RedisCommandRequest;
     output: string;
@@ -5503,6 +5887,186 @@ export interface IPCCommandTypeMap {
     input: Record<string, never>;
     output: contractTypes.SyncDigest;
   };
+  "sync_e2ee_accept_restored": {
+    input: contractTypes.E2EERestoreRequest;
+    output: contractTypes.E2EEAcceptRestoredResult;
+  };
+  "sync_e2ee_confirm_disabled": {
+    input: contractTypes.E2EEConfirmDisabledRequest;
+    output: contractTypes.E2EEConfirmDisabledResult;
+  };
+  "sync_e2ee_confirm_ordinary": {
+    input: contractTypes.E2EEAccountRequest;
+    output: contractTypes.E2EEActionResult;
+  };
+  "sync_e2ee_device_remove": {
+    input: contractTypes.E2EEDeviceRemoveRequest;
+    output: contractTypes.E2EEActionResult;
+  };
+  "sync_e2ee_devices": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEDevicesResult;
+  };
+  "sync_e2ee_disable_cancel": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEDisableCancelResult;
+  };
+  "sync_e2ee_disable_check": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEDisableCheckResult;
+  };
+  "sync_e2ee_disable_prepare": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEDisablePrepareResult;
+  };
+  "sync_e2ee_disable_start": {
+    input: contractTypes.E2EEDisableStartRequest;
+    output: contractTypes.E2EESwitchResult;
+  };
+  "sync_e2ee_enable_cancel": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEActionResult;
+  };
+  "sync_e2ee_enable_check": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEEnableCheckResult;
+  };
+  "sync_e2ee_enable_confirm_key": {
+    input: contractTypes.E2EEEnableConfirmKeyRequest;
+    output: contractTypes.E2EEActionResult;
+  };
+  "sync_e2ee_enable_prepare": {
+    input: contractTypes.E2EEEnablePrepareRequest;
+    output: contractTypes.E2EEEnablePrepareResult;
+  };
+  "sync_e2ee_enable_retired": {
+    input: Record<string, never>;
+    output: contractTypes.E2EERetiredResult;
+  };
+  "sync_e2ee_enable_start": {
+    input: contractTypes.E2EEEnableStartRequest;
+    output: contractTypes.E2EESwitchResult;
+  };
+  "sync_e2ee_forget": {
+    input: contractTypes.E2EEAccountRequest;
+    output: contractTypes.E2EEActionResult;
+  };
+  "sync_e2ee_forget_everywhere": {
+    input: contractTypes.E2EEForgetEverywhereRequest;
+    output: contractTypes.E2EEForgetEverywhereResult;
+  };
+  "sync_e2ee_key_check": {
+    input: contractTypes.E2EETypedKeyRequest;
+    output: contractTypes.E2EEKeyCheckResult;
+  };
+  "sync_e2ee_key_join_cancel": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEActionResult;
+  };
+  "sync_e2ee_key_join_check": {
+    input: contractTypes.E2EETypedKeyRequest;
+    output: contractTypes.E2EEKeyJoinResult;
+  };
+  "sync_e2ee_key_join_confirm": {
+    input: contractTypes.E2EEKeyJoinConfirmRequest;
+    output: contractTypes.E2EEKeyJoinResult;
+  };
+  "sync_e2ee_key_new": {
+    input: Record<string, never>;
+    output: contractTypes.E2EENewKeyResult;
+  };
+  "sync_e2ee_key_replace": {
+    input: contractTypes.E2EEKeyReplaceRequest;
+    output: contractTypes.E2EEActionResult;
+  };
+  "sync_e2ee_pair_cancel": {
+    input: contractTypes.E2EEPairCancelRequest;
+    output: contractTypes.E2EEPairResult;
+  };
+  "sync_e2ee_pair_code": {
+    input: contractTypes.E2EEPairCodeRequest;
+    output: contractTypes.E2EEPairResult;
+  };
+  "sync_e2ee_pair_confirm": {
+    input: contractTypes.E2EEPairConfirmRequest;
+    output: contractTypes.E2EEPairResult;
+  };
+  "sync_e2ee_pair_enter_code": {
+    input: contractTypes.E2EEPairEnterCodeRequest;
+    output: contractTypes.E2EEPairResult;
+  };
+  "sync_e2ee_pair_poll": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEPairResult;
+  };
+  "sync_e2ee_pair_scan": {
+    input: contractTypes.E2EEPairScanRequest;
+    output: contractTypes.E2EEPairResult;
+  };
+  "sync_e2ee_pair_show": {
+    input: contractTypes.E2EEPairShowRequest;
+    output: contractTypes.E2EEPairResult;
+  };
+  "sync_e2ee_rejoin": {
+    input: contractTypes.E2EEAccountRequest;
+    output: contractTypes.E2EEActionResult;
+  };
+  "sync_e2ee_request_refuse": {
+    input: contractTypes.E2EERequestIDRequest;
+    output: contractTypes.E2EEActionResult;
+  };
+  "sync_e2ee_requests": {
+    input: Record<string, never>;
+    output: contractTypes.E2EERequestsResult;
+  };
+  "sync_e2ee_reset_password": {
+    input: contractTypes.E2EEResetPasswordRequest;
+    output: contractTypes.E2EEResetPasswordResult;
+  };
+  "sync_e2ee_switch_give_up": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEActionResult;
+  };
+  "sync_e2ee_switch_resume": {
+    input: Record<string, never>;
+    output: contractTypes.E2EESwitchResult;
+  };
+  "sync_e2ee_switch_status": {
+    input: Record<string, never>;
+    output: contractTypes.E2EESwitchStatus;
+  };
+  "sync_e2ee_workspace_delete": {
+    input: contractTypes.E2EEWorkspaceDeleteRequest;
+    output: contractTypes.E2EEWorkspaceStatus;
+  };
+  "sync_e2ee_workspace_export": {
+    input: contractTypes.E2EEWorkspaceExportRequest;
+    output: contractTypes.E2EEWorkspaceExportResult;
+  };
+  "sync_e2ee_workspace_give_up": {
+    input: contractTypes.E2EEWorkspaceGiveUpRequest;
+    output: contractTypes.E2EEWorkspaceGiveUpResult;
+  };
+  "sync_e2ee_workspace_inventory": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEWorkspaceInventory;
+  };
+  "sync_e2ee_workspace_items": {
+    input: contractTypes.E2EEWorkspaceItemsRequest;
+    output: contractTypes.E2EEWorkspaceItemsResult;
+  };
+  "sync_e2ee_workspace_status": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEWorkspaceStatus;
+  };
+  "sync_e2ee_workspace_stop": {
+    input: Record<string, never>;
+    output: contractTypes.E2EEWorkspaceStatus;
+  };
+  "sync_e2ee_workspace_transfer": {
+    input: contractTypes.E2EEWorkspaceTransferRequest;
+    output: contractTypes.E2EEWorkspaceTransferResult;
+  };
   "sync_export": {
     input: contractTypes.ExportBundleRequest;
     output: contractTypes.SyncBundle;
@@ -5552,7 +6116,7 @@ export interface IPCCommandTypeMap {
     output: contractTypes.Status;
   };
   "sync_wake": {
-    input: Record<string, never>;
+    input: contractTypes.WakeRequest;
     output: Record<string, never>;
   };
   "system_insets": {

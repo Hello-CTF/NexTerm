@@ -109,7 +109,9 @@ type Service struct {
 	cancel      context.CancelFunc
 	done        chan struct{}
 	wakeCh      chan struct{}
-	stopping    bool
+	// userRound is set when the user asked for the next round.
+	userRound atomic.Bool
+	stopping  bool
 
 	// changes, stopWatching and background follow local writes and the app's lifecycle; round and remoteWait are
 	// the requests a resume can end (resume.go).
@@ -120,6 +122,9 @@ type Service struct {
 	remoteWait   interruptible
 	resumeGrace  time.Duration
 
+	workspaceOnce stdsync.Once
+	workspace     *workspaceServer
+
 	// hooksMu serializes the reload hooks run after a sync round.
 	hooksMu stdsync.Mutex
 
@@ -129,6 +134,24 @@ type Service struct {
 	// cronAdoptMu makes recording, confirming and ending adoptions one step each. It is taken after engine.opMu.
 	cronAdoptMu    stdsync.Mutex
 	blockedNoticed bool
+
+	// pairMu guards the device flows of an encrypted account (e2ee_pairing.go, e2ee_devices.go). It is taken after
+	// engine.opMu; see e2ee_steps.go.
+	pairMu stdsync.Mutex
+	// stepGate ends the steps that hold pairMu without engine.opMu.
+	stepGate stepGate
+	// leftJoins are typed-key joins that were dropped although their entry had gone to the server, oldest first; pairMu
+	// guards them.
+	leftJoins []leftJoin
+	pairing   *e2eePairing
+	keyJoin   *e2eeKeyJoin
+	newKey    *e2eeNewKey
+	// enabling is a new account key before the user confirmed it (e2ee_enable.go), also under pairMu.
+	enabling *e2eeEnabling
+	// disabling is the data key of an account about to become ordinary (e2ee_disable.go), also under pairMu.
+	disabling   *e2eeDisabling
+	switching   e2eeSwitchRun
+	workspacing workspaceRun
 }
 
 // syncRoundStatus is the in-memory state of the most recent Service.Sync round, shaped after store.RetentionStatus.
@@ -188,10 +211,14 @@ func New(db *store.Store, credentialVault *vault.Vault, options ...Option) *Serv
 		option(s)
 	}
 	s.engine = NewEngine(db, credentialVault, s.logger)
-	s.engine.aiShared = s.desktop
+	s.engine.savedPassword = savedPassword{held: s.savedPasswordHeld, note: s.noteSavedPassword, now: time.Now}
+	s.engine.aiShared, s.engine.native = s.desktop, s.desktop
 	s.engine.deviceInstall = s.deviceInstall
 	s.changes.delay, s.resumeGrace = localChangeDelay, defaultResumeGrace
 	if db != nil {
+		if s.desktop {
+			db.SetLinkedUser(s.SyncUserID)
+		}
 		s.watchLocalChanges()
 	}
 	if credentialVault != nil {
@@ -250,24 +277,24 @@ const (
 // sync round within moments rather than on the next polling period.
 func (s *Service) watchRemote(ctx context.Context) {
 	ctx = vault.WithBackground(ctx)
-	// handled is the newest head this loop already reacted to; it follows the
-	// saved cursor whenever a round moves it, so this device's own pushes do
+	// handled is the newest position this loop already reacted to; it follows
+	// the session whenever a round moves it, so this device's own pushes do
 	// not trigger another round, and a failed round is not re-triggered for
-	// the same head.
-	handled, seenCursor := "", ""
+	// the same position.
+	handled, seenPosition := "", ""
 	backoff := time.Second
 	for ctx.Err() == nil {
 		waitCtx, done := s.remoteWait.begin(ctx)
-		client, cursorHead, ok, err := s.engine.remoteWaitTarget(waitCtx)
+		session, position, ok, err := s.engine.remoteWaitTarget(waitCtx)
 		if err != nil || !ok {
 			_ = sleepContext(waitCtx, remoteWaitIdleRetry)
 			done()
 			continue
 		}
-		if cursorHead != seenCursor {
-			seenCursor, handled = cursorHead, cursorHead
+		if position != seenPosition {
+			seenPosition, handled = position, position
 		}
-		response, err := client.wait(waitCtx, handled)
+		current, changed, err := session.wait(waitCtx, handled)
 		if err != nil && !interrupted(waitCtx) {
 			_ = sleepContext(waitCtx, backoff)
 			backoff = min(backoff*2, remoteWaitMaxBackoff)
@@ -281,8 +308,8 @@ func (s *Service) watchRemote(ctx context.Context) {
 			continue
 		}
 		backoff = time.Second
-		if response.Changed && response.Head != handled {
-			handled = response.Head
+		if changed && current != handled {
+			handled = current
 			s.wake()
 		}
 	}
@@ -290,6 +317,9 @@ func (s *Service) watchRemote(ctx context.Context) {
 
 func (s *Service) syncBackground(ctx context.Context) {
 	ctx = vault.WithBackground(ctx)
+	if s.userRound.Swap(false) {
+		ctx = context.WithValue(ctx, userRoundKey{}, true)
+	}
 	link, err := s.LinkGet(ctx)
 	if err != nil {
 		var appErr *ipc.Error
@@ -412,17 +442,21 @@ func (s *Service) probeSavedLinkLocked(ctx context.Context) bool {
 	if err != nil || !s.linkView(secret).IsConfigured() {
 		return false
 	}
-	if s.probePersistedSession(ctx, secret) {
-		s.recordProbe(ctx, secret, nil)
+	if restored, barred := s.probePersistedSession(ctx, secret); restored {
+		s.recordProbe(ctx, secret, barred)
 		return true
 	}
-	connect, err := s.engine.connectLocked(ctx, remoteConfigFromSecret(secret))
+	if held := s.engine.savedPasswordHeld(ctx, remoteConfigFromSecret(secret)); held != nil {
+		s.recordProbe(ctx, secret, held)
+		return true
+	}
+	connect, err := s.engine.connectLocked(ctx, remoteConfigFromSecret(secret), nil, nil)
 	if err != nil {
 		s.recordProbe(ctx, secret, err)
 	} else {
 		switch connect.State {
 		case LinkConnectConnected:
-			s.recordProbe(ctx, secret, nil)
+			s.recordSignIn(ctx, secret)
 		case LinkConnectMFARequired:
 			s.recordProbe(ctx, secret, errReloginMFA)
 		case LinkConnectResetRequired:
@@ -435,22 +469,26 @@ func (s *Service) probeSavedLinkLocked(ctx context.Context) bool {
 // probePersistedSession prefers restoring the account session from the persisted session: a passing me() check restores without login.
 // When the envelope does not match the current link identity (link reconfigured) or the server has revoked the session (401), it clears the envelope and falls back
 // to password re-login; other failures such as network errors keep the envelope and also fall back to password re-login.
-func (s *Service) probePersistedSession(ctx context.Context, secret linkSecret) bool {
+// barred is why a restored session must not be used; signing in again would not change that.
+func (s *Service) probePersistedSession(ctx context.Context, secret linkSecret) (restored bool, barred error) {
 	persisted, found := s.engine.loadPersistedSession(ctx)
 	if !found {
-		return false
+		return false, nil
 	}
 	if persisted.URL != secret.URL || persisted.Username != secret.Username {
 		s.engine.clearPersistedSession(ctx)
-		return false
+		return false, nil
 	}
 	if _, err := s.engine.restoreSession(ctx, remoteConfigFromSecret(secret), persisted); err != nil {
+		if e2eeStateOf(err) != "" {
+			return true, err
+		}
 		if errors.Is(err, errSessionExpired) {
 			s.engine.clearPersistedSession(ctx)
 		}
-		return false
+		return false, nil
 	}
-	return true
+	return true, nil
 }
 
 func (s *Service) Shutdown(ctx context.Context) error {
@@ -477,7 +515,7 @@ func (s *Service) Shutdown(ctx context.Context) error {
 	s.engine.sessionMu.Lock()
 	defer s.engine.sessionMu.Unlock()
 	if s.engine.session != nil {
-		clear(s.engine.session.dek)
+		s.engine.session.wipe()
 		s.engine.session = nil
 	}
 	s.engine.relay.Reset()
@@ -493,6 +531,9 @@ func (s *Service) Shutdown(ctx context.Context) error {
 func (s *Service) ObjectHandler() *ObjectHandler {
 	handler := NewObjectHandler(s.store.GORM(), s.engine.logger)
 	handler.events = s.events
+	// Every handler of this service shares it: one of them is told about the files, resumes deletions and serves.
+	s.workspaceOnce.Do(func() { s.workspace = newWorkspaceServer(handler.e2ee, s.engine) })
+	handler.workspace = s.workspace
 	return handler
 }
 
@@ -504,6 +545,8 @@ type Link struct {
 	HasPassword bool      `json:"hasPassword"`
 	VerifiedAt  int64     `json:"verifiedAt"`
 	LastError   string    `json:"lastError"`
+
+	refused bool // see linkSecret.Refused
 }
 
 // LinkProxy is the manual proxy of the account connection without its password. An empty Type means none:
@@ -545,6 +588,10 @@ type linkSecret struct {
 	Proxy      netproxy.Manual `json:"proxy,omitzero"`
 	VerifiedAt int64           `json:"verifiedAt"`
 	LastError  string          `json:"lastError"`
+	// RefusedAt is when the server first refused exactly this password since it last accepted it, in milliseconds. Refused
+	// is set by a second refusal at least refusedPasswordWait later. Nothing signs in by itself then.
+	RefusedAt int64 `json:"refusedAt,omitempty"`
+	Refused   bool  `json:"refused,omitempty"`
 }
 
 // linkURLWithScheme completes an address typed without a scheme as HTTPS; plain HTTP has to be chosen explicitly.
@@ -561,9 +608,8 @@ func (s *Service) LinkGet(ctx context.Context) (Link, error) {
 	if err != nil {
 		return Link{}, err
 	}
-	link := Link{}
 	if !found || strings.TrimSpace(value) == "" {
-		return link, nil
+		return Link{}, nil
 	}
 	plaintext, err := s.revealSettingSecret(ctx, value)
 	if err != nil {
@@ -573,17 +619,18 @@ func (s *Service) LinkGet(ctx context.Context) (Link, error) {
 	if err := json.Unmarshal([]byte(plaintext), &secret); err != nil {
 		return Link{}, ipc.WrapError(ipc.CodeInternal, msg.T("The sync link settings are corrupted"), err)
 	}
-	link.URL = strings.TrimSpace(secret.URL)
-	link.Username = strings.TrimSpace(secret.Username)
-	link.Insecure = secret.Insecure
-	link.Proxy = linkProxyView(secret.Proxy)
-	link.HasPassword = secret.Password != ""
-	link.VerifiedAt = secret.VerifiedAt
-	link.LastError = secret.LastError
-	return link, nil
+	return s.linkView(secret), nil
 }
 
+// LinkSet saves the link and signs in with it. A new password for the saved account is checked first: until the server has
+// accepted it, and the second factor, the saved link and its session stay as they are, and the result carries the error.
+// Another account or server, a new route to it and a removed password take effect at once.
 func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, error) {
+	return s.linkSet(ctx, patch, false)
+}
+
+// linkSet is LinkSet. passwordKnown says that the server has the new password already, so that it is saved in any case.
+func (s *Service) linkSet(ctx context.Context, patch LinkPatch, passwordKnown bool) (LinkResult, error) {
 	// opMu keeps the save, the session reset and the probe atomic against sync
 	// rounds and other link writes, which also run under opMu.
 	s.engine.opMu.Lock()
@@ -597,8 +644,23 @@ func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, err
 	if initialized, _ := s.vaultStatus(); !initialized {
 		return LinkResult{}, ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault has not been initialized, so the sync link settings cannot be saved securely; complete credential protection setup first"))
 	}
-	secret, previous, err := s.writeLinkPatch(ctx, patch)
+	previous, err := s.savedLink(ctx)
 	if err != nil {
+		return LinkResult{}, err
+	}
+	secret, err := patch.apply(previous)
+	if err != nil {
+		return LinkResult{}, err
+	}
+	held := s.heldSession(ctx, secret)
+	// A code that is still asked for belongs to the sign-in this one replaces.
+	s.engine.clearPending(remoteConfigKey(remoteConfigFromSecret(secret)))
+	if !passwordKnown && newPassword(previous, secret) {
+		result, saved, err := s.changePassword(ctx, &linkChange{patch: patch, link: secret}, previous, held)
+		notifyStatus = saved
+		return result, err
+	}
+	if secret, previous, err = s.writeLinkPatch(ctx, patch); err != nil {
 		return LinkResult{}, err
 	}
 	if !sameLinkTarget(secret, previous) {
@@ -608,6 +670,8 @@ func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, err
 		s.engine.clearPersistedSession(ctx)
 		if secret.URL != previous.URL || secret.Username != previous.Username {
 			s.engine.clearDevice(ctx)
+			s.engine.forgetAccount(ctx)
+			s.endFlows()
 		}
 		if secret.URL != previous.URL || secret.Username != previous.Username || secret.Password == "" {
 			s.dropCronAdoptions(ctx)
@@ -621,38 +685,65 @@ func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, err
 	}
 	// Saving is not rolled back on probe failure (same "save first, verify second" semantics as before): failure only records LastError,
 	// success splits into connected/mfa_required/reset_required, with VerifiedAt refreshed on connected.
-	connect, err := s.engine.connectLocked(ctx, remoteConfigFromSecret(secret))
+	connect, err := s.engine.connectLocked(ctx, remoteConfigFromSecret(secret), nil, nil)
 	if err != nil {
 		s.recordProbe(ctx, secret, err)
 		return s.refreshLinkResult(ctx, result), nil
 	}
 	result.applyConnect(connect)
 	if connect.State == LinkConnectConnected {
-		s.recordProbe(ctx, secret, nil)
+		s.engine.endReplaced(ctx, held)
+		s.recordSignIn(ctx, secret)
 		return s.refreshLinkResult(ctx, result), nil
 	}
+	s.engine.holdUntilLogin(secret, held)
 	return result, nil
 }
 
-// writeLinkPatch applies patch to the saved link under settingsMu and returns
-// the saved secret and the one it replaced.
-func (s *Service) writeLinkPatch(ctx context.Context, patch LinkPatch) (linkSecret, linkSecret, error) {
-	s.settingsMu.Lock()
-	defer s.settingsMu.Unlock()
-	secret := linkSecret{}
-	// Envelope values are merged field by field; a stored value that is not an envelope is replaced.
-	if value, found, err := s.store.SettingGet(ctx, settingLink); err != nil {
-		return linkSecret{}, linkSecret{}, err
-	} else if found && strings.HasPrefix(strings.TrimSpace(value), store.SecretEnvelopePrefix) {
-		plaintext, err := s.revealSettingSecret(ctx, value)
+// newPassword reports whether next is a complete saved link with another password.
+func newPassword(previous, next linkSecret) bool {
+	return previous.URL != "" && previous.Username != "" && previous.Password != "" && next.Password != "" &&
+		next.URL == previous.URL && next.Username == previous.Username && next.Password != previous.Password
+}
+
+// changePassword is LinkSet for a new password of the saved account. saved reports whether the link was replaced.
+func (s *Service) changePassword(ctx context.Context, change *linkChange, previous linkSecret, held *heldSession) (result LinkResult, saved bool, err error) {
+	connect, err := s.engine.connectLocked(ctx, remoteConfigFromSecret(change.link), change, func() error {
+		err := s.saveLinkChange(ctx, change.patch)
+		saved = err == nil
+		return err
+	})
+	if !saved {
+		result.Link = s.linkView(previous)
 		if err != nil {
-			return linkSecret{}, linkSecret{}, err
+			result.LastError = err.Error()
+			return result, false, nil
 		}
-		if err := json.Unmarshal([]byte(plaintext), &secret); err != nil {
-			return linkSecret{}, linkSecret{}, ipc.WrapError(ipc.CodeInternal, msg.T("The sync link settings are corrupted"), err)
-		}
+		result.applyConnect(connect)
+		s.engine.holdUntilLogin(change.link, held)
+		return result, false, nil
 	}
+	s.engine.endReplaced(ctx, held)
+	s.recordSignIn(ctx, change.link)
+	s.wake()
+	result.Link = s.linkView(change.link)
+	result.applyConnect(connect)
+	return s.refreshLinkResult(ctx, result), true, nil
+}
+
+// saveLinkChange saves an accepted change. The session saved for the next start belongs to the old password.
+func (s *Service) saveLinkChange(ctx context.Context, patch LinkPatch) error {
+	if _, _, err := s.writeLinkPatch(ctx, patch); err != nil {
+		return err
+	}
+	s.engine.clearPersistedSession(ctx)
+	return nil
+}
+
+// apply returns secret with the fields of the patch. The user saves the link, so its password may be tried again.
+func (patch LinkPatch) apply(secret linkSecret) (linkSecret, error) {
 	previous := secret
+	secret.Refused = false
 	if patch.URL != nil {
 		secret.URL = linkURLWithScheme(*patch.URL)
 	}
@@ -676,9 +767,47 @@ func (s *Service) writeLinkPatch(ctx context.Context, patch LinkPatch) (linkSecr
 		}
 		normalized, err := proxy.Normalize()
 		if err != nil {
-			return linkSecret{}, linkSecret{}, ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
+			return linkSecret{}, ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
 		}
 		secret.Proxy = normalized
+	}
+	if secret.URL != previous.URL || secret.Username != previous.Username {
+		secret.VerifiedAt, secret.RefusedAt = 0, 0 // nothing is known about this account
+	} else if secret.Password != previous.Password {
+		secret.RefusedAt = 0
+	}
+	return secret, nil
+}
+
+// savedLink reads the link a patch applies to. A stored value that is not an envelope counts as none.
+func (s *Service) savedLink(ctx context.Context) (linkSecret, error) {
+	secret := linkSecret{}
+	value, found, err := s.store.SettingGet(ctx, settingLink)
+	if err != nil || !found || !strings.HasPrefix(strings.TrimSpace(value), store.SecretEnvelopePrefix) {
+		return secret, err
+	}
+	plaintext, err := s.revealSettingSecret(ctx, value)
+	if err != nil {
+		return secret, err
+	}
+	if err := json.Unmarshal([]byte(plaintext), &secret); err != nil {
+		return linkSecret{}, ipc.WrapError(ipc.CodeInternal, msg.T("The sync link settings are corrupted"), err)
+	}
+	return secret, nil
+}
+
+// writeLinkPatch applies patch to the saved link under settingsMu and returns
+// the saved secret and the one it replaced.
+func (s *Service) writeLinkPatch(ctx context.Context, patch LinkPatch) (linkSecret, linkSecret, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	previous, err := s.savedLink(ctx)
+	if err != nil {
+		return linkSecret{}, linkSecret{}, err
+	}
+	secret, err := patch.apply(previous)
+	if err != nil {
+		return linkSecret{}, linkSecret{}, err
 	}
 	if err := s.saveLinkSecret(ctx, secret); err != nil {
 		return linkSecret{}, linkSecret{}, err
@@ -733,16 +862,26 @@ func (s *Service) LinkMFA(ctx context.Context, code string) (LinkResult, error) 
 	if strings.TrimSpace(code) == "" {
 		return LinkResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("The verification code cannot be empty"))
 	}
-	connect, err := s.engine.completeMFALocked(ctx, remoteConfigFromSecret(secret), strings.TrimSpace(code))
+	var accept func() error
+	if change := s.engine.pendingChange(secret); change != nil {
+		secret = change.link
+		accept = func() error { return s.saveLinkChange(ctx, change.patch) }
+	}
+	held := s.heldSession(ctx, secret)
+	if pending := s.engine.takePending(remoteConfigKey(remoteConfigFromSecret(secret))); pending != nil && held == nil {
+		held = pending.held
+	}
+	connect, err := s.engine.completeMFALocked(ctx, remoteConfigFromSecret(secret), strings.TrimSpace(code), accept)
 	if err != nil {
 		return LinkResult{}, err
 	}
-	s.recordProbe(ctx, secret, nil)
+	s.engine.endReplaced(ctx, held)
+	s.recordSignIn(ctx, secret)
 	s.wake()
 	notifyStatus = true
 	result := LinkResult{Link: s.linkView(secret)}
 	result.applyConnect(connect)
-	return result, nil
+	return s.refreshLinkResult(ctx, result), nil
 }
 
 // LinkResetPassword submits a new password to complete forced-password-change onboarding; on success the saved link password is updated to the new password.
@@ -762,11 +901,16 @@ func (s *Service) LinkResetPassword(ctx context.Context, newPassword string) (Li
 	if newPassword == "" {
 		return LinkResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("The new password cannot be empty"))
 	}
+	patch := LinkPatch{}
+	if change := s.engine.pendingChange(secret); change != nil {
+		secret, patch = change.link, change.patch
+	}
 	connect, err := s.engine.completeResetPasswordLocked(ctx, remoteConfigFromSecret(secret), newPassword)
 	if err != nil {
 		return LinkResult{}, err
 	}
-	if secret, err = s.saveLinkPassword(ctx, newPassword); err != nil {
+	patch.Password = &newPassword
+	if secret, _, err = s.writeLinkPatch(ctx, patch); err != nil {
 		return LinkResult{}, err
 	}
 	s.recordProbe(ctx, secret, nil)
@@ -788,7 +932,7 @@ func (s *Service) linkView(secret linkSecret) Link {
 	return Link{
 		URL: strings.TrimSpace(secret.URL), Username: strings.TrimSpace(secret.Username),
 		Insecure: secret.Insecure, Proxy: linkProxyView(secret.Proxy), HasPassword: secret.Password != "",
-		VerifiedAt: secret.VerifiedAt, LastError: secret.LastError,
+		VerifiedAt: secret.VerifiedAt, LastError: secret.LastError, refused: secret.Refused,
 	}
 }
 
@@ -803,22 +947,6 @@ func sameLinkTarget(a, b linkSecret) bool {
 // saveLinkSecret writes secret and notifies the link listeners; the caller holds settingsMu.
 func (s *Service) saveLinkSecret(ctx context.Context, secret linkSecret) error {
 	return s.saveLinkSecretNotify(ctx, secret, true)
-}
-
-// saveLinkPassword replaces only the password of the saved link, keeping any
-// field written since the caller read it, and returns the saved secret.
-func (s *Service) saveLinkPassword(ctx context.Context, password string) (linkSecret, error) {
-	s.settingsMu.Lock()
-	defer s.settingsMu.Unlock()
-	secret, err := s.linkSecret(ctx)
-	if err != nil {
-		return linkSecret{}, err
-	}
-	secret.Password = password
-	if err := s.saveLinkSecret(ctx, secret); err != nil {
-		return linkSecret{}, err
-	}
-	return secret, nil
 }
 
 func (s *Service) saveLinkSecretNotify(ctx context.Context, secret linkSecret, notify bool) error {
@@ -837,6 +965,78 @@ func (s *Service) saveLinkSecretNotify(ctx context.Context, secret linkSecret, n
 		s.notifyLinkChanged()
 	}
 	return nil
+}
+
+// recordSignIn is recordProbe after a complete sign-in. LastError then names the state of an encrypted account that does
+// not let the new session sync yet.
+func (s *Service) recordSignIn(ctx context.Context, target linkSecret) {
+	s.engine.sessionMu.Lock()
+	session := s.engine.session
+	s.engine.sessionMu.Unlock()
+	var state error
+	if session != nil {
+		state = session.blocked()
+	}
+	s.recordProbe(ctx, target, state)
+}
+
+// SetSignInClockForTest replaces the clock of the automatic sign-in. It exists for tests only.
+func (s *Service) SetSignInClockForTest(now func() time.Time) {
+	s.engine.opMu.Lock()
+	defer s.engine.opMu.Unlock()
+	s.engine.savedPassword.now = now
+}
+
+// savedPasswordHeld is savedPassword.held; the caller holds opMu.
+func (s *Service) savedPasswordHeld(ctx context.Context, config RemoteConfig) error {
+	secret, err := s.readLinkSecret(ctx)
+	switch {
+	case err != nil || !secret.names(config):
+		return nil // nothing is known about this password
+	case secret.Refused:
+		return savedPasswordRefused(errWrongPassword)
+	case secret.RefusedAt != 0 && !s.refusedLongAgo(secret) && !askedByUser(ctx):
+		return savedPasswordDoubted()
+	}
+	return nil
+}
+
+func (s *Service) refusedLongAgo(secret linkSecret) bool {
+	passed := s.engine.savedPassword.now().Sub(time.UnixMilli(secret.RefusedAt))
+	return passed < 0 || passed >= refusedPasswordWait // a clock that was set back does not hold anything up
+}
+
+// noteSavedPassword is savedPassword.note; the caller holds opMu.
+func (s *Service) noteSavedPassword(ctx context.Context, config RemoteConfig, accepted bool) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	secret, err := s.linkSecret(ctx)
+	if err == nil {
+		refused, at := secret.Refused, secret.RefusedAt
+		now := s.engine.savedPassword.now().UnixMilli()
+		switch {
+		case !secret.names(config):
+			return
+		case accepted:
+			secret.Refused, secret.RefusedAt = false, 0
+		case secret.RefusedAt == 0 || now < secret.RefusedAt:
+			secret.RefusedAt = now
+		case s.refusedLongAgo(secret):
+			secret.Refused = true
+		}
+		if secret.Refused == refused && secret.RefusedAt == at {
+			return
+		}
+		err = s.saveLinkSecretNotify(ctx, secret, false)
+	}
+	if err != nil {
+		s.engine.logger.Warn("answer about the saved password not recorded", "error", err)
+	}
+}
+
+// names reports whether config signs in to the same account with the same password.
+func (l linkSecret) names(config RemoteConfig) bool {
+	return l.URL == config.URL && l.Username == config.Username && l.Password == config.Password
 }
 
 // recordProbe records the outcome of a probe or round obtained with target on
@@ -945,8 +1145,14 @@ func (s *Service) Sync(ctx context.Context) (report SyncReport, returnErr error)
 	if syncErr == nil {
 		s.settleCronAdoptions(ctx, started, report)
 	}
-	// The hooks only reload local state, so they run after engine.opMu is released. What the round stored is there even
-	// when the round itself was cancelled or replaced, so the reload must not be cut short.
+	s.reloadAfterSync(ctx, report)
+	return report, syncErr
+}
+
+// reloadAfterSync runs the hooks for what a round changed locally. They only reload local state, so they run after
+// engine.opMu is released. What the round stored is there even when the round itself was cancelled or replaced, so the
+// reload must not be cut short.
+func (s *Service) reloadAfterSync(ctx context.Context, report SyncReport) {
 	reload := context.WithoutCancel(ctx)
 	s.hooksMu.Lock()
 	defer s.hooksMu.Unlock()
@@ -969,7 +1175,6 @@ func (s *Service) Sync(ctx context.Context) (report SyncReport, returnErr error)
 		}
 		_ = ipc.Emit(reload, s.events, ipc.TopicSyncStatus, ipc.SyncStatusEvent{OwnerID: ipc.OwnerID(reload), Applied: true})
 	}
-	return report, syncErr
 }
 
 // syncRound runs the engine round under engine.opMu with the link read after
@@ -1025,8 +1230,23 @@ type Status struct {
 	Warnings      []string  `json:"warnings,omitempty"`
 	Paused        bool      `json:"paused"`
 	VaultLocked   bool      `json:"vaultLocked"`
+	// SignInAgain is set when the server refused the saved password: nothing signs in until the user does.
+	SignInAgain bool `json:"signInAgain,omitempty"`
 	// Ignored counts the account's objects this device skips because their sync switch is off here, by switch.
 	Ignored map[string]int `json:"ignored,omitempty"`
+	// Encryption is set for an account this device knows as end-to-end encrypted.
+	Encryption E2EEState `json:"encryption,omitempty"`
+	// EncryptionEnding is set while a device is turning encryption off: the server refuses changes until that is finished, or
+	// cancelled on any device with E2EEDisableCancel.
+	EncryptionEnding bool `json:"encryptionEnding,omitempty"`
+	// EncryptionElsewhere are the other addresses of an account whose keys this device holds but does not use for the linked
+	// one, which has the same account id. E2EERejoin tries the keys; E2EEForgetEverywhere removes them.
+	EncryptionElsewhere []E2EEAddress `json:"encryptionElsewhere,omitempty"`
+	// EncryptionServer describes the server while Encryption is E2EEStateRestored, once a round of this process saw it.
+	EncryptionServer *E2EEServerState `json:"encryptionServer,omitempty"`
+	// EncryptionMembers changes with the verified list of member devices: when one joins or is removed, or the account key
+	// is replaced. It is empty before this process has verified the list, and it says nothing else.
+	EncryptionMembers string `json:"encryptionMembers,omitempty"`
 }
 
 func (s *Service) Status(ctx context.Context) (Status, error) {
@@ -1076,6 +1296,22 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 			status.Head = cursor.Head
 			status.Seq = cursor.Seq
 			status.Ignored = cursor.Ignored
+		}
+	}
+	status.SignInAgain = link.refused && !status.LoggedIn
+	if link.IsConfigured() {
+		status.Encryption = s.engine.encryptionState(ctx, link, session)
+		if records, err := s.engine.loadE2EERecords(ctx); err == nil && status.UserID != "" {
+			status.EncryptionElsewhere = records.keptElsewhere(e2eeLink(RemoteConfig{URL: link.URL, Username: link.Username}), status.UserID)
+		}
+		if session != nil {
+			if a, ok := session.accountProtocol.(*encryptedAccount); ok {
+				if status.Encryption == E2EEStateRestored {
+					status.EncryptionServer = a.restoredState()
+				}
+				status.EncryptionMembers = a.knownMembers()
+				status.EncryptionEnding = status.LoggedIn && (status.Encryption == "" || status.Encryption == E2EEStateActive) && a.changesEnd()
+			}
 		}
 	}
 	return status, nil

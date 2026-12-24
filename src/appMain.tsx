@@ -3,6 +3,7 @@ import React, { lazy } from "react";
 import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./app/App";
+import { WebRoot } from "./app/WebRoot";
 import { registerPreviewIntegrations } from "./features/browser/registerPreviewIntegrations";
 import "./styles.css";
 import { listenEvent, EVENTS, EventVersionGate, type AINotificationEvent, type AppErrorEvent, type ConnectProgressEvent, type HelperProgressEvent, type SessionStatusEvent, type TerminalExitEvent } from "./ipc/events";
@@ -19,6 +20,7 @@ import { onRemoteChange } from "./app/layout";
 import { applyBackendPlatform, setLocalWindowsBuild } from "./app/platform";
 import { isMobileShell } from "./app/shell";
 import { installFoldPosture } from "./app/foldPosture";
+import { resetScreenProtect } from "./app/screenProtect";
 import { installDisabledReasonTap } from "./app/disabledReason";
 import { installLongPressContextMenu } from "./app/longPress";
 import { installAndroidBack, isAndroidUserAgent } from "./app/androidBack";
@@ -42,6 +44,7 @@ const queryClient = new QueryClient({
 });
 
 bindTransferQueryClient(queryClient);
+resetScreenProtect();
 
 const eventVersions = new EventVersionGate();
 
@@ -148,8 +151,9 @@ function wireDesktopShell(): void {
   installDisabledReasonTap();
 }
 
-async function bootstrapApp(): Promise<void> {
-  if (DESKTOP) void startPage();
+// startWorkspace connects the page to the backend's workspace. In the browser it runs only after the account state is
+// known, because the server closes the workspace to an end-to-end encrypted account.
+async function startWorkspace(): Promise<void> {
   wireDesktopShell();
   registerPreviewIntegrations();
   void wireMobileInsets();
@@ -163,9 +167,14 @@ async function bootstrapApp(): Promise<void> {
     if (os === "windows") setLocalWindowsBuild(await systemApi.windowsBuild());
   } catch {
   }
+}
+
+async function bootstrapApp(): Promise<void> {
+  if (DESKTOP) void startPage();
+  if (!WEB) await startWorkspace();
   mount(
     <QueryClientProvider client={queryClient}>
-      <App />
+      {WEB ? <WebRoot startWorkspace={startWorkspace} workspace={<App />} /> : <App />}
     </QueryClientProvider>,
   );
 }

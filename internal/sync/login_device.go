@@ -42,6 +42,7 @@ func (e *Engine) newLoginClient(ctx context.Context, config RemoteConfig) (*remo
 	if err != nil {
 		return nil, err
 	}
+	client.e2ee = e.native
 	client.setDeviceToken(e.loadDeviceToken(ctx, config))
 	return client, nil
 }

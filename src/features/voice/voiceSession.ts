@@ -15,7 +15,7 @@ import {
 } from "./audioCapture";
 import { browserSpeechAvailable, BrowserSpeechError, createBrowserRecognizer, type BrowserRecognizer } from "./browserSpeech";
 import { playVoiceChime, type VoiceChime } from "./voiceSounds";
-import { isRemoteProvider, voiceApi, type VoiceApi, type VoiceSettings, type VoiceStyle, type VoiceTarget } from "./voiceApi";
+import { isRemoteProvider, voiceApi, voiceProfileNotChosen, type VoiceApi, type VoiceSettings, type VoiceStyle, type VoiceTarget } from "./voiceApi";
 
 export type VoicePhase = "idle" | "starting" | "recording" | "transcribing" | "cleaning" | "done" | "error";
 
@@ -26,6 +26,7 @@ export type VoiceErrorKind =
   | "no-device"
   | "busy"
   | "not-configured"
+  | "not-chosen"
   | "network"
   | "speech-service"
   | "empty"
@@ -172,6 +173,8 @@ export interface VoiceDeps {
   browserSpeechAvailable: () => boolean;
   /** Language for the browser engine when the settings name none. */
   defaultLanguage: () => string;
+  /** Profiles arrived by sync, but none is in use on this device, so the settings fall back to the built-in engine. */
+  profileNotChosen?: (target: VoiceTarget) => Promise<boolean>;
   setTimeout: (callback: () => void, ms: number) => unknown;
   clearTimeout: (handle: unknown) => void;
   /** Milliseconds clock for the recording-length countdown; Date.now when absent. */
@@ -187,6 +190,7 @@ export const defaultVoiceDeps: VoiceDeps = {
   microphoneAvailable,
   browserSpeechAvailable,
   defaultLanguage: () => (typeof navigator !== "undefined" ? navigator.language : "zh-CN"),
+  profileNotChosen: voiceProfileNotChosen,
   setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms),
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
   now: () => Date.now(),
@@ -416,7 +420,19 @@ export class VoiceController {
     }
     const style = this.styleOverride ?? styleFor(this.target, settings);
     if (!isRemoteProvider(settings.provider)) {
+      // Falling back in silence would send the speech to another service than the one the user set up.
+      let refused: VoiceError | null = null;
+      try {
+        if (await this.deps.profileNotChosen?.(this.target)) refused = { kind: "not-chosen" };
+      } catch (cause) {
+        refused = voiceRemoteError(cause);
+      }
+      if (generation !== this.generation) return;
       this.dispatch({ type: "start", engine: "browser", style });
+      if (refused) {
+        this.fail(generation, refused);
+        return;
+      }
       if (!this.deps.browserSpeechAvailable()) {
         this.fail(generation, { kind: "not-configured" });
         return;

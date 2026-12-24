@@ -32,6 +32,7 @@ type watchService struct {
 	sink     *agent.WatchConsumer
 	waker    *eventWaker
 	logger   *slog.Logger
+	gate     ownerGate
 
 	dispatchInterval time.Duration
 	pollInterval     time.Duration
@@ -76,6 +77,9 @@ func (s *watchService) ownerCtx(owner string) context.Context {
 // (restart recovery): live targets re-attach from their watches' evaluated
 // positions and pending outbox events resume delivery.
 func (s *watchService) executorFor(ctx context.Context, owner string) (*watches.Executor, error) {
+	if err := s.gate.refuse(ctx, owner); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -97,6 +101,10 @@ func (s *watchService) executorFor(ctx context.Context, owner string) (*watches.
 	}
 	s.executors[owner] = executor
 	s.mu.Unlock()
+	// Registered first and asked again after: a stopOwner in between found nothing to stop.
+	if err := s.gate.refuse(ctx, owner); err != nil {
+		return nil, errors.Join(err, s.stopExecutor(ctx, owner))
+	}
 	go s.reconcileOwner(owner)
 	return executor, nil
 }
@@ -321,6 +329,24 @@ func (s *watchService) Shutdown(ctx context.Context) error {
 	}
 	s.waker.Close()
 	return errors.Join(errs...)
+}
+
+// stopOwner stops the owner's executor and the runs its events started. The watches stay armed in the store.
+func (s *watchService) stopOwner(ctx context.Context, owner string) error {
+	err := s.stopExecutor(ctx, owner)
+	s.waker.stopOwner(ctx, owner)
+	return err
+}
+
+func (s *watchService) stopExecutor(ctx context.Context, owner string) error {
+	s.mu.Lock()
+	executor := s.executors[owner]
+	delete(s.executors, owner)
+	s.mu.Unlock()
+	if executor == nil {
+		return nil
+	}
+	return executor.Stop(ctx)
 }
 
 // Start satisfies the production component contract; executors start lazily

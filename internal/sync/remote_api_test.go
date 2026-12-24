@@ -55,6 +55,7 @@ func newRemoteAPIFixture(t *testing.T) *remoteAPIFixture {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /auth/login", fixture.serveLogin)
 	mux.HandleFunc("POST /auth/totp/login", fixture.serveTOTPLogin)
+	mux.Handle("POST /auth/logout", fixture.session(fixture.csrf(http.HandlerFunc(fixture.serveLogout))))
 	mux.Handle("GET /auth/me", fixture.session(http.HandlerFunc(fixture.serveMe)))
 	mux.Handle("GET /auth/dek", fixture.session(http.HandlerFunc(fixture.serveDEK)))
 	mux.Handle("POST /auth/password", fixture.session(fixture.csrf(http.HandlerFunc(fixture.servePassword))))
@@ -272,6 +273,14 @@ func (f *remoteAPIFixture) csrf(next http.Handler) http.Handler {
 func (f *remoteAPIFixture) identity(r *http.Request) *account.Identity {
 	identity, _ := r.Context().Value(remoteIdentityKey{}).(*account.Identity)
 	return identity
+}
+
+func (f *remoteAPIFixture) serveLogout(w http.ResponseWriter, r *http.Request) {
+	if err := f.accounts.RevokeSession(r.Context(), f.identity(r).SessionID); err != nil {
+		writeSyncError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeSyncJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (f *remoteAPIFixture) serveMe(w http.ResponseWriter, r *http.Request) {

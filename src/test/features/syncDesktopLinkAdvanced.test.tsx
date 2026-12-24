@@ -59,7 +59,7 @@ async function mountForm(link: Record<string, unknown>) {
   mocks.linkGet.mockResolvedValue(link);
   mocks.status.mockResolvedValue({ configured: false, loggedIn: false, seq: 0, verifiedAt: 0, lastError: "" });
   mocks.kindOptInGet.mockResolvedValue({});
-  mocks.linkSet.mockImplementation((patch: Record<string, unknown>) => Promise.resolve({ ...EMPTY_LINK, ...patch, connect: "" }));
+  mocks.linkSet.mockImplementation((patch: Record<string, unknown>) => Promise.resolve({ ...EMPTY_LINK, ...patch, connect: "connected" }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mounted = mount(createElement(QueryClientProvider, { client }, createElement(SyncCard)));
   await flushUntil(() => document.querySelector("#sync-url") !== null);
@@ -107,7 +107,7 @@ describe("Desktop login address", () => {
     setInputValue(input("sync-url"), "http://192.168.1.10:8080");
     setInputValue(input("sync-pass"), "alice-pw-123");
     await submit();
-    expect(mocks.linkSet.mock.calls[0][0]).toMatchObject({ url: "http://192.168.1.10:8080" });
+    expect(mocks.linkSet.mock.calls[0][0]).toMatchObject({ url: "http://192.168.1.10:8080", insecure: false });
   });
 });
 

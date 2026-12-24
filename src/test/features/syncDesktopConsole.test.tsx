@@ -6,6 +6,10 @@ import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { click, flush, flushUntil, mount, type MountedView } from "./reactTestUtils";
 import { formatTime } from "../../ui/format";
+import { applyLocale, type Catalog } from "../../i18n";
+import serverCatalog from "../../i18n/locales/zh-CN/server.json";
+import uiCatalog from "../../i18n/locales/zh-CN/ui.json";
+import { applyEnglish } from "../english";
 
 const mocks = vi.hoisted(() => {
   (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
@@ -228,7 +232,7 @@ describe("Desktop account sync console", () => {
     seedLoggedIn();
     mounted = withClient(createElement(SyncCard));
     await waitForConsole();
-    await flushUntil(() => mocks.roundCompleteHandlers.length === 1);
+    await flushUntil(() => mocks.roundCompleteHandlers.length === 3); // the connection card, the sync card and the encrypted account
 
     const syncButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Sync now")) as HTMLButtonElement;
     click(syncButton);
@@ -247,7 +251,7 @@ describe("Desktop account sync console", () => {
     seedLoggedIn();
     mounted = withClient(createElement(SyncCard));
     await waitForConsole();
-    await flushUntil(() => mocks.roundCompleteHandlers.length === 1);
+    await flushUntil(() => mocks.roundCompleteHandlers.length === 3); // the connection card, the sync card and the encrypted account
     const syncButton = () => [...document.querySelectorAll("button")].find((b) => /Sync now|Syncing/.test(b.textContent ?? "")) as HTMLButtonElement;
 
     click(syncButton());
@@ -264,10 +268,57 @@ describe("Desktop account sync console", () => {
     expect(mocks.toast).toHaveBeenCalledWith("error", "Sync failed: connection refused");
   });
 
+  it("shows a failure that the backend wrote in the language of the interface", async () => {
+    applyLocale("zh-CN", uiCatalog as Catalog, serverCatalog as Catalog);
+    try {
+      seedLoggedIn({ lastError: "Remote sign-in failed: Too many sign-in attempts. Try again in 30 s." });
+      mounted = withClient(createElement(SyncCard));
+      await flushUntil(() => (document.body.textContent ?? "").includes("远端登录失败: 登录尝试过于频繁，请在 30 秒"));
+    } finally {
+      applyEnglish();
+    }
+  });
+
   it("surfaces the previous sync failure from status.lastError", async () => {
     seedLoggedIn({ lastError: "connection refused" });
     mounted = withClient(createElement(SyncCard));
     await flushUntil(() => (document.body.textContent ?? "").includes("Last sync failed: connection refused"));
+  });
+
+  it("separates the sentences, also when the reason brings its own full stop", async () => {
+    seedLoggedIn({ lastError: "The server did not answer.", lastSuccessAt: "2026-01-02T03:04:00.000Z" });
+    mounted = withClient(createElement(SyncCard));
+    await waitForConsole("Last sync failed");
+    const text = document.body.textContent!;
+    expect(text).toContain("the server. Last sync: ");
+    expect(text).toContain("The server did not answer.Retrying next cycle."); // on two lines
+    expect(text).not.toContain("..");
+  });
+
+  it.each(["needs_approval", "removed", "switched_elsewhere", "disabled"])("leaves the explanation to the encrypted account while it is %s, and compares again afterwards", async (encryption) => {
+    seedLoggedIn({ encryption, lastError: "This account is encrypted. The data on this device is kept.", lastSuccessAt: "2026-01-02T03:04:00.000Z" });
+    mocks.compare.mockRejectedValue(new Error("not approved"));
+    mounted = withClient(createElement(SyncCard));
+    await flushUntil(() => document.querySelector('[data-testid="sync-stopped"]') !== null && document.querySelector(`[data-encryption="${encryption}"]`) !== null);
+    const text = () => document.body.textContent ?? "";
+    for (const part of ["Last sync failed", "Failed to read for comparison", "Retrying next cycle", "Last failure", "Sync now", "Auto sync"]) expect(text()).not.toContain(part);
+    expect(document.querySelectorAll(".nx-alert-danger")).toHaveLength(0);
+    expect(text()).toContain("Manage sync items");
+
+    const compared = mocks.compare.mock.calls.length;
+    seedLoggedIn({ encryption: "active" });
+    mocks.compare.mockResolvedValue({ rows: [], remote: 0, userId: "u-1", compareToken: "t" });
+    fireRoundComplete();
+    await waitForConsole();
+    expect(mocks.compare.mock.calls.length).toBeGreaterThan(compared);
+    expect(text()).not.toContain("Failed to read for comparison");
+  });
+
+  it("does not repeat the state of the encrypted account in the sign-in form", async () => {
+    seedLoggedIn({ loggedIn: false, encryption: "needs_approval", lastError: "This account is encrypted." });
+    mounted = withClient(createElement(SyncCard));
+    await flushUntil(() => document.querySelector('[data-encryption="needs_approval"]') !== null);
+    expect(document.body.textContent).not.toContain("Last failure");
   });
 
   it("refreshes the real lastSuccessAt after an automatic round completes", async () => {
@@ -278,7 +329,7 @@ describe("Desktop account sync console", () => {
     seedLoggedIn({ lastSuccessAt: initial });
     mounted = withClient(createElement(SyncCard));
     await waitForConsole(initialText);
-    await flushUntil(() => mocks.roundCompleteHandlers.length === 1);
+    await flushUntil(() => mocks.roundCompleteHandlers.length === 3); // the connection card, the sync card and the encrypted account
     const statusCalls = mocks.status.mock.calls.length;
 
     seedLoggedIn({ lastSuccessAt: completed });
@@ -298,7 +349,7 @@ describe("Desktop account sync console", () => {
     seedLoggedIn({ lastSuccessAt: initial });
     mounted = withClient(createElement(SyncCard));
     await waitForConsole(initialText);
-    await flushUntil(() => mocks.roundCompleteHandlers.length === 1);
+    await flushUntil(() => mocks.roundCompleteHandlers.length === 3); // the connection card, the sync card and the encrypted account
 
     const syncButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Sync now")) as HTMLButtonElement;
     click(syncButton);
@@ -334,14 +385,14 @@ describe("Desktop sync comparison while the card is not on screen", () => {
   it("compares only while visible and once after rounds that finished unseen, but follows every round", async () => {
     seedLoggedIn();
     mounted = mount(card(false));
-    await flushUntil(() => mocks.roundCompleteHandlers.length > 0);
+    await flushUntil(() => mocks.roundCompleteHandlers.length === 3);
     await flush();
     const statusReads = mocks.status.mock.calls.length;
     fireRoundComplete();
     fireRoundComplete();
     await flush();
     expect(mocks.compare).not.toHaveBeenCalled();
-    expect(mocks.status.mock.calls.length).toBe(statusReads + 2);
+    expect(mocks.status.mock.calls.length).toBe(statusReads + 6); // two rounds, read by all three cards
 
     act(() => mounted!.root.render(card(true)));
     await flush();

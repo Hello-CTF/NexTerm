@@ -195,6 +195,16 @@ func (l *mfaLockout) begin(userID string) bool {
 	return true
 }
 
+// wait returns how long the user stays locked, or 0.
+func (l *mfaLockout) wait(userID string) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if e := l.entries[userID]; e != nil && !e.lockedUntil.IsZero() {
+		return max(0, e.lockedUntil.Sub(l.now()))
+	}
+	return 0
+}
+
 // release ends a reservation without counting it (verification error).
 func (l *mfaLockout) release(userID string) {
 	l.mu.Lock()
@@ -312,8 +322,22 @@ func isForbiddenError(err error) bool {
 	return errors.As(err, &appErr) && appErr.Code == ipc.CodeForbidden
 }
 
-func writeMFALocked(w http.ResponseWriter) {
-	writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, mfaLockedMessage))
+func (s *Server) writeMFALocked(w http.ResponseWriter, userID string) {
+	seconds, text := waitSeconds(s.mfaLock.wait(userID)), mfaLockedMessage
+	if seconds > 0 {
+		text = msg.Sprintf("Too many second-factor verification failures. The account is temporarily locked; try again in %d min.", (seconds+59)/60)
+	}
+	writeThrottled(w, seconds, text)
+}
+
+func codeThrottledText(seconds int) string {
+	switch {
+	case seconds <= 0:
+		return msg.T("Too many verification attempts. Try again later.")
+	case seconds > 120:
+		return msg.Sprintf("Too many verification attempts. Try again in %d min.", (seconds+59)/60)
+	}
+	return msg.Sprintf("Too many verification attempts. Try again in %d s.", seconds)
 }
 
 type accountMFABeginView struct {
@@ -343,15 +367,23 @@ func (s *Server) serveAccountTOTPLogin(w http.ResponseWriter, r *http.Request) {
 		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Your sign-in has expired. Sign in again.")))
 		return
 	}
+	// Refuse before the code is checked, so the attempt cannot use up a recovery
+	// code; writeAccountSession decides again under the revocation lock.
+	if err := s.refuseE2EELogin(r, entry.userID); err != nil {
+		s.metrics.login(loginStepTOTP, loginErrorResult(err))
+		writeAccountFailure(w, err)
+		return
+	}
 	key := mfaThrottleKey(r, request.Ticket)
 	if !s.accountThrottle.mfa.Allow(key) {
 		s.metrics.login(loginStepTOTP, loginThrottled)
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many verification attempts. Try again later.")))
+		seconds := waitSeconds(s.accountThrottle.mfa.Wait(key))
+		writeThrottled(w, seconds, codeThrottledText(seconds))
 		return
 	}
 	if !s.mfaLock.begin(entry.userID) {
 		s.metrics.login(loginStepTOTP, loginLocked)
-		writeMFALocked(w)
+		s.writeMFALocked(w, entry.userID)
 		return
 	}
 	verifyCtx, recoveryUsed := account.TrackRecoveryCodeUse(r.Context())
@@ -468,7 +500,7 @@ func (s *Server) serveAccountTOTPSetup(w http.ResponseWriter, r *http.Request) {
 			return verifyErr
 		})
 		if locked {
-			writeMFALocked(w)
+			s.writeMFALocked(w, identity.UserID)
 			return
 		}
 		err = attemptErr
@@ -539,7 +571,7 @@ func (s *Server) serveAccountTOTPConfirm(w http.ResponseWriter, r *http.Request)
 		return confirmErr
 	})
 	if locked {
-		writeMFALocked(w)
+		s.writeMFALocked(w, identity.UserID)
 		return
 	}
 	if err != nil {
@@ -573,7 +605,7 @@ func (s *Server) serveAccountTOTPDisable(w http.ResponseWriter, r *http.Request)
 		return s.accounts.DisableTOTP(verifyCtx, identity.UserID, request.Code)
 	})
 	if locked {
-		writeMFALocked(w)
+		s.writeMFALocked(w, identity.UserID)
 		return
 	}
 	if err != nil {

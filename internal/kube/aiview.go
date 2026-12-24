@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -160,8 +161,9 @@ func (s *Service) aiConnect(ctx context.Context, assetID string) (Asset, *client
 func clusterAddress(asset Asset) string {
 	if asset.AuthKind != AuthKubeconfig {
 		server, err := ServerURL(asset)
-		if err != nil {
-			return asset.Host
+		// The host field is free text: what is neither a host name nor an IP address may hold a login.
+		if err != nil || strings.ContainsAny(asset.Host, "@?#:") && net.ParseIP(strings.TrimSpace(asset.Host)) == nil {
+			return msg.T("Unknown")
 		}
 		return server
 	}

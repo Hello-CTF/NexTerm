@@ -42,6 +42,7 @@ export function VoiceTestControl({
   const [testDeps] = useRefOnce(
     (): VoiceDeps => ({
       ...deps,
+      profileNotChosen: undefined, // the test records with the values of the form
       api: {
         ...api,
         settings: async () => {

@@ -112,6 +112,39 @@ func (s *Store) SettingSetManyDelete(ctx context.Context, values map[string]stri
 	return nil
 }
 
+// SettingSetManyIf stores all values in one transaction, but only while the row of guard still holds expected, where ""
+// stands for no row. It reports whether it wrote them.
+func (s *Store) SettingSetManyIf(ctx context.Context, guard, expected string, values map[string]string) (bool, error) {
+	s.settingUpdateMu.Lock()
+	defer s.settingUpdateMu.Unlock()
+	written := false
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		setting := s.q.Setting
+		row, err := s.queryOn(tx, setting.WithContext(ctx)).Where(setting.Key.Eq(guard)).First()
+		current := ""
+		if err == nil {
+			current = row.Value
+		} else if !isNoRows(err) {
+			return err
+		}
+		if current != expected {
+			return nil
+		}
+		now := ids.NowMS()
+		for key, value := range values {
+			if err := settingUpsert(ctx, tx, key, value, now); err != nil {
+				return err
+			}
+		}
+		written = true
+		return nil
+	})
+	if err != nil {
+		return false, dbError(err)
+	}
+	return written, nil
+}
+
 // SettingInsertAt stores the value dated updatedAt only where the key has no row yet; an existing row is left as it is.
 // It reports whether the row was inserted.
 func (s *Store) SettingInsertAt(ctx context.Context, key, value string, updatedAt int64) (bool, error) {

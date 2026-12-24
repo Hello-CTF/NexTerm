@@ -2,7 +2,6 @@ package production
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -19,6 +18,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/ssh"
 	gossh "golang.org/x/crypto/ssh"
@@ -31,6 +31,7 @@ type productionHostKeyStore struct {
 	accountDir   string
 	accountFiles map[string]*ssh.FileHostKeyStore
 	shared       bool
+	gate         ownerGate
 	mu           sync.Mutex
 }
 
@@ -53,7 +54,8 @@ func newProductionHostKeyStore(ctx context.Context, path string, database *store
 	}
 	store := &productionHostKeyStore{database: database, files: files, path: path, shared: shared}
 	if !shared {
-		store.accountDir = filepath.Join(filepath.Dir(path), "known_hosts")
+		store.gate = newOwnerGate(database)
+		store.accountDir = filepath.Join(filepath.Dir(path), platform.HostKeyDir)
 		store.accountFiles = make(map[string]*ssh.FileHostKeyStore)
 		if err := store.ensureAccountDir(); err != nil {
 			return nil, err
@@ -101,6 +103,10 @@ func productionKnownHostAccept(ctx context.Context, database *store.Store, hostK
 	// SSH acceptance always carries the presented public key; an empty or mismatched key is refused.
 	if err := knownHostPresentedKeyMatches(keyType, fingerprint, key); err != nil {
 		return err
+	}
+	if hostKeys != nil {
+		// The file as well, or the replaced key would stay in it.
+		return hostKeys.PutHostKey(ctx, ssh.HostKey{Host: host, Port: int(port), KeyType: keyType, Fingerprint: fingerprint, Key: key}, true)
 	}
 	_, err := database.KnownHostAcceptWithKey(ctx, host, port, keyType, fingerprint, key)
 	return err
@@ -151,8 +157,7 @@ func (s *productionHostKeyStore) fileFor(ctx context.Context) (*ssh.FileHostKeyS
 	if err := s.ensureAccountDir(); err != nil {
 		return nil, "", err
 	}
-	digest := sha256.Sum256([]byte(ownerID))
-	path := filepath.Join(s.accountDir, fmt.Sprintf("u-%x.json", digest))
+	path := filepath.Join(s.accountDir, platform.HostKeyFile(ownerID))
 	files := s.accountFiles[ownerID]
 	if files == nil {
 		files, err = ssh.NewFileHostKeyStore(path)
@@ -234,7 +239,12 @@ func (s *productionHostKeyStore) ApprovedHostKeys(ctx context.Context, host stri
 func (s *productionHostKeyStore) PutHostKey(ctx context.Context, key ssh.HostKey, replace bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.requestOwner(ctx); err != nil {
+	owner, err := s.requestOwner(ctx)
+	if err != nil {
+		return err
+	}
+	// A connection that was being made while the account was encrypted must not bring back what is deleted there.
+	if err := s.gate.refuse(ctx, owner); err != nil {
 		return err
 	}
 	files, _, err := s.fileFor(ctx)
@@ -288,8 +298,7 @@ func (s *productionHostKeyStore) reconcileMirrors(ctx context.Context) error {
 	// the owner ID hash, so any u-*.json outside the expected set belongs to a row-less owner: remove it.
 	expected := make(map[string]struct{}, len(owners))
 	for ownerID := range owners {
-		digest := sha256.Sum256([]byte(ownerID))
-		expected[fmt.Sprintf("u-%x.json", digest)] = struct{}{}
+		expected[platform.HostKeyFile(ownerID)] = struct{}{}
 	}
 	entries, err := os.ReadDir(s.accountDir)
 	if err != nil {
@@ -297,7 +306,9 @@ func (s *productionHostKeyStore) reconcileMirrors(ctx context.Context) error {
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !strings.HasPrefix(name, "u-") || !strings.HasSuffix(name, ".json") {
+		// An interrupted write leaves its temporary file, see atomicfile.
+		leftover := strings.HasPrefix(name, ".u-") && strings.Contains(name, ".json-")
+		if entry.IsDir() || !leftover && (!strings.HasPrefix(name, "u-") || !strings.HasSuffix(name, ".json")) {
 			continue
 		}
 		if _, ok := expected[name]; ok {

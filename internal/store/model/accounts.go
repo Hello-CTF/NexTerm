@@ -47,11 +47,18 @@ type UserDevice struct {
 func (UserDevice) TableName() string { return "user_device" }
 
 type UserSession struct {
-	ID         string      `gorm:"column:id;primaryKey" json:"id"`
-	UserID     string      `gorm:"size:191;column:user_id;not null;index:idx_user_session_user" json:"userId"`
-	DeviceID   *string     `gorm:"size:191;column:device_id;index:idx_user_session_device" json:"deviceId"`
-	ClientName string      `gorm:"column:client_name;not null;default:''" json:"clientName"`
-	Origin     string      `gorm:"column:origin;not null;default:''" json:"origin"`
+	ID         string  `gorm:"column:id;primaryKey" json:"id"`
+	UserID     string  `gorm:"size:191;column:user_id;not null;index:idx_user_session_user" json:"userId"`
+	DeviceID   *string `gorm:"size:191;column:device_id;index:idx_user_session_device" json:"deviceId"`
+	ClientName string  `gorm:"column:client_name;not null;default:''" json:"clientName"`
+	Origin     string  `gorm:"column:origin;not null;default:''" json:"origin"`
+	// NativeApp records that the client declared itself a native app when it signed in; see account.SessionMetadata.
+	NativeApp bool `gorm:"column:native_app;not null;default:false" json:"nativeApp"`
+	// Platform is the operating system a native app named when it signed in, or empty; see account.SessionPlatform.
+	Platform string `gorm:"size:191;column:platform;not null;default:''" json:"platform"`
+	// E2EEMember is the key log member this session belongs to, or empty. It only decides which sessions end when a
+	// member is removed; it is no proof and must not decide about keys or data.
+	E2EEMember string      `gorm:"size:191;column:e2ee_member;not null;default:''" json:"e2eeMember"`
 	TokenHash  string      `gorm:"column:token_hash;not null;size:191;uniqueIndex:idx_user_session_token_hash" json:"tokenHash"`
 	CreatedAt  int64       `gorm:"column:created_at;not null" json:"createdAt"`
 	TouchedAt  int64       `gorm:"column:touched_at;not null" json:"touchedAt"`
@@ -113,9 +120,12 @@ type UserSyncObject struct {
 func (UserSyncObject) TableName() string { return "user_sync_object" }
 
 type UserSyncHead struct {
-	UserID   string  `gorm:"size:191;column:user_id;primaryKey" json:"userId"`
-	HeadHash string  `gorm:"column:head_hash;not null" json:"headHash"`
-	User     AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
+	UserID   string `gorm:"size:191;column:user_id;primaryKey" json:"userId"`
+	HeadHash string `gorm:"column:head_hash;not null" json:"headHash"`
+	// Sealed closes the ordinary sync objects of an end-to-end encrypted account. It lives on this row because
+	// every push locks it, so the flag is read under that lock; an upsert of the head must never reset it.
+	Sealed bool    `gorm:"column:sealed;not null;default:0" json:"sealed"`
+	User   AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
 }
 
 func (UserSyncHead) TableName() string { return "user_sync_head" }
