@@ -67,6 +67,7 @@ export function ReplaceKeyDialog({ account, onReplaced, onClose }: { account: st
     <E2eeDialog
       title={t("Replace the account key")}
       step={done ? "done" : keyId ? "confirm" : "key"}
+      settled={done || change.unsure}
       onClose={change.busy ? null : onClose}
       footer={done ? (
         <button type="button" className="nx-btn nx-btn-primary" onClick={onClose}>{t("Done")}</button>
@@ -217,6 +218,7 @@ export function RemoveDeviceDialog({ account, memberId, members: seen, onRemoved
     <E2eeDialog
       title={t("Remove a device")}
       step={step}
+      settled={done || change.unsure}
       onClose={change.busy ? null : onClose}
       footer={done ? (
         <>

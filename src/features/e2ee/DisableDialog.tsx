@@ -283,7 +283,7 @@ export function DisableDialog({ account, begin, onReplaceKey, onDecide, onClose 
   };
 
   return (
-    <E2eeDialog title={t("Turn off end-to-end encryption")} step={step} onClose={running || stopping || (busy && step !== "check") ? null : onClose} footer={footer()}>
+    <E2eeDialog title={t("Turn off end-to-end encryption")} step={step} settled={["unknown", "damaged", "off", "stopped", "done"].includes(step)} onClose={running || stopping || (busy && step !== "check") ? null : onClose} footer={footer()}>
       {!(problem && (step === "unknown" || step === "damaged")) && <ProblemNotice problem={step === "stopped" && problem?.reason === "cancelled" ? null : problem} error={error} />}
       {(problem || error || step === "off") && !busy && !stopping && !(step === "stopped" && ended?.cancelled) && !["run", "unknown", "damaged"].includes(step) && <OutcomeLine outcome={outcome} />}
       {/* The two steps explain themselves, but not that asking again needs another sign-in. */}
