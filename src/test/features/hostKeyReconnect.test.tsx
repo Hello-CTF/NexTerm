@@ -302,7 +302,7 @@ describe("Host key confirmation for TerminalPane menu reconnect (reconnectSessio
     await flush();
 
     await clickTerminalMenuItem("Reconnect");
-    await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
 
     const question = String(mocks.ask.mock.calls[0]?.[0] ?? "");
     expect(question).toContain("The key of host 10.0.0.8:22 has changed");
@@ -329,7 +329,7 @@ describe("Host key confirmation for TerminalPane menu reconnect (reconnectSessio
     await flush();
 
     await clickTerminalMenuItem("Reconnect");
-    await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.knownHostAccept).not.toHaveBeenCalled();
   });
@@ -377,7 +377,7 @@ describe("Host key confirmation for TerminalPane menu reconnect (reconnectSessio
     await flush();
 
     await clickTerminalMenuItem("Reconnect");
-    await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
 
     const question = String(mocks.ask.mock.calls[0]?.[0] ?? "");
     expect(question).toContain("The key of host jump.example:22 has changed");
@@ -398,7 +398,7 @@ describe("Host key confirmation for TerminalPane menu reconnect (reconnectSessio
     await flush();
 
     await clickTerminalMenuItem("Reconnect");
-    await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
     expect(mocks.ask).not.toHaveBeenCalled();
   });
 
@@ -417,7 +417,7 @@ describe("Host key confirmation for TerminalPane menu reconnect (reconnectSessio
     await flush();
 
     await clickTerminalMenuItem("Reconnect");
-    await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
     await waitForRendered(() => expect(toastTexts()).toContain("The original connection is no longer valid"));
     expect(toastTexts()).not.toContain("refresh and try again");
     expect(

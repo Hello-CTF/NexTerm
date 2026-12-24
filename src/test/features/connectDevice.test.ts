@@ -201,7 +201,7 @@ describe("connectDevice workspace deduplication", () => {
 
     const outcome = (await connectDevice(DEVICE)) as ConnectOutcome;
     expect(outcome).toEqual({ ok: true });
-    expect(mocks.sessionReconnect).toHaveBeenCalledWith("s-dev-1");
+    expect(mocks.sessionReconnect).toHaveBeenCalledWith("s-dev-1", false);
     expect(mocks.sessionConnectDevice).not.toHaveBeenCalled();
     expect(useUi.getState().activeWorkspaceId).toBe("ws-dev");
   });

@@ -46,7 +46,7 @@ func (s *Service) TestAsset(ctx context.Context, assetID string, timeout time.Du
 		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	connection, err := s.open(ctx, ConnectArgs{AssetID: assetID})
+	connection, _, err := s.open(ctx, ConnectArgs{AssetID: assetID})
 	if err != nil {
 		return err
 	}

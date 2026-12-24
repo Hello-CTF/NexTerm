@@ -24,6 +24,7 @@ const ERROR_CODE_TEXT: Record<string, string> = {
   metadata_conflict: t("The name was changed by another operation. Refresh and try again"),
   mfa_enrollment_required: t("Two-factor authentication must be set up first. Finish setting it up in account settings, then continue."),
   cancelled: t("Operation canceled"),
+  connection_unconfirmed: t("Connect to this target once by hand; after that NexTerm may connect to it on its own"),
   needs_confirm: t("This action needs confirmation before it can continue"),
   ssh: t("The SSH connection or operation failed. Check the host address, account, and network and try again."),
   sftp: t("File transfer failed. Check the connection and path permissions, then try again."),
@@ -249,4 +250,10 @@ export function describeErrorDetail(e: unknown): string | null {
   raw = raw.trim();
   if (!raw || raw === describeErrorText(e)) return null;
   return raw;
+}
+
+// isConnectionUnconfirmed reports the refusal of work nobody asked for on a target the user has not connected to here
+// with its present settings.
+export function isConnectionUnconfirmed(e: unknown): boolean {
+  return (e as { code?: unknown } | null)?.code === "connection_unconfirmed";
 }

@@ -1455,7 +1455,7 @@ describe("terminal dead-tab context menu reconnect", () => {
 
     await clickMenuItem("Reconnect");
 
-    await waitFor(() => expect(mocks.connect).toHaveBeenCalledWith("asset-1"));
+    await waitFor(() => expect(mocks.connect).toHaveBeenCalledWith("asset-1", false));
     await waitFor(() => expect(storeTab()?.sessionId).toBe("s2"));
     succeedAttach();
     await flush();
@@ -1489,7 +1489,7 @@ describe("terminal dead-tab context menu reconnect", () => {
     expect(menuLabels().some((t) => t.includes("Reconnect"))).toBe(true);
     await clickMenuItem("Reconnect");
 
-    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
+    await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1", false));
     await waitFor(() => expect(harness.props?.resumeTabId).toBe("kernel-1"));
     expect(storeTab()?.tabId).toBe("kernel-1");
     expect(useUi.getState().sessions.find((s) => s.id === "s1")?.status).toBe("connected");
@@ -1606,7 +1606,7 @@ describe("terminal dead-tab context menu reconnect", () => {
 
     await clickMenuItem("Reconnect");
 
-    await waitFor(() => expect(mocks.connect).toHaveBeenCalledWith("asset-1"));
+    await waitFor(() => expect(mocks.connect).toHaveBeenCalledWith("asset-1", false));
     expect(mocks.reconnect).not.toHaveBeenCalled();
     await waitFor(() => expect(storeTab()?.sessionId).toBe("s2"));
     expect(storeTab()?.dead).not.toBe(true);

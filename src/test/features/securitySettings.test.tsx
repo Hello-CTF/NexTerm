@@ -1069,7 +1069,7 @@ describe("connectAsset host-key confirmation", () => {
       "ZmFrZS1zZWN1cml0eS1rZXk=",
     );
     expect(mocks.sessionConnect).toHaveBeenCalledTimes(2);
-    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("asset-1");
+    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("asset-1", false);
     expect(useUi.getState().sessions.some((s) => s.id === "s1")).toBe(true);
   });
 
@@ -1120,7 +1120,7 @@ describe("connectAsset host-key confirmation", () => {
       "SHA256:newfp",
       "ZmFrZS1zZWN1cml0eS1rZXk=",
     );
-    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("asset-1");
+    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("asset-1", false);
   });
 
   it("does not record trust or reconnect when confirmation is declined", async () => {

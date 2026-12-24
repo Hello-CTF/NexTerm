@@ -31,6 +31,7 @@ func newProductionRemoteDesktopService(database *store.Store, decryptor db.Crede
 	jump := newSessionAssetDialer(database, sessions, true)
 	return remotedesktop.NewService(
 		remotedesktop.NewStoreResolver(database, decryptor),
+		remotedesktop.WithConnectionGate(store.NewConnectionGate(database)),
 		remotedesktop.WithCertificateStore(gatedCertificates{remotedesktop.NewStoreCertificates(database), gate}),
 		remotedesktop.WithAuditor(remotedesktop.NewStoreAuditor(database)),
 		remotedesktop.WithEgress(egress),

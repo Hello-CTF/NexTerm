@@ -51,6 +51,21 @@ type Asset struct {
 	Tags string
 	// Version changes whenever the asset or its credential changes; cached clients are rebuilt then.
 	Version string
+	// OwnerID and Target identify the cluster for the connection records; Target is its fingerprint.
+	OwnerID string
+	Target  string
+}
+
+// ConnectionGate decides whether a cluster may be reached; see store.ConnectionGate.
+type ConnectionGate interface {
+	Choose(ownerID, assetID, fingerprint string)
+	Require(ctx context.Context, ownerID, assetID, name, fingerprint string) error
+	Confirm(ctx context.Context, ownerID, assetID, fingerprint string)
+}
+
+// GatedResolver is a resolver whose clusters need a person to connect once before anything is sent to them.
+type GatedResolver interface {
+	ConnectionGate() ConnectionGate
 }
 
 // AssetResolver reads a cluster asset for the requesting owner.

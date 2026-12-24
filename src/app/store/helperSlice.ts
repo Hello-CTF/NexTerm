@@ -230,6 +230,7 @@ export function createHelperSlice(set: UiSet, get: UiGet) {
         await assetApi.update({
           id: operation.assetId,
           options: { ...(asset.options ?? {}), terminalMode: "regular" },
+          openedRevision: asset.revision,
         });
       }
       set((current) => ({

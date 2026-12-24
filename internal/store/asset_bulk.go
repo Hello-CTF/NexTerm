@@ -6,6 +6,8 @@ import (
 	"errors"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
+
+	"gorm.io/gorm"
 )
 
 const AssetBulkEditMaxTargets = 64
@@ -77,7 +79,13 @@ func (s *Store) AssetBulkEdit(ctx context.Context, targets []AssetBulkEditTarget
 
 	results := make([]AssetBulkEditResult, len(targets))
 	for index, target := range targets {
-		results[index] = s.assetBulkEditTarget(ctx, target, patch)
+		// A failing target must not end a transaction around the batch.
+		if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			results[index] = s.onTx(tx).assetBulkEditTarget(ctx, target, patch)
+			return results[index].Err
+		}); err != nil && results[index].Err == nil {
+			results[index] = AssetBulkEditResult{AssetID: target.AssetID, Err: dbError(err)}
+		}
 	}
 	return results, nil
 }

@@ -172,7 +172,7 @@ func (r *forwardRuntime) ConnectDeviceForRecovery(ctx context.Context, assetID s
 			if err != nil {
 				return "", err
 			}
-			asset, err := productionSessionAsset(row, false, row.OwnerID)
+			asset, err := connectableSessionAsset(connectCtx, r.store, row, false, connectUnattended, row.OwnerID)
 			if err != nil {
 				return "", err
 			}

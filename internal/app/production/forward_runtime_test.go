@@ -296,6 +296,7 @@ func TestForwardRuntimeRecoverStartupDefaultOffAndProductionSkip(t *testing.T) {
 
 func TestForwardRuntimeRecoverStartupConnectsDeviceAndStartsRules(t *testing.T) {
 	fixture := newForwardRuntimeFixture(t, startEchoListener(t))
+	confirmTestConnection(t, fixture.db, fixture.asset.ID)
 	rule := fixture.saveAutoStartRule(t, fixture.asset.ID, true)
 	device := fixture.runtime.ConnectDeviceForRecovery(fixture.ctx, fixture.asset.ID)
 
@@ -454,6 +455,7 @@ func TestForwardRuntimeConnectDeviceForRecoveryUsesFullAssetConfig(t *testing.T)
 				t.Fatal(err)
 			}
 			rule := fixture.saveAutoStartRule(t, asset.ID, true)
+			confirmTestConnection(t, fixture.db, asset.ID)
 			device := fixture.runtime.ConnectDeviceForRecovery(fixture.ctx, asset.ID)
 
 			outcomes := fixture.runtime.RecoverStartup(fixture.ctx, []forward.RecoveryDevice{device})

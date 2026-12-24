@@ -57,7 +57,7 @@ describe("foreground reconnect of dropped sessions", () => {
   it.each([["failed"], ["disconnected"]] as const)("reconnects a %s ssh session", async (status) => {
     setup(status);
     expect(await reconnectDroppedWorkspaces()).toBe(true);
-    expect(mocks.reconnect).toHaveBeenCalledWith("w1");
+    expect(mocks.reconnect).toHaveBeenCalledWith("w1", { automatic: true });
   });
 
   it("reconnects a device session", async () => {
@@ -115,7 +115,7 @@ describe("foreground reconnect of dropped sessions", () => {
     setup("disconnected");
     mocks.confirm.mockResolvedValue(false);
     expect(await reconnectDroppedWorkspaces()).toBe(true);
-    expect(mocks.reconnect).toHaveBeenCalledWith("w1");
+    expect(mocks.reconnect).toHaveBeenCalledWith("w1", { automatic: true });
     expect(mocks.confirm).not.toHaveBeenCalled();
   });
 });

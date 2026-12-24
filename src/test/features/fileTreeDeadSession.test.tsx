@@ -325,7 +325,7 @@ describe("FileTree deleted session", () => {
     }
     expect(barMenuItem("Collapse all directories")?.disabled).toBe(false);
     await waitForRendered(() => expect(mocks.connect).toHaveBeenCalledTimes(1));
-    expect(mocks.connect).toHaveBeenCalledWith("asset-1");
+    expect(mocks.connect).toHaveBeenCalledWith("asset-1", false);
     await flush();
     expect(mocks.connect).toHaveBeenCalledTimes(1);
   });
@@ -338,7 +338,7 @@ describe("FileTree deleted session", () => {
     mounted = mountTree();
 
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("a.txt"));
-    expect(mocks.connect).toHaveBeenCalledWith("asset-1");
+    expect(mocks.connect).toHaveBeenCalledWith("asset-1", false);
     expect(mocks.connect).toHaveBeenCalledTimes(1);
     expect(mocks.list).toHaveBeenCalledWith("s2", "~", expect.any(AbortSignal));
     expect(workspaceSessionId()).toBe("s2");
@@ -502,7 +502,7 @@ describe("FileTree deleted session", () => {
 
     await waitForRendered(() => expect(toastTexts()).toContain("Reconnect failed"));
     expect(toastTexts()).toContain("Reconnect failed: The asset does not exist");
-    expect(mocks.connect).toHaveBeenCalledWith("asset-gone");
+    expect(mocks.connect).toHaveBeenCalledWith("asset-gone", false);
     await flush();
     expect(mocks.connect).toHaveBeenCalledTimes(1);
     expect(workspaceSessionId()).toBe(SID);

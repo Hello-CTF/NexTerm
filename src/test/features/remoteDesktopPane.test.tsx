@@ -551,6 +551,26 @@ describe("RemoteDesktopPane", () => {
     expect(mocks.createClient.mock.calls.map((call) => (call[1] as ClientOptions).prepared.ticket)).toEqual(["t-1", "t-2"]);
   });
 
+  it("marks its own reconnect as automatic and waits for the user when the stored host differs", async () => {
+    vi.useFakeTimers();
+    await mountPane();
+    const first = (await mocks.createClient.mock.results[0].value) as FakeClient;
+    mocks.prepare.mockRejectedValueOnce({ code: "connection_unconfirmed", message: "Nobody has connected to \"box\" here with its present settings" });
+    await act(async () => {
+      first.callbacks.onDisconnected({ protocol: "vnc", stage: "closed", clean: false, wasConnected: true, message: "The connection to the remote desktop was interrupted" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(mocks.prepare.mock.calls).toEqual([["asset-1", false], ["asset-1", true]]);
+    expect(mocks.certificate).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-testid='remote-disconnect-overlay']")?.textContent).toContain("Nobody has connected");
+    await act(async () => {
+      [...pane().querySelectorAll("button")].find((button) => button.textContent === "Reconnect")!.click();
+    });
+    expect(mocks.prepare).toHaveBeenLastCalledWith("asset-1", false);
+  });
+
   it("asks before a fourth reconnect when the desktop keeps being taken over within five minutes", async () => {
     vi.useFakeTimers();
     await mountPane();

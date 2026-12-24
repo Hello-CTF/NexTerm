@@ -43,6 +43,9 @@ type Store struct {
 	writes          writeWatchers
 	settingUpdateMu sync.Mutex
 
+	// hops is set on a store bound to a transaction, see onTx.
+	hops map[string]connectionHopRead
+
 	protectorMu sync.RWMutex
 	protector   SecretProtector
 }

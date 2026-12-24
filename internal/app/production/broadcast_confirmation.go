@@ -158,7 +158,7 @@ func (s *terminalCommandService) connectDroppedBroadcastSession(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	asset, err := productionSessionAsset(row, false, ipc.OwnerID(ctx))
+	asset, err := connectableSessionAsset(ctx, s.database, row, false, aiConnectReason(ctx), ipc.OwnerID(ctx))
 	if err != nil {
 		return nil, err
 	}

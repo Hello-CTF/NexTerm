@@ -30,6 +30,8 @@ const (
 	// CodeMFAEnrollmentRequired means that under the mfa_required policy, unenrolled sessions are restricted to enrollment-related routes.
 	CodeMFAEnrollmentRequired Code = "mfa_enrollment_required"
 	CodeNeedsConfirm          Code = "needs_confirm"
+	// CodeConnectionUnconfirmed keeps work nobody asked for from a target no person has used here with its present settings.
+	CodeConnectionUnconfirmed Code = "connection_unconfirmed"
 	CodeTimeout               Code = "timeout"
 	CodeCrypto                Code = "crypto"
 	CodeInternal              Code = "internal"

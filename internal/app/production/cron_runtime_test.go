@@ -613,7 +613,8 @@ func TestDialAssetStrictDialsFreshAfterDeliberateDisconnect(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dialed, err := dialAssetStrict(ctx, services, "", sshAsset.ID)
+	confirmTestConnection(t, database, sshAsset.ID)
+	dialed, err := dialAssetStrict(ctx, services, "", sshAsset.ID, connectUnattended)
 	if err != nil {
 		t.Fatalf("dialAssetStrict after the deliberate disconnect = %v", err)
 	}

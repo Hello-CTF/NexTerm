@@ -324,7 +324,7 @@ describe("connecting a non-SSH host whose workspace lost its session", () => {
 
     expect(await connectAsset(TELNET_ASSET)).toEqual({ ok: true });
 
-    expect(mocks.sessionConnect).toHaveBeenCalledWith("telnet-1");
+    expect(mocks.sessionConnect).toHaveBeenCalledWith("telnet-1", false);
     expectReboundWorkspace();
   });
 
@@ -340,7 +340,7 @@ describe("connecting a non-SSH host whose workspace lost its session", () => {
 
     expect(await connectAsset(TELNET_ASSET)).toEqual({ ok: true });
 
-    expect(mocks.sessionReconnect).toHaveBeenCalledWith("s-old");
+    expect(mocks.sessionReconnect).toHaveBeenCalledWith("s-old", false);
     expectReboundWorkspace();
   });
 

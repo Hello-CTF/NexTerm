@@ -117,7 +117,7 @@ describe("disconnect toast reconnect", () => {
 
     await vi.waitFor(() => expect(useUi.getState().sessions[0]?.status).toBe("connected"));
     expect(mocks.sessionReconnect).toHaveBeenCalledTimes(1);
-    expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1");
+    expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1", false);
     expect(workspaceProblems()).toHaveLength(0);
     expect(useUi.getState().connectionProblems).toEqual({});
     expect(useUi.getState().toasts.some((toast) => toast.text.includes("Reconnect failed"))).toBe(false);

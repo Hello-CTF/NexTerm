@@ -46,7 +46,7 @@ export function createForwardSettingsIpcApi(): ForwardSettingsApi {
       const failures = outcomes.filter((outcome) => typeof outcome.error === "string" && outcome.error !== "");
       const skips = outcomes
         .filter((outcome) => typeof outcome.skipped === "string" && outcome.skipped !== "")
-        .map((outcome) => ({ assetId: outcome.assetId, reason: outcome.skipped as string }));
+        .map((outcome) => ({ assetId: outcome.assetId, reason: outcome.skipped as string, ...(outcome.unconfirmed ? { unconfirmed: outcome.unconfirmed } : {}) }));
       if (failures.length > 0) {
         const lines = failures.map((outcome) => `${outcome.assetId}: ${translateMessage(outcome.error as string)}`);
         if (skips.length > 0) {
