@@ -228,7 +228,7 @@ describe("Desktop account sync console", () => {
     seedLoggedIn();
     mounted = withClient(createElement(SyncCard));
     await waitForConsole();
-    await flushUntil(() => mocks.roundCompleteHandlers.length === 1);
+    await flushUntil(() => mocks.roundCompleteHandlers.length === 2); // the sync card and the encrypted account
 
     const syncButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Sync now")) as HTMLButtonElement;
     click(syncButton);
@@ -247,7 +247,7 @@ describe("Desktop account sync console", () => {
     seedLoggedIn();
     mounted = withClient(createElement(SyncCard));
     await waitForConsole();
-    await flushUntil(() => mocks.roundCompleteHandlers.length === 1);
+    await flushUntil(() => mocks.roundCompleteHandlers.length === 2); // the sync card and the encrypted account
     const syncButton = () => [...document.querySelectorAll("button")].find((b) => /Sync now|Syncing/.test(b.textContent ?? "")) as HTMLButtonElement;
 
     click(syncButton());
@@ -314,7 +314,7 @@ describe("Desktop account sync console", () => {
     seedLoggedIn({ lastSuccessAt: initial });
     mounted = withClient(createElement(SyncCard));
     await waitForConsole(initialText);
-    await flushUntil(() => mocks.roundCompleteHandlers.length === 1);
+    await flushUntil(() => mocks.roundCompleteHandlers.length === 2); // the sync card and the encrypted account
     const statusCalls = mocks.status.mock.calls.length;
 
     seedLoggedIn({ lastSuccessAt: completed });
@@ -334,7 +334,7 @@ describe("Desktop account sync console", () => {
     seedLoggedIn({ lastSuccessAt: initial });
     mounted = withClient(createElement(SyncCard));
     await waitForConsole(initialText);
-    await flushUntil(() => mocks.roundCompleteHandlers.length === 1);
+    await flushUntil(() => mocks.roundCompleteHandlers.length === 2); // the sync card and the encrypted account
 
     const syncButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Sync now")) as HTMLButtonElement;
     click(syncButton);
@@ -370,14 +370,14 @@ describe("Desktop sync comparison while the card is not on screen", () => {
   it("compares only while visible and once after rounds that finished unseen, but follows every round", async () => {
     seedLoggedIn();
     mounted = mount(card(false));
-    await flushUntil(() => mocks.roundCompleteHandlers.length > 0);
+    await flushUntil(() => mocks.roundCompleteHandlers.length === 2);
     await flush();
     const statusReads = mocks.status.mock.calls.length;
     fireRoundComplete();
     fireRoundComplete();
     await flush();
     expect(mocks.compare).not.toHaveBeenCalled();
-    expect(mocks.status.mock.calls.length).toBe(statusReads + 2);
+    expect(mocks.status.mock.calls.length).toBe(statusReads + 4); // two rounds, read by both cards
 
     act(() => mounted!.root.render(card(true)));
     await flush();

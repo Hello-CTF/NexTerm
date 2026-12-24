@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
 import { syncApi } from "../../ipc/commands";
 import { useUi } from "../../app/store";
@@ -99,6 +99,15 @@ export function EncryptionCard() {
   return <AccountEncryption key={generation} status={status} latest={offered ? latest : null} version={version} reload={reload} />;
 }
 
+/**
+ * Tells the window inside when the account left the states in which the window works. The state in which it was opened is
+ * no change: right after a change of the encryption the last status can still be the one before it.
+ */
+function WhileAccount({ works, state = "", children }: { works?: readonly string[]; state?: string; children: ReactNode }) {
+  const [opened] = useState(state);
+  return <AccountMoved.Provider value={works && state !== opened ? movedFrom(works, state) : null}>{children}</AccountMoved.Provider>;
+}
+
 function AccountEncryption({ status, latest, version, reload }: { status: SyncStatus | null; /** Set for a signed-in account whose kind is known. */
   latest: SyncStatus | null; version: number; reload: () => void }) {
   const ordinary = !status && latest !== null;
@@ -137,7 +146,7 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
           reload={reload}
         />
       ) : null}
-      <AccountMoved.Provider value={works ? movedFrom(works, status?.encryption) : null}>
+      {change && <WhileAccount key={change.kind === "decide" ? change.decision : change.kind} works={works} state={status?.encryption}>
       {change?.kind === "enable" && <EnableDialog account={account} onRefused={setRefused} onForget={() => setChange({ kind: "decide", decision: "forget-attempt" })} onClose={close} />}
       {change?.kind === "disable" && (
         <DisableDialog
@@ -155,10 +164,8 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
       {change?.kind === "decide" && (status ?? latest) && (
         <DecisionDialog key={change.decision} decision={change.decision} status={(status ?? latest)!} onDecide={(decision) => setChange({ kind: "decide", decision })} onClose={close} />
       )}
-      </AccountMoved.Provider>
-      <AccountMoved.Provider value={movedFrom(APPROVED, status?.encryption)}>
-        {replaceKey && <ReplaceKeyDialog account={account} onClose={() => { setReplaceKey(false); reload(); }} />}
-      </AccountMoved.Provider>
+      </WhileAccount>}
+      {replaceKey && <WhileAccount works={APPROVED} state={status?.encryption}><ReplaceKeyDialog account={account} onClose={() => { setReplaceKey(false); reload(); }} /></WhileAccount>}
     </>
   );
 }
@@ -370,7 +377,7 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
         </div>
       )}
 
-      <AccountMoved.Provider value={open ? movedFrom(open.kind === "ask-join" ? ["switched_elsewhere"] : open.kind === "pair" && !open.approver ? JOINING : APPROVED, status.encryption) : null}>
+      {open && <WhileAccount key={open.kind} works={open.kind === "ask-join" ? ["switched_elsewhere"] : open.kind === "pair" && !open.approver ? JOINING : APPROVED} state={status.encryption}>
       {open?.kind === "pair" && (
         <PairDialog
           approver={open.approver}
@@ -414,7 +421,7 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
           <p>{t("If you did not, choose No and ask whoever runs the server. Your keys and data stay on this device.")}</p>
         </E2eeDialog>
       )}
-      </AccountMoved.Provider>
+      </WhileAccount>}
     </section>
   );
 }
