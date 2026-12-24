@@ -325,12 +325,14 @@ func reviewFields(object E2EEWorkspaceObject, known *workspaceKnown) (fields []E
 	return fields, target
 }
 
-// conflictFields compares two objects, each value of either one.
+// conflictFields compares two objects, each value of either one. Without another one it returns all values.
 func conflictFields(kind string, server []byte, otherKind string, other []byte, known *workspaceKnown) []E2EEWorkspaceConflictField {
 	result := []E2EEWorkspaceConflictField{}
 	ours := map[string]contentField{}
-	for _, field := range contentFields(otherKind, other) {
-		ours[field.key] = field
+	if len(other) > 0 {
+		for _, field := range contentFields(otherKind, other) {
+			ours[field.key] = field
+		}
 	}
 	add := func(first, second contentField) {
 		field := E2EEWorkspaceConflictField{Field: cmp.Or(first.name, second.name)}
@@ -346,7 +348,7 @@ func conflictFields(kind string, server []byte, otherKind string, other []byte, 
 			one, two = plainText(first.value), plainText(second.value)
 		}
 		// Otherwise equal texts differ in a password that is not shown.
-		field.Secret = workspaceSecretFields[strings.TrimPrefix(key, "options.")] || one == two
+		field.Secret = workspaceSecretFields[strings.TrimPrefix(key, "options.")] && !(switchedOff(first.value) && switchedOff(second.value)) || one == two
 		if !field.Secret {
 			// The first difference has to be in what is shown.
 			from := commonStart(one, two)

@@ -226,12 +226,25 @@ type E2EEWorkspaceTransferResult struct {
 	// Review are the items that were not copied because the user has to see what they hold first. It is complete for the
 	// kinds of the request: a server with more of them than a person can look at ends the transfer with a problem.
 	Review []E2EEWorkspaceReview `json:"review"`
+	// Full are items that were not copied because the list they belong to has no room for them. The account and this device
+	// are unchanged. The user removes entries of the list in the app and transfers again, or gives the item up. They cannot
+	// be exported, and UseServer does not help.
+	Full []E2EEWorkspaceFull `json:"full"`
 	// Waiting are items whose copy is in the account but does not count, because something they refer to is neither there
 	// nor given up. They stay open.
 	Waiting []E2EEWorkspaceWaiting `json:"waiting"`
 	// Replaced counts the versions of the account that UseServer replaced. No device can get them back.
 	Replaced int64        `json:"replaced"`
 	Problem  *E2EEProblem `json:"problem,omitempty"`
+}
+
+// E2EEWorkspaceFull is an entry without room. List is the key of the preference that holds the list, such as
+// terminal.quickCommands or workspace.layoutTemplates.
+type E2EEWorkspaceFull struct {
+	E2EEWorkspaceItemRef
+	Name    string `json:"name"`
+	NameCut bool   `json:"nameCut,omitempty"`
+	List    string `json:"list"`
 }
 
 type E2EEWorkspaceWaiting struct {
@@ -253,16 +266,17 @@ type E2EEWorkspaceConflict struct {
 	// AccountUpdatedAt is the time of the deletion when AccountDeleted is set.
 	AccountUpdatedAt int64 `json:"accountUpdatedAt"`
 	AccountDeleted   bool  `json:"accountDeleted"`
-	// OnDevice: the account has no version. AccountUpdatedAt, AccountDeleted and the account side of Fields describe the
-	// one of this device, which does not sync or was not sent yet. KeepAccount leaves such an item alone; to stay with the
-	// version of the device the user gives the item up.
+	// OnDevice: the account has no version, and the one that is shown is this device's: it does not sync or was not sent
+	// yet. AccountUpdatedAt, AccountDeleted and the account side of Fields describe that one. KeepAccount leaves such an
+	// item alone; to stay with the version of the device the user gives the item up.
 	OnDevice bool `json:"onDevice,omitempty"`
-	// Fields are all values that differ. It is empty when the other version is deleted or cannot be read.
+	// Fields are all values that differ. With AccountDeleted they are all values of the server's version, with an empty
+	// account side. It is empty when the other version cannot be read.
 	Fields []E2EEWorkspaceConflictField `json:"fields"`
 }
 
 // E2EEWorkspaceConflictField has a name like in E2EEWorkspaceReviewField. A side without the value is empty. Secret stands
-// for two different values that are not shown.
+// for two different values that are not shown, or with AccountDeleted for one.
 type E2EEWorkspaceConflictField struct {
 	Field      string `json:"field"`
 	Server     string `json:"server"`

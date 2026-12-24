@@ -2,7 +2,9 @@ package sync
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -113,6 +115,12 @@ func holdsOrderedEntry(server, held []byte) (holds, list bool) {
 	}), true
 }
 
+// holdsSameOrdered reports whether the list has the entry of the server with the same content.
+func holdsSameOrdered(server, held []byte) bool {
+	key, theirs, ours, _, ok := orderedLists(server, held)
+	return ok && holdsOrderedCopy(key, ours, theirs[0])
+}
+
 // orderedTransfer is mergedTransfer for these lists. An entry that the account has in another version is the decision of
 // the user. The layout of the server then takes its place; a quick command is added, because a label is no identity.
 func orderedTransfer(server, held []byte, useServer bool, now int64) (merged []byte, all, list bool) {
@@ -130,12 +138,10 @@ func orderedTransfer(server, held []byte, useServer bool, now int64) (merged []b
 		if other != id {
 			continue
 		}
-		first, _ := decodeFields(theirs[0])
-		second, _ := decodeFields(raw)
-		if reflect.DeepEqual(first, second) {
-			return held, true, true
-		}
 		same = index
+	}
+	if holdsOrderedCopy(key, ours, theirs[0]) {
+		return held, true, true
 	}
 	switch {
 	case same >= 0 && !useServer:
@@ -158,46 +164,129 @@ func orderedTransfer(server, held []byte, useServer bool, now int64) (merged []b
 	return merged, err == nil, true
 }
 
-// joinOrderedLists adds the entries of the device that the account does not have to the list of the account. different is
-// set when both have an entry in another version. The layout of the device then takes the place of the other one, as its
-// newer list would have done; of a quick command both stay. ok is false when the result has no room.
-func joinOrderedLists(held, device []byte, now int64) (joined []byte, different, ok bool) {
+// joinOrderedLists adds the entries of the device that the account does not have to the list of the account. When both
+// have an entry in another version, the one of the account stays as it is and the one of the device becomes a copy. full
+// is set when there is no room for that; without full and ok this version cannot read one of the lists.
+func joinOrderedLists(held, device []byte, now int64) (joined []byte, full, ok bool) {
 	if sameContent(held, device) {
 		return device, false, true
 	}
 	list, other := preferenceOf(held), preferenceOf(device)
 	key := list.Key
 	var ours, theirs []json.RawMessage
-	if key != other.Key || json.Unmarshal(list.Value, &ours) != nil || json.Unmarshal(other.Value, &theirs) != nil {
+	if key != other.Key || !validPreference(list) || !validPreference(other) || json.Unmarshal(list.Value, &ours) != nil || json.Unmarshal(other.Value, &theirs) != nil {
 		return nil, false, false
 	}
 	all := slices.Clone(ours)
 	for _, raw := range theirs {
-		id, _, named := orderedEntryName(key, raw)
-		same, equal := -1, false
-		for index, entry := range ours {
-			if other, _, _ := orderedEntryName(key, entry); other == id {
-				same, equal = index, equal || sameValue(entry, raw)
+		if holdsOrderedCopy(key, all, raw) {
+			continue
+		}
+		id, _, _ := orderedEntryName(key, raw)
+		if slices.ContainsFunc(ours, func(entry json.RawMessage) bool {
+			other, _, _ := orderedEntryName(key, entry)
+			return other == id
+		}) {
+			var err error
+			if raw, err = copyOrderedEntry(key, raw, slices.Concat(all, theirs)); err != nil {
+				return nil, false, false
 			}
 		}
-		switch {
-		case !named:
-			return nil, false, false
-		case equal:
-		case same >= 0 && key == layoutTemplatesKey:
-			all[same], different = raw, true
-		default:
-			all, different = append(all, raw), different || same >= 0
-		}
+		all = append(all, raw)
 	}
 	value, err := json.Marshal(all)
 	if err != nil {
 		return nil, false, false
 	}
-	if _, err := account.NormalizePreferenceValue(key, value); err != nil {
-		return nil, different, false
-	}
 	list.Value, list.UpdatedAt = value, max(now, list.UpdatedAt+1, other.UpdatedAt+1)
+	if !validPreference(list) {
+		return nil, true, false
+	}
 	joined, err = marshalObject(list)
-	return joined, different, err == nil
+	return joined, false, err == nil
+}
+
+func validPreference(preference preferenceObject) bool {
+	_, err := account.NormalizePreferenceValue(preference.Key, preference.Value)
+	return err == nil
+}
+
+// orderedNameField is the field with the name of an entry, and how many characters it takes.
+func orderedNameField(key string) (field string, limit int) {
+	if key == quickCommandsKey {
+		return "label", 32
+	}
+	return "name", 64
+}
+
+// copyOrderedEntry gives an entry an id of its own and a name that none of the others has. The id depends only on the
+// content, so the same entry never becomes a second copy.
+func copyOrderedEntry(key string, raw json.RawMessage, others []json.RawMessage) (json.RawMessage, error) {
+	fields, ok := decodeFields(raw)
+	_, name, named := orderedEntryName(key, raw)
+	if !ok || !named {
+		return nil, errors.New("the entry of a list cannot be read")
+	}
+	taken := map[string]bool{}
+	for _, other := range others {
+		_, name, _ := orderedEntryName(key, other)
+		taken[sameName(name)] = true
+	}
+	field, limit := orderedNameField(key)
+	for number := 2; ; number++ {
+		if next := numberedName(name, number, limit); !taken[sameName(next)] {
+			fields[field] = next
+			break
+		}
+	}
+	if key == layoutTemplatesKey {
+		fields["id"] = orderedCopyID(raw)
+	}
+	return json.Marshal(fields)
+}
+
+func numberedName(name string, number, limit int) string {
+	suffix := fmt.Sprintf(" (%d)", number)
+	name, _ = cutText(name, limit-len(suffix))
+	return name + suffix
+}
+
+func orderedCopyID(raw json.RawMessage) string {
+	fields, _ := decodeFields(raw)
+	content, _ := json.Marshal(fields)
+	return fmt.Sprintf("%x", sha256.Sum256(content))[:32]
+}
+
+// holdsOrderedCopy reports whether the list has the entry with the same content, as itself or as the copy that
+// copyOrderedEntry made of it. A copy the user renamed counts for a layout template, which has an id.
+func holdsOrderedCopy(key string, list []json.RawMessage, raw json.RawMessage) bool {
+	want, ok := decodeFields(raw)
+	if !ok {
+		return false
+	}
+	id, name, _ := orderedEntryName(key, raw)
+	field, limit := orderedNameField(key)
+	return slices.ContainsFunc(list, func(entry json.RawMessage) bool {
+		held, ok := decodeFields(entry)
+		if !ok {
+			return false
+		}
+		other, otherName, _ := orderedEntryName(key, entry)
+		if other != id {
+			if key == layoutTemplatesKey {
+				if other != orderedCopyID(raw) {
+					return false
+				}
+				held["id"] = want["id"]
+			} else {
+				start := strings.LastIndex(otherName, "(")
+				number, err := strconv.Atoi(strings.TrimSuffix(otherName[start+1:], ")"))
+				if err != nil || number < 2 || numberedName(name, number, limit) != otherName {
+					return false
+				}
+			}
+			held[field] = want[field]
+		}
+		return reflect.DeepEqual(held, want)
+	})
 }

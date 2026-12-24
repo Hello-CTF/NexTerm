@@ -31,6 +31,7 @@ type productionHostKeyStore struct {
 	accountDir   string
 	accountFiles map[string]*ssh.FileHostKeyStore
 	shared       bool
+	gate         ownerGate
 	mu           sync.Mutex
 }
 
@@ -53,6 +54,7 @@ func newProductionHostKeyStore(ctx context.Context, path string, database *store
 	}
 	store := &productionHostKeyStore{database: database, files: files, path: path, shared: shared}
 	if !shared {
+		store.gate = newOwnerGate(database)
 		store.accountDir = filepath.Join(filepath.Dir(path), platform.HostKeyDir)
 		store.accountFiles = make(map[string]*ssh.FileHostKeyStore)
 		if err := store.ensureAccountDir(); err != nil {
@@ -233,7 +235,12 @@ func (s *productionHostKeyStore) ApprovedHostKeys(ctx context.Context, host stri
 func (s *productionHostKeyStore) PutHostKey(ctx context.Context, key ssh.HostKey, replace bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.requestOwner(ctx); err != nil {
+	owner, err := s.requestOwner(ctx)
+	if err != nil {
+		return err
+	}
+	// A connection that was being made while the account was encrypted must not bring back what is deleted there.
+	if err := s.gate.refuse(ctx, owner); err != nil {
 		return err
 	}
 	files, _, err := s.fileFor(ctx)

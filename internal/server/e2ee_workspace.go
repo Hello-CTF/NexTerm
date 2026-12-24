@@ -152,6 +152,26 @@ func (f workspaceFiles) RemoveKept(userID, id string) error {
 	return os.RemoveAll(dir)
 }
 
+func (f workspaceFiles) HostKeys(userID string) ([]byte, error) {
+	path := filepath.Join(f.blobs.dataDir, platform.HostKeyDir, platform.HostKeyFile(userID))
+	if info, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) || userID == "" {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	} else if !info.Mode().IsRegular() {
+		return []byte{}, nil // never followed and never removed: it cannot be read as a list of keys
+	}
+	return os.ReadFile(path)
+}
+
+func (f workspaceFiles) RemoveHostKeys(userID string, content []byte) error {
+	current, err := f.HostKeys(userID)
+	if err != nil || current == nil || !bytes.Equal(current, content) {
+		return err
+	}
+	return os.Remove(filepath.Join(f.blobs.dataDir, platform.HostKeyDir, platform.HostKeyFile(userID)))
+}
+
 // Others looks for the account in everything but the kept files. A name that is not in the list of the server's own
 // entries is reported, so that data of another version is noticed. An entry that neither names the account nor is known
 // to NexTerm could be anybody's: it is only counted, without its name, because it can belong to somebody else.
@@ -177,9 +197,6 @@ func (f workspaceFiles) Others(userID string) (map[string][2]int64, error) {
 			return nil
 		})
 		add("blobs", 1, size)
-	}
-	if info, err := os.Stat(filepath.Join(f.blobs.dataDir, platform.HostKeyDir, platform.HostKeyFile(userID))); err == nil {
-		add(platform.HostKeyDir, 1, info.Size())
 	}
 	for _, root := range []string{f.blobs.keepRoot(), f.blobs.stageRoot()} {
 		inner, err := os.ReadDir(root)

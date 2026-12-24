@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
@@ -280,17 +282,41 @@ func preferenceAt(key, value string, at int64) E2EEWorkspaceObject {
 	return object(payload.ID, KindPreference, payload)
 }
 
-// A list that syncs as a whole keeps what only the account has, also when the list of the device is newer.
+// listEntriesOf returns the entries of a plain list in the account as "name=content", with the id of a layout template
+// that is not its name in front.
+func (w *workspaceWorld) listEntriesOf(t *testing.T, key string) (entries []string, at int64) {
+	t.Helper()
+	text := w.encrypted(t, w.app)[account.PreferenceObjectID(key)]
+	held := preferenceOf([]byte(text[strings.Index(text, "{"):]))
+	var values []struct{ ID, Name, Label, Text, AssetID string }
+	if err := json.Unmarshal(held.Value, &values); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, value := range values {
+		entry := cmp.Or(value.Label, value.Name) + "=" + cmp.Or(value.Text, value.AssetID)
+		if key == layoutTemplatesKey && (value.ID == "" || seen[value.ID]) {
+			t.Fatalf("the ids are not unique: %s", held.Value)
+		}
+		seen[value.ID] = true
+		entries = append(entries, entry)
+	}
+	return entries, held.UpdatedAt
+}
+
+// A list that syncs as a whole keeps what only the account has, also when the list of the device is newer. Both versions
+// of an entry stay, without a question, and the entry of the server is compared with the entries only.
 func TestE2EEWorkspaceJoinsNewerListsOfTheDevice(t *testing.T) {
-	now, host := ids.NowMS(), ids.New()
+	now := ids.NowMS()
 	entries := map[string]func(name, content string) string{
 		quickCommandsKey: func(name, content string) string {
 			return fmt.Sprintf(`{"label":%q,"text":%q,"appendEnter":true}`, name, content)
 		},
 		layoutTemplatesKey: func(name, content string) string {
-			return fmt.Sprintf(`{"id":%q,"name":%q,"assetId":%q,"layout":{"type":"leaf"}}`, name, content, host)
+			return fmt.Sprintf(`{"id":"id-%s","name":%q,"assetId":%q,"layout":{"type":"leaf"}}`, name, name, content)
 		},
 	}
+	const inAccount, onDevice, full = "the account's version", "the device's version", "full"
 	for key, entry := range entries {
 		list := func(at int64, names ...string) E2EEWorkspaceObject {
 			var all []string
@@ -300,28 +326,44 @@ func TestE2EEWorkspaceJoinsNewerListsOfTheDevice(t *testing.T) {
 			}
 			return preferenceAt(key, "["+strings.Join(all, ",")+"]", at)
 		}
-		full, room := []string{}, map[string]int{quickCommandsKey: 50, layoutTemplatesKey: 30}[key]
-		for index := range room {
-			full = append(full, fmt.Sprintf("n%d=x%d", index, index))
+		room := []string{}
+		for index := range map[string]int{quickCommandsKey: 50, layoutTemplatesKey: 30}[key] {
+			room = append(room, fmt.Sprintf("n%d=x%d", index, index))
 		}
 		type outcome struct {
-			held     []string // nil: a conflict
+			held     []string
+			question string
 			replaced int64
 		}
-		both := outcome{[]string{"a=1", "b=2", "b=3", "c=4"}, 0}
-		if key == layoutTemplatesKey {
-			both = outcome{[]string{"a=1", "b=3", "c=4"}, 1}
+		holds := func(held ...string) outcome { return outcome{held: held} }
+		asks := func(question string) outcome { return outcome{question: question} }
+		// The version of the server takes the place of a layout, and is added to the commands.
+		replaces := func(layout, commands []string) outcome {
+			if key == quickCommandsKey {
+				return holds(commands...)
+			}
+			return outcome{held: layout, replaced: 1}
 		}
 		for name, test := range map[string]struct {
 			account, device []string
 			olderDevice     bool
-			without, with   outcome // the choice for the version of the server
+			without, with   outcome // the choice for the version of the server, which is c=4
 		}{
-			"all are different":           {[]string{"a=1"}, []string{"b=2"}, false, outcome{[]string{"a=1", "b=2", "c=4"}, 0}, outcome{[]string{"a=1", "b=2", "c=4"}, 0}},
-			"an older device":             {[]string{"a=1"}, []string{"b=2"}, true, outcome{[]string{"a=1", "c=4"}, 0}, outcome{[]string{"a=1", "c=4"}, 0}},
-			"the account has the entry":   {[]string{"a=1", "c=4"}, []string{"b=2"}, false, outcome{[]string{"a=1", "c=4", "b=2"}, 0}, outcome{[]string{"a=1", "c=4", "b=2"}, 0}},
-			"another version of an entry": {[]string{"a=1", "b=2"}, []string{"b=3"}, false, outcome{}, both},
-			"no room":                     {[]string{"a=1"}, full, false, outcome{}, outcome{}},
+			"all are different":            {[]string{"a=1"}, []string{"b=2"}, false, holds("a=1", "b=2", "c=4"), holds("a=1", "b=2", "c=4")},
+			"an older device":              {[]string{"a=1"}, []string{"b=2"}, true, holds("a=1", "c=4"), holds("a=1", "c=4")},
+			"an older and full device":     {[]string{"a=1"}, room, true, holds("a=1", "c=4"), holds("a=1", "c=4")},
+			"the account has the entry":    {[]string{"a=1", "c=4"}, []string{"b=2"}, false, holds("a=1", "c=4", "b=2"), holds("a=1", "c=4", "b=2")},
+			"another version of an entry":  {[]string{"a=1", "b=2"}, []string{"b=3"}, false, holds("a=1", "b=2", "b (2)=3", "c=4"), holds("a=1", "b=2", "b (2)=3", "c=4")},
+			"the name of the copy is used": {[]string{"b=2", "b (2)=9"}, []string{"b=3"}, false, holds("b=2", "b (2)=9", "b (3)=3", "c=4"), holds("b=2", "b (2)=9", "b (3)=3", "c=4")},
+			"the device has this version":  {[]string{"c=2"}, []string{"c=4"}, false, holds("c=2", "c (2)=4"), holds("c=2", "c (2)=4")},
+			"the account has another version": {[]string{"a=1", "c=5"}, []string{"b=2"}, false, asks(inAccount),
+				replaces([]string{"a=1", "c=4", "b=2"}, []string{"a=1", "c=5", "b=2", "c=4"})},
+			"all three differ": {[]string{"c=5"}, []string{"c=6"}, false, asks(inAccount), replaces([]string{"c=4", "c (2)=6"}, []string{"c=5", "c (2)=6", "c=4"})},
+			"the device has another version": {[]string{"a=1"}, []string{"c=6"}, false, asks(onDevice),
+				replaces([]string{"a=1", "c=4"}, []string{"a=1", "c=6", "c=4"})},
+			"no room for the device":     {[]string{"a=1"}, room, false, asks(full), asks(full)},
+			"no room for the server":     {room, []string{"n1=x1"}, false, asks(full), asks(full)},
+			"a full account and nothing": {room, room[:3], true, asks(full), asks(full)},
 		} {
 			for useServer, want := range map[bool]outcome{false: test.without, true: test.with} {
 				w := newWorkspaceWorld(t)
@@ -331,26 +373,167 @@ func TestE2EEWorkspaceJoinsNewerListsOfTheDevice(t *testing.T) {
 				}
 				w.putAccount(t, list(now-1000, test.account...))
 				w.keep(t, list(at, test.device...))
-				item := pageItem("preferences", account.PreferenceUserKeyPrefix(w.account.userID)+key+"#c", list(5, "c=4"))
+				id, _, _ := orderedEntryName(key, []byte(entry("c", "4")))
+				item := pageItem("preferences", account.PreferenceUserKeyPrefix(w.account.userID)+key+"#"+id, list(5, "c=4"))
 				item.References = nil
-				var choices *transferChoices
-				if useServer {
-					choices = newTransferChoices(E2EEWorkspaceTransferRequest{UseServer: []E2EEWorkspaceItemRef{item.E2EEWorkspaceItemRef}})
+				choose := func() *transferChoices {
+					if !useServer {
+						return nil
+					}
+					return newTransferChoices(E2EEWorkspaceTransferRequest{UseServer: []E2EEWorkspaceItemRef{item.E2EEWorkspaceItemRef}})
 				}
 				before := w.encrypted(t, w.app)
-				moved := w.page(t, choices, item)
-				if want.held == nil {
-					if len(moved.conflicts) != 1 || !moved.conflicts[0].OnDevice || !reflect.DeepEqual(before, w.encrypted(t, w.app)) {
-						t.Errorf("%s, %s, server preferred %v: %+v", key, name, useServer, moved)
+				moved := w.page(t, choose(), item)
+				title := fmt.Sprintf("%s, %s, server preferred %v", key, name, useServer)
+				if want.question != "" {
+					right := want.question == full && len(moved.full) == 1 && len(moved.conflicts) == 0 && moved.full[0].List == key && moved.full[0].Name == "c" ||
+						want.question != full && len(moved.full) == 0 && len(moved.conflicts) == 1 && moved.conflicts[0].OnDevice == (want.question == onDevice) &&
+							len(moved.conflicts[0].Fields) == 1 && moved.conflicts[0].Fields[0].Account != ""
+					if !right || len(moved.copied) != 0 || !reflect.DeepEqual(before, w.encrypted(t, w.app)) {
+						t.Errorf("%s: %+v", title, moved)
 					}
 					continue
 				}
-				text := w.encrypted(t, w.app)[account.PreferenceObjectID(key)]
-				held := preferenceOf([]byte(text[strings.Index(text, "{"):]))
-				if len(moved.copied) != 1 || moved.replaced != want.replaced || !sameValue(held.Value, preferenceOf(list(1, want.held...).Payload).Value) || held.UpdatedAt <= max(at, now-1000) {
-					t.Errorf("%s, %s, server preferred %v: %+v, account %s", key, name, useServer, moved, text)
+				held, changed := w.listEntriesOf(t, key)
+				if len(moved.copied) != 1 || len(moved.conflicts)+len(moved.full) != 0 || moved.replaced != want.replaced || !slices.Equal(held, want.held) || changed <= max(at, now-1000) {
+					t.Errorf("%s: %+v, account %q", title, moved, held)
+				}
+				if test.olderDevice || want.replaced > 0 && name == "the device has another version" {
+					continue // what the device saves now is new to the account
+				}
+				// The device still has its own list, and saves it once more. That adds no other copy.
+				w.keep(t, list(changed+1000, test.device...))
+				if moved = w.page(t, nil, item); len(moved.copied) != 1 {
+					t.Errorf("%s, again: %+v", title, moved)
+				}
+				if again, _ := w.listEntriesOf(t, key); !slices.Equal(again, held) {
+					t.Errorf("%s, again: account %q, before %q", title, again, held)
 				}
 			}
+		}
+	}
+}
+
+// The device takes the joined list in its next round. It then has its own version once, under the name of the copy, and
+// neither another round nor another transfer adds one.
+func TestE2EEWorkspaceCopiesReachTheDeviceOnce(t *testing.T) {
+	w := newWorkspaceWorld(t)
+	user, now, host := w.account.userID, ids.NowMS(), ids.New()
+	entry := map[string]func(name, content string) string{
+		quickCommandsKey: func(name, content string) string {
+			return fmt.Sprintf(`{"label":%q,"text":%q,"appendEnter":true}`, name, content)
+		},
+		layoutTemplatesKey: func(name, content string) string {
+			return fmt.Sprintf(`{"id":%q,"name":%q,"description":%q,"assetId":%q,"layout":{"type":"leaf"}}`, name, name, content, host)
+		},
+	}
+	items := map[string]E2EEWorkspacePageItem{}
+	for key, entry := range entry {
+		w.putAccount(t, preferenceAt(key, "["+entry("b", "account")+"]", now-1000))
+		w.keep(t, preferenceAt(key, "["+entry("own", "x")+","+entry("b", "device")+"]", now-10))
+		items[key] = pageItem("preferences", account.PreferenceUserKeyPrefix(user)+key+"#c", preferenceAt(key, "["+entry("c", "server")+"]", 5))
+		items[key] = func(item E2EEWorkspacePageItem) E2EEWorkspacePageItem { item.References = nil; return item }(items[key])
+		if moved := w.page(t, nil, items[key]); len(moved.copied) != 1 {
+			t.Fatalf("%s: %+v", key, moved)
+		}
+	}
+	enableAllKinds(t, w.app, user)
+	check := func(step string) {
+		t.Helper()
+		local := must(w.app.engine.collectLocalObjects(context.Background(), &SyncReport{}, allKindOptIn(), user))
+		for key := range entry {
+			var held []struct{ ID, Name, Label, Text, Description string }
+			if err := json.Unmarshal(preferenceOf(local[account.PreferenceObjectID(key)].plaintext).Value, &held); err != nil {
+				t.Fatal(err)
+			}
+			got, seen := []string{}, map[string]bool{}
+			for _, entry := range held {
+				got = append(got, cmp.Or(entry.Label, entry.Name)+"="+cmp.Or(entry.Text, entry.Description))
+				if seen[cmp.Or(entry.ID, entry.Label)] {
+					t.Errorf("%s, %s: %q is there twice", step, key, entry.ID)
+				}
+				seen[cmp.Or(entry.ID, entry.Label)] = true
+			}
+			if want := []string{"b=account", "own=x", "b (2)=device", "c=server"}; !slices.Equal(got, want) {
+				t.Errorf("%s, %s: the device has %q, want %q", step, key, got, want)
+			}
+		}
+	}
+	w.app.round(t)
+	check("after a round")
+	w.app.round(t)
+	check("after another round")
+	for _, item := range items {
+		if moved := w.page(t, nil, item); len(moved.copied) != 1 || len(moved.conflicts)+len(moved.full) != 0 {
+			t.Errorf("another transfer = %+v", moved)
+		}
+	}
+	w.app.round(t)
+	check("after another transfer")
+}
+
+// The copy of an entry has a name that fits, also when the first one takes all the room.
+func TestCopyOrderedEntry(t *testing.T) {
+	for key, limit := range map[string]int{quickCommandsKey: 32, layoutTemplatesKey: 64} {
+		raw := json.RawMessage(fmt.Sprintf(`{"id":"i","name":%[1]q,"label":%[1]q,"assetId":"h"}`, strings.Repeat("\u6807", limit)))
+		copied, err := copyOrderedEntry(key, raw, []json.RawMessage{raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, name, _ := orderedEntryName(key, copied)
+		if utf8.RuneCountInString(name) != limit || !strings.HasSuffix(name, " (2)") || !holdsOrderedCopy(key, []json.RawMessage{copied}, raw) {
+			t.Errorf("%s: %q", key, name)
+		}
+		other := json.RawMessage(strings.Replace(string(raw), `"h"`, `"other"`, 1))
+		if holdsOrderedCopy(key, []json.RawMessage{copied}, other) {
+			t.Errorf("%s: the copy of another version counts", key)
+		}
+	}
+}
+
+// What the user deleted comes back only after everything in it was shown, and no secret.
+func TestE2EEWorkspaceShowsWhatWasDeleted(t *testing.T) {
+	key, credential, snippet, rule := ids.New(), ids.New(), ids.New(), ids.New()
+	for name, test := range map[string]struct {
+		item   E2EEWorkspacePageItem
+		stored []E2EEWorkspaceObject // instead of the deletion of the first object
+		want   map[string]string
+		secret string
+	}{
+		"a host key": {item: pageItem("known_hosts", key, object(key, KindKnownHost, knownHostObject{ID: key, Host: "h", Port: 22, KeyType: "ssh-ed25519", Fingerprint: "SHA256:theirs", AddedAt: 5})),
+			want: map[string]string{"address": "h", "port": "22", "keyType": "ssh-ed25519", "fingerprint": "SHA256:theirs"}},
+		"a credential": {item: pageItem("credentials", credential, object(credential, KindCredential, credentialObject{ID: credential, Name: "root", Kind: "password", Secret: "hunter2", UpdatedAt: 5})),
+			want: map[string]string{"name": "root"}, secret: "secret"},
+		"a snippet with steps": {item: pageItem("snippets", snippet, object(snippet, KindSnippet, snippetObject{ID: snippet, Name: "s", Body: "id", UpdatedAt: 5}),
+			E2EEWorkspaceObject{ID: ids.New(), Kind: KindSnippetSteps, Payload: []byte(`{"stepsJson":"rm","updatedAt":5}`)}),
+			want: map[string]string{"name": "s", "body": "id", "stepsJson": "rm"}},
+		"a rule of a list": {item: pageItem("forwards", rule, preferenceAt(account.ForwardRulesKey, `{"items":[`+forwardRuleEntry(rule, "h", 5, 3333)+`]}`, 5)),
+			stored: []E2EEWorkspaceObject{preferenceAt(account.ForwardRulesKey, `{"items":[{"id":"`+rule+`","at":9,"removed":true}]}`, 9)},
+			want:   map[string]string{"listenPort": "3333"}},
+	} {
+		first := test.item.Objects[0]
+		current := accountObject{openedObject: openedObject{id: first.ID, kind: KindTombstone, plaintext: []byte(`{"id":"` + first.ID + `","deletedAt":9}`)}}
+		if test.stored != nil {
+			current.kind, current.plaintext = KindPreference, test.stored[0].Payload
+		}
+		conflict := transferConflict(test.item, first, current, false, &workspaceKnown{})
+		if !conflict.AccountDeleted {
+			t.Errorf("%s: %+v", name, conflict)
+		}
+		found := map[string]string{}
+		for _, field := range conflict.Fields {
+			found[field.Field] = field.Server
+			if field.Account != "" || field.Secret != (field.Field == test.secret) || field.Secret && field.Server != "" {
+				t.Errorf("%s: %+v", name, field)
+			}
+		}
+		for field, value := range test.want {
+			if found[field] != value {
+				t.Errorf("%s: %s = %q, want %q in %v", name, field, found[field], value, found)
+			}
+		}
+		if _, there := found[test.secret]; test.secret != "" && !there {
+			t.Errorf("%s: the secret is not named", name)
 		}
 	}
 }
@@ -365,7 +548,7 @@ func TestE2EEWorkspaceKeepsAnUnreadableList(t *testing.T) {
 	before := w.encrypted(t, w.app)
 	item := pageItem("preferences", account.PreferenceUserKeyPrefix(w.account.userID)+quickCommandsKey+"#c", preferenceAt(quickCommandsKey, `[{"label":"c","text":"x","appendEnter":true}]`, 5))
 	moved := w.page(t, newTransferChoices(E2EEWorkspaceTransferRequest{UseServer: []E2EEWorkspaceItemRef{item.E2EEWorkspaceItemRef}}), item)
-	if len(moved.conflicts) != 1 || !reflect.DeepEqual(before, w.encrypted(t, w.app)) {
+	if len(moved.conflicts) != 1 || moved.conflicts[0].OnDevice || len(moved.conflicts[0].Fields) != 0 || !reflect.DeepEqual(before, w.encrypted(t, w.app)) {
 		t.Fatalf("moved = %+v, account = %v", moved, w.encrypted(t, w.app))
 	}
 }

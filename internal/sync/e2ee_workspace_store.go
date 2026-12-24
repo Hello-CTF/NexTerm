@@ -6,9 +6,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -39,6 +42,10 @@ type E2EEWorkspaceFiles interface {
 	Kept(userID string) ([]E2EEWorkspaceFile, error)
 	OpenKept(userID, id string) (name string, file io.ReadSeekCloser, err error)
 	RemoveKept(userID, id string) error
+	// HostKeys returns the copy of the host keys the account trusts, or nil when there is none. RemoveHostKeys deletes that
+	// file while it still has this content.
+	HostKeys(userID string) ([]byte, error)
+	RemoveHostKeys(userID string, content []byte) error
 	// Others returns the other entries of the data directory that hold something of the account, as a count and a size
 	// per top level name, and under E2EEWorkspaceUnassigned what could belong to anybody.
 	Others(userID string) (map[string][2]int64, error)
@@ -177,6 +184,22 @@ func (o *workspaceStore) viewIn(ctx context.Context, tx *gorm.DB, userID string)
 	if o.files != nil {
 		if others, err = o.files.Others(userID); err != nil {
 			return nil, err
+		}
+		if content, err := o.files.HostKeys(userID); err != nil {
+			return nil, err
+		} else if content != nil {
+			// What a row explains is part of the known hosts.
+			left, err := unexplainedHostKeys(ctx, tx, userID, content, nil)
+			if err != nil {
+				return nil, err
+			}
+			if left > 0 {
+				others = maps.Clone(others)
+				if others == nil {
+					others = map[string][2]int64{}
+				}
+				others[platform.HostKeyDir] = [2]int64{left, int64(len(content))}
+			}
 		}
 	}
 
@@ -527,6 +550,9 @@ func (o *workspaceStore) removeConfirmed(ctx context.Context, userID string) (do
 	if err := validWorkspaceUser(userID); err != nil {
 		return nil, err
 	}
+	if err := o.removeHostKeyCopy(ctx, userID); err != nil {
+		return nil, err
+	}
 	decision := o.q.UserE2EEWorkspaceItem
 	for {
 		rows, err := decision.WithContext(ctx).Select(decision.Kind, decision.ItemID).Where(decision.UserID.Eq(userID)).Find()
@@ -583,6 +609,84 @@ func (o *workspaceStore) removeConfirmed(ctx context.Context, userID string) (do
 		return nil, err
 	}
 	return done, nil
+}
+
+// removeHostKeyCopy deletes the second copy of the known hosts that the server keeps in a file. It goes before the rows,
+// because only they tell what its entries are: all of them have to belong to rows whose deletion is confirmed. When the
+// deletion is interrupted, the server writes the file again from the rows that are left.
+func (o *workspaceStore) removeHostKeyCopy(ctx context.Context, userID string) error {
+	if o.files == nil {
+		return nil
+	}
+	content, err := o.files.HostKeys(userID)
+	if err != nil || content == nil {
+		return err
+	}
+	return o.transaction(ctx, func(tx *gorm.DB) error {
+		if _, err := o.deleting(ctx, tx, userID); err != nil {
+			return err
+		}
+		kind, q := workspaceKindNamed("known_hosts"), o.q.UserE2EEWorkspaceItem
+		decisions, err := store.QueryOn(o.db, tx, q.WithContext(ctx)).Where(q.UserID.Eq(userID), q.Kind.Eq(kind.name)).Find()
+		if err != nil || len(decisions) == 0 {
+			return err
+		}
+		items, err := o.itemsOf(ctx, tx, userID, kind, "", true)
+		if err != nil {
+			return err
+		}
+		hashes, confirmed := map[string][]byte{}, map[string]bool{}
+		for _, item := range items {
+			hashes[item.id] = item.hash
+		}
+		for _, decision := range decisions {
+			confirmed[decision.ItemID] = workspaceStatusAllowed(kind, E2EEWorkspaceItemState(decision.Status)) && bytes.Equal(hashes[decision.ItemID], decision.Hash)
+		}
+		left, err := unexplainedHostKeys(ctx, tx, userID, content, confirmed)
+		if err != nil || left > 0 {
+			return err
+		}
+		return o.files.RemoveHostKeys(userID, content)
+	})
+}
+
+// unexplainedHostKeys counts the entries of the copy that no known host of the account explains, or only one that is not
+// in confirmed when that is given. A copy that cannot be read counts as one.
+func unexplainedHostKeys(ctx context.Context, tx *gorm.DB, userID string, content []byte, confirmed map[string]bool) (int64, error) {
+	type hostKey struct {
+		Host        string `json:"host"`
+		Port        int32  `json:"port"`
+		KeyType     string `json:"keyType"`
+		Fingerprint string `json:"fingerprint"`
+		Key         string `json:"key"`
+	}
+	var file struct {
+		Version int       `json:"version"`
+		Keys    []hostKey `json:"keys"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(content))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&file) != nil || decoder.More() || file.Version != 1 {
+		return 1, nil
+	}
+	var rows []store.KnownHostRow
+	if err := workspaceOwned(tx.WithContext(ctx), "known_host", userID).Find(&rows).Error; err != nil {
+		return 0, err
+	}
+	explained := map[hostKey]bool{}
+	for _, row := range rows {
+		if confirmed == nil || confirmed[row.ID] {
+			explained[hostKey{Host: row.Host, Port: row.Port, KeyType: row.KeyType, Fingerprint: row.Fingerprint}] = true
+		}
+	}
+	left := int64(0)
+	for _, key := range file.Keys {
+		key.Key = "" // the fingerprint stands for it
+		if !explained[key] {
+			left++
+		}
+	}
+	return left, nil
 }
 
 func workspaceOrder(name string) int {

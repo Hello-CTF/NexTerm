@@ -96,8 +96,8 @@ var workspaceKinds = []workspaceKind{
 		tables: []string{"sync_state"}},
 	{name: "deletion_records", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"sync_tombstone", "credential_tombstone"}},
 	{name: "inventory_watches", fate: E2EEWorkspaceKeep, undecided: true, files: []string{"inventory-ssh-watches.json"}},
-	// The server keeps the trusted host keys a second time, in a file. It removes the file of an account without known hosts
-	// when it starts.
+	// The server keeps the trusted host keys a second time, in a file that goes with the known hosts. This is what is in it
+	// without such a row, see removeHostKeyCopy.
 	{name: "known_hosts_copy", fate: E2EEWorkspaceKeep, undecided: true, files: []string{platform.HostKeyDir}},
 	{name: "unfinished_uploads", fate: E2EEWorkspaceKeep, undecided: true, files: []string{"blobs"}},
 	{name: "unfinished_transfers", fate: E2EEWorkspaceKeep, undecided: true, files: []string{"download-staging", "chunked-staging-targets.json"}},
