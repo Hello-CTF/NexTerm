@@ -16,19 +16,7 @@ func (b *CommandBackend) DiskUsage(ctx context.Context) (DiskUsage, error) {
 	if err != nil {
 		return DiskUsage{}, err
 	}
-	verbose, err := b.run(ctx, []string{"system", "df", "-v"})
-	if err != nil {
-		return DiskUsage{}, err
-	}
-	usage, err := parseDockerDF(summary + "\n" + verbose)
-	if err != nil {
-		return DiskUsage{}, err
-	}
-	containerOutput, err := b.run(ctx, []string{"ps", "-a", "--format", "{{json .}}"})
-	if err != nil {
-		return DiskUsage{}, err
-	}
-	containers, err := decodeJSONLines[cliContainer](containerOutput)
+	usage, containers, err := b.diskDetails(ctx, summary)
 	if err != nil {
 		return DiskUsage{}, err
 	}
@@ -86,6 +74,35 @@ func (b *CommandBackend) DiskUsage(ctx context.Context) (DiskUsage, error) {
 	sort.Slice(usage.Volumes, func(i, j int) bool { return usage.Volumes[i].Name < usage.Volumes[j].Name })
 	sort.Slice(usage.Networks, func(i, j int) bool { return usage.Networks[i].Name < usage.Networks[j].Name })
 	return usage, nil
+}
+
+// diskDetails lists what uses the space, and the containers with their mounts and networks. Docker before 18.09 and the
+// docker command of Podman refuse --format together with -v, and Podman 3 ignores it: for these the text table is read. The
+// summary is read as text everywhere, because it holds only fixed names and numbers and Podman prints its JSON differently.
+func (b *CommandBackend) diskDetails(ctx context.Context, summary string) (DiskUsage, []cliContainer, error) {
+	usage, err := parseDockerDF(summary)
+	if err != nil {
+		return DiskUsage{}, nil, err
+	}
+	if output, err := b.run(ctx, []string{"system", "df", "-v", "--format", "{{json .}}"}); err == nil {
+		if containers, ok := parseDFJSON(output, &usage); ok {
+			return usage, containers, nil
+		}
+	}
+	verbose, err := b.run(ctx, []string{"system", "df", "-v"})
+	if err != nil {
+		return DiskUsage{}, nil, err
+	}
+	usage, err = parseDockerDF(summary + "\n" + verbose)
+	if err != nil {
+		return DiskUsage{}, nil, err
+	}
+	output, err := b.run(ctx, []string{"ps", "-a", "--format", "{{json .}}"})
+	if err != nil {
+		return DiskUsage{}, nil, err
+	}
+	containers, err := decodeJSONLines[cliContainer](output)
+	return usage, containers, err
 }
 
 func splitDockerNames(value string) []string {

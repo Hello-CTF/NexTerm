@@ -2,8 +2,10 @@ package docker
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func dfTestTable(columns []string, rows ...[]string) string {
@@ -13,7 +15,7 @@ func dfTestTable(columns []string, rows ...[]string) string {
 	}
 	for _, row := range rows {
 		for index, value := range row {
-			widths[index] = max(widths[index], len(value))
+			widths[index] = max(widths[index], utf8.RuneCountInString(value))
 		}
 	}
 	formatRow := func(row []string) string {
@@ -187,5 +189,121 @@ func TestPruneCommandQuotesBuildCacheID(t *testing.T) {
 	want := "docker 'buildx' 'prune' '--force' '--filter' " + quoteShell("id="+id, ShellPOSIX)
 	if got := cli.all()[0]; got != want {
 		t.Fatalf("command = %q, want %q", got, want)
+	}
+}
+
+const (
+	dfJSONCommand  = "docker 'system' 'df' '-v' '--format' '{{json .}}'"
+	dfTableCommand = "docker 'system' 'df' '-v'"
+)
+
+// dfJSON has the form Docker 29.1.3 prints: every value is text, and IDs, names and mounts are not shortened.
+const dfJSON = `{"Images":[{"Containers":"1","CreatedSince":"3 days ago","ID":"sha256:0123456789abcdef0123456789abcdef","Repository":"nginx","SharedSize":"100MB","Size":"1GB","Tag":"latest","UniqueSize":"900MB"},` +
+	`{"Containers":"0","ID":"sha256:fedcba9876543210fedcba9876543210","Repository":"<none>","SharedSize":"N/A","Size":"300MB","Tag":"<none>","UniqueSize":"N/A"}],` +
+	`"Containers":[{"Command":"\"echo 你好世界你好世界你好世界\"","ID":"aaaaaaaaaaaabbbbbbbbbbbb","Image":"nginx:latest@sha256:0123","Labels":"说明=数据库","LocalVolumes":"1","Mounts":"project_postgres_data_volume","Names":"proxy/db,数据库","Networks":"app-net","Size":"12.5MB","State":"running","Status":"Up 2 hours"},` +
+	`{"Command":"\"true\"","ID":"ccccccccccccdddddddddddd","Image":"sha256:fedcba9876543210fedcba9876543210","Mounts":"","Names":"old","Networks":"app-net","Size":"0B","State":"exited","Status":"Exited (0) 3 hours ago"}],` +
+	`"Volumes":[{"Driver":"local","Links":"1","Name":"project_postgres_data_volume","Size":"10MB"},{"Driver":"local","Links":"0","Name":"unread","Size":"-1B"}],` +
+	`"BuildCache":[{"CacheType":"regular","ID":"cache1","InUse":"false","Shared":"true","Size":"4.1kB"}]}`
+
+func diskTestBackend(verbose func(command string) CommandResult) (*CommandBackend, *fakeDockerCLI) {
+	cli := &fakeDockerCLI{handler: func(command string) CommandResult {
+		switch command {
+		case "docker 'system' 'df'":
+			summary, _, _ := strings.Cut(testDFOutput(), "\n\n")
+			return CommandResult{Stdout: summary}
+		case dfJSONCommand, dfTableCommand:
+			return verbose(command)
+		case "docker 'ps' '-a' '--format' '{{json .}}'":
+			return CommandResult{Stdout: `{"ID":"running1","Names":"数据库","Mounts":"used-volume","Networks":"app-net"}`}
+		case "docker 'volume' 'ls' '--format' '{{json .}}'":
+			return CommandResult{Stdout: `{"Name":"nfs-share","Driver":"local"}`}
+		case "docker 'network' 'ls' '--format' '{{json .}}'":
+			return CommandResult{Stdout: `{"ID":"n2","Name":"app-net","Driver":"bridge","Scope":"local"}`}
+		default:
+			return commandFailure(1, "unexpected command "+command)
+		}
+	}}
+	return NewCommandBackend(cli, nil, ShellPOSIX), cli
+}
+
+func TestDiskUsageReadsTheJSONOfTheCLI(t *testing.T) {
+	backend, cli := diskTestBackend(func(string) CommandResult { return CommandResult{Stdout: dfJSON + "\n"} })
+	usage, err := backend.DiskUsage(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(usage.Categories) != 4 || usage.Categories[0].ReclaimableBytes != 300_000_000 {
+		t.Fatalf("categories = %+v", usage.Categories)
+	}
+	wantImages := []DiskImage{
+		{ID: "0123456789ab", Repository: "nginx", Tag: "latest", Containers: 1, SizeBytes: 1_000_000_000, UniqueSizeBytes: 900_000_000},
+		{ID: "fedcba987654", Repository: "<none>", Tag: "<none>", SizeBytes: 300_000_000},
+	}
+	if !slices.Equal(usage.Images, wantImages) {
+		t.Fatalf("images = %+v", usage.Images)
+	}
+	wantContainers := []DiskContainer{
+		{ID: "aaaaaaaaaaaa", Name: "数据库", Image: "nginx:latest", Status: "Up 2 hours", SizeBytes: 12_500_000},
+		{ID: "cccccccccccc", Name: "old", Image: "fedcba987654", Status: "Exited (0) 3 hours ago"},
+	}
+	if !slices.Equal(usage.Containers, wantContainers) {
+		t.Fatalf("containers = %+v", usage.Containers)
+	}
+	if len(usage.Volumes) != 3 || usage.Volumes[0].Name != "nfs-share" || usage.Volumes[2].SizeBytes != 0 {
+		t.Fatalf("volumes = %+v", usage.Volumes)
+	}
+	if volume := usage.Volumes[1]; volume.Links != 1 || volume.SizeBytes != 10_000_000 || len(volume.Containers) != 1 || volume.Containers[0] != (ContainerUse{ID: "aaaaaaaaaaaa", Name: "数据库"}) {
+		t.Fatalf("volume = %+v", volume)
+	}
+	if len(usage.Networks) != 1 || len(usage.Networks[0].Containers) != 2 {
+		t.Fatalf("networks = %+v", usage.Networks)
+	}
+	if want := []BuildCacheUsage{{ID: "cache1", Type: "regular", SizeBytes: 4100, Shared: true}}; !slices.Equal(usage.BuildCache, want) {
+		t.Fatalf("build cache = %+v", usage.BuildCache)
+	}
+	if cli.count(dfTableCommand) != 1 || cli.count("docker 'ps'") != 0 {
+		t.Fatalf("commands = %q; the JSON holds everything the table and ps give", cli.all())
+	}
+}
+
+func TestDiskUsageReadsTheTableWithoutJSON(t *testing.T) {
+	table := "Images space usage:\n\n" +
+		dfTestTable([]string{"REPOSITORY", "TAG", "IMAGE ID", "CREATED", "SIZE", "SHARED SIZE", "UNIQUE SIZE", "CONTAINERS"}) +
+		"\nContainers space usage:\n\n" +
+		dfTestTable(
+			[]string{"CONTAINER ID", "IMAGE", "COMMAND", "LOCAL VOLUMES", "SIZE", "CREATED", "STATUS", "NAMES"},
+			[]string{"running1", "nginx:latest", "echo 你好世界你好世界你好世界", "1", "12.5MB", "2 hours", "running", "数据库"},
+			[]string{"exited1", "nginx:latest", "true", "0", "2kB", "3 hours", "exited", "old"},
+		) +
+		"\nLocal Volumes space usage:\n\n" +
+		dfTestTable([]string{"VOLUME NAME", "LINKS", "SIZE"}, []string{"used-volume", "1", "10MB"})
+	for name, answer := range map[string]CommandResult{
+		"Docker before 18.09": commandFailure(1, "the verbose and the format options conflict"),
+		"Podman":              commandFailure(125, "Error: cannot combine --format and --verbose flags"),
+		"Podman 3":            {Stdout: table},
+		"output limit":        {Stdout: dfJSON[:200], Truncated: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			backend, _ := diskTestBackend(func(command string) CommandResult {
+				if command == dfJSONCommand {
+					return answer
+				}
+				return CommandResult{Stdout: table}
+			})
+			usage, err := backend.DiskUsage(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []DiskContainer{
+				{ID: "running1", Name: "数据库", Image: "nginx:latest", Status: "running", SizeBytes: 12_500_000},
+				{ID: "exited1", Name: "old", Image: "nginx:latest", Status: "exited", SizeBytes: 2000},
+			}
+			if !slices.Equal(usage.Containers, want) {
+				t.Fatalf("containers = %+v", usage.Containers)
+			}
+			if volume := usage.Volumes[1]; volume.Name != "used-volume" || len(volume.Containers) != 1 || volume.Containers[0].Name != "数据库" {
+				t.Fatalf("volumes = %+v", usage.Volumes)
+			}
+		})
 	}
 }

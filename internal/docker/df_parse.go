@@ -34,6 +34,76 @@ func (v *dockerBytesValue) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// cliDiskUsage is what `docker system df -v --format '{{json .}}'` prints. The CLI writes every value as text and, unlike
+// in its table, does not shorten IDs, names and mounts.
+type cliDiskUsage struct {
+	Images []struct {
+		ID, Repository, Tag, Containers string
+		Size, UniqueSize                dockerBytesValue
+	}
+	Containers []struct {
+		cliContainer
+		Size dockerBytesValue
+	}
+	Volumes []struct {
+		Name, Driver, Links string
+		Size                dockerBytesValue
+	}
+	BuildCache []struct {
+		ID, CacheType, Shared string
+		Size                  dockerBytesValue
+	}
+}
+
+// parseDFJSON fills the details of usage and returns the containers with their mounts and networks. ok is false when output
+// is not the JSON of the Docker CLI.
+func parseDFJSON(output string, usage *DiskUsage) (containers []cliContainer, ok bool) {
+	rows, err := decodeJSONLines[cliDiskUsage](output)
+	if err != nil || len(rows) != 1 {
+		return nil, false
+	}
+	for _, row := range rows[0].Images {
+		count, _ := strconv.Atoi(row.Containers)
+		usage.Images = append(usage.Images, DiskImage{ID: shortDockerID(row.ID), Repository: row.Repository, Tag: row.Tag, Containers: count, SizeBytes: int64(row.Size), UniqueSizeBytes: int64(row.UniqueSize)})
+	}
+	for _, row := range rows[0].Containers {
+		container := row.cliContainer
+		container.ID = shortDockerID(container.ID)
+		container.Names = ownContainerName(container.Names)
+		if strings.HasPrefix(container.Image, "sha256:") {
+			container.Image = shortDockerID(container.Image)
+		}
+		container.Image, _, _ = strings.Cut(container.Image, "@")
+		containers = append(containers, container)
+		usage.Containers = append(usage.Containers, DiskContainer{ID: container.ID, Name: container.Names, Image: container.Image, Status: container.Status, SizeBytes: int64(row.Size)})
+	}
+	for _, row := range rows[0].Volumes {
+		links, _ := strconv.Atoi(row.Links)
+		usage.Volumes = append(usage.Volumes, VolumeUsage{Name: row.Name, Driver: row.Driver, Links: links, SizeBytes: int64(row.Size), Containers: []ContainerUse{}})
+	}
+	for _, row := range rows[0].BuildCache {
+		usage.BuildCache = append(usage.BuildCache, BuildCacheUsage{ID: row.ID, Type: row.CacheType, SizeBytes: int64(row.Size), Shared: row.Shared == "true"})
+	}
+	return containers, true
+}
+
+// shortDockerID shortens an ID as the tables of the CLI do.
+func shortDockerID(id string) string {
+	id = strings.TrimPrefix(id, "sha256:")
+	return id[:min(len(id), 12)]
+}
+
+// ownContainerName leaves out the names a container has through legacy links ("web/db"), as `docker ps` does.
+func ownContainerName(names string) string {
+	for _, name := range strings.Split(names, ",") {
+		if !strings.Contains(name, "/") {
+			return name
+		}
+	}
+	return names
+}
+
+// parseDockerDF reads the text tables of `docker system df` and `docker system df -v`.
 func parseDockerDF(output string) (DiskUsage, error) {
 	usage := DiskUsage{
 		Categories: []DiskCategory{{Kind: "images"}, {Kind: "containers"}, {Kind: "volumes"}, {Kind: "buildCache"}},
@@ -193,6 +263,8 @@ func findDFSection(lines []string, title string) (string, []string) {
 	return "", nil
 }
 
+// parseDFTable cuts the rows at the columns of the ASCII header. The CLIs that need the table (see diskDetails) align it by
+// characters, so the rows are cut by characters and not by bytes.
 func parseDFTable(header string, rows []string, columns []string) ([]map[string]string, error) {
 	positions := make([]int, len(columns))
 	offset := 0
@@ -205,10 +277,11 @@ func parseDFTable(header string, rows []string, columns []string) ([]map[string]
 		offset = positions[index] + len(column)
 	}
 	result := make([]map[string]string, 0, len(rows))
-	for _, line := range rows {
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "---") {
+	for _, text := range rows {
+		if strings.TrimSpace(text) == "" || strings.HasPrefix(strings.TrimSpace(text), "---") {
 			continue
 		}
+		line := []rune(text)
 		row := make(map[string]string, len(columns))
 		for index, column := range columns {
 			start := positions[index]
@@ -220,7 +293,7 @@ func parseDFTable(header string, rows []string, columns []string) ([]map[string]
 			if index+1 < len(positions) && positions[index+1] < end {
 				end = positions[index+1]
 			}
-			row[column] = strings.TrimSpace(line[start:end])
+			row[column] = strings.TrimSpace(string(line[start:end]))
 		}
 		result = append(result, row)
 	}
@@ -229,7 +302,8 @@ func parseDFTable(header string, rows []string, columns []string) ([]map[string]
 
 func parseDockerSize(value string) (int64, error) {
 	fields := strings.Fields(strings.TrimSpace(value))
-	if len(fields) == 0 {
+	// The CLI prints "N/A" or a negative size for what the daemon could not measure.
+	if len(fields) == 0 || fields[0] == "N/A" || strings.HasPrefix(fields[0], "-") {
 		return 0, nil
 	}
 	match := dockerSizePattern.FindStringSubmatch(fields[0])
