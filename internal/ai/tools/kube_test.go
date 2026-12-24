@@ -148,6 +148,12 @@ func TestKubeToolOutputIsRedactedAndCapped(t *testing.T) {
 	if strings.Contains(output.Text, "abc123") || strings.Contains(output.Text, "xyz.789") {
 		t.Fatalf("credentials in free text not redacted: %q", output.Text)
 	}
+	// A token that nothing names, as programs print them.
+	token := "gh" + "p_" + strings.Repeat("FAKEfake0123", 3)
+	fake.text = "cloning https://x-access:fake-pw@github.com/a/b.git\nremote: " + token + " expired\n"
+	if output := runKube(registry, "kube_logs", `{"asset_id":"c1","pod":"web-0"}`); output.Text != "cloning https://x-access:<redacted>@github.com/a/b.git\nremote: <redacted> expired\n" {
+		t.Fatalf("bare credentials not redacted: %q", output.Text)
+	}
 	fake.text = strings.Repeat("row\n", MaxOutputLines*2)
 	if output := runKube(registry, "kube_list", `{"asset_id":"c1","kind":"pods"}`); !output.Truncated || strings.Count(output.Text, "\n") > MaxOutputLines {
 		t.Fatalf("list not capped: truncated=%v lines=%d", output.Truncated, strings.Count(output.Text, "\n"))

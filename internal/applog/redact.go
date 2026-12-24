@@ -1,6 +1,10 @@
 package applog
 
-import "regexp"
+import (
+	"regexp"
+
+	"github.com/Hello-CTF/NexTerm/internal/secretmask"
+)
 
 type redaction struct {
 	pattern     *regexp.Regexp
@@ -8,6 +12,7 @@ type redaction struct {
 }
 
 var redactions = []redaction{
+	// Wider than the rule of secretmask, which stops at a quote: a log line is better short of a word than of a secret.
 	{regexp.MustCompile(`(?i)((?:\w+)://(?:[^:/\s@]+):)[^@\s/]+@`), "${1}***@"},
 	{regexp.MustCompile(`(?i)("(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)"\s*:\s*")(?:\\.|[^"\\])*(")`), "${1}***${2}"},
 	{regexp.MustCompile(`(?i)((?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)\s*[=:]\s*['"])[^'"]*(['"])`), "${1}***${2}"},
@@ -17,10 +22,10 @@ var redactions = []redaction{
 	{regexp.MustCompile(`(?i)(-a\s+)\S+`), "${1}***"},
 	{regexp.MustCompile(`(?i)(authorization\s*:\s*).*`), "${1}***"},
 	{regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9\-._~+/]+=*`), "${1}***"},
-	{regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----`), "***"},
 }
 
 func RedactText(input string) string {
+	input = secretmask.Text(input, "***")
 	if !mayNeedRedaction(input) {
 		return input
 	}
@@ -30,7 +35,7 @@ func RedactText(input string) string {
 	return input
 }
 
-// mayNeedRedaction is a conservative prefilter: every rule except the bearer rule requires
+// mayNeedRedaction is a conservative prefilter for the rules above: every rule except the bearer rule requires
 // at least one of ':', '=', '@', '-', '"' or a single quote. Only s/S and k/K have non-ASCII
 // Unicode simple-fold equivalents, so (?i)bearer matches only ASCII case variants of "bearer".
 func mayNeedRedaction(input string) bool {

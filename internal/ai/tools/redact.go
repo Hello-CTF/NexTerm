@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/Hello-CTF/NexTerm/internal/secretmask"
 )
 
 // secretPattern spans spaces and tabs only, never a line break, so a key at the end of one line never takes the
@@ -15,6 +17,8 @@ var bearerPattern = regexp.MustCompile(`(?i)(bearer[ \t]+)([^\s,;]+)`)
 var mysqlPasswordPattern = regexp.MustCompile(`(?i)(mysql(?:\.exe)?[ \t]+[^\r\n]*?-p)([^\s]+)`)
 
 func RedactText(value string) string {
+	// First, while a key still has all of its lines.
+	value = secretmask.Text(value, "<redacted>")
 	value = authorizationPattern.ReplaceAllString(value, "$1<redacted>")
 	value = bearerPattern.ReplaceAllString(value, "$1<redacted>")
 	value = mysqlPasswordPattern.ReplaceAllString(value, "$1<redacted>")

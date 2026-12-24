@@ -2,8 +2,11 @@ package applog
 
 import (
 	"encoding/json"
+	"log/slog"
 	"strings"
 	"testing"
+
+	"github.com/Hello-CTF/NexTerm/internal/secretmask"
 )
 
 func TestRedactText(t *testing.T) {
@@ -37,7 +40,18 @@ func TestRedactText(t *testing.T) {
 	}
 }
 
+// A token that nothing names still has to go, in a message and in a value.
+func TestRedactingHandlerMasksBareTokens(t *testing.T) {
+	token := "gh" + "p_" + strings.Repeat("FAKEfake0123", 3)
+	var out strings.Builder
+	slog.New(NewRedactingHandler(slog.NewTextHandler(&out, nil))).Info("push with "+token+" failed", "output", "remote: "+token)
+	if got := out.String(); strings.Contains(got, token) || strings.Count(got, "***") != 2 {
+		t.Fatalf("log line = %q", got)
+	}
+}
+
 func redactAllRules(input string) string {
+	input = secretmask.Text(input, "***")
 	for _, rule := range redactions {
 		input = rule.pattern.ReplaceAllString(input, rule.replacement)
 	}
