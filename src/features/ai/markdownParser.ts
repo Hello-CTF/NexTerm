@@ -149,9 +149,7 @@ export function fenceCode(node: MarkdownNode, src: string, quotes: number): stri
   });
 }
 
-const CJK = "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u3000-\\u303f\\uff00-\\uffef]";
-const CJK_BEFORE = new RegExp(`${CJK}$`, "u");
-const CJK_AFTER = new RegExp(`^${CJK}`, "u");
+const CJK = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]$/u;
 const ASTERISK = 42;
 
 // CommonMark tells an opening "**" from a closing one by the spaces and the punctuation beside it. Chinese, Japanese and
@@ -168,7 +166,8 @@ const cjkStrong: MarkdownConfig = {
         while (cx.char(end) === ASTERISK) end++;
         const before = cx.slice(Math.max(cx.offset, pos - 2), pos);
         const after = cx.slice(end, end + 2);
-        if (!CJK_BEFORE.test(before) && !CJK_AFTER.test(after)) return -1;
+        // Whole characters are tested: V8 14.6 does not find a character beyond U+FFFF with /[...]$/u.
+        if (!CJK.test(Array.from(before).at(-1) ?? "") && !CJK.test(Array.from(after)[0] ?? "")) return -1;
         return cx.addDelimiter(InlineContext.emphasisAsterisk, pos, end, /^\S/.test(after), /\S$/.test(before));
       },
     },
