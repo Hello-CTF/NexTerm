@@ -116,6 +116,16 @@ describe("landscape phones without the rail and header", () => {
     expect(setLeftOpen).toHaveBeenCalledWith(true);
   });
 
+  it("says next to the menu that sync waits for a sign-in, because the marked settings button is in the drawer", () => {
+    useUi.setState({ workspaces: [], activeWorkspaceId: null, sessions: [], toasts: [] });
+    const props = { ...workspaceBodyProps([], true), landscapeFull: true };
+    view = mountWithClient(createElement(WorkspaceBody, { ...props, syncSignIn: true }));
+    expect(menu()!.textContent).toBe("MenuNot syncing · Sign in");
+    view.unmount();
+    view = mountWithClient(createElement(WorkspaceBody, props));
+    expect(menu()!.textContent).toBe("Menu");
+  });
+
   it("takes no row from an open terminal, and none anywhere else outside landscape", () => {
     useUi.setState({ workspaces: [workspace("ssh")], activeWorkspaceId: "ws", sessions: [], toasts: [] });
     const props = workspaceBodyProps(useUi.getState().workspaces, true);

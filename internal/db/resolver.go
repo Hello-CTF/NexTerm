@@ -28,7 +28,18 @@ func (r *StoreAssetResolver) ResolveDBAsset(ctx context.Context, id string) (Ass
 	if err != nil {
 		return Asset{}, err
 	}
+	resolved, err := r.store.ResolveAsset(ctx, row)
+	if err != nil {
+		return Asset{}, err
+	}
+	target, err := r.store.ConnectionTargetOf(ctx, resolved)
+	if err != nil {
+		return Asset{}, err
+	}
 	asset := Asset{
+		Connected: func(ctx context.Context) {
+			store.NewConnectionGate(r.store).Confirm(ctx, row.OwnerID, row.ID, target.Fingerprint)
+		},
 		Kind:        row.Kind,
 		Host:        row.Host,
 		Username:    row.Username,

@@ -95,6 +95,8 @@ var workspaceKinds = []workspaceKind{
 	{name: "sync_positions", fate: E2EEWorkspaceKeep, undecided: true, settings: []string{"sync.cursor.<id>", "sync.optin.*", "sync.kh_tombstone.<id>.*", "upgrade.*"},
 		tables: []string{"sync_state"}},
 	{name: "deletion_records", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"sync_tombstone", "credential_tombstone"}},
+	// Ids and a checksum of the settings a person connected with, no readable content.
+	{name: "connection_records", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"connection_trust"}},
 	{name: "inventory_watches", fate: E2EEWorkspaceKeep, undecided: true, files: []string{"inventory-ssh-watches.json"}},
 	// The server keeps the trusted host keys a second time, in a file that goes with the known hosts. This is what is in it
 	// without such a row, see removeHostKeyCopy.

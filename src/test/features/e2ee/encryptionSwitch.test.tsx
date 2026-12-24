@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => {
   const names = [
     "devices", "requests", "pairPoll", "enableCheck", "enableRetired", "enablePrepare", "enableConfirmKey", "enableStart", "enableCancel", "disableCheck",
     "disablePrepare", "disableStart", "disableCancel", "switchStatus", "switchResume", "switchGiveUp", "acceptRestored", "confirmDisabled", "confirmOrdinary",
-    "forget", "forgetEverywhere", "rejoin",
+    "forget", "forgetEverywhere", "rejoin", "workspaceStatus", "workspaceInventory",
   ] as const;
   return {
     api: Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>,
@@ -137,7 +137,7 @@ describe("turning encryption on", () => {
     await mountCard(undefined);
     expect(document.querySelector('[data-encryption="off"]')!.textContent).toContain("Preview feature");
     await press("Turn on end-to-end encryption…");
-    for (const part of ["your data is gone", "test account", "outside cryptography experts", "stays on the server in readable form", "MCP tokens", "Copies made before the switch"]) expect(text()).toContain(part);
+    for (const part of ["your data is gone", "test account", "outside cryptography experts", "stays on the server in readable form at first", "MCP tokens", "Copies made before the switch"]) expect(text()).toContain(part);
     expect(mocks.api.enableCheck).not.toHaveBeenCalled();
   });
 
@@ -154,6 +154,10 @@ describe("turning encryption on", () => {
     expect(mocks.api.enableStart).toHaveBeenCalledExactlyOnceWith({ password: "secret", giveUp: [] });
     expect(text()).toContain("End-to-end encryption is on.");
     expect(text()).toContain("Change important passwords and keys now.");
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "", total: 0, deleted: 0, left: 0 });
+    mocks.api.workspaceInventory.mockResolvedValue({ digest: "d", entries: [], deletable: 0, lost: 0, open: 0 });
+    await press("Look at the data on the server…");
+    expect(text()).toContain("There is nothing left that can be deleted here.");
   });
 
   it("shows no second key while the confirmed one is stored", async () => {
@@ -536,6 +540,25 @@ describe("turning encryption on", () => {
   });
 });
 
+describe("the readable data on the server", () => {
+  const entry = () => [...document.querySelectorAll("button")].find((item) => item.textContent === "Look at the data on the server…")!;
+
+  it("opens from the card of the encrypted account", async () => {
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "", total: 0, deleted: 0, left: 0 });
+    mocks.api.workspaceInventory.mockResolvedValue({ digest: "d", entries: [], deletable: 0, lost: 0, open: 0 });
+    await mountCard("active");
+    click(entry());
+    await advance();
+    expect(dialog()!.textContent).toContain("Readable data on the server");
+  });
+
+  it("is closed while encryption is being turned off", async () => {
+    mocks.api.switchStatus.mockResolvedValue({ phase: "", started: true, disable: true });
+    await mountCard("active");
+    expect(entry().disabled).toBe(true);
+  });
+});
+
 describe("turning encryption off", () => {
   async function toRecoveryKey(): Promise<void> {
     await press("Turn off end-to-end encryption…");
@@ -711,6 +734,21 @@ describe("turning encryption off", () => {
     typePassword("secret");
     await press("Turn off encryption");
     expect(mocks.api.disableStart.mock.calls[1][0]).toMatchObject({ discardUnexpected: 3 });
+  });
+
+  it("counts objects that are not encrypted on the card, and names no way to delete them alone", async () => {
+    mocks.api.switchStatus.mockResolvedValue({ phase: "", started: false, disable: false, mode: "active", unexpected: 3 });
+    await mountCard("active");
+    const notice = document.querySelector('[data-testid="unexpected-objects"]')!;
+    expect(notice.textContent).toContain("not end-to-end encrypted: 3.");
+    expect(notice.textContent).toContain("also if you cancel it later");
+    expect(notice.querySelector("button")).toBeNull();
+  });
+
+  it("says nothing about such objects when there are none", async () => {
+    mocks.api.switchStatus.mockResolvedValue({ phase: "", started: false, disable: false, mode: "active" });
+    await mountCard("active");
+    expect(document.querySelector('[data-testid="unexpected-objects"]')).toBeNull();
   });
 
   it("asks what became of an earlier request before it creates another recovery key", async () => {

@@ -1,6 +1,6 @@
 import type { SessionInfo } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
-import { isSessionReconnectPending, reconnectWorkspaceSession } from "./reconnect";
+import { isAutomaticReconnectPending, isSessionReconnectPending, reconnectWorkspaceSession } from "./reconnect";
 import { reconnectRestoredWorkspace, workspaceSessionIsDead } from "./workspaceRestore";
 import type { SessionRuntimeInfo, Workspace } from "./types";
 import { useUi } from "./useUi";
@@ -18,11 +18,12 @@ export type LiveSessionReconnect =
 export async function reconnectLiveSession(
   sessionId: string,
   workspaceId?: string,
+  options?: { automatic?: boolean },
 ): Promise<LiveSessionReconnect> {
   const state = useUi.getState();
   const session = state.sessions.find((item) => item.id === sessionId);
   if (!session) return { kind: "missing" };
-  if (isSessionReconnectPending(sessionId)) return { kind: "pending" };
+  if (isSessionReconnectPending(sessionId) && (options?.automatic || !isAutomaticReconnectPending(sessionId))) return { kind: "pending" };
   const workspace = workspaceId
     ? state.workspaces.find((item) => item.id === workspaceId)
     : state.workspaces.find((item) => item.sessionId === sessionId);
@@ -31,7 +32,7 @@ export async function reconnectLiveSession(
     assetId: session.assetId ?? undefined,
     assetKind: session.kind,
   };
-  const fresh = await reconnectWorkspaceSession(target, session);
+  const fresh = await reconnectWorkspaceSession(target, session, options);
   if (!fresh) return { kind: "canceled" };
   const latest = useUi.getState();
   latest.setSessions([...latest.sessions.filter((item) => item.id !== fresh.id), fresh]);
@@ -76,15 +77,16 @@ export async function confirmSuspectReconnect(workspaceId: string | undefined): 
 // reconnectWorkspaceConnection reconnects the host session of a workspace from outside any terminal pane: a live
 // session is re-dialed in place, a session the backend no longer has is replaced by a fresh connection to the same
 // target. Failures and cancellations are reported to the user here, so callers just fire it.
-export async function reconnectWorkspaceConnection(workspaceId: string): Promise<boolean> {
+export async function reconnectWorkspaceConnection(workspaceId: string, options?: { automatic?: boolean }): Promise<boolean> {
   const state = useUi.getState();
   const workspace = state.workspaces.find((item) => item.id === workspaceId);
   if (!workspace?.sessionId) return false;
   const { pushToast } = state;
   try {
     if (state.sessions.some((item) => item.id === workspace.sessionId)) {
-      const result = await reconnectLiveSession(workspace.sessionId, workspaceId);
+      const result = await reconnectLiveSession(workspace.sessionId, workspaceId, options);
       if (result.kind === "pending") return false;
+      if (result.kind === "canceled" && options?.automatic) return false;
       if (result.kind === "canceled") {
         pushToast("info", t("Reconnect canceled"));
         return false;
@@ -92,8 +94,9 @@ export async function reconnectWorkspaceConnection(workspaceId: string): Promise
       if (result.kind === "reconnected") return true;
     }
     if (!workspaceSessionIsDead(workspace, useUi.getState().sessions)) return false;
-    const outcome = await reconnectRestoredWorkspace(workspaceId, { preserveUserFocus: true });
+    const outcome = await reconnectRestoredWorkspace(workspaceId, { preserveUserFocus: true, ...options });
     if (outcome.ok) return true;
+    if (outcome.canceled && options?.automatic) return false;
     pushToast(
       outcome.canceled ? "info" : "error",
       outcome.canceled ? t("Reconnect canceled") : t("Reconnect failed: {value}", { value: outcome.error ?? t("Unknown error") }),

@@ -1,5 +1,5 @@
 import type { ImportReport, SkippedNewerEntry } from "../../ipc/types";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { joinClauses } from "../../ui/listText";
 
 const KIND_LABELS: Record<string, string> = {
@@ -85,7 +85,7 @@ export function ImportReportView({
       {data.warnings.length > 0 && (
         <ul className="mt-2 list-disc pl-4 text-[11.5px]">
           {data.warnings.map((w, i) => (
-            <li key={i}>{w}</li>
+            <li key={i}>{translateMessage(w)}</li>
           ))}
         </ul>
       )}

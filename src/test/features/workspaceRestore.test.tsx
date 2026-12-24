@@ -387,7 +387,7 @@ describe("workspace restore queue", () => {
     expect(results.deleted).toMatchObject({ status: "skipped", detail: "The original asset was deleted" });
     expect(results.exec).toMatchObject({ status: "skipped", detail: "In-container commands are not reopened automatically" });
     expect(mocks.sessionConnect).toHaveBeenCalledTimes(1);
-    expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-normal");
+    expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-normal", false);
     expect(mocks.dbConnect).not.toHaveBeenCalled();
     expect(view.container.textContent).toContain("Restored 1 workspace(s), 4 skipped");
     expectFocusPreserved();
@@ -427,7 +427,7 @@ describe("workspace restore queue", () => {
 
     await reconnectRestoredWorkspaces();
 
-    expect(mocks.sessionReconnect).toHaveBeenCalledWith("old-session");
+    expect(mocks.sessionReconnect).toHaveBeenCalledWith("old-session", false);
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
     expect(useUi.getState().workspaceRestoreResults.existing?.status).toBe("success");
     expect(useUi.getState().sessions.find((session) => session.id === "old-session")?.status).toBe("connected");
@@ -454,7 +454,7 @@ describe("workspace restore queue", () => {
     await reconnectRestoredWorkspaces();
 
     expect(mocks.sessionReconnect).not.toHaveBeenCalled();
-    expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-missing");
+    expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-missing", false);
     const workspace = useUi.getState().workspaces.find((item) => item.id === "missing");
     expect(workspace?.sessionId).toBe("asset-missing-session");
     expect(workspace?.panes[0].tabs[0]).toMatchObject({

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useUi } from "../../app/store";
 import { useSyncedRefresh } from "../../app/syncedRefresh";
 import { DESKTOP, WEB } from "../../ipc/env";
-import { modelApi, type ModelProfile } from "../../ipc/commands";
+import { modelApi, type ModelProfile, type ModelProfilesView } from "../../ipc/commands";
+import { needsModelChoice, ReceivedModel } from "../ai/ChooseModel";
 import { describeError } from "../../ui/errorText";
 import { Select, type SelectOption } from "../../ui/Select";
 import { SecretInput } from "../../ui/SecretInput";
@@ -17,6 +18,7 @@ import {
   detectsPauses,
   emptyVoiceProfile,
   isRemoteProvider as isRemote,
+  noVoiceProfileChosen,
   reusesProfileKey,
   voiceConfigApi,
   voiceSettingsOf,
@@ -288,6 +290,14 @@ export function VoiceInputCard() {
   const [loadedProfile, setProfileDraft] = useState<VoiceProfile | null>(null);
   const [loadedOptions, setOptionsDraft] = useState<VoiceOptions | null>(null);
   const [aiProfiles, setAiProfiles] = useState<ModelProfile[]>([]);
+  const [chooseModel, setChooseModel] = useState(false);
+  const [activeModel, setActiveModel] = useState<string | null>(null);
+  const showModels = (overview: ModelProfilesView) => {
+    setAiProfiles(overview.profiles);
+    setActiveModel(overview.activeId);
+    setChooseModel(needsModelChoice(overview));
+  };
+  const refreshModels = () => void modelApi.overview().then(showModels, () => undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingOptions, setSavingOptions] = useState(false);
@@ -321,7 +331,7 @@ export function VoiceInputCard() {
     Promise.all([voiceConfigApi.get(), modelApi.overview().catch(() => ({ profiles: [], activeId: null }))])
       .then(([next, overview]) => {
         if (cancelled) return;
-        setAiProfiles(overview.profiles);
+        showModels(overview);
         latest.current = { config: null, options: null, selectedId: "", profileChanged: false };
         apply(next, next.device.defaultProfileId);
       })
@@ -506,6 +516,7 @@ export function VoiceInputCard() {
               {t("Add profile")}
             </button>
           </div>
+          {config && noVoiceProfileChosen(config) && <p className="text-[12px] text-amber-300">{t("None of these profiles is used on this device yet, because profiles that arrive by sync wait for your choice. Check one and choose \"Set as default\". The service of the profile hears what you say.")}</p>}
           {profiles.length === 0 ? (
             <p className="nx-hint">{t("No profile yet: voice input uses the browser's built-in recognition until you save one.")}</p>
           ) : (
@@ -810,6 +821,8 @@ export function VoiceInputCard() {
                 disabled={options.preferences.cleanup === "off"}
                 onChange={(cleanupProfileId) => updatePreferences({ cleanupProfileId })}
               />
+              {chooseModel && options.preferences.cleanup !== "off" && !options.preferences.cleanupProfileId && <p className="nx-hint mt-1 text-amber-300">{t("A model has to be chosen on this device: the ones here came from your encrypted account. Until then nothing can be tidied. Choose one here, or a default in the AI model settings.")}</p>}
+              {options.preferences.cleanup !== "off" && <ReceivedModel profile={aiProfiles.find(({ id }) => id === options.preferences.cleanupProfileId)} activeId={activeModel} onAllowed={refreshModels} />}
             </Row>
             <Row label={t("Cleanup mode for the AI input box")} setting="voice-chat-style">
               <Select ariaLabel={t("Cleanup mode for the AI input box")} value={options.preferences.chatStyle} options={chatStyleOptions} onChange={(chatStyle) => updatePreferences({ chatStyle })} />

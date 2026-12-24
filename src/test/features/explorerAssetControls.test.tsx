@@ -413,6 +413,7 @@ describe("asset group controls", () => {
         updatedAt: 1,
         deletedAt: null,
         builtin: false,
+        revision: "r1",
       },
     ]);
     mocks.update.mockResolvedValue(undefined);
@@ -428,7 +429,7 @@ describe("asset group controls", () => {
     act(() => {
       tree.dispatchEvent(drop);
     });
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ id: "a1", groupId: null }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ id: "a1", groupId: null, openedRevision: "r1" }));
     expect(mocks.toast).toHaveBeenCalledWith("info", "Moved \"web-1\" out of the group");
   });
 

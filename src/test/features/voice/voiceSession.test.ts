@@ -58,7 +58,7 @@ function decode(audio: string): number[] {
   return Array.from(new Int16Array(bytes.buffer));
 }
 
-function setup(settings: Partial<VoiceSettings> = {}, target: "chat" | "terminal" = "chat") {
+function setup(settings: Partial<VoiceSettings> = {}, target: "chat" | "terminal" = "chat", more: Partial<VoiceDeps> = {}) {
   const capture = new FakeCapture();
   const started = deferred<{ sessionId: string; provider: string; streaming: boolean; maxSeconds?: number }>();
   const appends: { seq: number; samples: number[]; reply: ReturnType<typeof deferred<{ partial: string; limit: boolean }>> }[] = [];
@@ -86,6 +86,7 @@ function setup(settings: Partial<VoiceSettings> = {}, target: "chat" | "terminal
     // The five-minute recording limit never fires during a test.
     setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms > 1000 ? 2 ** 31 - 1 : ms),
     clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
+    ...more,
   };
   const controller = new VoiceController(target, deps);
   const phases: VoicePhase[] = [];
@@ -102,6 +103,23 @@ afterEach(() => {
 });
 
 describe("voice state machine", () => {
+  it("never falls back to the built-in engine in silence when no profile is chosen on this device", async () => {
+    const profileNotChosen = vi.fn(async () => true);
+    const { controller, recognizer } = setup({ provider: "browser" }, "terminal", { browserSpeechAvailable: () => true, profileNotChosen });
+    await controller.start();
+    expect(profileNotChosen).toHaveBeenCalledWith("terminal");
+    expect(controller.state.phase).toBe("error");
+    expect(controller.state.error?.kind).toBe("not-chosen");
+    expect(recognizer.start).not.toHaveBeenCalled();
+  });
+
+  it("does not use the built-in engine when it cannot tell whether a profile is chosen", async () => {
+    const { controller, recognizer } = setup({ provider: "browser" }, "chat", { browserSpeechAvailable: () => true, profileNotChosen: async () => { throw new Error("offline"); } });
+    await controller.start();
+    expect(controller.state.phase).toBe("error");
+    expect(recognizer.start).not.toHaveBeenCalled();
+  });
+
   it("goes idle -> starting -> recording -> transcribing -> done and keeps the raw text", async () => {
     const { controller, capture, started, appends, phases } = setup();
     void controller.start();

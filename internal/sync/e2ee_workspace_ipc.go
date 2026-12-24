@@ -195,7 +195,8 @@ const (
 	// E2EEWorkspaceActs: it can run something, lowers a check, works at once, has the name of another entry, or holds
 	// something that this version does not know.
 	E2EEWorkspaceActs E2EEWorkspaceLevel = "acts"
-	// E2EEWorkspaceTarget: an address together with a credential, or a remote desktop that shares the clipboard.
+	// E2EEWorkspaceTarget: an address together with a credential, a remote desktop that shares the clipboard, or the key of a
+	// host that neither the account nor this device trusts yet.
 	E2EEWorkspaceTarget E2EEWorkspaceLevel = "target"
 )
 

@@ -30,6 +30,12 @@ func RuleSyncObjectID(rule GrantRule) string {
 	return AIGrantSyncRulePrefix + rule.ID
 }
 
+// syncUserSource is implemented by the store: names the account a request syncs with. On a desktop, whose requests carry no
+// identity, that is the linked one.
+type syncUserSource interface {
+	SyncUser(ctx context.Context) (string, bool)
+}
+
 // aiGrantSyncOptInReader is implemented by the store: reads the AI grant sync opt-in (default on) for the account user.
 type aiGrantSyncOptInReader interface {
 	AIGrantSyncOptIn(ctx context.Context, userID string) (bool, error)
@@ -41,10 +47,13 @@ type aiGrantSyncTombstoneRecorder interface {
 }
 
 // recordAIGrantTombstone records the user revocation tombstone after the revocation is persisted, keyed by the opt-in:
-// no tombstone when the revoker's identity is unavailable (desktop direct / anonymous mode) or opt-in is off;
+// no tombstone when there is no account (neither a signed-in user nor a linked one) or opt-in is off;
 // revoking a never-synced or sync-disabled grant must not delete the remote copy (same semantics as profile deletes).
 func recordAIGrantTombstone(ctx context.Context, settings Settings, id string) error {
 	userID, ok := ipc.UserIDFromContext(ctx)
+	if source, linked := settings.(syncUserSource); linked {
+		userID, ok = source.SyncUser(ctx)
+	}
 	if !ok {
 		return nil
 	}

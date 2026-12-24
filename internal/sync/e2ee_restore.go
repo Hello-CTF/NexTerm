@@ -261,6 +261,7 @@ func (a *encryptedAccount) adoptRestored(ctx context.Context, token string) erro
 		return e2eeStopError(E2EEStateRollback)
 	}
 	a.device, a.manifest, a.refs, a.refill = &next, manifest, nil, refill
+	a.noteMembers()
 	a.generation, a.version, a.maxSeq = newest.last.Generation, newest.last.ManifestVersion, newest.last.MaxSeq
 	return nil
 }

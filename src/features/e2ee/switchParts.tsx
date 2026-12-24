@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
 import { logTailApi } from "../../ipc/logTailApi";
-import type { E2EESwitchProgress, E2EESwitchResult, E2EEUnreadable } from "../../ipc/generated/types";
+import type { E2EEProblem, E2EESwitchProgress, E2EESwitchResult, E2EEUnreadable } from "../../ipc/generated/types";
 import { usePolling } from "../../app/usePolling";
 import { announceMobileSave, pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
@@ -10,8 +10,7 @@ import { joinNames, joinStats, labeled } from "../../ui/listText";
 import { SecretInput } from "../../ui/SecretInput";
 import { t } from "../../i18n";
 import { COMPARE_KIND_LABELS } from "../settings/syncCompareRows";
-import { Notice } from "./parts";
-import { problemText } from "./e2eeText";
+import { Notice, ProblemNotice } from "./parts";
 import type { Outcome } from "./switchOutcome";
 
 const RETIRED_LABELS: Record<string, string> = { runbook_template: t("Runbook template of an old version") };
@@ -67,7 +66,7 @@ export function UnreadableChoices({ items, given, onChange }: {
   given: ReadonlySet<string>;
   onChange: (given: ReadonlySet<string>) => void;
 }) {
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | E2EEProblem | null>(null);
   const [busy, setBusy] = useState(false);
   const retired = items.some((item) => item.kind);
   const all = items.every((item) => given.has(unreadableKey(item)));
@@ -77,7 +76,7 @@ export function UnreadableChoices({ items, given, onChange }: {
     setNote(null);
     try {
       const result = await e2eeApi.enableRetired();
-      if (result.problem) return setNote({ ok: false, text: problemText(result.problem) });
+      if (result.problem) return setNote(result.problem);
       const name = "nexterm-old-templates.json";
       const path = await pickSavePath(name);
       if (!path) return;
@@ -99,7 +98,7 @@ export function UnreadableChoices({ items, given, onChange }: {
         <div className="flex flex-col items-start gap-2">
           <p className="nx-hint">{t("Runbook templates belong to a feature that no longer exists. You can save their content to a file first.")}</p>
           <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={busy} onClick={() => void saveRetired()}>{busy ? t("Working…") : t("Save the old templates…")}</button>
-          {note && <Notice tone={note.ok ? "info" : "warning"}>{note.text}</Notice>}
+          {note && ("reason" in note ? <ProblemNotice problem={note} /> : <Notice tone={note.ok ? "info" : "warning"}>{note.text}</Notice>)}
         </div>
       )}
       {items.length > 1 && (

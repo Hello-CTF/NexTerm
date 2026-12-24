@@ -4,7 +4,7 @@ import { kubeApi, type KubeExecPlugin, type KubeResource, type KubeResourceRef, 
 import { WEB } from "../../ipc/env";
 import { useUi } from "../../app/store";
 import { ask, promptText } from "../../ui/dialogs";
-import { describeError } from "../../ui/errorText";
+import { describeError, isConnectionUnconfirmed } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
 import { t, translateMessage } from "../../i18n";
 import { ProductionConfirmationDialog } from "../execbatch/ProductionConfirmationDialog";
@@ -30,7 +30,7 @@ import { KubePortForward } from "./KubePortForward";
 import { firstPort } from "./kubeForward";
 import { KubeHelm } from "./KubeHelm";
 import { KubeSignIn } from "./KubeSignIn";
-import { clearKubeFocus, useKubeFocus, type KubeFocusTarget } from "./kubeFocus";
+import { clearKubeFocus, requestKubeConnect, takeKubeConnect, useKubeConnect, useKubeFocus, type KubeFocusTarget } from "./kubeFocus";
 import { disabledReasonProps } from "../../app/disabledReason";
 
 const SERVICES: KubeResourceRef = { group: "", version: "v1", resource: "services" };
@@ -61,7 +61,7 @@ interface PendingProduction {
 export function KubePanel({ assetId, visible }: { assetId: string; visible: boolean }) {
   const pushToast = useUi((state) => state.pushToast);
   const production = useAssetProductionClassification(assetId);
-  const info = useQuery({ queryKey: ["kube-info", assetId], queryFn: () => kubeApi.info(assetId), retry: false, refetchOnWindowFocus: false });
+  const info = useQuery({ queryKey: ["kube-info", assetId], queryFn: () => kubeApi.info(assetId, false, takeKubeConnect(assetId)), retry: false, refetchOnWindowFocus: false });
   const namespaces = useQuery({
     queryKey: ["kube-namespaces", assetId],
     queryFn: () => kubeApi.namespaces(assetId),
@@ -128,6 +128,17 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
     else pushToast("info", t("{name} is not in the list: it may be gone, or beyond the rows shown", { name: pendingObject.name }));
   }, [pendingObject, table.loading, table.listedKey, table.rows, resource, listNamespace, pushToast]);
 
+  // Opening the cluster again while its tab is there connects anew; a tab that just mounted joins its first read.
+  const connectRequest = useKubeConnect((state) => state.requests[assetId]);
+  const refetchInfo = info.refetch;
+  const { reload: reloadTable, unconfirmed: tableRefused } = table;
+  useEffect(() => {
+    if (connectRequest === undefined) return;
+    void refetchInfo({ cancelRefetch: false }).then((result) => {
+      if (tableRefused && result.isSuccess) reloadTable();
+    });
+  }, [connectRequest, refetchInfo, reloadTable, tableRefused]);
+
   // A retry after an error is a new connection, during which the plugin may ask for a sign-in too.
   if (info.isLoading || (info.error && info.isFetching)) {
     return (
@@ -163,7 +174,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
             onClick={() =>
               void kubeApi
                 .approveExecPlugin(plugin.command, plugin.args, plugin.env)
-                .then(() => info.refetch())
+                .then(() => requestKubeConnect(assetId))
                 .catch((cause) => pushToast("error", describeError(cause)))
             }
           >
@@ -173,11 +184,16 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
       </div>
     );
   }
-  if (info.error) {
+  const unconfirmed = info.error ? isConnectionUnconfirmed(info.error) : table.unconfirmed;
+  if (info.error || unconfirmed) {
     return (
       <div className="flex flex-col items-start gap-2 p-4 text-sm">
-        <div className="select-text whitespace-pre-wrap break-words text-red-300">{describeError(info.error)}</div>
-        <button type="button" className="nx-btn nx-btn-outline" onClick={() => void info.refetch()}>{t("Retry")}</button>
+        <div className={`select-text whitespace-pre-wrap break-words ${unconfirmed ? "text-amber-300" : "text-red-300"}`}>
+          {info.error ? describeError(info.error) : table.error}
+        </div>
+        <button type="button" className={`nx-btn ${unconfirmed ? "nx-btn-primary" : "nx-btn-outline"}`} onClick={() => requestKubeConnect(assetId)}>
+          {unconfirmed ? t("Connect") : t("Retry")}
+        </button>
       </div>
     );
   }

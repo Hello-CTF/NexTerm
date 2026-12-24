@@ -159,6 +159,7 @@ function AppShell() {
       workspace: ws,
       hasDbAssets,
       actions,
+      syncSignIn: sync.signInAgain,
       headerActions: layout.landscapeFull
         ? { onOpenPalette: openCommandPalette, onOpenWorkspaceSwitcher: openWorkspaceSwitcher, onOpenAi: () => setRightOpen(true) }
         : undefined,
@@ -206,6 +207,7 @@ function AppShell() {
       overlaySidebars,
       splitAllowed: viewport.splitAllowed,
       landscapeFull: layout.landscapeFull,
+      syncSignIn: sync.signInAgain,
       singlePane: singlePaneFor(layout.mode, viewport.compact, layout.phoneScreen),
       docks,
       onNewTerminal: () => void openNewTerminal(),

@@ -6,6 +6,7 @@ import { useSyncedRefresh } from "../../app/syncedRefresh";
 import { ask } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
+import { ChooseModel, needsModelChoice, ReceivedModel } from "./ChooseModel";
 import { profileKeyUnavailable as profileKeyMasked } from "./modelLifecycle";
 import { clipText } from "../../ui/textClip";
 import {
@@ -195,6 +196,7 @@ export function CronPanel({
   const followActiveLabel = () => {
     if (profilesState === "error") return t("Follow conversation (could not be read)");
     if (profilesState === "loading") return t("Follow conversation (reading…)");
+    if (!followedProfile && needsModelChoice(profilesView)) return t("Follow conversation (no model chosen on this device)");
     return followedProfile
       ? t("Follow conversation (current: {name})", { name: followedProfile.name })
       : t("Follow conversation (currently not set)");
@@ -474,6 +476,12 @@ export function CronPanel({
         </div>
       )}
       <p className="nx-hint mb-2 text-[11px]">{t("Runs automatically at the scheduled time. Operations needing confirmation are rejected and no terminal is created, so have the AI run commands directly.")}</p>
+      {needsModelChoice(profilesView) && !followedProfile && (
+        <div className="mb-2 flex flex-col gap-1">
+          <p className="nx-hint text-[11px] text-amber-300">{t("Tasks without a model of their own cannot run on this device until you choose one.")}</p>
+          <ChooseModel profiles={profilesView?.profiles ?? []} />
+        </div>
+      )}
 
       {registerOpen && draft ? (
         <div className="mb-2 flex flex-col gap-2 border-b border-neutral-800/60 pb-2">
@@ -517,6 +525,7 @@ export function CronPanel({
               ]}
             />
           </div>
+          <ReceivedModel profile={draft.modelProfileId ? profileById(draft.modelProfileId) : followedProfile} activeId={profilesView?.activeId} />
           {profilesError && (
             <div className="nx-hint text-[11px] text-red-300" role="alert">
               {t("Could not read the model list: {profilesError}. The list may be incomplete; \"Follow conversation\" is not affected.", { profilesError })}
@@ -695,6 +704,7 @@ export function CronPanel({
                         </span>
                       ) : null}
                       {profileUnknown && <span className="nx-badge nx-badge-red">{t("Profile deleted")}</span>}
+                      {(jobProfile ?? followedProfile)?.received && <span className="nx-badge nx-badge-amber">{t("Model not allowed on this device")}</span>}
                       {profileKeySaved && <span className="nx-badge">{t("Profile key saved")}</span>}
                     </div>
                     <div className="nx-hint mt-0.5 text-[11px]">
@@ -711,7 +721,7 @@ export function CronPanel({
                           {t("Profile {jobProfileId}", { jobProfileId })}
                         </span>
                       ) : (
-                        <>{followedProfile ? t("Follow conversation (current: {name})", { name: followedProfile.name }) : t("Follow conversation")}</>
+                        <>{followedProfile ? t("Follow conversation (current: {name})", { name: followedProfile.name }) : needsModelChoice(profilesView) ? t("Follow conversation (no model chosen on this device)") : t("Follow conversation")}</>
                       )}
                     </div>
                     <div className="nx-hint text-[11px]">

@@ -177,6 +177,7 @@ func TestForwardRecoverNowDoesNotImplicitlyAcceptUnknownHostKey(t *testing.T) {
 		t.Fatalf("recovery settings = %+v", settings)
 	}
 
+	confirmTestConnection(t, production.Services.Store, assetID)
 	byAsset := recoverNowOutcomes(t, production)
 	prodOutcome, ok := byAsset[prodAsset.ID]
 	if !ok || prodOutcome.Skipped == "" || prodOutcome.Error != "" || prodOutcome.SessionID != "" {

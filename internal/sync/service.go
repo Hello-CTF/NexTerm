@@ -216,6 +216,9 @@ func New(db *store.Store, credentialVault *vault.Vault, options ...Option) *Serv
 	s.engine.deviceInstall = s.deviceInstall
 	s.changes.delay, s.resumeGrace = localChangeDelay, defaultResumeGrace
 	if db != nil {
+		if s.desktop {
+			db.SetLinkedUser(s.SyncUserID)
+		}
 		s.watchLocalChanges()
 	}
 	if credentialVault != nil {
@@ -1240,6 +1243,9 @@ type Status struct {
 	EncryptionElsewhere []E2EEAddress `json:"encryptionElsewhere,omitempty"`
 	// EncryptionServer describes the server while Encryption is E2EEStateRestored, once a round of this process saw it.
 	EncryptionServer *E2EEServerState `json:"encryptionServer,omitempty"`
+	// EncryptionMembers changes with the verified list of member devices: when one joins or is removed, or the account key
+	// is replaced. It is empty before this process has verified the list, and it says nothing else.
+	EncryptionMembers string `json:"encryptionMembers,omitempty"`
 }
 
 func (s *Service) Status(ctx context.Context) (Status, error) {
@@ -1302,6 +1308,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 				if status.Encryption == E2EEStateRestored {
 					status.EncryptionServer = a.restoredState()
 				}
+				status.EncryptionMembers = a.knownMembers()
 				status.EncryptionEnding = status.LoggedIn && (status.Encryption == "" || status.Encryption == E2EEStateActive) && a.changesEnd()
 			}
 		}

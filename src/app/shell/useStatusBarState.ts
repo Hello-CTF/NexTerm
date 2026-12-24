@@ -119,8 +119,10 @@ export interface SyncStatusSummary {
   className: string;
   warnings: string[];
   showWarnings: boolean;
-  // failed is the only sync state the status bar shows as its own item; every other state is quiet.
+  // failed and signInAgain are the only sync states the status bar shows as their own item; every other one is quiet.
   failed: boolean;
+  // The server refused the saved password, so this device stays without sync until the user signs in.
+  signInAgain: boolean;
 }
 
 // useSyncStatusSummary is the status bar's sync label: desktop reads the shared sync status/link store,
@@ -192,7 +194,8 @@ export function useSyncStatusSummary(vaultLocked: boolean): SyncStatusSummary {
     : syncStatus.data?.lastError ?? syncLink.data?.lastError ?? "";
   const lastAttemptAt = WEB ? webSyncHealth.lastAttemptAt : syncTime(syncStatus.data?.lastAttemptAt);
   const lastSuccessAt = WEB ? webSyncHealth.lastSuccessAt : syncTime(syncStatus.data?.lastSuccessAt);
-  const syncFailed = !pauseReason && !!lastError &&
+  const signInAgain = !WEB && !pauseReason && !!syncStatus.data?.signInAgain;
+  const syncFailed = !signInAgain && !pauseReason && !!lastError &&
     (lastSuccessAt === null || lastAttemptAt === null || lastAttemptAt >= lastSuccessAt);
   const text = WEB
     ? pauseReason
@@ -202,6 +205,8 @@ export function useSyncStatusSummary(vaultLocked: boolean): SyncStatusSummary {
         : t("Server: browser mode")
     : pauseReason && syncConfigured
       ? t("Sync paused: {value}", { value: pauseReason === "locked" ? t("Credential vault locked") : t("Credential vault not initialized") })
+      : signInAgain
+        ? t("Not syncing · Sign in")
       : syncFailed
         ? t("Sync failed")
         : syncLink.isError && !syncStatus.data
@@ -211,7 +216,9 @@ export function useSyncStatusSummary(vaultLocked: boolean): SyncStatusSummary {
             : syncConfigured
               ? t("Sync: configured")
               : t("Sync: local mode");
-  const title = syncFailed
+  const title = signInAgain
+    ? translateMessage(lastError ?? "")
+    : syncFailed
     ? `${translateMessage(lastError)}${lastAttemptAt ? t(" · Last attempt: {value}", { value: formatTime(lastAttemptAt) }) : ""}`
     : [
         lastSuccessAt ? t("Last success: {value}", { value: formatTime(lastSuccessAt) }) : null,
@@ -219,6 +226,6 @@ export function useSyncStatusSummary(vaultLocked: boolean): SyncStatusSummary {
       ].filter(Boolean).join(" · ") || undefined;
   const warnings = (WEB ? webSyncHealth.warnings : syncStatus.data?.warnings ?? []).map(translateMessage);
   const showWarnings = warnings.length > 0 && !pauseReason;
-  const className = syncFailed ? "text-red-300" : pauseReason && (WEB || syncConfigured) ? "text-amber-300" : "";
-  return { text, title, className, warnings, showWarnings, failed: syncFailed };
+  const className = syncFailed ? "text-red-300" : signInAgain || pauseReason && (WEB || syncConfigured) ? "text-amber-300" : "";
+  return { text, title, className, warnings, showWarnings, failed: syncFailed, signInAgain };
 }

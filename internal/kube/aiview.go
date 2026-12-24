@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -17,6 +18,8 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/store"
+	"k8s.io/client-go/tools/clientcmd"
 	"sigs.k8s.io/yaml"
 )
 
@@ -133,20 +136,54 @@ func kindMatches(resource KubeResource, name string) bool {
 	return false
 }
 
-// aiTarget connects to the cluster and resolves the kind and the effective namespace of a read.
 // aiConnect connects for an AI read; the cluster asset must allow it. The setting is read from the stored asset
-// on every call, so turning it off applies at once.
+// on every call, so turning it off applies at once. A
+// cluster nobody has connected to here is refused in a conversation too: the setting may have arrived with its row.
 func (s *Service) aiConnect(ctx context.Context, assetID string) (Asset, *client, error) {
-	asset, c, err := s.connect(ctx, assetID)
+	if s.resolver == nil {
+		return Asset{}, nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Kubernetes clusters are not available here"))
+	}
+	asset, err := s.resolver.ResolveKubeAsset(ctx, assetID)
 	if err != nil {
 		return Asset{}, nil, err
 	}
 	if !asset.Options.AIRead {
 		return Asset{}, nil, ipc.NewError(ipc.CodeForbidden, msg.Sprintf("The AI assistant may not read the cluster %s. To allow it, edit the cluster asset and turn on \"Allow the AI assistant to read this cluster\".", asset.Name))
 	}
-	return asset, c, nil
+	allowed, c, err := s.connectTo(ctx, asset, false)
+	if detail, refused := store.ConnectionUnconfirmedOf(err); refused {
+		return Asset{}, nil, ipc.NewError(ipc.CodeConnectionUnconfirmed, msg.Sprintf("Nobody has connected to the cluster \"%s\" (%s) here with its present settings. Connect to it once by hand; after that the AI assistant may read it", asset.Name, clusterAddress(asset))).WithDetail(detail)
+	}
+	return allowed, c, err
 }
 
+// clusterAddress names the API server for a message; a kubeconfig names its own.
+func clusterAddress(asset Asset) string {
+	if asset.AuthKind != AuthKubeconfig {
+		server, err := ServerURL(asset)
+		// The host field is free text: what is neither a host name nor an IP address may hold a login.
+		if err != nil || strings.ContainsAny(asset.Host, "@?#:") && net.ParseIP(strings.TrimSpace(asset.Host)) == nil {
+			return msg.T("Unknown")
+		}
+		return server
+	}
+	document, err := clientcmd.Load([]byte(asset.Secret))
+	if err != nil {
+		return "kubeconfig"
+	}
+	name := asset.Options.Context
+	if name == "" {
+		name = document.CurrentContext
+	}
+	if selected := document.Contexts[name]; selected != nil && document.Clusters[selected.Cluster] != nil {
+		if server, err := url.Parse(document.Clusters[selected.Cluster].Server); err == nil && server.Host != "" {
+			return (&url.URL{Scheme: server.Scheme, Host: server.Host, Path: server.Path}).String()
+		}
+	}
+	return "kubeconfig"
+}
+
+// aiTarget connects to the cluster and resolves the kind and the effective namespace of a read.
 func (s *Service) aiTarget(ctx context.Context, assetID, kind, namespace string, all bool) (*client, KubeResource, string, error) {
 	asset, c, err := s.aiConnect(ctx, assetID)
 	if err != nil {

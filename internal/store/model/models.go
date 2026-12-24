@@ -9,6 +9,7 @@ var AllModels = []any{
 	SharePreviewLink{}, ShareTranscriptLink{}, HostShare{}, CommandLog{}, ForwardRuleRow{}, ExecBatchRow{}, ExecBatchResultRow{}, ExecTargetSetRow{}, ExecTargetSetItemRow{},
 	AgentOutcomeRow{}, AgentEvidenceKeyRow{}, AgentEvidenceAnchorRow{},
 	StateRuleRow{},
+	ConnectionTrust{},
 	DeviceAlertSettings{}, DeviceAlertState{}, DeviceAlertEvent{}, AlertEvaluatorState{},
 	P2PSigningKey{}, DeviceP2PKey{},
 	MCPToken{},

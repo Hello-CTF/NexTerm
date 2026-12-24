@@ -40,7 +40,11 @@ func (r *StoreResolver) ResolveAsset(ctx context.Context, id string) (Asset, err
 	if err != nil {
 		return Asset{}, err
 	}
-	asset := Asset{ID: row.ID, OwnerID: row.OwnerID, Kind: row.Kind, Name: row.Name, OptionsJSON: row.OptionsJSON,
+	target, err := r.store.ConnectionTargetOf(ctx, row)
+	if err != nil {
+		return Asset{}, err
+	}
+	asset := Asset{ID: row.ID, Target: target.Fingerprint, OwnerID: row.OwnerID, Kind: row.Kind, Name: row.Name, OptionsJSON: row.OptionsJSON,
 		HasPassword: row.CredID != nil && *row.CredID != "",
 		AuthNone:    row.AuthKind != nil && *row.AuthKind == store.AuthKindNone}
 	if row.Host != nil {

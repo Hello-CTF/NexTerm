@@ -165,6 +165,16 @@ describe("CronPanel", () => {
     mounted = undefined;
   });
 
+  it("says that a model has to be chosen on this device before tasks can follow it", async () => {
+    mocks.modelOverview.mockResolvedValue({ ...OVERVIEW, activeId: null });
+    mounted = mount(createElement(CronPanel, { conversationId: CONV_ID, onClose: mocks.onClose }));
+    await flush();
+    await flush();
+    expect(mounted.container.textContent).toContain("Tasks without a model of their own cannot run on this device until you choose one.");
+    expect(mounted.container.textContent).toContain("Follow conversation (no model chosen on this device)");
+    expect(mounted.container.querySelectorAll('[data-testid="choose-model"] li button')).toHaveLength(3);
+  });
+
   it("reads and displays only the current conversation's scheduled jobs", async () => {
     mounted = mountPanel();
     expect(mounted.container.textContent).toContain("Reading…");

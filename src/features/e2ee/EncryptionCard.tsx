@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
 import { syncApi } from "../../ipc/commands";
 import { useUi } from "../../app/store";
@@ -10,6 +10,7 @@ import { IconRefresh, IconShieldCheck } from "../../ui/icons";
 import { joinNames } from "../../ui/listText";
 import { t } from "../../i18n";
 import { reportSettingVisible } from "../settings/settingsIndex";
+import { AccountMoved, APPROVED, JOINING, movedFrom, SIGNED_OUT } from "./accountMoved";
 import { DecisionDialog, FORGETTABLE, type Decision } from "./Decisions";
 import { DisableDialog } from "./DisableDialog";
 import { E2eeDialog } from "./E2eeDialog";
@@ -19,7 +20,10 @@ import { ForgotPasswordDialog } from "./ForgotPassword";
 import { CheckKeyDialog, RemoveDeviceDialog, ReplaceKeyDialog, useChange } from "./KeyDialogs";
 import { PairDialog } from "./PairDialog";
 import { DeviceList, Notice, ProblemNotice } from "./parts";
+import { ServerDataDialog } from "./ServerDataDialog";
+import { ServerDataSection } from "./ServerDataSection";
 import { pairingOver } from "./usePairing";
+import { UnexpectedObjects } from "./UnexpectedObjects";
 import { useSyncEncryption } from "./useSyncEncryption";
 import { WaitingRequests } from "./WaitingRequests";
 
@@ -31,8 +35,21 @@ type Open =
   | { kind: "reset-password" }
   | { kind: "ask-join" };
 
+/** The states a decision is about. The others go with every state. */
+const DECIDED_IN: Partial<Record<Decision, readonly string[]>> = {
+  restored: ["restored"],
+  ordinary: ["unconfirmed_ordinary"],
+  resume: ["switching"],
+  "give-up": ["switching"],
+  // The window that turned encryption off leads to these two before the state is read again.
+  disabled: ["disabled", "active"],
+  damaged: ["disabled", "active"],
+  "forget-attempt": [""],
+  forget: [...FORGETTABLE],
+};
+
 /** The windows that outlive the state they started in: the account is another kind of account when they end. */
-type Change = { kind: "enable" } | { kind: "disable"; begin?: "cancel" | "resume" } | { kind: "decide"; decision: Decision };
+type Change = { kind: "enable" } | { kind: "disable"; begin?: "cancel" | "resume" } | { kind: "decide"; decision: Decision } | { kind: "server-data" };
 
 function showPasswordCard(): void {
   const card = document.querySelector<HTMLElement>('[data-setting="account-password"]');
@@ -81,11 +98,21 @@ export function EncryptionCard() {
   useEffect(() => reportSettingVisible("account-encryption", visible), [visible]);
   useEffect(() => () => reportSettingVisible("account-encryption", false), []);
   const generation = useAccountGeneration((status ?? latest)?.userId);
-  return <AccountEncryption key={generation} status={status} latest={offered ? latest : null} version={version} reload={reload} />;
+  return <AccountEncryption key={generation} status={status} latest={offered ? latest : null} signedOut={!!latest && !latest.loggedIn && !latest.paused} version={version} reload={reload} />;
 }
 
-function AccountEncryption({ status, latest, version, reload }: { status: SyncStatus | null; /** Set for a signed-in account whose kind is known. */
-  latest: SyncStatus | null; version: number; reload: () => void }) {
+/**
+ * Tells the window inside when the account left the states in which the window works. The state in which it was opened is
+ * no change: right after a change of the encryption the last status can still be the one before it.
+ */
+function WhileAccount({ works, state = "", signedOut = false, children }: { works?: readonly string[]; state?: string; signedOut?: boolean; children: ReactNode }) {
+  const [opened] = useState(state);
+  const moved = works && state !== opened ? movedFrom(works, state) : null;
+  return <AccountMoved.Provider value={moved === "" && signedOut ? SIGNED_OUT : moved}>{children}</AccountMoved.Provider>;
+}
+
+function AccountEncryption({ status, latest, signedOut, version, reload }: { status: SyncStatus | null; /** Set for a signed-in account whose kind is known. */
+  latest: SyncStatus | null; signedOut: boolean; version: number; reload: () => void }) {
   const ordinary = !status && latest !== null;
   const unfinished = useUnfinishedSwitch(ordinary || status?.encryption === "active" || status?.encryption === "disabled", version);
   const [change, setChange] = useState<Change | null>(null);
@@ -93,16 +120,26 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
   const [refused, setRefused] = useState("");
   // The reason of the server is up to a minute old, so "Check again" shows the button until a check says otherwise.
   const [recheck, setRecheck] = useState(false);
+  // A window of the encrypted card stays open to tell why it cannot go on, so the card behind it stays as well.
+  const [open, setOpen] = useState<Open | null>(null);
+  const [last, setLast] = useState(status);
+  if (status && status !== last) setLast(status);
+  const shown = status ?? (open ? last : null);
   const account = (status ?? latest)?.username ?? "";
   const close = () => {
     setChange(null);
     reload();
   };
+  const works = change?.kind === "enable" ? ["", "switching", "active"] : change?.kind === "decide" ? DECIDED_IN[change.decision] : APPROVED;
   return (
     <>
-      {status ? (
+      {shown ? (
         <EncryptedAccount
-          status={status}
+          status={shown}
+          now={status?.encryption}
+          signedOut={signedOut}
+          open={open}
+          setOpen={setOpen}
           version={version}
           reload={reload}
           changing={change !== null}
@@ -121,7 +158,9 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
           reload={reload}
         />
       ) : null}
-      {change?.kind === "enable" && <EnableDialog account={account} onRefused={setRefused} onForget={() => setChange({ kind: "decide", decision: "forget-attempt" })} onClose={close} />}
+      {change && <WhileAccount key={change.kind === "decide" ? change.decision : change.kind} works={works} state={status?.encryption} signedOut={signedOut}>
+      {change?.kind === "enable" && <EnableDialog account={account} onRefused={setRefused} onForget={() => setChange({ kind: "decide", decision: "forget-attempt" })} onServerData={() => { setChange({ kind: "server-data" }); reload(); }} onClose={close} />}
+      {change?.kind === "server-data" && <ServerDataDialog onClose={close} />}
       {change?.kind === "disable" && (
         <DisableDialog
           key={change.begin}
@@ -138,7 +177,8 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
       {change?.kind === "decide" && (status ?? latest) && (
         <DecisionDialog key={change.decision} decision={change.decision} status={(status ?? latest)!} onDecide={(decision) => setChange({ kind: "decide", decision })} onClose={close} />
       )}
-      {replaceKey && <ReplaceKeyDialog account={account} onClose={() => { setReplaceKey(false); reload(); }} />}
+      </WhileAccount>}
+      {replaceKey && <WhileAccount works={APPROVED} state={status?.encryption} signedOut={signedOut}><ReplaceKeyDialog account={account} onClose={() => { setReplaceKey(false); reload(); }} /></WhileAccount>}
     </>
   );
 }
@@ -222,8 +262,13 @@ export function BrowserEncryptionNote() {
 /** By account, for as long as the app runs: the backend has forgotten them, and the settings may be closed in between. */
 const leftoverDevices = new Map<string, readonly string[]>();
 
-function EncryptedAccount({ status, version, reload, changing, unfinished: known, onChange }: {
+function EncryptedAccount({ status, now, signedOut, open, setOpen, version, reload, changing, unfinished: known, onChange }: {
   status: SyncStatus;
+  /** The state of the account now. `status` is the last known one while a window outlives the encrypted account. */
+  now: string | undefined;
+  signedOut: boolean;
+  open: Open | null;
+  setOpen: (open: Open | null) => void;
   version: number;
   reload: () => void;
   /** A window about the whole account is open. */
@@ -238,7 +283,6 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
   // The request of this device took effect, and its copy was not read back yet.
   const unchecked = status.encryption === "disabled" && !!known?.unconfirmed && known.disable;
   const state = unchecked ? uncheckedStateText() : disabling && known.unconfirmed ? unknownStateText() : encryptionStateText(status.encryption ?? "");
-  const [open, setOpen] = useState<Open | null>(null);
   const [unfinished, setUnfinished] = useState<{ approver: boolean } | null>(null);
   // Devices that earlier attempts with the typed key may have added, until the user has shut them out.
   const userId = status.userId ?? "";
@@ -317,6 +361,8 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
         </div>
       )}
 
+      {active && <UnexpectedObjects count={known?.unexpected ?? 0} />}
+
       {unfinished && !open && (
         <div className="mt-3 flex flex-wrap items-center gap-2" role="status">
           <span className="min-w-0 flex-1 text-[12.5px] text-amber-300">{t("The approval of a device is not finished.")}</span>
@@ -335,10 +381,7 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
         <Devices version={version} leftover={leftover} paused={open !== null || changing} onOpen={setOpen} />
       )}
       {active && (
-        <div className="mt-4 flex flex-col gap-1">
-          <h3 className="text-[12.5px] font-medium text-neutral-200">{t("Data from the browser")}</h3>
-          <p className="nx-hint">{t("What you created in the browser before encryption was turned on, such as hosts, conversations and recordings, is still on the server in readable form. NexTerm cannot show or delete it here yet.")}</p>
-        </div>
+        <ServerDataSection paused={changing} ending={disabling || elsewhere} onOpen={() => onChange({ kind: "server-data" })} />
       )}
       {active && !disabling && !elsewhere && (
         <div className="mt-4 flex flex-col items-start gap-1">
@@ -348,6 +391,7 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
         </div>
       )}
 
+      {open && <WhileAccount key={open.kind} works={open.kind === "ask-join" ? ["switched_elsewhere"] : open.kind === "pair" && !open.approver ? JOINING : APPROVED} state={now} signedOut={signedOut}>
       {open?.kind === "pair" && (
         <PairDialog
           approver={open.approver}
@@ -391,6 +435,7 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
           <p>{t("If you did not, choose No and ask whoever runs the server. Your keys and data stay on this device.")}</p>
         </E2eeDialog>
       )}
+      </WhileAccount>}
     </section>
   );
 }

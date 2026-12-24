@@ -57,10 +57,11 @@ func WithRDPEngine(engine RDPEngine) Option { return func(s *Service) { s.rdp = 
 func WithClock(now func() time.Time) Option {
 	return func(s *Service) { s.now = now }
 }
-func WithRecheckInterval(d time.Duration) Option  { return func(s *Service) { s.recheck = d } }
-func WithHandshakeTimeout(d time.Duration) Option { return func(s *Service) { s.handshakeTimeout = d } }
-func WithTicketTTL(ttl time.Duration) Option      { return func(s *Service) { s.ttl = ttl } }
-func WithLogger(logger *slog.Logger) Option       { return func(s *Service) { s.logger = logger } }
+func WithRecheckInterval(d time.Duration) Option    { return func(s *Service) { s.recheck = d } }
+func WithHandshakeTimeout(d time.Duration) Option   { return func(s *Service) { s.handshakeTimeout = d } }
+func WithTicketTTL(ttl time.Duration) Option        { return func(s *Service) { s.ttl = ttl } }
+func WithConnectionGate(gate ConnectionGate) Option { return func(s *Service) { s.gate = gate } }
+func WithLogger(logger *slog.Logger) Option         { return func(s *Service) { s.logger = logger } }
 
 // Service owns tickets, certificate trust and live relay connections.
 type Service struct {
@@ -69,6 +70,7 @@ type Service struct {
 	egress    *netguard.Egress
 	certs     CertificateStore
 	auditor   Auditor
+	gate      ConnectionGate
 	rdp       RDPEngine
 	logger    *slog.Logger
 	now       func() time.Time
@@ -177,6 +179,11 @@ func (s *Service) CloseAccountUser(userID, exceptSession string) {
 	}
 }
 
+// errTargetChanged refuses a ticket whose asset was edited, here or by sync, after it was issued.
+func errTargetChanged() error {
+	return ipc.NewError(ipc.CodeConnectionUnconfirmed, msg.T("The settings of this asset changed while it was connecting. Reconnect."))
+}
+
 func pendingKey(owner, assetID string) string { return owner + "\x00" + assetID }
 
 func (s *Service) loadAsset(ctx context.Context, assetID string) (Asset, Options, error) {
@@ -216,6 +223,16 @@ func (s *Service) loadAsset(ctx context.Context, assetID string) (Asset, Options
 // Prepare checks the account session and asset ownership and issues a single-use ticket. The destination is never
 // taken from the caller.
 func (s *Service) Prepare(ctx context.Context, assetID string) (RemoteDesktopPrepareResult, error) {
+	return s.prepare(ctx, assetID, true)
+}
+
+// PrepareAutomatic is Prepare for a reconnect nobody asked for: it needs an asset a person connected to here with its
+// present settings.
+func (s *Service) PrepareAutomatic(ctx context.Context, assetID string) (RemoteDesktopPrepareResult, error) {
+	return s.prepare(ctx, assetID, false)
+}
+
+func (s *Service) prepare(ctx context.Context, assetID string, byHand bool) (RemoteDesktopPrepareResult, error) {
 	if err := ipc.CheckAccountSession(ctx); err != nil {
 		return RemoteDesktopPrepareResult{}, err
 	}
@@ -232,7 +249,14 @@ func (s *Service) Prepare(ctx context.Context, assetID string) (RemoteDesktopPre
 	if err != nil {
 		return RemoteDesktopPrepareResult{}, err
 	}
-	t, err := s.tickets.issue(context.WithoutCancel(ctx), ipc.OwnerID(ctx), loginSession, asset.ID, asset.Kind)
+	if s.gate != nil {
+		if byHand {
+			s.gate.Choose(asset.OwnerID, asset.ID, asset.Target)
+		} else if err := s.gate.Require(ctx, asset.OwnerID, asset.ID, asset.Name, asset.Target); err != nil {
+			return RemoteDesktopPrepareResult{}, err
+		}
+	}
+	t, err := s.tickets.issue(context.WithoutCancel(ctx), ipc.OwnerID(ctx), loginSession, asset.ID, asset.Kind, asset.Target, byHand)
 	if err != nil {
 		return RemoteDesktopPrepareResult{}, err
 	}
@@ -287,6 +311,9 @@ func (s *Service) ReleaseSecret(ctx context.Context, token string) (RemoteDeskto
 	asset, options, err := s.loadAsset(ctx, t.assetID)
 	if err != nil {
 		return deny("asset", err)
+	}
+	if asset.Target != t.target {
+		return deny("changed", errTargetChanged())
 	}
 	if asset.Kind != KindRDP {
 		return deny("kind", ipc.NewError(ipc.CodeForbidden, msg.T("Only RDP assets can release credentials")))
@@ -568,6 +595,14 @@ func (s *Service) Serve(ctx context.Context, fc FrameConn, ident Identity, ticke
 	if asset.Kind != t.protocol {
 		return fail(ipc.NewError(ipc.CodeForbidden, msg.T("The asset type has changed. Reconnect.")))
 	}
+	if asset.Target != t.target {
+		return fail(errTargetChanged())
+	}
+	confirm := func() {
+		if s.gate != nil && t.byHand {
+			s.gate.Confirm(connCtx, asset.OwnerID, asset.ID, asset.Target)
+		}
+	}
 	dial, err := s.dialFunc(connCtx, asset, options)
 	if err != nil {
 		return fail(err)
@@ -585,11 +620,15 @@ func (s *Service) Serve(ctx context.Context, fc FrameConn, ident Identity, ticke
 				connected = true
 				s.audit(connCtx, AuditConnect, asset.ID, map[string]any{"protocol": KindRDP, "host": asset.Host, "port": asset.Port, "viaAssetId": options.ViaAssetID, "legacyTLS": options.LegacyTLS})
 			},
-			Secured: func(version uint16) { tlsVersion = tls.VersionName(version) },
+			Secured: func(version uint16) {
+				tlsVersion = tls.VersionName(version)
+				confirm()
+			},
 		})
 	case KindVNC:
 		err = s.serveVNC(connCtx, fc, asset, options, t.password, dial, verify, func() {
 			connected = true
+			confirm()
 			s.audit(connCtx, AuditConnect, asset.ID, map[string]any{"protocol": KindVNC, "host": asset.Host, "port": asset.Port, "viaAssetId": options.ViaAssetID})
 		})
 	}

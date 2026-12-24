@@ -3,6 +3,10 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -10,6 +14,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/kube"
+	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
 // fakeKube records the queries the kube_* tools send and answers with fixed text.
@@ -211,4 +216,66 @@ func TestKubeToolDescriptionsSayTheyNeverReturnSecretValues(t *testing.T) {
 			t.Errorf("%s description: %s", name, einoDescriptions[name])
 		}
 	}
+}
+
+// A person in the conversation did not choose the address of a cluster that arrived with its switch on.
+func TestKubeToolsReachOnlyAConfirmedCluster(t *testing.T) {
+	database, err := store.OpenInMemory(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	requests := make(chan struct{}, 64)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests <- struct{}{}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(server.Close)
+	address, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, number := address.Hostname(), address.Port()
+	port, err := strconv.ParseInt(number, 10, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listen := int32(port)
+	credential, err := database.CredentialPut(t.Context(), store.CredentialInput{Name: "c", Kind: "kube_token", Nonce: []byte{1}, Blob: []byte{1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := kube.AuthToken
+	row, err := database.AssetCreate(t.Context(), store.AssetInput{
+		Kind: kube.AssetKind, Name: "k", Host: &host, Port: &listen, AuthKind: &auth, CredID: &credential, OptionsJSON: `{"insecureSkipVerify":true,"aiRead":true}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := kube.NewService(kube.NewStoreResolver(database, plainDecryptor{}))
+	t.Cleanup(func() { _ = service.Close() })
+	registry := NewRegistry(Dependencies{Kube: service})
+	for _, test := range []struct {
+		name    string
+		ctx     context.Context
+		reaches bool
+	}{
+		{"scheduled", guard.WithUnattended(t.Context()), false},
+		{"conversation", t.Context(), false},
+		{"event", guard.WithEventTriggered(t.Context()), false},
+	} {
+		registry.kubeRead(test.ctx, "kube_list", []byte(`{"asset_id":"`+row.ID+`","kind":"pods"}`))
+		if reached := len(requests) > 0; reached != test.reaches {
+			t.Errorf("%s: reached the cluster = %v, want %v", test.name, reached, test.reaches)
+		}
+		for len(requests) > 0 {
+			<-requests
+		}
+	}
+}
+
+type plainDecryptor struct{}
+
+func (plainDecryptor) DecryptCredentialString(context.Context, store.CredentialRow) (string, error) {
+	return "token", nil
 }

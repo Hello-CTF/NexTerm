@@ -500,6 +500,23 @@ describe("SyncCard (web account sync)", () => {
     expect(mounted.container.textContent).toContain("受管主机");
   });
 
+  it("says that no session was ended when the account switched while the question was open", async () => {
+    seedAuthed(true);
+    mocks.authSessions.mockResolvedValue({ sessions: [
+      { id: "s-other", name: "Unrecognized session", origin: "Unknown source", created_at: 1000, last_seen_at: 2000, expires_at: 3000, current: false },
+    ] });
+    const confirmation = deferred<boolean>();
+    mocks.ask.mockReturnValue(confirmation.promise);
+    mounted = mountSyncCard();
+    await waitUntil(() => mounted!.container.textContent?.includes("Unrecognized session") ?? false);
+    clickButton(mounted.container, "Sign out of session");
+    await waitUntil(() => mocks.ask.mock.calls.length === 1);
+    act(() => useAuth.setState({ user: { ...DEMO_USER, id: "u-2", username: "bob", display_name: "Bob" } }));
+    await act(async () => confirmation.resolve(true));
+    expect(mocks.authSessionRevoke).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("so nothing was done"));
+  });
+
   it("uses the unified logout path when the current session is revoked", async () => {
     seedAuthed(true);
     mocks.authSessions.mockResolvedValue({ sessions: [
@@ -1069,7 +1086,7 @@ describe("connectAsset host-key confirmation", () => {
       "ZmFrZS1zZWN1cml0eS1rZXk=",
     );
     expect(mocks.sessionConnect).toHaveBeenCalledTimes(2);
-    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("asset-1");
+    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("asset-1", false);
     expect(useUi.getState().sessions.some((s) => s.id === "s1")).toBe(true);
   });
 
@@ -1120,7 +1137,7 @@ describe("connectAsset host-key confirmation", () => {
       "SHA256:newfp",
       "ZmFrZS1zZWN1cml0eS1rZXk=",
     );
-    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("asset-1");
+    expect(mocks.sessionConnect).toHaveBeenLastCalledWith("asset-1", false);
   });
 
   it("does not record trust or reconnect when confirmation is declined", async () => {

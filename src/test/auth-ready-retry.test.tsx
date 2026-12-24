@@ -230,6 +230,7 @@ async function logout(): Promise<void> {
 // One that finishes during a later test reports a React act warning there.
 beforeAll(async () => {
   await Promise.all([
+    import("../features/auth/AuthGate"),
     import("../features/explorer/AssetTree"),
     import("../features/forward/ForwardStartupRecovery"),
     import("../app/AutoSync"),

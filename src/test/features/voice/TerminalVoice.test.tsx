@@ -28,6 +28,7 @@ vi.mock("../../../features/voice/voiceApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../features/voice/voiceApi")>();
   return {
     ...actual,
+    voiceProfileNotChosen: async () => false,
     voiceApi: {
       settings: vi.fn(async () => ({ ...mocks.settings })),
       start: vi.fn(),

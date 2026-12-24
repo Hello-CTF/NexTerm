@@ -128,6 +128,16 @@ export function isRemoteProvider(provider: string): boolean {
   return provider === "openai" || detectsPauses(provider);
 }
 
+/** Whether there are profiles but none that this scene would use, because nobody chose one on this device yet. */
+export function noVoiceProfileChosen({ profiles, device }: VoiceConfig, target?: VoiceTarget): boolean {
+  const scene = target === "chat" ? device.chatProfileId : target === "terminal" ? device.terminalProfileId : "";
+  return profiles.length > 0 && !profiles.some(({ id }) => id === device.defaultProfileId || id === scene);
+}
+
+export async function voiceProfileNotChosen(target: VoiceTarget): Promise<boolean> {
+  return noVoiceProfileChosen(await voiceConfigApi.get(), target);
+}
+
 /** The settings card's calls: profiles, synced preferences and device options. */
 export const voiceConfigApi = {
   get: (): Promise<VoiceConfig> => call("voice_config_get", {}),

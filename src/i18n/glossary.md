@@ -75,6 +75,8 @@ and SSH software).
 | account key | 账号密钥 | 帳號金鑰 | アカウントキー | 계정 키 | Kontoschlüssel | clé du compte | clave de la cuenta | ключ учётной записи |
 | recovery key (of an ordinary account) | 恢复密钥 | 復原金鑰 | 復旧キー | 복구 키 | Wiederherstellungsschlüssel | clé de récupération | clave de recuperación | ключ восстановления |
 | encrypted account | 加密账号 | 加密帳號 | 暗号化アカウント | 암호화된 계정 | verschlüsseltes Konto | compte chiffré | cuenta cifrada | зашифрованная учётная запись |
+| readable data (on the server) | 可读数据 | 可讀資料 | 読み取り可能なデータ | 읽을 수 있는 데이터 | lesbare Daten | données lisibles | datos legibles | читаемые данные |
+| give up (an item that is then lost) | 放弃 | 放棄 | あきらめる | 포기 | aufgeben | abandonner | renunciar | отказаться |
 | approve (a device) | 批准 | 核准 | 承認 | 승인 | genehmigen | approuver | aprobar | одобрить |
 | code (typed to approve a device) | 配对码 | 配對碼 | コード | 코드 | Code | code | código | код |
 | short code | 短配对码 | 短配對碼 | 短いコード | 짧은 코드 | kurzer Code | code court | código corto | короткий код |

@@ -33,7 +33,8 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
     syncApi: { ...actual.syncApi, wake: mocks.wake, status: mocks.status, linkGet: mocks.linkGet },
   };
 });
-vi.mock("../../app/preferences", () => ({
+vi.mock("../../app/preferences", async (original) => ({
+  ...(await original<typeof import("../../app/preferences")>()),
   createHttpPreferenceStore: vi.fn(() => ({})),
   registerAccountPreferenceStore: mocks.registerStore,
   terminalDefaultUsesAccount: () => false,

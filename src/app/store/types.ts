@@ -600,6 +600,8 @@ export type ConnectOutcome =
 
 export interface RestoreWorkspaceOptions {
   preserveUserFocus?: boolean;
+  // The user did not ask for this connection.
+  automatic?: boolean;
 }
 
 export type SaveQuickConnectOutcome = ConnectOutcome & {

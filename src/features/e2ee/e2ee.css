@@ -160,6 +160,11 @@
   overflow-y: auto;
 }
 
+.nx-e2ee-lost-full {
+  max-height: none;
+  overflow: visible;
+}
+
 /* A second scroll area inside a low window would leave no place to scroll the window itself. */
 @media (max-height: 600px) {
   .nx-e2ee-lost {
@@ -192,4 +197,79 @@
 
 .nx-e2ee-progress:not([value]) {
   opacity: 0.6;
+}
+
+.nx-e2ee-data {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+/* Two buttons beside the text would leave it a few letters on a phone, so they go below it. */
+.nx-e2ee-data-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.nx-e2ee-data-row > span {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+/* The characters stand in the order in which a program reads them, whatever writing direction they have. */
+.nx-e2ee-exact {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+}
+
+.nx-e2ee-exact-block {
+  display: block;
+  padding: 6px 8px;
+  border: 1px solid var(--nx-border-strong);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--nx-fg-strong);
+}
+
+.nx-e2ee-mark {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+/* One compact line per address; hundreds of them are drawn only while they are on screen. */
+.nx-e2ee-targets {
+  display: flex;
+  flex-direction: column;
+}
+.nx-e2ee-targets > li {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--nx-border);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+
+/* The two versions of a value: side by side, and one below the other where that leaves too few letters per line. */
+.nx-e2ee-compare {
+  display: grid;
+  gap: 6px 10px;
+}
+.nx-e2ee-compare > * {
+  min-width: 0;
+}
+@media (min-width: 700px) {
+  .nx-e2ee-compare {
+    grid-template-columns: 1fr 1fr;
+  }
 }

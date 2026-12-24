@@ -3,6 +3,13 @@
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { flush, mount, waitForRendered, deferred, type MountedView } from "./reactTestUtils";
+const store = vi.hoisted(() => ({ connectAsset: vi.fn(), assetGet: vi.fn() }));
+vi.mock("../../app/store", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../app/store")>()), connectAsset: store.connectAsset }));
+vi.mock("../../ipc/commands", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../ipc/commands")>();
+  return { ...actual, assetApi: { ...actual.assetApi, get: store.assetGet } };
+});
+
 import { useAuth } from "../../features/auth/store";
 import { useUi, type Workspace } from "../../app/store";
 import {
@@ -56,6 +63,32 @@ describe("ForwardStartupRecovery", () => {
 
     expect(api.recoverNow).not.toHaveBeenCalled();
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("offers to connect a skipped host that has to be opened by hand, and keeps a notice with a button for the rest", async () => {
+    const skip = (id: string) => ({ assetId: id, reason: "Nobody has connected", unconfirmed: `host ${id}` });
+    const api = fakeApi({
+      getRecoverySettings: vi.fn().mockResolvedValue({ ...DEFAULT_SETTINGS, enabled: true }),
+      recoverNow: vi.fn().mockResolvedValue([...["a", "b", "c", "d", "e"].map(skip), { assetId: "p", reason: "Production" }]),
+    });
+    store.assetGet.mockImplementation(async (id: string) => ({ id, name: id, kind: "ssh" }));
+    mountRecovery(api);
+    await waitForRendered(() => expect(toast).toHaveBeenCalledTimes(5));
+    const calls = toast.mock.calls as unknown as [string, string, { label: string; onSelect: () => void } | undefined, { persistent?: boolean } | undefined][];
+    expect(calls[0][1]).toContain("host a");
+    expect(calls[0][3]?.persistent).toBe(true);
+    expect(calls[3][1]).toContain("host d");
+    expect(calls[3][1]).toContain("host e");
+    expect(calls[3][1]).not.toContain("host a");
+    expect(calls[3][3]?.persistent).toBe(true);
+    expect(calls[4][1]).toContain("Production");
+    expect(calls[4][1]).not.toContain("host d");
+    calls[0][2]!.onSelect();
+    await waitForRendered(() => expect(store.connectAsset).toHaveBeenCalledWith(expect.objectContaining({ id: "a" })));
+    calls[3][2]!.onSelect();
+    expect(calls.slice(5).map((call) => call[1])).toEqual([expect.stringContaining("host d"), expect.stringContaining("host e")]);
+    calls[6][2]!.onSelect();
+    await waitForRendered(() => expect(store.connectAsset).toHaveBeenCalledWith(expect.objectContaining({ id: "e" })));
   });
 
   it("fails closed without a startup toast when the persisted preference cannot be read", async () => {

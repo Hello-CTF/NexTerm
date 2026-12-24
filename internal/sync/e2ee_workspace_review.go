@@ -274,7 +274,8 @@ func workspaceReview(item E2EEWorkspacePageItem, known *workspaceKnown) *E2EEWor
 	return review
 }
 
-// reviewFields returns all values of an object. target is set when it brings an address together with a credential.
+// reviewFields returns all values of an object. target is set when it brings an address together with a
+// credential, or the key of a host that nobody has checked.
 func reviewFields(object E2EEWorkspaceObject, known *workspaceKnown) (fields []E2EEWorkspaceReviewField, target bool) {
 	content := contentFields(object.Kind, object.Payload)
 	template := object.Kind == KindPreference && preferenceOf(object.Payload).Key == "explorer.connectTemplates"
@@ -283,6 +284,9 @@ func reviewFields(object E2EEWorkspaceObject, known *workspaceKnown) (fields []E
 	switch object.Kind {
 	case KindAIProfile, KindVoiceProfile:
 		target = true // prompts and speech go there
+	case KindKnownHost: // nobody would be asked about the key at the first connection
+		var key knownHostObject
+		target = json.Unmarshal(object.Payload, &key) != nil || !known.trustsHost(key)
 	case KindStateRule:
 		_ = json.Unmarshal(object.Payload, &rule)
 	case KindSkill:

@@ -47,6 +47,8 @@ type encryptedAccount struct {
 	status E2EEState
 	seen   e2eePosition
 	shown  E2EEServerState
+	// members names the verified key log of this device, for Status.EncryptionMembers.
+	members string
 	// barred is set while the server must not receive anything for this account; see e2eeRecords.bar.
 	barred E2EEState
 
@@ -211,6 +213,20 @@ func (a *encryptedAccount) setState(state E2EEState) {
 	a.mu.Lock()
 	a.status = state
 	a.mu.Unlock()
+}
+
+// noteMembers tells status reads which key log this device uses now.
+func (a *encryptedAccount) noteMembers() {
+	head := a.device.state.Point().Head
+	a.mu.Lock()
+	a.members = hex.EncodeToString(head[:])
+	a.mu.Unlock()
+}
+
+func (a *encryptedAccount) knownMembers() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.members
 }
 
 // noted records the state an error stopped sync in and returns the error.
@@ -391,6 +407,7 @@ func (a *encryptedAccount) advance(ctx context.Context, answer *e2eeAnswer, pin 
 		a.phase, a.linked = e2eePhaseActive, true
 	}
 	a.device, a.keys, a.manifest = next, keys, manifest
+	a.noteMembers()
 	a.generation, a.version, a.maxSeq = answer.last.Generation, answer.last.ManifestVersion, answer.last.MaxSeq
 	return nil
 }
@@ -796,6 +813,7 @@ func (a *encryptedAccount) commit(ctx context.Context, step e2eeStep) (*E2EEComm
 		return nil, err
 	}
 	a.device, a.keys, a.manifest, a.refs, a.refill = &next, keys, manifest, refs, nil
+	a.noteMembers()
 	a.version, a.maxSeq = response.ManifestVersion, response.MaxSeq
 	a.mu.Lock()
 	a.seen.LogLength, a.seen.ManifestVersion = response.LogLength, response.ManifestVersion

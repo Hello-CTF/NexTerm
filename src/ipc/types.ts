@@ -121,7 +121,9 @@ privacy?: ModelPrivacyOverride,
 // Wire protocol; absent or "" is OpenAI-compatible chat completions.
 provider?: ModelProviderKind,
 // Anthropic only: absent or "" is adaptive thinking.
-thinking?: ModelThinkingMode, thinkingBudget?: number | null, };
+thinking?: ModelThinkingMode, thinkingBudget?: number | null,
+// Arrived from an encrypted account and not chosen on this device yet: the backend uses it for nothing but a test.
+received?: boolean, };
 
 export type ModelProviderKind = "" | "anthropic";
 
@@ -214,6 +216,8 @@ export type SyncStatus = {
   seq: number,
   verifiedAt: number,
   lastError: string,
+  // The server refused the saved password. Nothing signs in or syncs until the user does; loggedIn is false.
+  signInAgain?: boolean,
   lastAttemptAt?: string,
   lastSuccessAt?: string,
   // Sync waits for the credential vault to be unlocked; the kind of the account is not known then.
@@ -226,6 +230,8 @@ export type SyncStatus = {
   encryptionEnding?: boolean,
   // Set while encryption is "restored": what the server shows, for the question to the user.
   encryptionServer?: SyncEncryptionServer,
+  // Changes with the verified list of member devices, for example when one joins with the account key elsewhere.
+  encryptionMembers?: string,
   // Other addresses of this account whose keys this device keeps without using them for the linked one.
   encryptionElsewhere?: { url: string, username: string }[],
 };

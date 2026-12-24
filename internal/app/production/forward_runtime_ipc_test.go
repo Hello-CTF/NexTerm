@@ -151,6 +151,7 @@ func TestForwardRecoverNowStartsOwnerDevices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	confirmTestConnection(t, fixture.db, plain.ID)
 	autoRule := fixture.saveAutoStartRule(t, plain.ID, true)
 	fixture.saveAutoStartRule(t, manualAsset.ID, false)
 	fixture.saveAutoStartRule(t, productionAsset.ID, true)

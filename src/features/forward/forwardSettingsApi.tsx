@@ -41,6 +41,8 @@ export const DEFAULT_FORWARD_RECOVERY_SETTINGS: ForwardRecoverySettings = {
 export interface ForwardRecoverySkip {
   assetId: string;
   reason: string;
+  // The name of a host that was skipped because the user has to connect to it by hand first.
+  unconfirmed?: string;
 }
 
 export interface ForwardSettingsApi {

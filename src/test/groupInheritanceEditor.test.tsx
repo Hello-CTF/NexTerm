@@ -99,7 +99,7 @@ describe("group editor connection defaults", () => {
 
   it("edits the defaults of an existing group and can clear them", async () => {
     const group: AssetGroup = {
-      id: "g1", parentId: null, name: "Production environment", sort: 0, createdAt: 1, updatedAt: 1,
+      id: "g1", parentId: null, name: "Production environment", sort: 0, createdAt: 1, updatedAt: 1, revision: "r1",
       defaultUsername: "deploy", defaultAuthKind: "key", defaultKeyPath: "~/.ssh/id", defaultCredId: null, defaultJumpAssetId: "jump-1",
     };
     mocks.groupList.mockResolvedValue([group]);
@@ -115,21 +115,21 @@ describe("group editor connection defaults", () => {
     await flush();
     expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", undefined, {
       username: "", authKind: "key", keyPath: "~/.ssh/id", credId: "", jumpAssetId: "",
-    });
+    }, "r1");
   });
 
   it("keeps defaults that arrive by sync while another one is edited", async () => {
-    const group = { id: "g1", parentId: null, name: "Production environment", sort: 0, createdAt: 1, updatedAt: 1, defaultUsername: "deploy", defaultAuthKind: "password", defaultCredId: null } as unknown as AssetGroup;
+    const group = { id: "g1", parentId: null, name: "Production environment", sort: 0, createdAt: 1, updatedAt: 1, revision: "r1", defaultUsername: "deploy", defaultAuthKind: "password", defaultCredId: null } as unknown as AssetGroup;
     mocks.groupList.mockResolvedValue([group]);
     mountEditor({ kind: "group", initialGroup: group });
     await flush();
-    mocks.groupList.mockResolvedValue([{ ...group, defaultCredId: "pw-1", defaultJumpAssetId: "jump-1" }]);
+    mocks.groupList.mockResolvedValue([{ ...group, revision: "r2", defaultCredId: "pw-1", defaultJumpAssetId: "jump-1" }]);
     setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="Leave empty to leave unset"]')!, "root");
     clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", undefined, {
       username: "root", authKind: "password", keyPath: "", credId: "pw-1", jumpAssetId: "jump-1",
-    });
+    }, undefined);
   });
 
   it("clears the credential it showed when the authentication method is changed or removed", () => {
@@ -146,7 +146,7 @@ describe("group editor connection defaults", () => {
     await flush();
     clickButton(mounted!.container, "Save");
     await flush();
-    expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", undefined, undefined);
+    expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", undefined, undefined, undefined);
   });
 });
 

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../../ui/clipboard", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../ui/clipboard")>()), copyText: mocks.copy }));
 vi.mock("../../../features/voice/voiceApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../features/voice/voiceApi")>()),
+  voiceProfileNotChosen: async () => false,
   voiceApi: { settings: vi.fn(async () => ({ ...mocks.settings })), start: vi.fn(), append: vi.fn(), stop: vi.fn(), cancel: vi.fn(async () => ({})), cleanup: mocks.cleanup },
 }));
 vi.mock("../../../features/voice/browserSpeech", async (importOriginal) => ({

@@ -8,11 +8,11 @@ const mocks = vi.hoisted(() => {
   (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
   const names = [
     "devices", "requests", "refuseRequest", "pairShow", "pairScan", "pairCode", "pairPoll", "pairEnterCode", "pairConfirm", "pairCancel",
-    "keyNew", "keyReplace", "keyCheck", "keyJoinCheck", "keyJoinConfirm", "keyJoinCancel", "removeDevice", "resetPassword", "switchStatus",
+    "keyNew", "keyReplace", "keyCheck", "keyJoinCheck", "keyJoinConfirm", "keyJoinCancel", "removeDevice", "resetPassword", "switchStatus", "workspaceStatus",
   ] as const;
   return {
     api: Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>,
-    status: vi.fn(), wake: vi.fn(), mfa: vi.fn(), listeners: new Set<() => void>(), toast: vi.fn(),
+    status: vi.fn(), wake: vi.fn(), mfa: vi.fn(), listeners: new Set<() => void>(), rounds: new Set<() => void>(), toast: vi.fn(),
     unsupported: vi.fn(), scan: vi.fn(), openSettings: vi.fn(), copy: vi.fn(), read: vi.fn(), announce: vi.fn(), savePath: vi.fn(), saveText: vi.fn(),
   };
 });
@@ -28,9 +28,10 @@ vi.mock("../../../ipc/remoteApi", async (original) => {
 });
 vi.mock("../../../ipc/events", async (original) => ({
   ...(await original<typeof import("../../../ipc/events")>()),
-  listenEvent: async (_: string, handler: () => void) => {
-    mocks.listeners.add(handler);
-    return () => mocks.listeners.delete(handler);
+  listenEvent: async (topic: string, handler: () => void) => {
+    const handlers = topic === "sync://round-complete" ? mocks.rounds : mocks.listeners;
+    handlers.add(handler);
+    return () => handlers.delete(handler);
   },
 }));
 vi.mock("../../../features/qr/qrScan", () => ({ qrScanUnsupportedReason: mocks.unsupported, scanQrCode: mocks.scan, openCameraSettings: mocks.openSettings }));
@@ -92,6 +93,7 @@ function setHidden(hidden: boolean): void {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date"] });
   mocks.listeners.clear();
+  mocks.rounds.clear();
   for (const mock of Object.values(mocks.api)) mock.mockResolvedValue({});
   mocks.api.switchStatus.mockResolvedValue({ phase: "", started: false, disable: false });
   mocks.api.devices.mockResolvedValue({ members: [LAPTOP, PHONE], unlinkedSessions: 0 });
@@ -123,6 +125,116 @@ async function saveNewKey(): Promise<void> {
   act(() => dialog()!.querySelector("form")!.requestSubmit());
   await advance();
 }
+
+/** A background round ends, after which this device knows the account in this state. */
+async function round(encryption: string | undefined, more = {}): Promise<void> {
+  mocks.status.mockResolvedValue({ configured: true, loggedIn: true, username: "alice", userId: "u1", seq: 2, verifiedAt: 1, lastError: "", encryption, ...more });
+  act(() => mocks.rounds.forEach((handler) => handler()));
+  await advance();
+}
+
+describe("a change that only a background round learns of", () => {
+  it.each(["removed", "disabled", "needs_approval", "downgraded", "restored", "rollback"])("shows %s without a reload of the page", async (state) => {
+    await mountCard("active");
+    expect(text()).toContain("Turn off end-to-end encryption…");
+    await round(state);
+    expect(document.querySelector("[data-encryption]")!.getAttribute("data-encryption")).toBe(state);
+    expect(text()).toContain(encryptionStateText(state).badge);
+    expect(text()).not.toContain("Turn off end-to-end encryption…");
+  });
+
+  it("reads the devices again when the sign-in ended, and asks the server for nothing when nothing changed", async () => {
+    await mountCard("active");
+    const calls = () => mocks.api.devices.mock.calls.length + mocks.api.switchStatus.mock.calls.length;
+    const before = calls();
+    await round("active");
+    await round("active");
+    expect(calls()).toBe(before);
+    await round("active", { loggedIn: false });
+    expect(calls()).toBeGreaterThan(before);
+  });
+
+  it("shows a device that was added elsewhere", async () => {
+    mocks.api.devices.mockResolvedValue({ members: [LAPTOP], unlinkedSessions: 0 });
+    await mountCard("active");
+    await round("active", { encryptionMembers: "one" });
+    expect(text()).not.toContain("Phone");
+    mocks.api.devices.mockResolvedValue({ members: [LAPTOP, PHONE], unlinkedSessions: 0 });
+    await round("active", { encryptionMembers: "one" });
+    expect(text()).not.toContain("Phone");
+    await round("active", { encryptionMembers: "two" });
+    expect(text()).toContain("Phone");
+  });
+
+  it("ends an open window that can no longer work, and says why", async () => {
+    await mountCard("active");
+    await press("Replace the account key…");
+    await saveNewKey();
+    expect(footer()).toContain("Replace the account key");
+    await round("removed");
+    expect(text()).toContain("The account changed while this window was open");
+    expect(dialog()!.textContent).toContain("This device was removed from the encrypted account");
+    expect(footer()).toEqual(["Close"]);
+    await press("Close");
+    expect(dialog()).toBeNull();
+    expect(mocks.api.keyReplace).not.toHaveBeenCalled();
+  });
+
+  it("tells a sign-out from an account without encryption", async () => {
+    await mountCard("active");
+    await press("Turn off end-to-end encryption…");
+    await round("", { loggedIn: false });
+    expect(dialog()!.textContent).toContain("no longer signed in to the account");
+    expect(dialog()!.textContent).not.toContain("not end-to-end encrypted");
+    expect(footer()).toEqual(["Close"]);
+    await round("");
+    expect(dialog()!.textContent).toContain("The account is not end-to-end encrypted now.");
+  });
+
+  it.each([
+    ["Replace the account key…", { loggedIn: false }, "no longer signed in to the account"],
+    ["Approve a new device…", { loggedIn: false }, "no longer signed in to the account"],
+    ["Replace the account key…", {}, "The account is not end-to-end encrypted now."],
+  ])("keeps the window of \"%s\" to say why it ended (%o)", async (button, more, reason) => {
+    await mountCard("active");
+    await press(button);
+    await round("", more);
+    expect(dialog()!.textContent).toContain(reason);
+    expect(footer()).toEqual(["Close"]);
+    await press("Close");
+    expect(dialog()).toBeNull();
+    // The card stayed only behind the window.
+    expect(document.querySelector("[data-encryption=active]")).toBeNull();
+  });
+
+  it("cancels the approval of a window that is closed after the change", async () => {
+    mocks.api.pairShow.mockResolvedValue({ pairing: flow(), qrText: "qr" });
+    await mountCard("active");
+    await press("Approve a new device…");
+    await choose("Show a QR code");
+    await round("disabled");
+    expect(footer()).toEqual(["Close"]);
+    expect(dialog()!.querySelector(".nx-e2ee-qr")).toBeNull();
+    await press("Close");
+    expect(mocks.api.pairCancel).toHaveBeenCalledWith("f1");
+    expect(dialog()).toBeNull();
+  });
+
+  it("lets a running change bring its own result, and keeps an open outcome on screen", async () => {
+    const answer = deferred<unknown>();
+    mocks.api.keyReplace.mockReturnValue(answer.promise);
+    await mountCard("active");
+    await press("Replace the account key…");
+    await saveNewKey();
+    await press("Replace the account key");
+    await round("removed");
+    expect(text()).not.toContain("The account changed while this window was open");
+    answer.resolve({ problem: problem("unconfirmed") });
+    await advance();
+    expect(text()).toContain("Keep both account keys, the old one and the new one.");
+    expect(text()).not.toContain("The account changed while this window was open");
+  });
+});
 
 describe("states", () => {
   it("shows nothing and asks for nothing without an account", async () => {
@@ -780,7 +892,8 @@ describe("forgotten password", () => {
     view = mountWithClient(createElement(ForgotPassword, { show: true, url: "https://srv.example", username: "alice", connection: CONNECTION, disabled: false }));
     await press("Forgot your password?", view!.container);
     expect(mocks.api.resetPassword).not.toHaveBeenCalled();
-    expect(text()).toContain("ask the administrator");
+    expect(text()).toContain("If an administrator resets the account, you still need the old password");
+    expect(dialog()!.querySelector("h3")!.textContent).toBe("If you have an account key");
     await press("Use the account key…");
     const inputs = dialog()!.querySelectorAll("input");
     setInputValue(inputs[2], KEY);

@@ -24,8 +24,22 @@ const (
 func knownHostOptInKey(userID string) string { return syncKnownHostOptInPrefix + userID }
 func aiProfileOptInKey(userID string) string { return syncAIProfileOptInPrefix + userID }
 
-func SyncOptInUserID(ctx context.Context) (string, bool) {
-	return ipc.UserIDFromContext(ctx)
+// SetLinkedUser sets how a request without an identity finds the account this device syncs with. resolve may read the
+// database and is never called inside a transaction.
+func (s *Store) SetLinkedUser(resolve func(context.Context) (string, bool)) {
+	s.linkedUser.Store(&resolve)
+}
+
+// SyncUser is the account whose sync switches decide whether a deletion is recorded: the identity of the request, or else
+// the linked account of the device, whose requests carry none. The data itself still belongs to ipc.OwnerID.
+func (s *Store) SyncUser(ctx context.Context) (string, bool) {
+	if userID, ok := ipc.UserIDFromContext(ctx); ok {
+		return userID, true
+	}
+	if resolve := s.linkedUser.Load(); resolve != nil {
+		return (*resolve)(ctx)
+	}
+	return "", false
 }
 
 func (s *Store) syncTombstonePut(ctx context.Context, db *gorm.DB, id, kind string, deletedAt int64) error {
@@ -288,7 +302,7 @@ func (s *Store) SettingSetWithTombstone(ctx context.Context, key, value, id, kin
 }
 
 func (s *Store) AIProfilesDeleteTx(ctx context.Context, stateJSON string, tombstoneID string, deletedAt int64) error {
-	userID, hasIdentity := SyncOptInUserID(ctx)
+	userID, hasIdentity := s.SyncUser(ctx)
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		optIn := hasIdentity
 		if hasIdentity {
@@ -301,7 +315,7 @@ func (s *Store) AIProfilesDeleteTx(ctx context.Context, stateJSON string, tombst
 				optIn = row.Value == "1"
 			}
 		}
-		if err := settingUpsert(ctx, tx, AIProfilesSettingKeyForUser(userID), stateJSON, deletedAt); err != nil {
+		if err := settingUpsert(ctx, tx, AIProfilesSettingKeyForUser(ipc.OwnerID(ctx)), stateJSON, deletedAt); err != nil {
 			return err
 		}
 		if !optIn {

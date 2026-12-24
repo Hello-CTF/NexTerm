@@ -814,7 +814,7 @@ export function AssetTree() {
         pushToast("info", groupId ? tr("Moved \"{name}\" into the group", { name: asset.name }) : tr("Moved \"{name}\" out of the group", { name: asset.name }));
         return;
       }
-      await assetApi.update({ id: assetId, groupId });
+      await assetApi.update({ id: assetId, groupId, openedRevision: asset.revision });
       const updateCachedGroup = (rows: Asset[] | undefined) =>
         rows?.map((row) => row.id === assetId ? { ...row, groupId } : row);
       qc.setQueryData<Asset[]>(["assets"], updateCachedGroup);
@@ -2396,6 +2396,8 @@ export function AssetEditor({
   const seedOptions = initial ? initial.options : draft?.options;
   const [name, setName] = useState(initial?.name ?? initialGroup?.name ?? draft?.name ?? "");
   const [groupDefaults, setGroupDefaults] = useState(() => groupDefaultsFrom(initialGroup));
+  // The row this form was filled from; the prop may show a newer one by the time of the save.
+  const [openedRevision] = useState((initial ?? initialGroup)?.revision);
   const [groupKind, setGroupKind] = useState<AssetFormKind>(((initial?.kind ?? draft?.kind) as AssetFormKind) ?? "ssh");
   const kindFields = assetKindFields(groupKind);
   const inventoryOnly = isInventoryOnlyKind(groupKind);
@@ -2870,12 +2872,16 @@ export function AssetEditor({
         if (initialGroup) {
           const opened = groupDefaultsRequest(groupDefaultsFrom(initialGroup));
           let changed: typeof defaults | undefined;
+          let revision = openedRevision;
           if (JSON.stringify(defaults) !== JSON.stringify(opened)) {
-            const now = (await assetApi.groupList()).find((group) => group.id === initialGroup.id) ?? initialGroup;
+            const read = (await assetApi.groupList()).find((group) => group.id === initialGroup.id);
             if (stale()) return;
+            const now = read ?? initialGroup;
+            // Values merged from a newer row were not entered here, so this save must not vouch for them.
+            if (read?.revision !== openedRevision) revision = undefined;
             changed = editedGroupDefaults(opened, defaults, groupDefaultsRequest(groupDefaultsFrom(now)));
           }
-          await assetApi.groupUpdate(initialGroup.id, name, (initialGroup.parentId ?? null) === groupId ? undefined : groupId, changed);
+          await assetApi.groupUpdate(initialGroup.id, name, (initialGroup.parentId ?? null) === groupId ? undefined : groupId, changed, revision);
         } else if (groupId) await (hasDefaults ? assetApi.groupCreate(name, groupId, defaults) : assetApi.groupCreate(name, groupId));
         else await (hasDefaults ? assetApi.groupCreate(name, undefined, defaults) : assetApi.groupCreate(name));
         if (stale()) return;
@@ -3056,6 +3062,7 @@ export function AssetEditor({
       const saved = initial
         ? await assetApi.update({
             id: initial.id,
+            openedRevision,
             ...others,
             ...(savedGroupId || initial.groupId ? { groupId: savedGroupId } : {}),
             ...(savedCredId || initial.credId ? { credId: savedCredId } : {}),

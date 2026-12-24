@@ -192,6 +192,17 @@ func (c *productionConnector) Connect(ctx context.Context, asset session.Asset, 
 	}
 	var transport base.Transport
 	var err error
+	if asset.StoreBacked && generation > 1 {
+		// A session goes on with its own settings after a drop, but not to a host that was deleted or changed hands.
+		if _, err := c.database.AssetGetLive(ctx, asset.ID); err != nil {
+			var appErr *ipc.Error
+			if errors.As(err, &appErr) && appErr.Code == ipc.CodeNotFound {
+				// This code ends the retry loop: waiting does not bring the asset back.
+				err = ipc.WrapError(ipc.CodeBadParam, appErr.Message, err)
+			}
+			return nil, err
+		}
+	}
 	if options.Encoding != "" {
 		if _, err := terminal.ParseEncoding(options.Encoding); err != nil {
 			return nil, ipc.BadParam(msg.Errorf("The asset terminal encoding is invalid: %w", err))
@@ -213,6 +224,9 @@ func (c *productionConnector) Connect(ctx context.Context, asset session.Asset, 
 		}
 		transport = local.NewWithConfig(local.Config{Shell: options.Shell, ShellArgs: options.ShellArgs, CWD: options.CWD, Env: options.Env})
 	case session.KindSSH, session.KindDocker:
+		if ctx, err = c.pinRoute(ctx, asset, options.JumpAssetID); err != nil {
+			return nil, err
+		}
 		transport, err = c.connectSSH(ctx, asset.ID, options, generation)
 		err = annotateInheritedConnectError(options, err)
 	case session.KindWinRM:
@@ -382,7 +396,7 @@ func (c *productionConnector) jumpConfigHop(ctx context.Context, jumpAssetID str
 	if len(chain) >= maxJumpAssetHops {
 		return ssh.Config{}, ipc.BadParam(msg.Errorf("The SSH jump chain exceeds %d assets", maxJumpAssetHops))
 	}
-	row, err := c.database.AssetGetResolved(ctx, jumpAssetID)
+	row, err := c.jumpAsset(ctx, jumpAssetID)
 	if err != nil {
 		var appErr *ipc.Error
 		if errors.As(err, &appErr) && appErr.Code == ipc.CodeNotFound {

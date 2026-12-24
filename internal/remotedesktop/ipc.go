@@ -9,6 +9,8 @@ import (
 
 type RemoteDesktopPrepareRequest struct {
 	AssetID string `json:"assetId"`
+	// Automatic marks a reconnect nobody asked for.
+	Automatic bool `json:"automatic,omitempty"`
 }
 
 type RemoteDesktopReleaseSecretRequest struct {
@@ -45,6 +47,9 @@ type RemoteDesktopCloseRequest struct {
 // RegisterCommands registers the remotedesktop_* IPC commands.
 func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 	if err := ipc.Register(dispatcher, "remotedesktop_prepare", func(ctx context.Context, _ *ipc.Call, input RemoteDesktopPrepareRequest) (RemoteDesktopPrepareResult, error) {
+		if input.Automatic {
+			return s.PrepareAutomatic(ctx, input.AssetID)
+		}
 		return s.Prepare(ctx, input.AssetID)
 	}); err != nil {
 		return err

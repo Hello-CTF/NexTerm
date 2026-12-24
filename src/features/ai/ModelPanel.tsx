@@ -37,6 +37,7 @@ import {
   thinkingBudgetFromInput,
   timeoutSecondsFromInput,
 } from "./modelLifecycle";
+import { needsModelChoice } from "./ChooseModel";
 import { formatTokens } from "./UsageRing";
 import {
   IconCheck,
@@ -470,6 +471,7 @@ export function ModelManager({
                     </button>
                   </div>
                 )}
+                {needsModelChoice(view) && <p className="px-2 pb-1.5 pt-1 text-[11px] text-amber-300">{t("A model has to be chosen on this device: the ones here came from your encrypted account. Open a profile, check its address and choose \"Set as default\".")}</p>}
                 {view.profiles.length > 0 ? (
                   view.profiles.map((p) => (
                     <button
@@ -495,6 +497,7 @@ export function ModelManager({
                           {view.activeId === p.id && (
                             <span className="nx-menu-hint shrink-0 text-green-400/80">{t("Default")}</span>
                           )}
+                          {p.received && <span className="nx-menu-hint shrink-0 text-amber-300">{t("Not allowed on this device yet")}</span>}
                         </span>
                         {p.model && (
                           <span

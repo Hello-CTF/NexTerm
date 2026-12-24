@@ -24,6 +24,7 @@ import {
 import { t, translateMessage } from "../../i18n";
 import { joinClauses } from "../../ui/listText";
 import { SecretInput } from "../../ui/SecretInput";
+import { reportAccountChanged } from "./accountChanged";
 
 function stateBadge(user: AccountUser, deleting: boolean): { text: string; tone: string } {
   // A deletion in flight, or one the server has not finished, is not an ordinary disabled account.
@@ -188,7 +189,8 @@ export function AccountCard() {
       t("Disable the user \"{username}\"?\n\nAll their sessions end immediately and they cannot sign in (you can reset them later).", { username: target.username }),
       { title: t("Disable user"), kind: "warning" },
     );
-    if (!ok || !stillCurrent()) return;
+    if (!ok) return;
+    if (!stillCurrent()) return reportAccountChanged();
     try {
       if (DESKTOP) {
         await remoteAccountApi.adminSetUserState(target.id, "disabled");
@@ -212,7 +214,8 @@ export function AccountCard() {
         : t("Reset the user \"{username}\"?\n\nTheir data key, all sessions and two-factor binding are cleared.\nThey must set a new password at next sign-in, and server ciphertext must be re-synced from a device that still holds the data.", { username: target.username }),
       { title: t("Reset user"), kind: "warning" },
     );
-    if (!ok || !stillCurrent()) return;
+    if (!ok) return;
+    if (!stillCurrent()) return reportAccountChanged();
     try {
       let kept = false;
       if (DESKTOP) {
@@ -236,7 +239,8 @@ export function AccountCard() {
       t("Permanently delete the user \"{username}\"?\n\nThe account and all its server data (assets, credentials, sync ciphertext, terminal records, AI sessions and scheduled tasks, registered devices and shares) are deleted immediately and cannot be recovered.\nAll their sessions and device connections are dropped at once.", { username: target.username }),
       { title: t("Delete user"), kind: "warning", confirmLabel: t("Delete permanently") },
     );
-    if (!ok || !stillCurrent()) return;
+    if (!ok) return;
+    if (!stillCurrent()) return reportAccountChanged();
     const settle = () => setDeletingIds((ids) => {
       const next = new Set(ids);
       next.delete(target.id);
