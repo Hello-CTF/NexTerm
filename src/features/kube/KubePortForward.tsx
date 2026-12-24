@@ -95,6 +95,8 @@ export function KubePortForward({
   const [targetPort, setTargetPort] = useState(defaultPort ? String(defaultPort) : "");
   const [listenPort, setListenPort] = useState("0");
   const [listenHost, setListenHost] = useState(LOOPBACK);
+  const typed = JSON.stringify([targetPort, listenPort, listenHost]);
+  const [started, setStarted] = useState(typed);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["forwards"] });
@@ -115,6 +117,7 @@ export function KubePortForward({
         ...(confirmation === undefined ? {} : { confirmation }),
       });
       pushToast("success", t("Forwarding {address} to {target}", { address: `${spec.listenHost ?? listenHost}:${spec.listenPort}`, target: kubeForwardTarget(spec) }));
+      setStarted(typed);
       refresh();
     } catch (cause) {
       if (!acknowledgeRisk && isExposureRisk(cause)) {
@@ -137,13 +140,19 @@ export function KubePortForward({
     }
   };
 
+  const requestClose = async () => {
+    if (typed !== started && !(await ask(t("You have unsaved changes; closing the panel will discard them. Continue?"), { title: t("Discard unsaved changes"), kind: "warning" }))) return;
+    onClose();
+  };
+  const close = busy ? null : () => void requestClose();
+
   const mine = (forwards.data ?? []).filter((forward) => isKubeForward(forward) && forward.kube?.target.assetId === assetId);
   return createPortal(
-    <Modal className="nx-modal-md" aria-label={t("Port forward")} closeOnBackdrop={false} onClose={onClose}>
+    <Modal className="nx-modal-md" aria-label={t("Port forward")} closeOnBackdrop={false} onClose={close}>
       <div className="nx-modal-header">
         <span className="truncate">{kind === "service" ? t("Port forward to service {name}", { name: `${namespace}/${name}` }) : t("Port forward to pod {name}", { name: `${namespace}/${name}` })}</span>
         <div className="nx-spacer" />
-        <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} onClick={onClose}>
+        <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} disabled={!close} onClick={close ?? undefined}>
           ×
         </button>
       </div>
@@ -160,6 +169,7 @@ export function KubePortForward({
           {t("Local port 0 picks a free port. Connections go through the cluster's API server; a broken connection ends alone and the next one picks a ready pod again; the forward stops only when no pod is left, and can then be restarted.")}
         </div>
         {(target === null || local === null) && <div className="text-amber-300">{t("Ports are whole numbers up to 65535")}</div>}
+        {busy && <div role="status" className="text-neutral-400">{t("The forward is starting…")}</div>}
         {error && <div role="alert" className="whitespace-pre-wrap text-red-300">{error}</div>}
         <div className="mt-1 font-medium">{t("Port forwards of this cluster")}</div>
         {mine.length === 0 ? (
@@ -173,7 +183,7 @@ export function KubePortForward({
         )}
       </div>
       <div className="nx-modal-footer flex justify-end gap-2">
-        <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>
+        <button type="button" className="nx-btn nx-btn-ghost" disabled={!close} onClick={close ?? undefined}>
           {t("Close")}
         </button>
         <button type="button" className="nx-btn nx-btn-primary" disabled={busy || target === null || local === null || !listenHost.trim()} onClick={() => void start()}>

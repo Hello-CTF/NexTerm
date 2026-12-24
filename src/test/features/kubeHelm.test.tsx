@@ -41,6 +41,7 @@ vi.mock("@codemirror/merge", () => ({
 }));
 
 import { KubeHelm } from "../../features/kube/KubeHelm";
+import { handleAndroidBack } from "../../app/androidBack";
 import { useUi } from "../../app/store";
 
 const WEB = { name: "web", namespace: "apps", revision: 3, status: "deployed", chart: "web", chartVersion: "1.3.0", appVersion: "2.0", updated: "2026-01-03T00:00:00Z", driver: "secret" };
@@ -208,6 +209,28 @@ describe("KubeHelm", () => {
     clickButton(dialog(), "Try again");
     await flushUntil(() => mocks.helmUninstall.mock.calls.length === 2);
     await flushUntil(() => text().includes("review it again"));
+  });
+
+  it("stays open while the uninstall runs, and refreshes the list however it is closed afterwards", async () => {
+    let finish!: (result: unknown) => void;
+    mocks.helmUninstall.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    mountHelm();
+    await selectWeb();
+    clickButton(mounted!.container, "Uninstall");
+    await flushUntil(() => byTestId("kube-helm-plan-delete") !== null);
+    const dialog = () => document.body.querySelector('[role="dialog"]');
+    clickButton(dialog()!, "Uninstall");
+    const escape = () => act(() => { dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    escape();
+    act(() => { expect(handleAndroidBack()).toBe(true); });
+    click(document.querySelector(".nx-overlay")!);
+    expect(dialog()).not.toBeNull();
+    expect(dialog()!.textContent).toContain("The uninstall is running");
+    await act(async () => finish({ deleted: [], notOwned: ["ConfigMap other/shared"], storageDeleted: true }));
+    await flushUntil(() => byTestId("kube-helm-not-owned") !== null);
+    const listed = mocks.helmReleases.mock.calls.length;
+    escape();
+    await flushUntil(() => dialog() === null && mocks.helmReleases.mock.calls.length > listed);
   });
 
   it("needs a separate confirmation for objects beyond the namespace and reports objects it left", async () => {

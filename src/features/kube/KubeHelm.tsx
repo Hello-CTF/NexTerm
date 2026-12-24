@@ -186,13 +186,15 @@ export function HelmUninstallDialog({
     </ol>
   );
 
+  // A running uninstall keeps the dialog, which shows what failed; a release that is gone leaves the list every way.
+  const close = running ? null : result?.storageDeleted ? onUninstalled : onClose;
   return (
     <YamlModal
       title={t("Uninstall {name}", { name: release.name })}
-      onClose={onClose}
+      onClose={close}
       footer={
         <>
-          <button type="button" className="nx-btn nx-btn-ghost" onClick={result?.storageDeleted ? onUninstalled : onClose}>{result ? t("Close") : t("Cancel")}</button>
+          <button type="button" className="nx-btn nx-btn-ghost" disabled={!close} onClick={close ?? undefined}>{result ? t("Close") : t("Cancel")}</button>
           <button
             type="button"
             className="nx-btn nx-btn-danger"
@@ -246,6 +248,7 @@ export function HelmUninstallDialog({
             )}
           </>
         )}
+        {running && <div role="status" className="text-neutral-400">{t("The uninstall is running; the dialog stays open until its result is known.")}</div>}
         {error && <div className="text-red-300">{error}</div>}
         {result && (
           <div className="space-y-1" data-testid="kube-helm-result">
