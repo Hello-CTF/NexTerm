@@ -546,12 +546,14 @@ describe("DbPanel MySQL copy-CSV feedback", () => {
       rows: Array.from({ length: 5000 }, (_, index) => [String(index)]),
       rowsAffected: 0,
       durationMs: 3,
-      truncated: false,
+      truncated: true,
       error: null,
     });
     await runQuery();
     const status = [...mounted!.container.querySelectorAll('[role="status"]')];
-    expect(status.map((element) => element.textContent)).toContain("5000 rows, took 3ms");
+    expect(status.map((element) => element.textContent)).toContain(
+      "5000 rows, took 3ms The result has more than 5000 rows; only the first 5000 are shown. Add a LIMIT to narrow it down.",
+    );
     expect(status.some((element) => element.querySelector("table"))).toBe(false);
     expect(mounted!.container.querySelectorAll("tbody tr").length).toBeLessThan(200);
   });

@@ -684,6 +684,7 @@ function SqlView({
       {/* The rows of a long result change while they scroll, so they are no live region; this line is read out instead. */}
       <div className="nx-sr-only" role="status">
         {scrollingRows && tr("{length} rows, took {durationMs}ms", { length: result.rows.length, durationMs: result.durationMs })}
+        {scrollingRows && result.truncated && ` ${tr("The result has more than 5000 rows; only the first 5000 are shown. Add a LIMIT to narrow it down.")}`}
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-t border-neutral-800/60 bg-neutral-950/40 px-2.5 py-1.5 max-[560px]:flex-wrap">
