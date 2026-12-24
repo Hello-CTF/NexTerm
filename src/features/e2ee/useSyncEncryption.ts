@@ -13,7 +13,7 @@ function encryptedStatus(status: SyncStatus | undefined, last: SyncStatus | null
 
 /** What a round of sync can change about the account, without its counters and times. */
 const accountOf = (status: SyncStatus | null) =>
-  JSON.stringify(status && [status.loggedIn, !!status.paused, status.userId, status.username, status.encryption, !!status.encryptionEnding, status.encryptionServer, status.encryptionElsewhere]);
+  JSON.stringify(status && [status.loggedIn, !!status.paused, status.userId, status.username, status.encryption, !!status.encryptionEnding, status.encryptionServer, status.encryptionElsewhere, status.encryptionMembers]);
 
 interface Read {
   status: SyncStatus | null;
@@ -25,7 +25,7 @@ interface Read {
  * The sync status of an account this device knows as end-to-end encrypted, or null for every other account and in the
  * browser. `latest` is the last answer for any account. `version` rises with every reading after "sync://status", also
  * when only the devices of the account changed. A background round reports only its end, although it is what learns of a
- * removal, a switch on another device or a restored server, so the status is read then as well; without a change of the
+ * removal, a device added elsewhere, a switch on another device or a restored server, so the status is read then as well; without a change of the
  * account nothing follows from it.
  */
 export function useSyncEncryption(): Read & { reload: () => void } {

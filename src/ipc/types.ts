@@ -228,6 +228,8 @@ export type SyncStatus = {
   encryptionEnding?: boolean,
   // Set while encryption is "restored": what the server shows, for the question to the user.
   encryptionServer?: SyncEncryptionServer,
+  // Changes with the verified list of member devices, for example when one joins with the account key elsewhere.
+  encryptionMembers?: string,
   // Other addresses of this account whose keys this device keeps without using them for the linked one.
   encryptionElsewhere?: { url: string, username: string }[],
 };

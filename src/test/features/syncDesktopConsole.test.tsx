@@ -6,7 +6,10 @@ import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { click, flush, flushUntil, mount, type MountedView } from "./reactTestUtils";
 import { formatTime } from "../../ui/format";
-import { applyLocale } from "../../i18n";
+import { applyLocale, type Catalog } from "../../i18n";
+import serverCatalog from "../../i18n/locales/zh-CN/server.json";
+import uiCatalog from "../../i18n/locales/zh-CN/ui.json";
+import { applyEnglish } from "../english";
 
 const mocks = vi.hoisted(() => {
   (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
@@ -266,13 +269,13 @@ describe("Desktop account sync console", () => {
   });
 
   it("shows a failure that the backend wrote in the language of the interface", async () => {
-    applyLocale("de", {}, { "Too many sign-in attempts. Try again in %d s.": "Zu viele Anmeldeversuche. Warten Sie %d s." });
+    applyLocale("zh-CN", uiCatalog as Catalog, serverCatalog as Catalog);
     try {
-      seedLoggedIn({ lastError: "Too many sign-in attempts. Try again in 30 s." });
+      seedLoggedIn({ lastError: "Remote sign-in failed: Too many sign-in attempts. Try again in 30 s." });
       mounted = withClient(createElement(SyncCard));
-      await flushUntil(() => (document.body.textContent ?? "").includes("Last sync failed: Zu viele Anmeldeversuche. Warten Sie 30 s."));
+      await flushUntil(() => (document.body.textContent ?? "").includes("远端登录失败: 登录尝试过于频繁，请在 30 秒"));
     } finally {
-      applyLocale("en", {}, {});
+      applyEnglish();
     }
   });
 
