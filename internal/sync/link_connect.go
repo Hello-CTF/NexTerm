@@ -37,22 +37,36 @@ var (
 type pendingLinkLogin struct {
 	client *remoteClient
 	ticket string
+	// change is the link that is saved once the login is complete, nil when the saved link itself signs in.
+	change *linkChange
+	// held is the session that ends once this login is complete.
+	held *heldSession
+}
+
+// linkChange is a new password for the saved account. The link, the session and the login device stay as they are until
+// the server has accepted it.
+type linkChange struct {
+	patch LinkPatch
+	// link is the saved link with the patch.
+	link linkSecret
 }
 
 func remoteConfigKey(config RemoteConfig) string {
 	return config.URL + "\x00" + config.Username
 }
 
-// Connect probes login synchronously with the saved password: on success the session is established and cached; MFA/forced password change
+// Connect probes login synchronously with the saved password: on success the session is established and cached, also when
+// the state of an encrypted account does not let it sync yet, which Status shows; MFA/forced password change
 // parks the intermediate state for CompleteMFA / CompleteResetPassword to finish onboarding.
 func (e *Engine) Connect(ctx context.Context, config RemoteConfig) (LinkConnectResult, error) {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
-	return e.connectLocked(ctx, config)
+	return e.connectLocked(ctx, config, nil, nil)
 }
 
-// connectLocked is Connect for a caller that already holds opMu.
-func (e *Engine) connectLocked(ctx context.Context, config RemoteConfig) (LinkConnectResult, error) {
+// connectLocked is Connect for a caller that already holds opMu. change and accept belong together: accept saves the
+// change, see openSession.
+func (e *Engine) connectLocked(ctx context.Context, config RemoteConfig, change *linkChange, accept func() error) (LinkConnectResult, error) {
 	key := remoteConfigKey(config)
 	client, err := e.newLoginClient(ctx, config)
 	if err != nil {
@@ -64,21 +78,19 @@ func (e *Engine) connectLocked(ctx context.Context, config RemoteConfig) (LinkCo
 	}
 	if outcome.mfaTicket != "" {
 		e.sessionMu.Lock()
-		e.pending[key] = &pendingLinkLogin{client: client, ticket: outcome.mfaTicket}
+		e.pending[key] = &pendingLinkLogin{client: client, ticket: outcome.mfaTicket, change: change}
 		e.sessionMu.Unlock()
 		return LinkConnectResult{State: LinkConnectMFARequired, MFATicket: outcome.mfaTicket, MFAExpiresAt: outcome.mfaExpiresAt}, nil
 	}
 	if outcome.resetRequired {
 		e.sessionMu.Lock()
-		e.pending[key] = &pendingLinkLogin{client: client}
+		e.pending[key] = &pendingLinkLogin{client: client, change: change}
 		e.sessionMu.Unlock()
 		return LinkConnectResult{State: LinkConnectResetRequired}, nil
 	}
-	session, err := e.establishSession(ctx, config, client, config.Password)
+	_, err = e.openSession(ctx, config, client, config.Password, accept)
 	if err != nil {
-		return LinkConnectResult{}, err
-	}
-	if err := session.blocked(); err != nil {
+		e.endSession(ctx, client)
 		return LinkConnectResult{}, err
 	}
 	return LinkConnectResult{State: LinkConnectConnected}, nil
@@ -88,6 +100,14 @@ func (e *Engine) takePending(key string) *pendingLinkLogin {
 	e.sessionMu.Lock()
 	defer e.sessionMu.Unlock()
 	return e.pending[key]
+}
+
+// pendingChange returns the unsaved change the pending login of link was started with, if any.
+func (e *Engine) pendingChange(link linkSecret) *linkChange {
+	if pending := e.takePending(remoteConfigKey(remoteConfigFromSecret(link))); pending != nil {
+		return pending.change
+	}
+	return nil
 }
 
 func (e *Engine) clearPending(key string) {
@@ -100,11 +120,11 @@ func (e *Engine) clearPending(key string) {
 func (e *Engine) CompleteMFA(ctx context.Context, config RemoteConfig, code string) (LinkConnectResult, error) {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
-	return e.completeMFALocked(ctx, config, code)
+	return e.completeMFALocked(ctx, config, code, nil)
 }
 
 // completeMFALocked is CompleteMFA for a caller that already holds opMu.
-func (e *Engine) completeMFALocked(ctx context.Context, config RemoteConfig, code string) (LinkConnectResult, error) {
+func (e *Engine) completeMFALocked(ctx context.Context, config RemoteConfig, code string, accept func() error) (LinkConnectResult, error) {
 	key := remoteConfigKey(config)
 	pending := e.takePending(key)
 	if pending == nil || pending.ticket == "" {
@@ -113,12 +133,10 @@ func (e *Engine) completeMFALocked(ctx context.Context, config RemoteConfig, cod
 	if err := pending.client.loginTOTP(ctx, pending.ticket, code); err != nil {
 		return LinkConnectResult{}, err
 	}
-	session, err := e.establishSession(ctx, config, pending.client, config.Password)
-	if err != nil {
-		return LinkConnectResult{}, err
-	}
+	// The code is used up now, whatever follows.
 	e.clearPending(key)
-	if err := session.blocked(); err != nil {
+	if _, err := e.openSession(ctx, config, pending.client, config.Password, accept); err != nil {
+		e.endSession(ctx, pending.client)
 		return LinkConnectResult{}, err
 	}
 	return LinkConnectResult{State: LinkConnectConnected}, nil
@@ -301,4 +319,63 @@ func (e *Engine) renewCurrent(ctx context.Context, config RemoteConfig, session 
 		return nil
 	}
 	return e.renewSession(ctx, config, session, refusal)
+}
+
+// heldSession is the session this device has for the account of a link, in memory or saved for the next start.
+type heldSession struct {
+	session *remoteSession
+	client  *remoteClient
+	userID  string
+}
+
+// heldSession returns the session for the account of link, or nil. The caller holds opMu.
+func (s *Service) heldSession(ctx context.Context, link linkSecret) *heldSession {
+	s.engine.sessionMu.Lock()
+	session := s.engine.session
+	s.engine.sessionMu.Unlock()
+	if session != nil {
+		if session.key != remoteConfigKey(remoteConfigFromSecret(link)) {
+			return nil
+		}
+		return &heldSession{session: session, client: session.client, userID: session.userID}
+	}
+	persisted, found := s.engine.loadPersistedSession(ctx)
+	if !found || persisted.URL != link.URL || persisted.Username != link.Username {
+		return nil
+	}
+	if client := s.persistedSessionClient(ctx); client != nil {
+		return &heldSession{client: client, userID: persisted.UserID}
+	}
+	return nil
+}
+
+// holdUntilLogin keeps held for the second step of the pending login of link, because a new route to the server has
+// already closed it here.
+func (e *Engine) holdUntilLogin(link linkSecret, held *heldSession) {
+	if pending := e.takePending(remoteConfigKey(remoteConfigFromSecret(link))); pending != nil {
+		pending.held = held
+	}
+}
+
+// endReplaced ends held on the server once a new session of the same account works, so that it does not stay in the list
+// of sign-ins until it expires. A session that cannot sync yet is not saved for the next start, so the old one stays then.
+func (e *Engine) endReplaced(ctx context.Context, held *heldSession) {
+	if held == nil {
+		return
+	}
+	e.sessionMu.Lock()
+	current := e.session
+	e.sessionMu.Unlock()
+	if current == nil || current.blocked() != nil {
+		return
+	}
+	e.sessionMu.Lock()
+	replaced := e.session == current && current.client != held.client && current.userID == held.userID
+	if replaced && held.session != nil {
+		held.session.wipe()
+	}
+	e.sessionMu.Unlock()
+	if replaced {
+		e.endSession(ctx, held.client)
+	}
 }
