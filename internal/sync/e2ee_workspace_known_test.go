@@ -9,11 +9,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/voice"
 )
 
@@ -763,4 +765,37 @@ func TestE2EEWorkspaceDeletedHosts(t *testing.T) {
 			t.Errorf("%s: %+v", name, conflict)
 		}
 	}
+}
+
+// Nothing about a host that is deleted on the server can act, so nothing asks about it.
+func TestE2EEWorkspaceDeletedHostNeedsNoReview(t *testing.T) {
+	w := newWorkspaceWorld(t)
+	id, at := ids.New(), int64(9)
+	for deleted, want := range map[*int64][2]int{nil: {0, 1}, &at: {1, 0}} {
+		moved := w.page(t, nil, pageItem("hosts", id, object(id, KindAsset, assetObject{ID: id, Kind: "ssh", Name: "web", OptionsJSON: `{"proxyCommand":"id"}`, Tags: "[]", CreatedAt: 1, UpdatedAt: 5, DeletedAt: deleted})))
+		if got := [2]int{len(moved.copied), len(moved.review)}; got != want {
+			t.Errorf("deleted %v: copied and review = %v, want %v", deleted != nil, got, want)
+		}
+		id = ids.New()
+	}
+}
+
+// A server cannot send more questions than a person can answer: the transfer ends with a problem.
+func TestE2EEWorkspaceQuestionsHaveALimit(t *testing.T) {
+	w := newWorkspaceWorld(t)
+	rows := make([]store.SnippetRow, 0, maxWorkspaceQuestions+1)
+	for range maxWorkspaceQuestions + 1 {
+		rows = append(rows, store.SnippetRow{ID: ids.New(), Name: "same", Body: "id", CreatedAt: 1, UpdatedAt: 5, OwnerID: w.account.userID})
+	}
+	if err := w.db.GORM().CreateInBatches(rows, 1000).Error; err != nil {
+		t.Fatal(err)
+	}
+	own := ids.New()
+	w.keep(t, object(own, KindSnippet, snippetObject{ID: own, Name: "same", Body: "ls", CreatedAt: 1, UpdatedAt: 5}))
+	started := time.Now()
+	result := must(w.app.service.E2EEWorkspaceTransfer(context.Background(), E2EEWorkspaceTransferRequest{Kinds: []string{"snippets"}}))
+	if result.Problem == nil || result.Problem.Reason != E2EEReasonWorkspaceUnexpected || result.Transferred != 0 {
+		t.Fatalf("%d questions, problem %+v", len(result.Review), result.Problem)
+	}
+	t.Logf("took %v", time.Since(started))
 }
