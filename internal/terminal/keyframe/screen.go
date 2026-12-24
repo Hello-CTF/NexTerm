@@ -4,7 +4,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Hello-CTF/NexTerm/internal/terminal"
-	"github.com/Hello-CTF/NexTerm/internal/terminal/oscfeed"
 )
 
 // Scrollback is the replay view's xterm scrollback (TranscriptReplayView).
@@ -17,10 +16,8 @@ const maxStyles = 1 << 16
 // Screen is the modelled xterm terminal. It is not safe for concurrent use.
 type Screen struct {
 	parser *ansi.Parser
-	// oscs collects OSC strings so a UTF-8 title byte cannot end them early and print the rest of the title.
-	oscs *oscfeed.Feeder
-	cols int
-	rows int
+	cols   int
+	rows   int
 
 	normal *buffer
 	alt    *buffer
@@ -68,8 +65,8 @@ func New(cols, rows int) *Screen {
 		HandleCsi: s.csi,
 		HandleEsc: s.esc,
 		HandleDcs: func(ansi.Cmd, ansi.Params, []byte) { s.endJoin() },
+		HandleOsc: func(int, []byte) { s.endJoin() },
 	})
-	s.oscs = oscfeed.New(s.parser, 0, func(int, []byte) { s.endJoin() })
 	return s
 }
 
@@ -93,7 +90,7 @@ func (s *Screen) reset() {
 
 // Write applies terminal output.
 func (s *Screen) Write(p []byte) {
-	s.oscs.Write(p)
+	s.parser.Parse(p)
 }
 
 // Size returns the screen size.
