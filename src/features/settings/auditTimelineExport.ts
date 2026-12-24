@@ -1,19 +1,14 @@
 import type { AuditTimelineItem, AuditTimelinePage, AuditTimelineRequest } from "../../ipc/auditTimelineApi";
 import { t } from "../../i18n";
+import { csvField } from "../../ui/csv";
 
 export const TIMELINE_EXPORT_MAX = 10000;
 const EXPORT_PAGE_SIZE = 500;
 
 const HEADER = [t("Time"), t("Source"), t("Host"), t("Type"), t("Command/Action"), t("Exit code"), t("Duration (ms)"), t("Sessions"), t("Details JSON")];
 
-function cell(value: string): string {
-  // Spreadsheet apps evaluate cells that start with these characters as formulas.
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-}
-
 export function timelineToCsv(items: AuditTimelineItem[], hostName?: (assetId: string) => string | undefined): string {
-  const lines = [HEADER.map(cell).join(",")];
+  const lines = [HEADER.map(csvField).join(",")];
   for (const it of items) {
     const host = it.assetId ? (hostName?.(it.assetId) ?? it.assetId) : "";
     const payload = it.payload === null || it.payload === undefined ? "" : JSON.stringify(it.payload);
@@ -29,7 +24,7 @@ export function timelineToCsv(items: AuditTimelineItem[], hostName?: (assetId: s
         it.sessionId ?? "",
         payload,
       ]
-        .map(cell)
+        .map(csvField)
         .join(","),
     );
   }

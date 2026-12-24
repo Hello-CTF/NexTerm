@@ -263,6 +263,25 @@
     text-align: right;
   }
 
+  /* The query result grid: an invisible copy of the longest value under each column name sets the column's width. */
+  .nx-table .nx-db-sizer {
+    display: block;
+    max-width: calc(16rem - 20px);
+    height: 0;
+    overflow: hidden;
+    font-weight: 400;
+    letter-spacing: normal;
+    visibility: hidden;
+  }
+  .nx-db-sizer::before {
+    content: attr(data-text);
+  }
+  .nx-table tbody td.nx-db-gap {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
   .nx-table-empty {
     padding: 40px 16px;
     color: var(--nx-fg-tertiary);

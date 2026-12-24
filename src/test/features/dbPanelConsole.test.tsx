@@ -523,6 +523,39 @@ describe("DbPanel MySQL copy-CSV feedback", () => {
     expect(mocks.toast).toHaveBeenCalledWith("success", "CSV copied");
   });
 
+  it("quotes column names, also equal ones, and disarms formulas", async () => {
+    const reactError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.query.mockResolvedValueOnce({
+      columns: ["id", "id", "a,b", "=x"],
+      rows: [["1", null, "", "=1+1"]],
+      rowsAffected: 0,
+      durationMs: 3,
+      truncated: false,
+      error: null,
+    });
+    await runQuery();
+    expect(reactError.mock.calls.filter(([text]) => String(text).includes("same key"))).toEqual([]);
+    clickButton(mounted!.container, "Copy CSV");
+    await flushUntil(() => mocks.writeText.mock.calls.length > 0);
+    expect(mocks.writeText).toHaveBeenCalledWith('id,id,"a,b",\'=x\n"1",,"","\'=1+1"');
+  });
+
+  it("announces the size of a long result, not the rows that change while it scrolls", async () => {
+    mocks.query.mockResolvedValueOnce({
+      columns: ["n"],
+      rows: Array.from({ length: 5000 }, (_, index) => [String(index)]),
+      rowsAffected: 0,
+      durationMs: 3,
+      truncated: false,
+      error: null,
+    });
+    await runQuery();
+    const status = [...mounted!.container.querySelectorAll('[role="status"]')];
+    expect(status.map((element) => element.textContent)).toContain("5000 rows, took 3ms");
+    expect(status.some((element) => element.querySelector("table"))).toBe(false);
+    expect(mounted!.container.querySelectorAll("tbody tr").length).toBeLessThan(200);
+  });
+
   it("a failure toast is shown instead of silence", async () => {
     await runQuery();
     mocks.writeText.mockRejectedValueOnce(new Error("clipboard unavailable"));

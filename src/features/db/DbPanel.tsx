@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { EditorView, placeholder } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { EditorState } from "@codemirror/state";
@@ -27,8 +27,9 @@ import { statementAtCursor } from "./sqlStatements";
 import { parseRedisArgs } from "./redisArgs";
 import { CommandHistory } from "./commandHistory";
 import { modHint } from "../../app/platform";
-import { formatTimestamp } from "../../ui/format";
 import { useCoarsePointer } from "../../app/shell";
+import { PLAIN_ROWS, ResultGrid } from "./ResultGrid";
+import { csvField, csvValue } from "../../ui/csv";
 import {
   IconChevronUp,
   IconDatabase,
@@ -46,6 +47,7 @@ import {
 } from "../../ui/icons";
 import { t as tr } from "../../i18n";
 import { labeled } from "../../ui/listText";
+import { formatTimestamp } from "../../ui/format";
 
 export function DbPanel({
   connId,
@@ -111,6 +113,8 @@ function SqlView({
   const [tableFilter, setTableFilter] = useState("");
   const [tablesExpanded, setTablesExpanded] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
+  const [resultRun, setResultRun] = useState(0);
+  const resultBoxRef = useRef<HTMLDivElement>(null);
   const [unknownResult, setUnknownResult] = useState<string | null>(null);
   const [transportError, setTransportError] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -459,6 +463,7 @@ function SqlView({
         setUnknownResult(unknownSqlResultText(resultError));
       } else {
         setResult(nextResult);
+        setResultRun(runSeq);
         if (resultError === null && schemaRef.current) await loadTables(schemaRef.current);
       }
     } catch (e) {
@@ -556,6 +561,8 @@ function SqlView({
   const visibleTables =
     tablesExpanded || normalizedFilter ? filteredTables : filteredTables.slice(0, 60);
   const showingProblems = problemsOpen && (workspaceProblems?.length ?? 0) > 0;
+  const scrollingRows =
+    !showingProblems && !historyOpen && !structure && !unknownResult && !transportError && !!result && !result.error && result.rows.length > PLAIN_ROWS;
 
   return (
     <div className="nx-pane pointer-coarse:overflow-y-auto">
@@ -628,9 +635,10 @@ function SqlView({
       />
 
       <div
+        ref={resultBoxRef}
         id={showingProblems ? problemPanelId : historyPanelId}
         className="min-h-[48px] flex-1 overflow-auto"
-        role={showingProblems || historyOpen ? "region" : "status"}
+        role={showingProblems || historyOpen ? "region" : scrollingRows ? undefined : "status"}
         aria-label={showingProblems ? tr("This issue") : historyOpen ? tr("SQL history") : undefined}
       >
         {showingProblems && workspaceId ? (
@@ -663,13 +671,19 @@ function SqlView({
           />
         ) : result ? (
           <ResultTable
+            key={resultRun}
             result={result}
+            scrollRef={resultBoxRef}
             onCopyError={(error) => void copyProblemDetail(error)}
             onShowProblems={() => setProblemsOpen(true)}
           />
         ) : (
           <div className="nx-empty">{tr("Press {value}+Enter to run the statement under the cursor", { value: modHint() })}</div>
         )}
+      </div>
+      {/* The rows of a long result change while they scroll, so they are no live region; this line is read out instead. */}
+      <div className="nx-sr-only" role="status">
+        {scrollingRows && tr("{length} rows, took {durationMs}ms", { length: result.rows.length, durationMs: result.durationMs })}
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-t border-neutral-800/60 bg-neutral-950/40 px-2.5 py-1.5 max-[560px]:flex-wrap">
@@ -947,17 +961,16 @@ function SqlErrorView({
 
 function ResultTable({
   result,
+  scrollRef,
   onCopyError,
   onShowProblems,
 }: {
   result: QueryResult;
+  scrollRef: RefObject<HTMLElement | null>;
   onCopyError: (error: string) => void;
   onShowProblems: () => void;
 }) {
   const pushToast = useUi((s) => s.pushToast);
-  // A cell shows its beginning and the rest on hover; a finger opens it in place instead.
-  const coarse = useCoarsePointer();
-  const [openCell, setOpenCell] = useState<{ result: QueryResult; key: string } | null>(null);
   if (result.error) {
     return (
       <SqlErrorView
@@ -992,35 +1005,7 @@ function ResultTable({
   };
   return (
     <div>
-      <table className="nx-table">
-        <thead>
-          <tr>
-            {result.columns.map((c) => (
-              <th key={c}>{c}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {result.rows.map((row, i) => (
-            <tr key={i}>
-              {row.map((cell, j) => {
-                const key = `${i}:${j}`;
-                const open = coarse && openCell?.result === result && openCell.key === key;
-                return (
-                  <td
-                    key={j}
-                    className={`nx-mono max-w-64 ${open ? "whitespace-pre-wrap break-all" : "truncate"}`}
-                    title={String(cell ?? "NULL")}
-                    onClick={coarse ? () => setOpenCell(open ? null : { result, key }) : undefined}
-                  >
-                    {cell === null ? <span className="text-neutral-500">NULL</span> : String(cell)}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ResultGrid result={result} scrollRef={scrollRef} />
       <div className="flex items-center gap-3 px-3 py-2 text-[11px] text-neutral-500">
         <span>
           {tr("{length} rows, took {durationMs}ms", { length: result.rows.length, durationMs: result.durationMs })}</span>
@@ -1036,10 +1021,8 @@ function ResultTable({
 
 async function copyAsCsv(result: QueryResult) {
   const lines = [
-    result.columns.join(","),
-    ...result.rows.map((r) =>
-      r.map((c) => (c === null ? "" : `"${String(c).replace(/"/g, '""')}"`)).join(","),
-    ),
+    result.columns.map(csvField).join(","),
+    ...result.rows.map((r) => r.map((c) => (c === null ? "" : csvValue(String(c)))).join(",")),
   ];
   await copyText(lines.join("\n"));
 }
