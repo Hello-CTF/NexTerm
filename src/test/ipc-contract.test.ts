@@ -296,7 +296,7 @@ describe("sync vertical facade IPC contracts", () => {
       await test.invoke();
       expectManifestEnvelope(calls[index], test.command, test.payload);
     }
-    expect(calls).toHaveLength(23);
+    expect(calls).toHaveLength(24);
   });
 
   it("preserves optional omission for links, bundle passwords and scoped preference updates", async () => {
