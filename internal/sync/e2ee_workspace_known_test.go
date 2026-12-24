@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
@@ -782,6 +781,9 @@ func TestE2EEWorkspaceDeletedHostNeedsNoReview(t *testing.T) {
 
 // A server cannot send more questions than a person can answer: the transfer ends with a problem.
 func TestE2EEWorkspaceQuestionsHaveALimit(t *testing.T) {
+	limit := maxWorkspaceQuestions
+	maxWorkspaceQuestions = 300
+	t.Cleanup(func() { maxWorkspaceQuestions = limit })
 	w := newWorkspaceWorld(t)
 	rows := make([]store.SnippetRow, 0, maxWorkspaceQuestions+1)
 	for range maxWorkspaceQuestions + 1 {
@@ -792,10 +794,15 @@ func TestE2EEWorkspaceQuestionsHaveALimit(t *testing.T) {
 	}
 	own := ids.New()
 	w.keep(t, object(own, KindSnippet, snippetObject{ID: own, Name: "same", Body: "ls", CreatedAt: 1, UpdatedAt: 5}))
-	started := time.Now()
 	result := must(w.app.service.E2EEWorkspaceTransfer(context.Background(), E2EEWorkspaceTransferRequest{Kinds: []string{"snippets"}}))
 	if result.Problem == nil || result.Problem.Reason != E2EEReasonWorkspaceUnexpected || result.Transferred != 0 {
 		t.Fatalf("%d questions, problem %+v", len(result.Review), result.Problem)
 	}
-	t.Logf("took %v", time.Since(started))
+	// One question less is still an answer.
+	if err := w.db.GORM().Delete(&store.SnippetRow{}, "id = ?", rows[0].ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if result := must(w.app.service.E2EEWorkspaceTransfer(context.Background(), E2EEWorkspaceTransferRequest{Kinds: []string{"snippets"}})); result.Problem != nil {
+		t.Fatalf("at the limit: %+v", result.Problem)
+	}
 }

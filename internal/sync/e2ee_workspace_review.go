@@ -23,9 +23,10 @@ import (
 const (
 	maxWorkspaceNameRunes  = 200
 	maxWorkspaceValueRunes = 4000
-	// maxWorkspaceQuestions is how many items one answer may ask about.
-	maxWorkspaceQuestions = 20000
 )
+
+// maxWorkspaceQuestions is how many items one answer may ask about. Tests lower it.
+var maxWorkspaceQuestions = 20000
 
 // workspacePlainOptions are the options of a host, and the fields of a connection template, that neither run anything nor
 // lower a check. Every other one acts, also one that a later version adds and one that is spelled in another case, which a
