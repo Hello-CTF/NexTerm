@@ -1042,6 +1042,30 @@ func TestReferencesOfImportedGroupsAndDeletions(t *testing.T) {
 	}
 }
 
+// The workspace of a server account waits only for a target that the account really has: nothing else will bring it.
+func TestReferencesOfAnImportIntoAServerAccount(t *testing.T) {
+	device := newTestDevice(t)
+	service := New(device.db, device.vault)
+	user, known, unknown := ids.New(), ids.New(), ids.New()
+	ctx := ipc.WithUserID(context.Background(), user)
+	for _, row := range []any{
+		&store.AppUser{ID: user, Username: user, Role: "user", PasswordHash: "x", State: "active", CreatedAt: 1, UpdatedAt: 1},
+		&store.UserSyncObject{UserID: user, ID: known, Seq: 1, Blob: []byte("x")},
+	} {
+		if err := device.db.GORM().Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, kind := range []string{KindGroup, KindCredential, KindAsset} {
+		if got, err := service.expectedReference(ctx, kind, known, 100); err != nil || !sameReference(got, &known) {
+			t.Errorf("%s that the account has: %v, %v", kind, got, err)
+		}
+		if got, err := service.expectedReference(ctx, kind, unknown, 100); err != nil || got != nil {
+			t.Errorf("%s that the account does not have: %v, %v", kind, got != nil, err)
+		}
+	}
+}
+
 // Filling in what arrived must not put two groups into each other, and a group whose default credential was deleted
 // loses the authentication kind that belongs to it, like on the device that deleted it.
 func TestReferencesOfGroupsAreFilledWithCare(t *testing.T) {

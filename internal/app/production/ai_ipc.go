@@ -91,7 +91,7 @@ func registerAICommandsGuarded(dispatcher *ipc.Dispatcher, manager *profiles.Man
 		func() error {
 			return ipc.Register(dispatcher, "ai_test_provider", func(ctx context.Context, _ *ipc.Call, input aiTestProviderRequest) (provider.TestResult, error) {
 				if input.ID != "" {
-					client, err := manager.ClientFor(ctx, input.ID)
+					client, err := manager.TestClient(ctx, input.ID)
 					if err != nil {
 						return provider.TestResult{}, aiIPCError(err)
 					}

@@ -1499,11 +1499,22 @@ export type E2EEWorkspaceApproval = E2EEWorkspaceItemRef & {
 
 export type E2EEWorkspaceConflict = E2EEWorkspaceItemRef & {
   name: string;
+  nameCut?: boolean;
+  nameExists?: boolean;
   serverUpdatedAt: number;
   accountUpdatedAt: number;
   accountDeleted: boolean;
-  serverValue?: string;
-  accountValue?: string;
+  onDevice?: boolean;
+  fields: E2EEWorkspaceConflictField[];
+};
+
+export type E2EEWorkspaceConflictField = {
+  field: string;
+  server: string;
+  account: string;
+  serverCut?: boolean;
+  accountCut?: boolean;
+  secret?: boolean;
 };
 
 export type E2EEWorkspaceDeleteRequest = {
@@ -1614,6 +1625,9 @@ export type E2EEWorkspaceReference = {
 
 export type E2EEWorkspaceReview = E2EEWorkspaceItemRef & {
   name: string;
+  nameCut?: boolean;
+  nameExists?: boolean;
+  level: string;
   content: string;
   fields: E2EEWorkspaceReviewField[];
 };
@@ -1621,6 +1635,11 @@ export type E2EEWorkspaceReview = E2EEWorkspaceItemRef & {
 export type E2EEWorkspaceReviewField = {
   field: string;
   text: string;
+  cut?: boolean;
+  secret?: boolean;
+  acts?: boolean;
+  inTransfer?: boolean;
+  missing?: boolean;
 };
 
 export type E2EEWorkspaceStatus = {

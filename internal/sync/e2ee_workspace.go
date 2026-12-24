@@ -169,9 +169,9 @@ func (s *Service) itemsInAccount(ctx context.Context, refs []E2EEWorkspaceItemRe
 					}
 				}
 				objects, err := readAccount(ctx, a, slices.Compact(slices.Sorted(slices.Values(ids))))
-				var keys accountHostKeys
+				var known workspaceKnown
 				if err == nil && kind == "known_hosts" {
-					err = keys.load(ctx, a)
+					err = known.load(ctx, a)
 				}
 				for _, item := range items {
 					if kind == "known_hosts" {
@@ -181,8 +181,7 @@ func (s *Service) itemsInAccount(ctx context.Context, refs []E2EEWorkspaceItemRe
 							if json.Unmarshal(object.Payload, &key) != nil {
 								return false
 							}
-							_, known := keys.find(key, nil)
-							return known || objects[object.ID].kind == KindKnownHost
+							return known.hasHost(key) || objects[object.ID].kind == KindKnownHost
 						})
 						continue
 					}

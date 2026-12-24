@@ -847,6 +847,28 @@ func TestDatabaseE2EEWorkspaceDecisionsAndTheirRevision(t *testing.T) {
 	}
 }
 
+// A device cannot call data saved that the server holds the only copy of, nor copied what goes into a file.
+func TestDatabaseE2EEWorkspaceStatusFitsTheKind(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	seen := map[E2EEWorkspaceFate]bool{}
+	for _, item := range f.view(t).units {
+		wrong := map[E2EEWorkspaceFate][]E2EEWorkspaceItemState{
+			E2EEWorkspaceTransfer: {E2EEWorkspaceExported},
+			E2EEWorkspaceExport:   {E2EEWorkspaceTransferred, E2EEWorkspaceAccountKept},
+		}[item.kind.fate]
+		for _, status := range wrong {
+			seen[item.kind.fate] = true
+			if _, _, err := f.store.settle(ctx, f.userID, f.session, status, []E2EEWorkspaceItemRef{item.ref()}); err == nil {
+				t.Errorf("%s was marked as %s", item.kind.name, status)
+			}
+		}
+	}
+	if len(seen) != 2 || f.ledger(t) != 0 {
+		t.Fatalf("seen %v, %d decisions", seen, f.ledger(t))
+	}
+}
+
 // A row of another account that depends on an item keeps it, and a row of another account is never deleted, whatever the
 // item names.
 func TestDatabaseE2EEWorkspaceLeavesOtherAccounts(t *testing.T) {
