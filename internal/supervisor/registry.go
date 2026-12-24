@@ -1,7 +1,6 @@
 package supervisor
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -263,8 +262,9 @@ func tombstonePath(stateDir, id string) string {
 	return filepath.Join(sessionsRoot(stateDir), id+".delete")
 }
 
-// errEmptyEntry marks an entry that exists without content.
-var errEmptyEntry = errors.New("registry entry is empty")
+// errDamagedEntry marks an entry that was read but does not describe its session. Entries are written without a
+// sync, because every resize writes one, so a power cut can leave them empty or partly written.
+var errDamagedEntry = errors.New("registry entry is damaged")
 
 func loadRegistry(stateDir string) (map[string]registryEntry, error) {
 	root := sessionsRoot(stateDir)
@@ -293,9 +293,9 @@ func loadRegistry(stateDir string) (map[string]registryEntry, error) {
 			continue
 		}
 		entry, err := readEntry(root, id)
-		if errors.Is(err, errEmptyEntry) {
+		if errors.Is(err, errDamagedEntry) {
 			// The session cannot be served, but its recording is the user's: leave the directory as it is.
-			slog.Warn("skipped a terminal session with an empty registry entry", "session", id)
+			slog.Warn("skipped a terminal session with a damaged registry entry", "session", id, "error", err)
 			continue
 		}
 		if errors.Is(err, os.ErrNotExist) {
@@ -335,17 +335,12 @@ func readEntry(root, id string) (registryEntry, error) {
 	if err != nil {
 		return registryEntry{}, err
 	}
-	// Entries are written without a sync, because every resize writes one. A power cut can therefore leave the
-	// file without its content; one such session must not keep the helper from starting.
-	if len(bytes.Trim(data, "\x00")) == 0 {
-		return registryEntry{}, fmt.Errorf("supervisor registry entry for %s: %w", id, errEmptyEntry)
-	}
 	var entry registryEntry
 	if err := json.Unmarshal(data, &entry); err != nil {
-		return registryEntry{}, fmt.Errorf("parse supervisor registry entry for %s: %w", id, err)
+		return registryEntry{}, fmt.Errorf("parse supervisor registry entry for %s: %w: %w", id, errDamagedEntry, err)
 	}
 	if entry.ID != id {
-		return registryEntry{}, fmt.Errorf("supervisor registry entry ID %q does not match directory %q", entry.ID, id)
+		return registryEntry{}, fmt.Errorf("%w: supervisor registry entry ID %q does not match directory %q", errDamagedEntry, entry.ID, id)
 	}
 	return entry, nil
 }
