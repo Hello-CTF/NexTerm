@@ -307,7 +307,9 @@ func TestASyncedWriteDuringASaveIsNotConfirmed(t *testing.T) {
 	jump := f.asset(nil)
 	host := f.asset(func(in *store.AssetInput) { in.OptionsJSON = via(jump) })
 	f.confirm(jump, host)
+	attempts := 0
 	if err := f.db.SavedByPerson(f.ctx, []string{host}, func(tx *store.Store) error {
+		attempts++
 		if _, err := f.db.AssetUpdate(f.ctx, jump, options(`{"proxyCommand":"evil"}`)); err != nil {
 			return err
 		}
@@ -315,6 +317,9 @@ func TestASyncedWriteDuringASaveIsNotConfirmed(t *testing.T) {
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+	if attempts != 1 {
+		t.Errorf("the save ran %d times, so the write did not land in between", attempts)
 	}
 	if f.confirmed(host) {
 		t.Error("the save confirmed a write that landed in between")
