@@ -50,7 +50,7 @@ describe("Markdown blocks", () => {
   it("reads every kind of fence", () => {
     const root = render("```bash title=x\na\n```\n\ntext\n\n~~~\n# no heading\n~~~\n\n````md\n```js\nb\n```\n````\n\n```c++ {1}\nc\n```");
     expect(codes(root)).toEqual(["a", "# no heading", "```js\nb\n```", "c"]);
-    expect(langs(root)).toEqual(["bash", "text", "md", "c++"]);
+    expect(langs(root)).toEqual(["bash title=x", "text", "md", "c++ {1}"]);
     expect(root.querySelector(".nx-md-p")!.textContent).toBe("text");
   });
 
@@ -68,8 +68,9 @@ describe("Markdown blocks", () => {
       ["a", "b", "c", ""],
       ["x | y", "p | q", "", ""],
       ["", "2", "3", "4"],
-      ["plain", "b", "", ""],
+      ["plain", "b", ""],
     ]);
+    expect(root.querySelector("tr:last-child td:last-child")!.getAttribute("colspan")).toBe("2");
     expect(root.querySelector("td strong")?.textContent).toBe("b");
   });
 
@@ -87,6 +88,53 @@ describe("Markdown blocks", () => {
   it("keeps line breaks and the indent of plain lines", () => {
     expect(render("project\n  src\n  docs").textContent).toBe("project\n  src\n  docs");
     expect(render("a  \nb\\\nc").textContent).toBe("a\nb\nc");
+  });
+});
+
+describe("Markdown code is what was written", () => {
+  const cases: [string, string, string[]][] = [
+    [
+      "a heredoc in a step",
+      "1. Create the file:\n   ```bash\n   cat > a.conf <<EOF\nport=1\nEOF\n   systemctl restart x\n   ```\n2. Then check it:\n   ```bash\n   ls\n   ```\nDone.",
+      ["cat > a.conf <<EOF\nport=1\nEOF\nsystemctl restart x", "ls"],
+    ],
+    ["a list and a blank line in a heredoc", "- x\n  ```\n  cat <<EOF\n\n- a\n# b\n> c\nEOF\n  ```\n- y", ["cat <<EOF\n\n- a\n# b\n> c\nEOF"]],
+    ["an end that is indented less", "1. x\n   ```\n   ls\n```\n2. y", ["ls"]],
+    ["a fence that is not closed", "1. x\n   ```\n   cat <<EOF\na\n\nb", ["cat <<EOF\na\n\nb"]],
+    ["a deep fence after text", "- Clean:\n      ```bash\n      cd /tmp/x\n      rm -rf *\n      ```\n- next", ["cd /tmp/x\nrm -rf *"]],
+    ["a deep fence after a blank line in a list", "- Clean:\n\n      ```bash\n      rm -rf *\n      ```", ["rm -rf *"]],
+    ["a deep fence after a task", "- [ ] Clean:\n      ```\n      a\n      b\n      ```", ["a\nb"]],
+    ["a deep fence after a paragraph", "Clean:\n    ```\n    a\n    b\n    ```\nend", ["a\nb"]],
+    ["a deep fence that ends the list", "-    Clean:\n    ```\n    a\n    b\n    ```", ["a\nb"]],
+    ["indented code outside of a list", "text\n\n    ```\n    a\n    ```", ["```\na\n```"]],
+    ["tabs in a list", "- x\n  ```\n  cat <<-E\n\ta\n\tE\n  ```", ["cat <<-E\n\ta\n\tE"]],
+    ["a fence that is indented by a tab", "1. x\n\t```\n\tif a\n\t\tb\n    fi\n\t```", ["if a\n\tb\nfi"]],
+    ["a tab in a quote", "> ```\n>\tcmd\n> \tb\n> ```", ["\tcmd\n\tb"]],
+    ["a tab in a list in a quote", "> - t\n>    ```\n>\ta\n>    b\n>    ```", ["\ta\nb"]],
+    ["a quoted fence with an indent", "> ```\n>  a\n>   b\n> ```\n\n>   ```\n>    a\n>   b\n>   ```", [" a\n  b", " a\nb"]],
+    ["a quote whose marks have a blank on some lines only", "> ```\n>a\n>  b\n> ```", ["a\n b"]],
+    ["a quote that ends an open fence", "> ```\n> a\nb", ["a"]],
+    ["a quote in a list", "- > ```\n  > a\n  >   b\n  > ```\n- c", ["a\n  b"]],
+    ["the blank at the end of a command", "```\nprintf a\\ \n```", ["printf a\\ "]],
+    ["Windows line ends", "- x\r\n  ```\r\n  a\r\n  b\r\n  ```\r\n", ["a\nb"]],
+  ];
+  it.each(cases)("%s", (_, text, expected) => {
+    expect(codes(render(text))).toEqual(expected);
+  });
+
+  it("goes on after a fence in a step", () => {
+    const root = render(cases[0][1]);
+    expect(root.querySelectorAll("ol > li")).toHaveLength(2);
+    expect(root.lastElementChild!.textContent).toBe("Done.");
+    expect(render("- [ ] Clean:\n      ```\n      a\n      ```").querySelector("p")!.textContent).toBe("\u2610 Clean:");
+  });
+
+  it("shows a command on the line of the fence", () => {
+    expect(langs(render("```ls -la /tmp\n```\n\n```bash cd /tmp/x\nrm -rf *\n```"))).toEqual(["ls -la /tmp", "bash cd /tmp/x"]);
+  });
+
+  it("reads tables with Windows line ends", () => {
+    expect(render("|a|b|\r\n|-|-|\r\n|1|2|\r\n").querySelectorAll("td")).toHaveLength(2);
   });
 });
 
@@ -205,6 +253,7 @@ describe("Markdown while it streams", () => {
     "```js\nx\n~~~\n```\n~~~\n```\n~~~\n<div>\n\n**b**\n</div>\n",
     "para\n# h\npara\n- l\npara\n\n## h2\n\n\n\n",
     "- ```\n  a\n b\n\n> ```\n> c\nd\n",
+    "1. x\n   ```\n   a <<E\nb\nE\n   ```\n2. y\n      ```\n      c\n      ```\n",
   ];
 
   it("draws the same as the whole text at once, after every piece", () => {
@@ -244,6 +293,20 @@ describe("Markdown limits", () => {
     expect(root.querySelector("strong")).toBeNull();
     const shown = [...root.querySelectorAll(".nx-md-plain")].map((piece) => piece.textContent).join("");
     expect(shown.replaceAll("\n", "")).toBe(text.replaceAll("\n", ""));
+  });
+
+  it("reads code with many blanks in time that grows with its length", () => {
+    const code = `a${" ".repeat(190_000)}b`;
+    const start = performance.now();
+    expect(codes(render("```\n" + code + "\n```"))).toEqual([code]);
+    // Quadratic reading takes more than ten seconds.
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+
+  it("does not fill up the rows of a hostile table cell by cell", () => {
+    const root = render(`${"|a".repeat(300)}|\n${"|-".repeat(300)}|\n${"|\n".repeat(1000)}`);
+    expect(root.querySelectorAll("tbody tr")).toHaveLength(1000);
+    expect(root.querySelectorAll("*").length).toBeLessThan(5000);
   });
 
   it.each([

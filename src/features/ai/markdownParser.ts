@@ -1,4 +1,4 @@
-import { Autolink, InlineContext, Strikethrough, Table, TaskList, parser, type MarkdownConfig } from "@lezer/markdown";
+import { Autolink, type BlockContext, InlineContext, type LeafBlock, type Line, Strikethrough, Table, TaskList, parser, type MarkdownConfig } from "@lezer/markdown";
 
 export type MarkdownNode = ReturnType<typeof parser.parse>["topNode"];
 
@@ -32,6 +32,114 @@ const limits: MarkdownConfig = {
     },
   ],
 };
+
+function column(text: string, to: number, from = 0, start = 0): number {
+  let col = start;
+  for (let i = from; i < to; i++) col += text[i] === "\t" ? 4 - (col % 4) : 1;
+  return col;
+}
+
+// afterQuotes returns where the text of a line starts behind the marks of so many quotes, or -1 if one is missing.
+function afterQuotes(line: string, quotes: number): number {
+  let pos = 0;
+  for (let i = 0; i < quotes; i++) {
+    while (line[pos] === " " || line[pos] === "\t") pos++;
+    if (line[pos] !== ">") return -1;
+    pos++;
+    if (line[pos] === " ") pos++;
+  }
+  return pos;
+}
+
+function containers(cx: BlockContext, name: string): number {
+  let count = 0;
+  for (let depth = 0; depth < cx.depth; depth++) if (cx.parentType(depth).name === name) count++;
+  return count;
+}
+
+const FENCE = /^(?:`{3,}(?=[^`]*$)|~{3,})/;
+const FENCE_END = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
+
+// Lines on which a fence ends a paragraph although it is indented like code.
+const interrupted = new WeakMap<BlockContext, number>();
+
+function parseFence(cx: BlockContext, line: Line): boolean {
+  const open = FENCE.exec(line.text.slice(line.pos))?.[0];
+  if (!open) return false;
+  if (line.indent >= line.baseIndent + 4 && !containers(cx, "ListItem") && interrupted.get(cx) !== cx.lineStart) return false;
+  const from = cx.lineStart + line.pos;
+  const marks = [cx.elt("CodeMark", from, from + open.length)];
+  const infoFrom = line.skipSpace(line.pos + open.length);
+  const info = line.text.slice(infoFrom).trimEnd();
+  if (info) marks.push(cx.elt("CodeInfo", cx.lineStart + infoFrom, cx.lineStart + infoFrom + info.length));
+  const quotes = containers(cx, "Blockquote");
+  const deepest = Math.max(line.baseIndent + 3, line.indent);
+  while (cx.nextLine()) {
+    const start = afterQuotes(line.text, quotes);
+    if (start < 0) break;
+    const end = FENCE_END.exec(line.text.slice(start))?.[1];
+    if (!end || end[0] !== open[0] || end.length < open.length) continue;
+    const at = line.text.indexOf(end, start);
+    if (column(line.text, at) > deepest) continue;
+    marks.push(cx.elt("CodeMark", cx.lineStart + at, cx.lineStart + at + end.length));
+    cx.nextLine();
+    break;
+  }
+  cx.addElement(cx.elt("FencedCode", from, cx.prevLineEnd(), marks));
+  return true;
+}
+
+// Code is copied into terminals, so a block has to hold the lines that were written, which CommonMark does not grant:
+//   - A line that is indented less than its list item, such as the text of a heredoc, ends the item and cuts the block.
+//     Here a fence stays open until it is closed, or until the quote around it ends.
+//   - A fence that is indented by four columns more than the text before it makes one line of inline code.
+const fences: MarkdownConfig = {
+  remove: ["FencedCode"],
+  parseBlock: [
+    {
+      name: "Fence",
+      before: "IndentedCode",
+      parse: parseFence,
+      leaf: () => ({
+        nextLine(cx: BlockContext, line: Line, leaf: LeafBlock) {
+          if (line.indent < line.baseIndent + 4 || !FENCE.test(line.text.slice(line.pos))) return false;
+          interrupted.set(cx, cx.lineStart);
+          if (!leaf.parsers.some((other) => other !== this && other.finish(cx, leaf))) {
+            const end = leaf.start + leaf.content.length;
+            cx.addLeafElement(leaf, cx.elt("Paragraph", leaf.start, end, cx.parser.parseInline(leaf.content, leaf.start)));
+          }
+          return true;
+        },
+        finish: () => false,
+      }),
+    },
+  ],
+};
+
+// fenceCode returns the lines of a fenced block without the marks of the quotes around it and without the indent of the
+// fence. A tab counts as indent only if the fence is indented by tabs: otherwise it belongs to the code.
+export function fenceCode(node: MarkdownNode, src: string, quotes: number): string[] {
+  const lineOf = (pos: number) => src.lastIndexOf("\n", pos - 1) + 1;
+  const first = lineOf(node.from);
+  const close = node.getChildren("CodeMark")[1];
+  const lines = src.slice(first, close ? lineOf(close.from) - 1 : node.to).split("\n");
+  // Only marks and blanks stand in front of the fence.
+  const before = lines[0].slice(0, node.from - first);
+  let indentFrom = before.lastIndexOf(">") + 1;
+  if (quotes > 0 && before[indentFrom] === " ") indentFrom++;
+  const indent = column(before, before.length) - column(before, indentFrom);
+  const tabs = before.includes("\t", indentFrom);
+  return lines.slice(1).map((line) => {
+    let pos = Math.max(0, afterQuotes(line, quotes));
+    let col = column(line, pos);
+    for (const end = col + indent; col < end && (line[pos] === " " || (tabs && line[pos] === "\t")); pos++) {
+      const next = column(line, pos + 1, pos, col);
+      if (next > end) break;
+      col = next;
+    }
+    return line.slice(pos);
+  });
+}
 
 const CJK = "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u3000-\\u303f\\uff00-\\uffef]";
 const CJK_BEFORE = new RegExp(`${CJK}$`, "u");
@@ -79,4 +187,4 @@ const bareUrls: MarkdownConfig = {
   ],
 };
 
-export const markdownParser = parser.configure([Table, TaskList, Strikethrough, bareUrls, cjkStrong, limits]);
+export const markdownParser = parser.configure([Table, TaskList, Strikethrough, bareUrls, cjkStrong, fences, limits]);

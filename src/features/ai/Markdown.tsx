@@ -11,7 +11,7 @@ import {
   peekParser,
   spanClasses,
 } from "./codeHighlight";
-import { MAX_DEPTH, markdownParser, type MarkdownNode } from "./markdownParser";
+import { MAX_DEPTH, fenceCode, markdownParser, type MarkdownNode } from "./markdownParser";
 import { ensureHighlightTheme } from "./highlightTheme";
 import { activeTerminalInsertTarget, insertCommandAtPrompt, selectHasActiveTerminal } from "../terminal/insertCommand";
 import { t as tr } from "../../i18n";
@@ -69,7 +69,8 @@ function CodeBody({ lang, code }: { lang: string; code: string }) {
   );
 }
 
-function CodeBlock({ lang, code }: { lang: string; code: string }) {
+// info is all that stands on the line of the fence. A model can write a command there, so it is shown.
+function CodeBlock({ lang, info = lang, code }: { lang: string; info?: string; code: string }) {
   const pushToast = useUi((s) => s.pushToast);
   const canInsert = useUi(selectHasActiveTerminal);
   ensureHighlightTheme();
@@ -86,7 +87,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   return (
     <div className="nx-md-pre">
       <div className="nx-md-pre-bar">
-        <span className="nx-md-pre-lang">{lang || "text"}</span>
+        <span className={`nx-md-pre-lang ${info === lang ? "" : "nx-md-pre-info"}`}>{info || "text"}</span>
         {canInsert && (
           <button
             className="nx-icon-btn nx-icon-btn-sm"
@@ -125,6 +126,7 @@ interface Place {
   depth: number;
   // Lines inside a list or a quote are indented by it, which is no part of their text.
   nested?: boolean;
+  quotes?: number;
   inLink?: boolean;
   inCell?: boolean;
 }
@@ -254,17 +256,11 @@ function renderInline(node: MarkdownNode, from: number, to: number, at: Place, t
   return out;
 }
 
-// The code of a block without the indent of a list and without that of its fence.
-function codeText(node: MarkdownNode, src: string): string {
-  const parts = node.getChildren("CodeText");
-  const code = parts.map((part) => src.slice(part.from, part.to)).join("").replace(/\s+$/, "");
-  if (node.name !== "FencedCode") return code;
-  const column = (pos: number) => pos - (src.lastIndexOf("\n", pos - 1) + 1);
-  const first = parts.find((part) => /[^\n]/.test(src.slice(part.from, part.to)));
-  if (!first) return code;
-  const blank = /^\n*/.exec(src.slice(first.from, first.to))![0].length;
-  const indent = column(node.from) - column(first.from + blank);
-  return indent > 0 && indent < 4 ? code.replace(new RegExp(`^ {1,${indent}}`, "gm"), "") : code;
+// joinCode leaves out blank lines at the end and nothing else: a blank can end a command.
+function joinCode(lines: string[]): string {
+  let end = lines.length;
+  while (end > 0 && !lines[end - 1].trim()) end--;
+  return lines.slice(0, end).join("\n");
 }
 
 function renderTable(node: MarkdownNode, at: Place): ReactNode {
@@ -288,25 +284,29 @@ function renderTable(node: MarkdownNode, at: Place): ReactNode {
   const header = row(node.getChild("TableHeader")!);
   const rows = node.getChildren("TableRow").map(row);
   const width = rows.reduce((most, cells) => Math.max(most, cells.length), header.length);
-  const cols = Array.from({ length: width }, (_, c) => c);
-  const content = (cell: MarkdownNode | null | undefined) =>
+  // One cell fills up a short row, because a hostile table has many of them beside a wide one.
+  const rest = (cells: unknown[], Cell: "th" | "td") =>
+    cells.length < width ? <Cell colSpan={width - cells.length} /> : null;
+  const content = (cell: MarkdownNode | null) =>
     cell ? renderInline(cell, cell.from, cell.to, { ...deeper(at), inCell: true }) : null;
   return (
     <div className="nx-md-table-wrap">
       <table className="nx-md-table">
         <thead>
           <tr>
-            {cols.map((c) => (
-              <th key={c}>{content(header[c])}</th>
+            {header.map((cell, c) => (
+              <th key={c}>{content(cell)}</th>
             ))}
+            {rest(header, "th")}
           </tr>
         </thead>
         <tbody>
           {rows.map((cells, i) => (
             <tr key={i}>
-              {cols.map((c) => (
-                <td key={c}>{content(cells[c])}</td>
+              {cells.map((cell, c) => (
+                <td key={c}>{content(cell)}</td>
               ))}
+              {rest(cells, "td")}
             </tr>
           ))}
         </tbody>
@@ -339,17 +339,18 @@ function renderBlock(node: MarkdownNode, at: Place): ReactNode {
       return null;
     case "FencedCode": {
       const info = node.getChild("CodeInfo");
-      const lang = info ? /^[^\s{,]*/.exec(at.src.slice(info.from, info.to))![0] : "";
-      return <CodeBlock lang={lang} code={codeText(node, at.src)} />;
+      const written = info ? at.src.slice(info.from, info.to) : "";
+      const lang = /^[^\s{,]*/.exec(written)![0];
+      return <CodeBlock lang={lang} info={written} code={joinCode(fenceCode(node, at.src, at.quotes ?? 0))} />;
     }
     case "CodeBlock":
-      return <CodeBlock lang="" code={codeText(node, at.src)} />;
+      return <CodeBlock lang="" code={joinCode(node.getChildren("CodeText").map((part) => at.src.slice(part.from, part.to)).join("").split("\n"))} />;
     case "HorizontalRule":
       return <hr className="nx-md-hr" />;
     case "Blockquote":
       return (
         <blockquote className="nx-md-quote">
-          {renderBlocks(node, inner)}
+          {renderBlocks(node, { ...inner, quotes: (at.quotes ?? 0) + 1 })}
         </blockquote>
       );
     case "BulletList":
@@ -449,7 +450,7 @@ function PlainText({ text }: { text: string }) {
 }
 
 export const Markdown = memo(function Markdown({
-  text,
+  text: written,
   className = "",
   streaming = false,
 }: {
@@ -458,6 +459,7 @@ export const Markdown = memo(function Markdown({
   streaming?: boolean;
 }) {
   const [render] = useState(createRenderer);
+  const text = written.includes("\r") ? written.replace(/\r\n?/g, "\n") : written;
   const cut = streaming ? text.lastIndexOf("\n") + 1 : text.length;
   const stable = text.slice(0, cut);
   const tail = text.slice(cut);
