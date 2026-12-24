@@ -58,15 +58,11 @@ function containers(cx: BlockContext, name: string): number {
 }
 
 const FENCE = /^(?:`{3,}(?=[^`]*$)|~{3,})/;
-const FENCE_END = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
-
-// Lines on which a fence ends a paragraph although it is indented like code.
-const interrupted = new WeakMap<BlockContext, number>();
+const FENCE_END = /^(?:`{3,}|~{3,})[ \t]*$/;
 
 function parseFence(cx: BlockContext, line: Line): boolean {
   const open = FENCE.exec(line.text.slice(line.pos))?.[0];
   if (!open) return false;
-  if (line.indent >= line.baseIndent + 4 && !containers(cx, "ListItem") && interrupted.get(cx) !== cx.lineStart) return false;
   const from = cx.lineStart + line.pos;
   const marks = [cx.elt("CodeMark", from, from + open.length)];
   const infoFrom = line.skipSpace(line.pos + open.length);
@@ -74,13 +70,26 @@ function parseFence(cx: BlockContext, line: Line): boolean {
   if (info) marks.push(cx.elt("CodeInfo", cx.lineStart + infoFrom, cx.lineStart + infoFrom + info.length));
   const quotes = containers(cx, "Blockquote");
   const deepest = Math.max(line.baseIndent + 3, line.indent);
+  const inList = containers(cx, "ListItem") > 0;
+  let shown = false;
   while (cx.nextLine()) {
     const start = afterQuotes(line.text, quotes);
     if (start < 0) break;
-    const end = FENCE_END.exec(line.text.slice(start))?.[1];
-    if (!end || end[0] !== open[0] || end.length < open.length) continue;
-    const at = line.text.indexOf(end, start);
-    if (column(line.text, at) > deepest) continue;
+    const rest = line.text.slice(start).trimStart();
+    if (!rest.startsWith(open)) continue;
+    const at = line.text.indexOf(open, start);
+    const deep = column(line.text, at) > deepest;
+    const end = FENCE_END.exec(rest)?.[0].trimEnd();
+    if (!end) {
+      if (deep) shown = true;
+      continue;
+    }
+    // A closing line that is indented too deep closes in a list, where the indent is easily wrong. It does not if the
+    // code shows a fence of its own there, which began with a language.
+    if (deep && (shown || !inList)) {
+      shown = false;
+      continue;
+    }
     marks.push(cx.elt("CodeMark", cx.lineStart + at, cx.lineStart + at + end.length));
     cx.nextLine();
     break;
@@ -92,7 +101,7 @@ function parseFence(cx: BlockContext, line: Line): boolean {
 // Code is copied into terminals, so a block has to hold the lines that were written, which CommonMark does not grant:
 //   - A line that is indented less than its list item, such as the text of a heredoc, ends the item and cuts the block.
 //     Here a fence stays open until it is closed, or until the quote around it ends.
-//   - A fence that is indented by four columns more than the text before it makes one line of inline code.
+//   - A fence that is indented by four columns or more makes one line of inline code, or code that shows its own fence.
 const fences: MarkdownConfig = {
   remove: ["FencedCode"],
   parseBlock: [
@@ -103,7 +112,6 @@ const fences: MarkdownConfig = {
       leaf: () => ({
         nextLine(cx: BlockContext, line: Line, leaf: LeafBlock) {
           if (line.indent < line.baseIndent + 4 || !FENCE.test(line.text.slice(line.pos))) return false;
-          interrupted.set(cx, cx.lineStart);
           if (!leaf.parsers.some((other) => other !== this && other.finish(cx, leaf))) {
             const end = leaf.start + leaf.content.length;
             cx.addLeafElement(leaf, cx.elt("Paragraph", leaf.start, end, cx.parser.parseInline(leaf.content, leaf.start)));
