@@ -55,6 +55,7 @@ func TestLinkSetChangedCredentialsInvalidateOldSessionOnFailedConnect(t *testing
 	if result := link("bob", "bob-password"); result.Connect != LinkConnectConnected {
 		t.Fatalf("bob link=%+v", result)
 	}
+	// Another account takes effect at once; a new password of the same account only when the server accepted it.
 	oldPersisted, found := instance.service.engine.loadPersistedSession(ctx)
 	if !found {
 		t.Fatal("missing persisted session before password change")
@@ -62,7 +63,9 @@ func TestLinkSetChangedCredentialsInvalidateOldSessionOnFailedConnect(t *testing
 	if result := link("bob", "wrong-password"); result.Connect != "" || result.LastError == "" {
 		t.Fatalf("failed password switch not reported: %+v", result)
 	}
-	assertNoOldIdentity()
+	if status, err := instance.service.Status(ctx); err != nil || !status.LoggedIn {
+		t.Fatalf("a wrong password ended the session: status=%+v err=%v", status, err)
+	}
 	if _, err := instance.service.engine.restoreSession(ctx, RemoteConfig{
 		URL: server.URL, Username: "bob", Password: "wrong-password",
 	}, oldPersisted); !errors.Is(err, errSessionExpired) {

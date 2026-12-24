@@ -491,7 +491,7 @@ func TestE2EELinkSpelling(t *testing.T) {
 			a.signInAgain()
 			w.URL = strings.Replace(address, "127.0.0.1", host, 1)
 			w.takeRequests()
-			if result, err := a.service.LinkSet(context.Background(), LinkPatch{URL: testPtr(w.URL), Username: testPtr("alice"), Password: testPtr(e2eeTestPassword)}); err != nil || result.LastError == "" {
+			if result, err := a.service.LinkSet(context.Background(), LinkPatch{URL: testPtr(w.URL), Username: testPtr("alice"), Password: testPtr(e2eeTestPassword)}); err != nil || result.Connect != LinkConnectConnected || result.LastError == "" {
 				t.Fatalf("link = %+v, %v", result, err)
 			}
 			paths := w.takePaths()

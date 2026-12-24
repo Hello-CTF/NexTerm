@@ -1374,6 +1374,7 @@ export type E2EEProblem = {
   state?: string;
   message: string;
   memberId?: string;
+  retryAfter?: number;
 };
 
 export type E2EERequestIDRequest = {

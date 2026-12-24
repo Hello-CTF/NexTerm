@@ -124,35 +124,28 @@ describe("a step that needs another sign-in", () => {
     expect(has(card(), "Sign out")).toBe(true);
   });
 
-  // The backend saves a changed password and drops the old session before the server checks it.
-  it("shows the full form when a changed password was refused", async () => {
-    mocks.linkSet.mockImplementation(async () => {
-      mocks.status.mockResolvedValue({ configured: true, loggedIn: false, seq: 0, verifiedAt: 0, lastError: "Wrong password" });
-      return { ...LINK, connect: "", lastError: "Wrong password" };
-    });
+  // The backend checks a new password before it replaces the link, so the old session stays.
+  it("stays signed in when a changed password was refused, and takes the right one afterwards", async () => {
+    mocks.linkSet.mockResolvedValue({ ...LINK, connect: "", lastError: "Wrong password" });
     await open();
     await takeOffer("Turn on end-to-end encryption…");
-    setInputValue(password()!, "pw-123456");
-    await press("Sign in", card());
-    expect(mocks.linkSet.mock.calls).toEqual([[{ password: "pw-123456" }]]);
-    await flushUntil(() => card().querySelector("#sync-url") !== null);
-    expect(card().querySelector<HTMLInputElement>("#sync-user")!.value).toBe("alice");
-    expect(card().textContent!.split("Wrong password")).toHaveLength(2);
-
-    setInputValue(password()!, "pw-654321");
-    await press("Sign in", card());
-    await flushUntil(() => mocks.linkSet.mock.calls.length === 2 && !card().textContent!.includes("Signing in…"));
-    expect(card().textContent!.split("Wrong password")).toHaveLength(2);
+    for (const value of ["pw-123456", "pw-654321"]) {
+      setInputValue(password()!, value);
+      await press("Sign in", card());
+      await flushUntil(() => mocks.linkSet.mock.lastCall?.[0].password === value && !card().textContent!.includes("Signing in…"));
+      expect(card().textContent!.split("Wrong password")).toHaveLength(2);
+      expect(card().querySelector("#sync-url, #sync-user")).toBeNull();
+      expect(password()!.value).toBe("");
+    }
     expect(mocks.toast).not.toHaveBeenCalled();
 
-    mocks.linkSet.mockImplementation(async () => {
-      mocks.status.mockResolvedValue({ configured: true, loggedIn: true, username: "alice", userId: "u1", seq: 1, verifiedAt: 1, lastError: "" });
-      return { ...LINK, connect: "connected" };
-    });
+    // Signed in counts also while the state of the account keeps it from syncing.
+    mocks.linkSet.mockResolvedValue({ ...LINK, connect: "connected", lastError: "The switch is not finished" });
     setInputValue(password()!, "pw-right1");
     await press("Sign in", card());
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
     expect(mocks.toast.mock.calls).toEqual([["success", "Signed in again. You can repeat the step now."]]);
+    expect(has(card(), "Sign out")).toBe(true);
   });
 
   it("does not call a refused first sign-in saved", async () => {

@@ -6,6 +6,7 @@ import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { click, flush, flushUntil, mount, type MountedView } from "./reactTestUtils";
 import { formatTime } from "../../ui/format";
+import { applyLocale } from "../../i18n";
 
 const mocks = vi.hoisted(() => {
   (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
@@ -262,6 +263,17 @@ describe("Desktop account sync console", () => {
     fireRoundComplete();
     await flushUntil(() => !syncButton().disabled);
     expect(mocks.toast).toHaveBeenCalledWith("error", "Sync failed: connection refused");
+  });
+
+  it("shows a failure that the backend wrote in the language of the interface", async () => {
+    applyLocale("de", {}, { "Too many sign-in attempts. Try again in %d s.": "Zu viele Anmeldeversuche. Warten Sie %d s." });
+    try {
+      seedLoggedIn({ lastError: "Too many sign-in attempts. Try again in 30 s." });
+      mounted = withClient(createElement(SyncCard));
+      await flushUntil(() => (document.body.textContent ?? "").includes("Last sync failed: Zu viele Anmeldeversuche. Warten Sie 30 s."));
+    } finally {
+      applyLocale("en", {}, {});
+    }
   });
 
   it("surfaces the previous sync failure from status.lastError", async () => {

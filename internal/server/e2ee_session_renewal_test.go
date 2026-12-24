@@ -83,7 +83,7 @@ func TestSessionsFromAnOlderServerAreRenewed(t *testing.T) {
 	app = w.restart(app)
 	app.sync(t)
 	old, seen = w.fromOldServer(t), w.watch(t)
-	w.server.accountThrottle.mfa.SetNowForTest(func() time.Time { return time.Now().Add(time.Hour) })
+	w.server.accountThrottle.confirm.SetNowForTest(func() time.Time { return time.Now().Add(time.Hour) })
 	prepared := need(app.E2EEDisablePrepare(ctx))
 	if prepared.Problem != nil {
 		t.Fatalf("prepare = %+v", prepared.Problem)
@@ -272,4 +272,44 @@ func TestRenewingWhileTheServerTakesNoSignIns(t *testing.T) {
 			}
 		})
 	}
+}
+
+// While the outcome of an enable request is open, the account cannot sync. Signing in works all the same, and the result
+// says so; the state of the account is in the status.
+func TestSigningInWhileAnEnableRequestIsOpen(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	app := w.app(t, "alice")
+	app.sync(t)
+	w.prepareEnable(t, app)
+	w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if r.URL.Path == switchPath+"commit" {
+			return nil
+		}
+		return next()
+	})
+	if started, err := app.E2EEEnableStart(ctx, syncservice.E2EEEnableStartRequest{Password: e2eePassword}); err == nil && started.Done {
+		t.Fatal("switched without the request")
+	}
+	requireOpen := func(link syncservice.LinkResult, err error) {
+		t.Helper()
+		if err != nil || link.Connect != syncservice.LinkConnectConnected || link.LastError == "" {
+			t.Fatalf("sign-in = %+v, %v", link, err)
+		}
+		if status := need(app.E2EESwitchStatus(ctx)); status.Phase != "switching" || !status.Unconfirmed {
+			t.Fatalf("switch status = %+v", status)
+		}
+		if status := need(app.Status(ctx)); !status.LoggedIn || status.Encryption != syncservice.E2EEStateSwitching {
+			t.Fatalf("status = %+v", status)
+		}
+	}
+	password := e2eePassword
+	requireOpen(app.LinkSet(ctx, syncservice.LinkPatch{Password: &password}))
+
+	secret := w.enableTOTP(t, w.loginAs(t, "alice", "browser"))
+	if link, err := app.LinkSet(ctx, syncservice.LinkPatch{Password: &password}); err != nil || link.Connect != syncservice.LinkConnectMFARequired {
+		t.Fatalf("sign-in = %+v, %v", link, err)
+	}
+	// The setup used the code of this moment.
+	requireOpen(app.LinkMFA(ctx, testTOTPCode(t, secret, time.Now().Unix()+30)))
 }

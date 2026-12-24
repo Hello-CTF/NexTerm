@@ -143,15 +143,31 @@ describe("a change that only a background round learns of", () => {
     expect(text()).not.toContain("Turn off end-to-end encryption…");
   });
 
-  it("reads the devices again when the sign-in ended, and asks the server for nothing when nothing changed", async () => {
+  it("reads what is left of a switch again only when the account changed", async () => {
     await mountCard("active");
-    const calls = () => mocks.api.devices.mock.calls.length + mocks.api.switchStatus.mock.calls.length;
-    const before = calls();
+    const before = mocks.api.switchStatus.mock.calls.length;
     await round("active");
     await round("active");
-    expect(calls()).toBe(before);
+    expect(mocks.api.switchStatus.mock.calls).toHaveLength(before);
     await round("active", { loggedIn: false });
-    expect(calls()).toBeGreaterThan(before);
+    expect(mocks.api.switchStatus.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it("shows a device that joined with the account key elsewhere, and keeps the list when it cannot be read", async () => {
+    mocks.api.devices.mockResolvedValue({ members: [LAPTOP], unlinkedSessions: 0 });
+    await mountCard("active");
+    expect(text()).not.toContain("Phone");
+    mocks.api.devices.mockResolvedValue({ members: [LAPTOP, PHONE], unlinkedSessions: 0 });
+    await round("active");
+    expect(text()).toContain("Phone");
+    mocks.api.devices.mockResolvedValue({ members: [], unlinkedSessions: 0, problem: problem("offline", { message: "not reachable" }) });
+    await round("active");
+    expect(text()).toContain("Phone");
+    expect(text()).not.toContain("not reachable");
+    mocks.api.devices.mockRejectedValue(new Error("broken"));
+    await round("active");
+    expect(text()).toContain("Phone");
+    expect(text()).not.toContain("broken");
   });
 
   it("ends an open window that can no longer work, and says why", async () => {

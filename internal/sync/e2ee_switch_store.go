@@ -32,12 +32,20 @@ import (
 // e2eeSwitchRefusal is the detail of an expected refusal, for the client to tell them apart.
 type e2eeSwitchRefusal struct {
 	Reason E2EEReason `json:"reason"`
+	// RetryAfter is the number of seconds to wait after E2EEReasonThrottled.
+	RetryAfter int `json:"retry_after,omitempty"`
 }
 
 // switchRefused is the server's side of e2eeFail: the reason travels as the detail of the error.
 func switchRefused(reason E2EEReason) error {
 	known := ipc.NormalizeError(errors.Unwrap(e2eeFail(reason)))
-	return &ipc.Error{Code: known.Code, Message: known.Message, Detail: e2eeSwitchRefusal{reason}}
+	return &ipc.Error{Code: known.Code, Message: known.Message, Detail: e2eeSwitchRefusal{Reason: reason}}
+}
+
+// SwitchThrottled refuses a password or code for the given number of seconds; 0 means that the time is not known.
+func SwitchThrottled(seconds int) error {
+	refused := e2eeThrottled(seconds)
+	return &ipc.Error{Code: refused.cause.Code, Message: refused.cause.Message, Detail: e2eeSwitchRefusal{E2EEReasonThrottled, refused.retryAfter}}
 }
 
 type e2eeSwitchStatus struct {

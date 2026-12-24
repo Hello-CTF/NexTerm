@@ -664,7 +664,7 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
               {busy === "login" ? tr("Signing in…") : tr("Sign in")}
             </button>
             {repeating && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy !== null} onClick={() => { setAgain(false); setError(null); }}>{tr("Cancel")}</button>}
-            {status?.lastError && !syncPaused && !error && !stoppedByEncryption(status) && <span className="nx-hint text-amber-300">{tr("Last failure: {lastError}", { lastError: status.lastError })}</span>}
+            {status?.lastError && !syncPaused && !error && !stoppedByEncryption(status) && <span className="nx-hint text-amber-300">{tr("Last failure: {lastError}", { lastError: translateMessage(status.lastError) })}</span>}
           </div>
         </form>
       )}
@@ -998,7 +998,7 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
       if (!finished) {
         result = { ok: false, text: tr("Sync is taking a while and continues in the background. Check the result later.") };
       } else if (failed) {
-        result = { ok: false, text: tr("Sync failed: {lastError}", { lastError: fresh.lastError }) };
+        result = { ok: false, text: tr("Sync failed: {lastError}", { lastError: translateMessage(fresh.lastError) }) };
       } else if (before && fresh.seq === before.seq && fresh.head === before.head) {
         result = { ok: true, text: tr("Up to date; there are no changes to sync.") };
       } else {
@@ -1146,7 +1146,7 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
       {status?.lastError && !status.paused && !status.vaultLocked && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("Last sync failed: {lastError}", { lastError: status.lastError })}<span className="block">{SYNC_RETRY}</span></span>
+          <span className="min-w-0 flex-1 break-words">{tr("Last sync failed: {lastError}", { lastError: translateMessage(status.lastError) })}<span className="block">{SYNC_RETRY}</span></span>
         </div>
       )}
 

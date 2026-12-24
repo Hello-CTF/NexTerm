@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
 import { syncApi } from "../../ipc/commands";
+import { listenEvent } from "../../ipc/events";
 import { useUi } from "../../app/store";
 import type { E2EEDevicesResult, E2EEMember, E2EEProblem, E2EESwitchStatus, E2EEWaiting } from "../../ipc/generated/types";
 import type { SyncStatus } from "../../ipc/types";
@@ -495,17 +496,17 @@ function Devices({ version, leftover, paused, onOpen }: { version: number; lefto
   const [error, setError] = useState<string | null>(null);
   const sequence = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     const mine = ++sequence.current;
     try {
       const result = await e2eeApi.devices();
-      if (mine !== sequence.current) return;
+      if (mine !== sequence.current || (quiet && result.problem)) return;
       setProblem(result.problem ?? null);
       setError(null);
       // After a failure the last verified list stays on screen, under the message.
       if (!result.problem) setDevices(result);
     } catch (cause) {
-      if (mine === sequence.current) setError(describeError(cause));
+      if (mine === sequence.current && !quiet) setError(describeError(cause));
     }
   }, []);
   useEffect(() => {
@@ -514,6 +515,20 @@ function Devices({ version, leftover, paused, onOpen }: { version: number; lefto
       sequence.current += 1;
     };
   }, [load, version]);
+  // A round can bring a device that joined with the account key elsewhere, which changes nothing about the account
+  // itself. A failure then is not reported here: nobody asked for the list, and the last verified one stays.
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let ended = false;
+    void listenEvent("sync://round-complete", () => void load(true)).then((stop) => {
+      if (ended) stop();
+      else off = stop;
+    });
+    return () => {
+      ended = true;
+      off?.();
+    };
+  }, [load]);
 
   // A dishonest server can hide a device it was sent; a new account key shuts such a device out.
   const unlisted = devices ? leftover.filter((id) => !devices.members.some((member) => member.id === id)) : [];

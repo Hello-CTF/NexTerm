@@ -257,6 +257,25 @@ func (s *Service) E2EEEnablePrepare(ctx context.Context, label string) (E2EEEnab
 	return result, err
 }
 
+// dropPreparedHere forgets an account key and device keys for which this device has not sent anything yet.
+func (s *Service) dropPreparedHere(ctx context.Context) (bool, error) {
+	secret, err := s.readLinkSecret(ctx)
+	if err != nil {
+		return false, err
+	}
+	config, userID := remoteConfigFromSecret(secret), s.linkedUser(ctx)
+	dropped := s.enabling != nil
+	s.dropEnabling()
+	records, err := s.engine.loadE2EERecords(ctx)
+	if err != nil || records.phase(e2eeLink(config), userID) != e2eePhasePrepared {
+		return dropped, err
+	}
+	if operation, err := s.engine.loadE2EEOperation(ctx, userID); err != nil || operation != nil {
+		return false, err
+	}
+	return true, s.engine.dropUnused(ctx, records, e2eeLink(config), userID)
+}
+
 func (s *Service) linkedPhase(ctx context.Context, target e2eeTarget) (e2eePhase, error) {
 	secret, err := s.readLinkSecret(ctx)
 	if err != nil {
@@ -689,6 +708,13 @@ func (s *Service) E2EEEnableCancel(ctx context.Context) (*E2EEProblem, error) {
 			}
 			return s.store.SettingDelete(ctx, settingE2EEOperation+userID)
 		})
+		if problem := e2eeProblemOf(err); err != nil && (problem == nil || problem.Reason == E2EEReasonOffline) {
+			// The server was asked because another device may be the one that is turning encryption on. Without an answer,
+			// keys that no request has used go all the same.
+			if dropped, dropErr := s.dropPreparedHere(ctx); dropErr != nil || dropped {
+				return dropErr
+			}
+		}
 		if err != nil {
 			return err
 		}
