@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -147,6 +148,7 @@ func TestExtractRefusesEntriesThatEscape(t *testing.T) {
 		"absolute link":        {{name: "out", typeflag: tar.TypeSymlink, link: "/etc"}},
 		"hard link outside":    {{name: "hard", typeflag: tar.TypeLink, link: "/etc/passwd"}},
 		"hard link to parent":  {{name: "hard", typeflag: tar.TypeLink, link: "../evil.tar.gz"}},
+		"hard link to a link":  {{name: "a/b/l", typeflag: tar.TypeSymlink, link: "../../x"}, {name: "l2", typeflag: tar.TypeLink, link: "a/b/l"}},
 		"hard link by a link":  {{name: "a/f", typeflag: tar.TypeReg, body: "x"}, {name: "via", typeflag: tar.TypeSymlink, link: "a"}, {name: "hard", typeflag: tar.TypeLink, link: "via/f"}},
 		"write through a link": {{name: "inside", typeflag: tar.TypeDir}, {name: "via", typeflag: tar.TypeSymlink, link: "inside"}, {name: "via/file.txt", typeflag: tar.TypeReg, body: "x"}},
 	} {
@@ -359,6 +361,7 @@ func TestExtractWritesNothingOfARefusedXZ(t *testing.T) {
 		"absolute link":        {first, {name: "etc/mtab", typeflag: tar.TypeSymlink, link: "/proc/self/mounts"}},
 		"write through a link": {first, {name: "usr/lib", typeflag: tar.TypeDir}, {name: "lib", typeflag: tar.TypeSymlink, link: "usr/lib"}, {name: "lib/a", typeflag: tar.TypeReg}},
 		"directory on a link":  {first, {name: "lib", typeflag: tar.TypeSymlink, link: "usr"}, {name: "lib", typeflag: tar.TypeDir}},
+		"hard link to a link":  {first, {name: "a/b/l", typeflag: tar.TypeSymlink, link: "../../x"}, {name: "l2", typeflag: tar.TypeLink, link: "a/b/l"}},
 		"missing hard link":    {first, {name: "hard", typeflag: tar.TypeLink, link: "nowhere"}},
 		"device":               {first, {name: "dev/null", typeflag: tar.TypeChar}},
 	} {
@@ -392,5 +395,56 @@ func TestExtractLeavesNoDirectoryForABrokenArchive(t *testing.T) {
 			t.Errorf("%s was extracted", name)
 		}
 		requireNoTarget(t, name, filepath.Join(dir, name[:1]))
+	}
+}
+
+func TestCheckXZLimitsTheNamesItKeeps(t *testing.T) {
+	many := make([]tarEntry, 0, maxTarNames/4000+1)
+	for i := range cap(many) {
+		many = append(many, tarEntry{name: strings.Repeat(strings.Repeat("d", 99)+"/", 40) + strconv.Itoa(i), typeflag: tar.TypeReg})
+	}
+	for name, entries := range map[string][]tarEntry{
+		"long name": {{name: strings.Repeat("n", maxTarName+1), typeflag: tar.TypeReg}},
+		"long link": {{name: "l", typeflag: tar.TypeSymlink, link: strings.Repeat("n", maxTarName+1)}},
+		"many":      many,
+	} {
+		err := checkXZ(context.Background(), bytes.NewReader(tarXZ(t, entries)), xzFreeOutput)
+		if !errors.Is(err, ErrUnsafeArchive) || errors.Is(err, base.ErrUnsupported) {
+			t.Errorf("%s: check = %v, want it refused, and not handed to the tar of the host", name, err)
+		}
+	}
+}
+
+func TestHardLinkWithoutHardLinks(t *testing.T) {
+	link := linkFile
+	t.Cleanup(func() { linkFile = link })
+	calls := 0
+	linkFile = func(*os.Root, string, string) error { calls++; return errors.ErrUnsupported }
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := os.WriteFile(filepath.Join(dir, "gcc"), []byte("tool"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := hardLinkInside(root, filepath.Join("bin", "cc"), "gcc"); err != nil {
+		t.Fatal(err)
+	}
+	copied := filepath.Join(dir, "bin", "cc")
+	if data, err := os.ReadFile(copied); err != nil || string(data) != "tool" || calls != 1 {
+		t.Fatalf("copy = %q, %v after %d links", data, err, calls)
+	}
+	if info, err := os.Stat(copied); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o700 {
+		t.Fatalf("copy = %v, %v", info, err)
+	}
+
+	// A second name of the same file stands for a name that differs only in case.
+	if err := os.Link(filepath.Join(dir, "gcc"), filepath.Join(dir, "GCC-2")); err != nil {
+		t.Skipf("no hard links here: %v", err)
+	}
+	if err := hardLinkInside(root, "GCC-2", "gcc"); err != nil || calls != 1 {
+		t.Fatalf("link to the same file = %v after %d links, want nothing done", err, calls)
 	}
 }

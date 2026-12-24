@@ -332,23 +332,42 @@ func symlinkInside(root *os.Root, destination, link string) error {
 	return root.Symlink(link, destination)
 }
 
+// Tests replace linkFile to act as a file system without hard links.
+var linkFile = (*os.Root).Link
+
+// hardLinkInside links to files only: a symbolic link that stays inside the
+// extraction directory can lead out of it under a second name elsewhere.
 func hardLinkInside(root *os.Root, destination, source string) error {
-	if destination == source {
-		return nil
-	}
 	if err := checkParents(root, source); err != nil {
 		return err
 	}
-	if _, err := root.Lstat(source); err != nil {
+	info, err := root.Lstat(source)
+	if err != nil {
 		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%w: %s is a hard link to %s, which is not a file", ErrUnsafeArchive, destination, source)
 	}
 	if err := mkdirInside(root, filepath.Dir(destination), 0o755); err != nil {
 		return err
 	}
+	// Names that differ only in case are one file on some systems, and making room for the link would delete it.
+	if old, err := root.Lstat(destination); err == nil && os.SameFile(old, info) {
+		return nil
+	}
 	if err := removeOld(root, destination); err != nil {
 		return err
 	}
-	return root.Link(source, destination)
+	if linkFile(root, source, destination) == nil {
+		return nil
+	}
+	// exFAT and the storage of Android have no hard links.
+	file, err := root.Open(source)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	return writeInside(root, destination, info.Mode().Perm(), file)
 }
 
 const (
@@ -362,7 +381,17 @@ func maxXZOutput(compressed int64) int64 {
 	return max(xzFreeOutput, min(compressed, math.MaxInt64/xzMaxRatio)*xzMaxRatio)
 }
 
-var errXZTooLarge = fmt.Errorf("%w: it unpacks to too much data", ErrUnsafeArchive)
+const (
+	maxTarName = 4096
+	// Long names compress so well that a small archive could fill the memory of the check.
+	maxTarNames     = 64 << 20
+	tarNameOverhead = 32
+)
+
+var (
+	errXZTooLarge    = fmt.Errorf("%w: it unpacks to too much data", ErrUnsafeArchive)
+	errTarNamesLarge = fmt.Errorf("%w: its file names are too long or too many", ErrUnsafeArchive)
+)
 
 // xzReader limits what an .xz file unpacks to.
 type xzReader struct {
@@ -396,7 +425,7 @@ func checkXZ(ctx context.Context, file io.Reader, limit int64) error {
 	if err == nil {
 		err = checkTar(ctx, tar.NewReader(reader))
 	}
-	if err == nil || ctx.Err() != nil || errors.Is(err, errXZTooLarge) {
+	if err == nil || ctx.Err() != nil || errors.Is(err, errXZTooLarge) || errors.Is(err, errTarNamesLarge) {
 		return err
 	}
 	return fmt.Errorf("%w: %w", base.ErrUnsupported, err)
@@ -404,7 +433,19 @@ func checkXZ(ctx context.Context, file io.Reader, limit int64) error {
 
 // checkTar finds the entries that extraction into an empty directory refuses.
 func checkTar(ctx context.Context, archive *tar.Reader) error {
-	files, links := map[string]bool{}, map[string]bool{}
+	links := map[string]bool{} // whether the name is a symbolic link; other files are false
+	size := 0
+	keep := func(name string, link bool) error {
+		if _, known := links[name]; !known {
+			if size += len(name) + tarNameOverhead; size > maxTarNames {
+				return errTarNamesLarge
+			}
+			// The name can be a part of a PAX header of 1 MiB, which it would keep in memory.
+			name = strings.Clone(name)
+		}
+		links[name] = link
+		return nil
+	}
 	throughLink := func(name string) bool {
 		for name != "." && !links[name] {
 			name = filepath.Dir(name)
@@ -422,6 +463,9 @@ func checkTar(ctx context.Context, archive *tar.Reader) error {
 		if err != nil {
 			return err
 		}
+		if len(header.Name) > maxTarName || len(header.Linkname) > maxTarName {
+			return errTarNamesLarge
+		}
 		destination, source, err := tarEntryPaths(header)
 		if err != nil {
 			return err
@@ -434,14 +478,17 @@ func checkTar(ctx context.Context, archive *tar.Reader) error {
 		}
 		switch header.Typeflag {
 		case tar.TypeReg, tar.TypeRegA:
-			files[destination], links[destination] = true, false
+			err = keep(destination, false)
 		case tar.TypeSymlink:
-			files[destination], links[destination] = false, true
+			err = keep(destination, true)
 		case tar.TypeLink:
-			if !files[source] && !links[source] || throughLink(filepath.Dir(source)) {
+			if link, known := links[source]; !known || link || throughLink(filepath.Dir(source)) {
 				return fmt.Errorf("%w: %s is a hard link to %s, which is not a file of the archive", ErrUnsafeArchive, destination, source)
 			}
-			files[destination], links[destination] = files[source], links[source]
+			err = keep(destination, false)
+		}
+		if err != nil {
+			return err
 		}
 	}
 }
