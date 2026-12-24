@@ -11,9 +11,8 @@ type Emulator struct {
 	scr *screen
 }
 
-// emulatorDataSize bounds the parser's DCS and other string data buffer; OSC
-// strings, where the emulator reads window titles, are collected separately
-// up to oscDataLimit.
+// emulatorDataSize bounds the parser's buffer for DCS, OSC and other strings.
+// A window title of maxOSCTitleBytes fits; a longer one is rejected whole.
 const emulatorDataSize = 8 * 1024
 
 // NewEmulator returns an emulator of the given size; non-positive
