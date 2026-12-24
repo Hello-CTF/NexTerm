@@ -136,3 +136,55 @@ func TestOpenedClusterIsNotRefusedBeforeTheFirstSuccess(t *testing.T) {
 		t.Fatalf("a call after the user opened the cluster = %v", err)
 	}
 }
+
+// An AI read in a conversation counts as asked for by a person, but opens the cluster to nothing else.
+func TestAIReadFollowsThePerson(t *testing.T) {
+	ctx := context.Background()
+	database, err := store.OpenInMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	credential := store.CredentialRow{ID: ids.New(), Name: "c", Kind: "kube_token", Cipher: "x", Nonce: []byte{1}, Blob: []byte{1}, CreatedAt: 1, UpdatedAt: 1}
+	if err := database.GORM().Create(&credential).Error; err != nil {
+		t.Fatal(err)
+	}
+	asset := newFakeCluster(t).asset()
+	port, auth := int32(asset.Port), AuthToken
+	row := store.AssetRow{
+		ID: ids.New(), Kind: AssetKind, Name: "k", Host: &asset.Host, Port: &port, AuthKind: &auth, CredID: &credential.ID,
+		OptionsJSON: `{"insecureSkipVerify":true}`, Tags: "[]", CreatedAt: 1, UpdatedAt: 1,
+	}
+	put := func() {
+		t.Helper()
+		row.UpdatedAt++
+		if _, err := database.AssetUpsert(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put()
+	service := NewService(NewStoreResolver(database, fixedDecryptor{}))
+	defer service.Close()
+	unconfirmed := func(err error) bool {
+		_, refused := store.ConnectionUnconfirmedOf(err)
+		return refused
+	}
+	query := AIListQuery{Kind: "pods"}
+	if _, err := service.AIList(AskedByPerson(ctx), row.ID, query); err == nil || unconfirmed(err) {
+		t.Errorf("reading with the switch off = %v", err)
+	}
+	if _, err := service.Info(ctx, row.ID, false); !unconfirmed(err) {
+		t.Errorf("a refused AI read opened the cluster: %v", err)
+	}
+	row.OptionsJSON = `{"insecureSkipVerify":true,"aiRead":true}`
+	put()
+	if _, err := service.AIList(ctx, row.ID, query); !unconfirmed(err) {
+		t.Errorf("a scheduled read = %v", err)
+	}
+	if _, err := service.AIList(AskedByPerson(ctx), row.ID, query); err != nil {
+		t.Errorf("a read in a conversation = %v", err)
+	}
+	if _, err := service.Info(ctx, row.ID, false); !unconfirmed(err) {
+		t.Errorf("an AI read opened the cluster to the overview: %v", err)
+	}
+}

@@ -133,20 +133,27 @@ func kindMatches(resource KubeResource, name string) bool {
 	return false
 }
 
-// aiTarget connects to the cluster and resolves the kind and the effective namespace of a read.
 // aiConnect connects for an AI read; the cluster asset must allow it. The setting is read from the stored asset
-// on every call, so turning it off applies at once.
+// on every call, so turning it off applies at once. It is checked before the cluster counts as chosen.
 func (s *Service) aiConnect(ctx context.Context, assetID string) (Asset, *client, error) {
-	asset, c, err := s.connect(ctx, assetID)
+	if s.resolver == nil {
+		return Asset{}, nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Kubernetes clusters are not available here"))
+	}
+	asset, err := s.resolver.ResolveKubeAsset(ctx, assetID)
 	if err != nil {
 		return Asset{}, nil, err
 	}
 	if !asset.Options.AIRead {
 		return Asset{}, nil, ipc.NewError(ipc.CodeForbidden, msg.Sprintf("The AI assistant may not read the cluster %s. To allow it, edit the cluster asset and turn on \"Allow the AI assistant to read this cluster\".", asset.Name))
 	}
-	return asset, c, nil
+	access := accessKnown
+	if personAsked(ctx) {
+		access = accessOnce
+	}
+	return s.connectTo(ctx, asset, access)
 }
 
+// aiTarget connects to the cluster and resolves the kind and the effective namespace of a read.
 func (s *Service) aiTarget(ctx context.Context, assetID, kind, namespace string, all bool) (*client, KubeResource, string, error) {
 	asset, c, err := s.aiConnect(ctx, assetID)
 	if err != nil {
