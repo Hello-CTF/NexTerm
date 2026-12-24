@@ -280,6 +280,15 @@ func TestMultiUserProbeNeverRunsAProxyCommand(t *testing.T) {
 	if result := service.probeAssetTarget(t.Context(), target, time.Second); result.Kind != assetProbeNotChecked {
 		t.Fatalf("result = %+v", result)
 	}
+	// A check the user started is refused as well: the command would run on the server.
+	target.userStarted = true
+	if result := service.probeAssetTarget(t.Context(), target, time.Second); result.Reachable || result.Kind != "unsupported" {
+		t.Fatalf("multi-user result = %+v", result)
+	}
+	owner := ipc.WithUserID(t.Context(), "user-a")
+	if result := (&terminalCommandService{}).probeAssetTarget(owner, target, time.Second); result.Reachable || result.Kind != "unsupported" {
+		t.Fatalf("owner result = %+v", result)
+	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("proxyCommand was executed")
 	}

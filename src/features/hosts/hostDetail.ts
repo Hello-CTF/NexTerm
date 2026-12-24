@@ -102,6 +102,11 @@ export function hasJump(asset: Pick<Asset, "options">): boolean {
   return optionText(asset, "jumpAssetId") !== "";
 }
 
+// hasProxyCommand is true when connecting to the asset runs a command on this computer.
+export function hasProxyCommand(asset: Pick<Asset, "options">): boolean {
+  return optionText(asset, "proxyCommand") !== "";
+}
+
 // hasIndirectRoute is true when the asset's address is not the machine the connection ends on: a jump host, a proxy
 // or a ProxyCommand sits in between, so databases at the same address cannot be assumed to live on this host.
 function hasIndirectRoute(asset: Pick<Asset, "options">): boolean {

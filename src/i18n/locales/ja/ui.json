@@ -6729,6 +6729,7 @@
   "This group is empty. Drag assets into it, or choose \"New asset\".": "グループは空です。アセットをドラッグするか、「新規アセット」を選択してください。",
   "This historical SQL was truncated. What gets loaded is an incomplete copy, not the original full SQL.\n\nCancel: keep the current draft\nOK: load the incomplete copy": "この履歴の SQL は切り詰められており、読み込まれるのは元の完全な SQL ではなく不完全なコピーです。\n\nキャンセル: 現在の下書きを保持\nOK: 不完全なコピーを読み込む",
   "This historical SQL was truncated. What gets loaded is an incomplete copy, not the original full SQL.\n\nThe current SQL draft will also be overwritten.\n\nCancel: keep the current draft\nOK: load the incomplete copy": "この履歴の SQL は切り詰められており、読み込まれるのは元の完全な SQL ではなく不完全なコピーです。\n\n現在の SQL の下書きも上書きされます。\n\nキャンセル: 現在の下書きを保持\nOK: 不完全なコピーを読み込む",
+  "This host connects through a ProxyCommand, so checking will run that command on this computer.": "このホストは ProxyCommand 経由で接続するため、確認するとこのコンピューターでそのコマンドが実行されます。",
   "This host connects through a jump host, so checking will sign in to the jump host.": "このホストは踏み台ホスト経由で接続しているため、確認時に踏み台ホストにログインします。",
   "This host does not support systemd, or the system bus is currently inaccessible": "このホストは systemd に対応していないか、現在 system bus にアクセスできません",
   "This host does not support the host monitor": "このホストはホストモニターに対応していません",

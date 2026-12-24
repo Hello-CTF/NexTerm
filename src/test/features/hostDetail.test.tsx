@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => {
   return {
     fetch: vi.fn(),
     assetList: vi.fn(),
+    inheritancePreview: vi.fn(),
     dockerPs: vi.fn(),
     dbSchemas: vi.fn(),
     healthProbe: vi.fn(),
@@ -21,7 +22,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ipc/commands")>();
   return {
     ...actual,
-    assetApi: { ...actual.assetApi, list: mocks.assetList },
+    assetApi: { ...actual.assetApi, list: mocks.assetList, inheritancePreview: mocks.inheritancePreview },
     dockerApi: { ...actual.dockerApi, ps: mocks.dockerPs },
     dbApi: { ...actual.dbApi, schemas: mocks.dbSchemas },
   };
@@ -169,6 +170,7 @@ function section(testId: string): HTMLElement {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.assetList.mockResolvedValue([WEB, LOCAL, TUNNELLED_DB, SAME_HOST_DB, LOCAL_DB, OTHER_DB]);
+  mocks.inheritancePreview.mockResolvedValue({ fields: [], error: "" });
   mocks.dockerPs.mockResolvedValue([]);
   mocks.dbSchemas.mockResolvedValue([]);
   useUi.setState({ workspaces: [], activeWorkspaceId: null, sessions: [], toasts: [] });
@@ -344,6 +346,18 @@ describe("host detail page for an asset", () => {
     clickButton(section("host-metrics"), "Check");
     await flushUntil(() => !!section("host-metrics").textContent?.includes("Recheck"));
     expect(mocks.healthProbe).toHaveBeenCalledWith(expect.objectContaining({ userStarted: true }));
+  });
+
+  it("says the check runs a command or signs in when that comes from the ProxyCommand or the group", async () => {
+    mocks.assetList.mockResolvedValue([{ ...WEB, options: { proxyCommand: "nc %h %p" } }]);
+    mountView("a-web");
+    await flushUntil(() => text().includes("run that command on this computer"));
+    mounted?.unmount();
+
+    mocks.assetList.mockResolvedValue([{ ...WEB, groupId: "g1" }]);
+    mocks.inheritancePreview.mockResolvedValue({ fields: [{ field: "jump", value: "a-jump", groupName: "prod", applied: true, reason: "" }], error: "" });
+    mountView("a-web");
+    await flushUntil(() => text().includes("checking will sign in to the jump host"));
   });
 
   it("labels databases by why they are listed", async () => {
