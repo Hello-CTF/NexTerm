@@ -653,6 +653,23 @@ func withoutFuture(object E2EEWorkspaceObject, now int64) ([]byte, error) {
 		}
 		object.Payload = payload
 	}
+	var deletion struct {
+		DeletedAt *int64 `json:"deletedAt"`
+	}
+	if json.Unmarshal(object.Payload, &deletion) == nil && deletion.DeletedAt != nil && *deletion.DeletedAt > now {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(object.Payload, &fields); err != nil {
+			return nil, err
+		}
+		fields["deletedAt"] = strconv.AppendInt(nil, now, 10)
+		payload, err := json.Marshal(fields)
+		if err != nil {
+			return nil, err
+		}
+		if object.Payload, err = canonicalApplyPayload(ApplyObject{ID: object.ID, Kind: object.Kind, Payload: payload}); err != nil {
+			return nil, err
+		}
+	}
 	if localRevision(object.Kind, object.Payload) <= now {
 		return object.Payload, nil
 	}

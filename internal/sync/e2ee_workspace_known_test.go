@@ -472,6 +472,44 @@ func TestE2EEWorkspaceCopiesReachTheDeviceOnce(t *testing.T) {
 	check("after another transfer")
 }
 
+// A copy that the user changed keeps its id. The next copy of the same entry gets another one, and only a list that is
+// too long is full.
+func TestE2EEWorkspaceCopiesAroundAChangedOne(t *testing.T) {
+	entry := func(id, name, host string) json.RawMessage {
+		return json.RawMessage(fmt.Sprintf(`{"id":%q,"name":%q,"assetId":%q,"layout":{"type":"leaf"}}`, id, name, host))
+	}
+	list := func(at int64, entries ...json.RawMessage) []byte {
+		return preferenceAt(layoutTemplatesKey, string(must(json.Marshal(entries))), at).Payload
+	}
+	mine := entry("b", "b", "device")
+	device := list(20, mine)
+	ours := []json.RawMessage{entry("b", "b", "account"), entry(orderedCopyID(mine, 0), "b (2)", "changed")}
+	for range 2 { // the second time the copy is there
+		joined, full, ok := joinOrderedLists(list(10, ours...), device, 30)
+		if !ok || full {
+			t.Fatalf("joined = %s, full %v", joined, full)
+		}
+		ours = nil
+		if err := json.Unmarshal(preferenceOf(joined).Value, &ours); err != nil || len(ours) != 3 || !holdsOrderedCopy(layoutTemplatesKey, ours, mine) {
+			t.Fatalf("joined = %s, %v", joined, err)
+		}
+	}
+	if onlyTooLong(layoutTemplatesKey, []json.RawMessage{mine, mine}) || onlyTooLong(layoutTemplatesKey, []json.RawMessage{entry("not valid", "b", "h")}) {
+		t.Error("a list with another fault counts as full")
+	}
+}
+
+// A device refuses an object from the future, also when only the time of its deletion is there.
+func TestE2EEWorkspaceDeletionIsNotInTheFuture(t *testing.T) {
+	now, id := ids.NowMS(), ids.New()
+	later := now + 1<<40
+	host := object(id, KindAsset, assetObject{ID: id, Kind: "ssh", Name: "web", OptionsJSON: "{}", Tags: "[]", CreatedAt: 1, UpdatedAt: 5, DeletedAt: &later})
+	payload, err := withoutFuture(host, now)
+	if err != nil || localRevision(KindAsset, payload) != now || !compareDeleted(KindAsset, payload) {
+		t.Fatalf("payload = %s, %v", payload, err)
+	}
+}
+
 // The copy of an entry has a name that fits, also when the first one takes all the room.
 func TestCopyOrderedEntry(t *testing.T) {
 	for key, limit := range map[string]int{quickCommandsKey: 32, layoutTemplatesKey: 64} {
