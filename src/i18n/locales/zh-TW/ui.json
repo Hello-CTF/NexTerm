@@ -8221,6 +8221,7 @@
   "Your other devices show this name. If you leave it empty, the name of this computer is used.": "你的其他裝置會顯示此名稱。留空則使用此電腦的名稱。",
   "Your password was changed and you are signed in. Your other devices ask for the new password.": "密碼已變更，你已登入。其他裝置會要求輸入新密碼。",
   "Your password was changed.": "密碼已變更。",
+  "Your sign-in changed in another tab before this was finished. Try again.": "操作完成前，登入狀態已在另一個分頁中變更，請重試。",
   "Your version cannot be read here, so the differences cannot be shown.": "此處無法讀取你的版本，因此無法顯示差異。",
   "Your version for all in the list ({n})": "清單中全部採用你的版本（{n}）",
   "Zhipu GLM-ASR": "智譜 GLM-ASR",

@@ -208,7 +208,7 @@ describe("a session that changes while a key is derived", () => {
 		const posts = serve();
 		const slow = slowKey();
 		const running = run();
-		const failed = expect(running).rejects.toMatchObject({ code: "account_changed", message: expect.stringContaining("account was switched") });
+		const failed = expect(running).rejects.toMatchObject({ code: "account_changed", message: expect.stringContaining("sign-in changed in another tab") });
 		await slow.started();
 		await authApi.me();
 		expect(useAuth.getState().user?.id).toBe(USER_B.id);
@@ -273,7 +273,7 @@ describe("a session that changes while a key is derived", () => {
 		vi.mocked(wrapDEKWithPassword).mockImplementationOnce(() => new Promise((resolve) => {
 			finish = () => resolve({ envelope: new Uint8Array(1), salt: new Uint8Array(1), params: "{}" });
 		}));
-		const failed = expect(useAuth.getState().changePassword("pw", "next")).rejects.toMatchObject({ code: "account_changed" });
+		const failed = expect(useAuth.getState().changePassword("pw", "next")).rejects.toMatchObject({ code: "account_changed", message: expect.stringContaining("sign-in changed in another tab") });
 		await vi.waitFor(() => expect(wrapDEKWithPassword).toHaveBeenCalled());
 		await authApi.me();
 		finish();

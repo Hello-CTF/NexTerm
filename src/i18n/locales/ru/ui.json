@@ -8401,6 +8401,7 @@
   "Your other devices show this name. If you leave it empty, the name of this computer is used.": "Другие ваши устройства показывают это название. Если оставить поле пустым, будет использовано имя этого компьютера.",
   "Your password was changed and you are signed in. Your other devices ask for the new password.": "Пароль изменён, вход выполнен. Другие устройства запросят новый пароль.",
   "Your password was changed.": "Ваш пароль изменён.",
+  "Your sign-in changed in another tab before this was finished. Try again.": "Вход изменился в другой вкладке до окончания операции. Повторите попытку.",
   "Your version cannot be read here, so the differences cannot be shown.": "Вашу версию здесь нельзя прочитать, поэтому различия показать невозможно.",
   "Your version for all in the list ({n})": "Своя версия для всего списка ({n})",
   "Zhipu GLM-ASR": "Zhipu GLM-ASR",

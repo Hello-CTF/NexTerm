@@ -242,7 +242,7 @@ function ensureSameSession(get: AuthGet, epoch: number, dek: Uint8Array | null):
 }
 
 function sessionChangedError(get: AuthGet): AuthApiError {
-  const message = get().user ? t("The account was switched and the old request was canceled") : t("The session ended before this was finished. Sign in again.");
+  const message = get().user ? t("Your sign-in changed in another tab before this was finished. Try again.") : t("The session ended before this was finished. Sign in again.");
   return new AuthApiError("account_changed", ownText(message), 0);
 }
 
