@@ -5,7 +5,7 @@ import { t } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { FieldName, FieldNotes, ItemTitle, PlainValue } from "./FieldValue";
 import { useGuardedPress } from "./parts";
-import { fieldLabel, isCut, isTarget, reviewFieldText, reviewKey } from "./reviewFields";
+import { fieldLabel, isCut, isHostKey, isTarget, reviewFieldText, reviewKey } from "./reviewFields";
 import { itemKey, LIST_ALONG, takesListAlong } from "./serverData";
 import { VisibleText } from "./VisibleText";
 
@@ -67,19 +67,23 @@ function TargetLine({ item }: { item: E2EEWorkspaceReview }) {
   const [address, user, port] = [of("address"), of("user"), of("port")];
   const single = address.length === 1 && user.length <= 1 && port.length <= 1;
   const first = single ? [...user, ...address, ...port] : [...address, ...user, ...port];
-  const named = ["jumpHost", "proxy", "credential", "tls", "type"].flatMap(of);
-  const shown = new Set([...first, ...named]);
+  const key = isHostKey(item);
+  const fingerprint = key ? of("fingerprint") : [];
+  const named = key ? of("keyType") : ["jumpHost", "proxy", "credential", "tls", "type"].flatMap(of);
+  const shown = new Set([...first, ...named, ...fingerprint]);
   const rest = item.fields.filter((field) => !shown.has(field));
   return (
     <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
       <span className="text-neutral-200"><ItemTitle item={item} /></span>{" "}
       {single
-        ? <span className="font-mono text-[12px]">{user[0] && <><VisibleText text={user[0].text} />@</>}<VisibleText text={address[0].text} />{port[0] && <>:<VisibleText text={port[0].text} /></>}</span>
+        ? <span className="font-mono text-[12px]">{user[0] && <><VisibleText text={user[0].text} />@</>}{key && address[0].text.includes(":") ? <>[<VisibleText text={address[0].text} />]</> : <VisibleText text={address[0].text} />}{port[0] && <>:<VisibleText text={port[0].text} /></>}</span>
         : <PlainFields fields={first} kind={item.kind} />}
       {named.map((field, index) => (
         <span key={index} className="text-[12px]">{" · "}{fieldLabel(field.field)} {field.secret ? t("Set, but not shown here.") : <VisibleText text={field.text} />}</span>
       ))}
-      {[...(single ? first : []), ...named].filter((field) => !field.secret).map((field, index) => <FieldNotes key={index} {...field} />)}
+      {fingerprint.map((field, index) => <span key={index} className="block font-mono text-[12px] text-neutral-200"><VisibleText text={field.text} /></span>)}
+      {!offered(item) && <span className="block text-amber-300">{t("The fingerprint cannot be shown here in full, so this key cannot be copied from here. NexTerm asks at the first connection.")}</span>}
+      {[...(single ? first : []), ...named, ...fingerprint].filter((field) => !field.secret).map((field, index) => <FieldNotes key={index} {...field} />)}
       {item.fields.some(({ field, text }) => field === "clipboard" && text !== "false") && <span className="nx-hint block">{t("The clipboard is shared with this host.")}</span>}
       <NameNotes item={item} />
       {rest.some((field) => field.cut) && <span className="block text-amber-300">{t("Only a part of the other values is shown.")}</span>}
@@ -87,9 +91,71 @@ function TargetLine({ item }: { item: E2EEWorkspaceReview }) {
   );
 }
 
+const flip = (set: ReadonlySet<string>, key: string, on: boolean) => {
+  const next = new Set(set);
+  if (on) next.add(key);
+  else next.delete(key);
+  return next;
+};
+/** A key whose fingerprint is not on screen in full cannot be checked, so the list does not offer it. */
+const offered = (item: E2EEWorkspaceReview) => !isHostKey(item) || item.fields.some(({ field, text, cut, secret }) => field === "fingerprint" && text !== "" && !cut && !secret);
+const included = (items: readonly E2EEWorkspaceReview[], left: ReadonlySet<string>) => items.filter((item) => offered(item) && !left.has(reviewKey(item)));
+
+/** One line per item, and one tick for all of them that can be set only when the whole list is on screen. */
+function TargetList({ name, items, title, text, agree, left, onLeft, seen, onSeen }: {
+  name: string;
+  items: readonly E2EEWorkspaceReview[];
+  title: string;
+  text: string;
+  agree: (n: number) => string;
+  left: ReadonlySet<string>;
+  onLeft: (left: ReadonlySet<string>) => void;
+  seen: boolean;
+  onSeen: (seen: boolean) => void;
+}) {
+  const [lines, setLines] = useState(1);
+  const listed = items.slice(0, lines * LINES);
+  const whole = listed.length === items.length;
+  const chosen = included(items, left);
+  const cut = chosen.filter(isCut).length;
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="font-medium text-neutral-200">{title}</h3>
+      <p>{text}</p>
+      <ul className="nx-e2ee-targets" data-testid={`review-${name}`}>
+        {listed.map((item) => {
+          const key = reviewKey(item);
+          return (
+            <li key={key}>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" data-review={itemKey(item)} checked={offered(item) && !left.has(key)} disabled={!offered(item)} onChange={(event) => onLeft(flip(left, key, !event.target.checked))} />
+                <TargetLine item={item} />
+              </label>
+              <details className="pl-6">
+                <summary className="nx-hint cursor-pointer">{t("All values ({n})", { n: item.fields.length })}</summary>
+                <PlainFields fields={item.fields} kind={item.kind} />
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+      {!whole && <button type="button" className="nx-btn nx-btn-outline nx-btn-sm self-start" onClick={() => setLines(lines + 1)}>{t("Show more")}</button>}
+      {cut > 0 && <p className="text-amber-300">{t("Of these items only a part of the text is shown: {n}", { n: cut })}</p>}
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" data-testid={`approve-${name}`} checked={seen} disabled={!whole || chosen.length === 0} onChange={(event) => onSeen(event.target.checked)} />
+        <span>
+          {agree(chosen.length)}
+          {!whole && <span className="nx-hint block">{t("First show the whole list: {n} of {total} are on screen.", { n: listed.length, total: items.length })}</span>}
+        </span>
+      </label>
+    </section>
+  );
+}
+
 /**
  * The items that were not copied because the user has to see them first. What acts on its own has a tick of its own below
- * its text. Addresses that get a credential, of which a user can have hundreds, are one list with one tick below its end.
+ * its text. Addresses that get a credential, of which a user can have hundreds, are one list with one tick below its end,
+ * and so are the host keys, which the user agrees to for another reason.
  */
 export function ReviewItems({ frame, top, items, onLater, onApprove }: {
   frame: { title: string; step: string; settled: boolean; done: ReactNode; onClose: () => void };
@@ -102,22 +168,14 @@ export function ReviewItems({ frame, top, items, onLater, onApprove }: {
   const targets = items.filter(isTarget);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [pages, setPages] = useState(1);
-  const [lines, setLines] = useState(1);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
-  const [seen, setSeen] = useState(false);
+  const [seenAddresses, setSeenAddresses] = useState(false);
+  const [seenKeys, setSeenKeys] = useState(false);
   const guarded = useGuardedPress("review");
   const shown = acting.slice(0, pages * PAGE);
-  const listed = targets.slice(0, lines * LINES);
-  const whole = listed.length === targets.length;
-  const included = targets.filter((item) => !left.has(reviewKey(item)));
-  const cut = included.filter(isCut).length;
-  const agreed = new Set([...acting.filter((item) => ticked.has(reviewKey(item))), ...(seen && whole ? included : [])]);
-  const flip = (set: ReadonlySet<string>, key: string, on: boolean) => {
-    const next = new Set(set);
-    if (on) next.add(key);
-    else next.delete(key);
-    return next;
-  };
+  const addresses = targets.filter((item) => !isHostKey(item));
+  const keys = targets.filter(isHostKey);
+  const agreed = new Set([...acting.filter((item) => ticked.has(reviewKey(item))), ...(seenAddresses ? included(addresses, left) : []), ...(seenKeys ? included(keys, left) : [])]);
   return (
     <E2eeDialog
       {...frame}
@@ -156,37 +214,19 @@ export function ReviewItems({ frame, top, items, onLater, onApprove }: {
       {shown.length < acting.length && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm self-start" onClick={() => setPages(pages + 1)}>{t("Show more")}</button>}
       {/* A text that is cut is agreed to one by one. */}
       {shown.length > 1 && <button type="button" className="nx-btn nx-btn-outline h-auto self-start whitespace-normal py-1.5 text-left" onClick={() => setTicked(new Set([...ticked, ...shown.filter((item) => !isCut(item)).map(reviewKey)]))}>{t("Tick all items shown above ({n})", { n: shown.filter((item) => !isCut(item)).length })}</button>}
-      {targets.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h3 className="font-medium text-neutral-200">{t("Addresses that get a credential or your data: {n}", { n: targets.length })}</h3>
-          <p>{t("NexTerm signs in at these addresses, or sends there what you type or say. Look through the list and take out what you do not recognize.")}</p>
-          <ul className="nx-e2ee-targets" data-testid="review-targets">
-            {listed.map((item) => {
-              const key = reviewKey(item);
-              return (
-                <li key={key}>
-                  <label className="flex items-start gap-2">
-                    <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" data-review={itemKey(item)} checked={!left.has(key)} onChange={(event) => { setLeft(flip(left, key, !event.target.checked)); setSeen(false); }} />
-                    <TargetLine item={item} />
-                  </label>
-                  <details className="pl-6">
-                    <summary className="nx-hint cursor-pointer">{t("All values ({n})", { n: item.fields.length })}</summary>
-                    <PlainFields fields={item.fields} kind={item.kind} />
-                  </details>
-                </li>
-              );
-            })}
-          </ul>
-          {!whole && <button type="button" className="nx-btn nx-btn-outline nx-btn-sm self-start" onClick={() => setLines(lines + 1)}>{t("Show more")}</button>}
-          {cut > 0 && <p className="text-amber-300">{t("Of these items only a part of the text is shown: {n}", { n: cut })}</p>}
-          <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" data-testid="approve-targets" checked={seen && whole} disabled={!whole || included.length === 0} onChange={(event) => setSeen(event.target.checked)} />
-            <span>
-              {t("I have looked through the list. Copy all items that are ticked in it: {n}", { n: included.length })}
-              {!whole && <span className="nx-hint block">{t("First show the whole list: {n} of {total} are on screen.", { n: listed.length, total: targets.length })}</span>}
-            </span>
-          </label>
-        </section>
+      {addresses.length > 0 && (
+        <TargetList name="targets" items={addresses} left={left} seen={seenAddresses} onSeen={setSeenAddresses}
+          onLeft={(next) => { setLeft(next); setSeenAddresses(false); }}
+          title={t("Addresses that get a credential or your data: {n}", { n: addresses.length })}
+          text={t("NexTerm signs in at these addresses, or sends there what you type or say. Look through the list and take out what you do not recognize.")}
+          agree={(n) => t("I have looked through the list. Copy all items that are ticked in it: {n}", { n })} />
+      )}
+      {keys.length > 0 && (
+        <TargetList name="keys" items={keys} left={left} seen={seenKeys} onSeen={setSeenKeys}
+          onLeft={(next) => { setLeft(next); setSeenKeys(false); }}
+          title={t("Keys of hosts that are new to your account and this device: {n}", { n: keys.length })}
+          text={t("If you copy a key, your devices trust it and do not ask about it when they first connect to the host. With a wrong key, another computer can pretend to be the host. Compare each fingerprint on the host itself or ask whoever runs it, and take out what you cannot check. NexTerm then asks at the first connection.")}
+          agree={(n) => t("I have checked the fingerprints. Trust all keys that are ticked in the list: {n}", { n })} />
       )}
       <p className="nx-hint">{t("What you do not tick stays without a decision. You can give it up in the overview.")}</p>
     </E2eeDialog>

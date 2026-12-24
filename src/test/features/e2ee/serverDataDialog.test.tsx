@@ -491,6 +491,33 @@ describe("the readable data on the server", () => {
     expect(off.textContent).not.toContain("The clipboard is shared with this host.");
   });
 
+  it("asks to trust the keys of unknown hosts on their own, with address, port and the whole fingerprint", async () => {
+    const print = "SHA256:uNiVztksCsDhcc0u9e8BrGXmzkVd4aQF1K2n3Tq5w6Y";
+    const key = (id: string, address: string, more = {}) => ({ ...review(id, { level: "target", fields: [
+      { field: "address", text: address }, { field: "port", text: "2222" }, { field: "keyType", text: "ssh-ed25519" }, { field: "fingerprint", text: print, ...more },
+    ] }), kind: "known_hosts" });
+    mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ review: [target("t1"), key("k1", "db.example"), key("k2", "2001:db8::1"), key("k3", "cut.example", { cut: true })] }))
+      .mockResolvedValue(copied({ transferred: 1 }));
+    await open();
+    await press("Copy now (4)");
+    expect(dialog().querySelector('[data-testid="review-targets"]')!.children).toHaveLength(1);
+    const lines = [...dialog().querySelectorAll('[data-testid="review-keys"] > li > label')];
+    for (const part of ["db.example:2222", "ssh-ed25519", print]) expect(lines[0].textContent).toContain(part);
+    expect(lines[1].textContent).toContain("[2001:db8::1]:2222");
+    // What cannot be compared cannot be agreed to.
+    expect(lines[2].querySelector("input")!.disabled).toBe(true);
+    expect(lines[2].textContent).toContain("cannot be copied from here");
+    expect(text()).toContain("do not ask about it when they first connect");
+    await tick(agree);
+    expect(button("Copy the ticked items (1)")).toBeDefined(); // agreeing to addresses trusts no key
+    await tick("I have checked the fingerprints. Trust all keys that are ticked in the list: 2");
+    click(lines[1].querySelector("input")!);
+    expect(button("Copy the ticked items (1)")).toBeDefined();
+    await tick("I have checked the fingerprints. Trust all keys that are ticked in the list: 1");
+    await press("Copy the ticked items (2)");
+    expect(mocks.api.workspaceTransfer.mock.lastCall![0].approve.map((item: { id: string }) => item.id)).toEqual(["t1", "k1"]);
+  });
+
   it("offers the approval of a long list only when all of it is on screen", async () => {
     mocks.api.workspaceTransfer.mockResolvedValue(copied({ review: Array.from({ length: 510 }, (_, index) => target(`t${index}`)) }));
     await open();

@@ -196,6 +196,8 @@ export function plainValue(field: string, text: string, kind: string): string {
 
 /** An address together with a credential and nothing that acts. Any other level, also a new one, gets the closer look. */
 export const isTarget = (item: E2EEWorkspaceReview) => item.level === "target";
+/** The key of a host that neither the account nor this device knows: agreeing to it means trusting it. */
+export const isHostKey = (item: E2EEWorkspaceReview) => isTarget(item) && item.kind === "known_hosts";
 /** Whether a part of the item is not on screen. Nobody may agree to it without being told. */
 export const isCut = (item: E2EEWorkspaceReview) => !!item.nameCut || item.fields.some((field) => field.cut);
 
