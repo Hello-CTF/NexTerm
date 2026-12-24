@@ -55,7 +55,7 @@ describe("names and addresses", () => {
 describe("what a field can do", () => {
   // The names of internal/sync/e2ee_workspace_review.go that this version explains.
   it.each(["proxyCommand", "startupCommand", "initialCommand", "shell", "shellArgs", "env", "envText", "agentSocket", "forwardAgent", "autoAcceptUnknownHost",
-    "acceptInvalidCerts", "insecureSkipVerify", "tls", "auth", "exec", "exec.env", "auth-provider", "certificate-authority", "tokenFile", "client-certificate", "client-key", "as", "insecure-skip-tls-verify", "cwd", "PROXYCOMMAND", "legacyTLS", "aiRead", "pattern", "state", "keys", "description", "body", "disabled"])("explains %s", (field) => {
+    "acceptInvalidCerts", "insecureSkipVerify", "caCert", "caData", "caFile", "serverName", "tlsServerName", "tls-server-name", "tls", "auth", "exec", "exec.env", "auth-provider", "certificate-authority", "tokenFile", "client-certificate", "client-key", "as", "insecure-skip-tls-verify", "cwd", "PROXYCOMMAND", "legacyTLS", "aiRead", "pattern", "state", "keys", "description", "body", "disabled"])("explains %s", (field) => {
     expect(reviewFieldText(field)!.label).not.toBe("");
     expect(reviewFieldText(field)!.effect).not.toBe("");
   });

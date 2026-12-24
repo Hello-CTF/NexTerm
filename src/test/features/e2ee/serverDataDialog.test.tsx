@@ -480,6 +480,16 @@ describe("the readable data on the server", () => {
     expect(host.textContent).not.toContain(along);
   });
 
+  it("says which remote desktops share the clipboard", async () => {
+    const desktop = (id: string, text: string) => target(id, [{ field: "clipboard", text }]);
+    mocks.api.workspaceTransfer.mockResolvedValue(copied({ review: [desktop("t1", "true"), desktop("t2", "false")] }));
+    await open();
+    await press("Copy now (4)");
+    const [on, off] = dialog().querySelectorAll('[data-testid="review-targets"] > li > label');
+    expect(on.textContent).toContain("The clipboard is shared with this host.");
+    expect(off.textContent).not.toContain("The clipboard is shared with this host.");
+  });
+
   it("offers the approval of a long list only when all of it is on screen", async () => {
     mocks.api.workspaceTransfer.mockResolvedValue(copied({ review: Array.from({ length: 510 }, (_, index) => target(`t${index}`)) }));
     await open();

@@ -20,6 +20,9 @@ describe("readable server data", () => {
     expect(groupOf(entry("audit_log", "keep"))).toBe("kept");
     expect(groupOf(entry("ai_checkpoints", "keep", { undecided: true }))).toBe("undecided");
     expect(groupOf(entry("future_kind", "keep"))).toBe("undecided");
+    // The account does not need files that may belong to somebody else.
+    expect(groupOf(entry("unassigned_files", "keep"))).toBe("undecided");
+    for (const kind of ["ai_run_settings", "known_hosts_copy", "unassigned_files"]) expect(dataKindLabel(kind)).not.toBe(kind);
   });
 
   it("separates what can be copied, saved, or only given up", () => {

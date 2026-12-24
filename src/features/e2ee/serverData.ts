@@ -43,6 +43,7 @@ const KINDS: Record<string, KindText> = {
 
   ai_permissions: { label: t("AI permissions"), what: t("What the assistant may do. Rules can name hosts, commands and paths.") },
   ai_switches: { label: t("AI switches"), what: t("Which AI options are on or off") },
+  ai_run_settings: { label: t("AI run settings"), what: t("The last confirmed values, and marks that older ones were carried over") },
   ai_privacy_settings: { label: t("AI privacy settings"), what: t("Options of the privacy filter") },
   voice_device_settings: { label: t("Voice input device settings"), what: t("Options of a device") },
   ai_memory_settings: { label: t("AI memory settings"), what: t("Whether the memory is on or off") },
@@ -57,8 +58,11 @@ const KINDS: Record<string, KindText> = {
   sync_positions: { label: t("Sync positions"), what: t("How far sync was and what it included. Entries about known hosts contain host names.") },
   deletion_records: { label: t("Deletion markers"), what: t("Ids and times of deleted items") },
   inventory_watches: { label: t("Watched inventories"), what: t("Paths of inventory files and names of folders") },
+  known_hosts_copy: { label: t("Second copy of the known hosts"), what: t("The server normally removes it together with the known hosts. Here it holds something that this does not explain.") },
   unfinished_uploads: { label: t("Unfinished uploads"), what: t("Files on their way. The server removes them after about 2 hours.") },
   unfinished_transfers: { label: t("Unfinished transfers"), what: t("Paths on hosts and parts of files") },
+
+  unassigned_files: { label: t("Files without an account"), what: t("Files on the server that NexTerm cannot assign to any account. They can belong to somebody else. They do not stop the deletion.") },
 
   account: { label: t("Account and sign-in"), what: t("Account name, sign-ins and two-factor settings") },
   devices: { label: t("Devices"), what: t("Your devices and the managed devices of the account") },
@@ -87,7 +91,8 @@ export function groupOf(entry: E2EEWorkspaceEntry): DataGroup {
       return entry.fate;
     case "keep":
       // A kind without a text is new here, so the window cannot claim that anybody agreed to keep it.
-      return entry.undecided || !Object.hasOwn(KINDS, entry.kind) ? "undecided" : "kept";
+      // Nor does the account need files that may not be its own.
+      return entry.undecided || entry.kind === "unassigned_files" || !Object.hasOwn(KINDS, entry.kind) ? "undecided" : "kept";
     default:
       return "unknown";
   }

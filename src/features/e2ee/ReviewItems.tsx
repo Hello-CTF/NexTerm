@@ -80,6 +80,7 @@ function TargetLine({ item }: { item: E2EEWorkspaceReview }) {
         <span key={index} className="text-[12px]">{" · "}{fieldLabel(field.field)} {field.secret ? t("Set, but not shown here.") : <VisibleText text={field.text} />}</span>
       ))}
       {[...(single ? first : []), ...named].filter((field) => !field.secret).map((field, index) => <FieldNotes key={index} {...field} />)}
+      {item.fields.some(({ field, text }) => field === "clipboard" && text !== "false") && <span className="nx-hint block">{t("The clipboard is shared with this host.")}</span>}
       <NameNotes item={item} />
       {rest.some((field) => field.cut) && <span className="block text-amber-300">{t("Only a part of the other values is shown.")}</span>}
     </span>

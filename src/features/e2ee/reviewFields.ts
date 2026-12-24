@@ -17,6 +17,15 @@ const ENVIRONMENT: FieldText = {
   effect: t("They are set for the terminal. Some variables make programs load other code or run commands."),
 };
 
+const AUTHORITY: FieldText = {
+  label: t("Own certificate authority"),
+  effect: t("The connection trusts the certificates of this authority. Whoever holds its key can pretend to be the server and read what you send."),
+};
+const CERTIFICATE_NAME: FieldText = {
+  label: t("Name in the certificate"),
+  effect: t("The certificate is checked for this name and not for the address, so another server with such a certificate can answer."),
+};
+
 const FILE = t("NexTerm reads this file on your computer to connect to the cluster. A token in it is sent there.");
 
 // What acts in internal/sync/e2ee_workspace_review.go and internal/kube/kubeconfig_targets.go.
@@ -35,6 +44,12 @@ const FIELDS: Record<string, FieldText> = {
   acceptInvalidCerts: CERTIFICATE,
   insecureSkipVerify: CERTIFICATE,
   "insecure-skip-tls-verify": CERTIFICATE,
+  caCert: AUTHORITY,
+  caData: AUTHORITY,
+  caFile: AUTHORITY,
+  serverName: CERTIFICATE_NAME,
+  tlsServerName: CERTIFICATE_NAME,
+  "tls-server-name": CERTIFICATE_NAME,
   tls: { label: "TLS", effect: t("With this mode the connection may not be encrypted, or the certificate of the server is not checked. Another computer can then pretend to be the server and read what you send.") },
   auth: { label: t("Authentication"), effect: t("With \"basic\" the password itself is sent to the host. Without an encrypted connection others can read it.") },
   legacyTLS: { label: t("Allow legacy TLS (1.0/1.1)"), effect: t("The connection may use old encryption that an attacker on the way can break.") },
@@ -72,6 +87,7 @@ const LABELS: Record<string, string> = {
   credential: t("Credential"),
   jumpHost: t("Jump host"),
   proxy: t("Proxy"),
+  clipboard: t("Shared clipboard"),
   name: t("Name"),
   model: t("Model"),
   fingerprint: t("Fingerprint"),
