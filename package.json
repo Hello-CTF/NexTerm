@@ -47,7 +47,6 @@
     "@xterm/xterm": "6.1.0-beta.340",
     "codemirror": "^6.0.2",
     "fzstd": "^0.1.1",
-    "hash-wasm": "4.13.0",
     "lucide-react": "^1.94.0",
     "pdfjs-dist": "6.5.438",
     "re2js": "2.11.0",
