@@ -257,6 +257,8 @@ type cursorState struct {
 
 type grid struct {
 	rows []*row
+	// saved is the cursor DECSC stored on this screen; the main and the alternate screen each have their own.
+	saved cursorState
 }
 
 func newGrid(cols, rows int) *grid {
@@ -267,23 +269,28 @@ func newGrid(cols, rows int) *grid {
 	return g
 }
 
-func (g *grid) resize(cols, rows int, history *lineHistory, keepHistory bool, cur *cursorState) {
+// resize follows xterm.js: a shorter screen first drops the rows below the cursor, then moves rows from the top to the
+// history. cur and the saved cursor stay on their text. A taller screen gets empty rows at the bottom: the history holds
+// plain text only, so rows do not come back from it.
+func (g *grid) resize(cols, rows int, history *lineHistory, cur *cursorState) {
 	for _, r := range g.rows {
 		r.resize(cols)
 	}
-	if rows < len(g.rows) {
-		drop := len(g.rows) - rows
-		for i := 0; i < drop; i++ {
-			if keepHistory {
-				history.push(g.rows[i].String())
-			}
+	if drop := len(g.rows) - rows; drop > 0 {
+		top := max(0, drop-(len(g.rows)-1-cur.r))
+		for _, r := range g.rows[:top] {
+			history.push(r.String())
 		}
-		g.rows = append([]*row(nil), g.rows[drop:]...)
-		cur.r -= drop
-	} else if rows > len(g.rows) {
-		for len(g.rows) < rows {
-			g.rows = append(g.rows, newRow(cols))
-		}
+		g.rows = append([]*row(nil), g.rows[top:top+rows]...)
+		cur.r -= top
+		g.saved.r -= top
+	}
+	for len(g.rows) < rows {
+		g.rows = append(g.rows, newRow(cols))
+	}
+	for _, c := range []*cursorState{cur, &g.saved} {
+		c.r = clamp(c.r, 0, rows-1)
+		c.c = clamp(c.c, 0, cols-1)
 	}
 }
 
@@ -297,8 +304,8 @@ type screen struct {
 	main *grid
 	alt  bool
 
-	cur          cursorState
-	saved        cursorState
+	cur cursorState
+	// savedMain is the cursor the main screen had when the alternate one replaced it.
 	savedMain    cursorState
 	scrollTop    int
 	scrollBot    int
@@ -449,22 +456,15 @@ func (s *screen) scrollbackLen() int { return s.history.len() }
 func (s *screen) historyLines(n int) []string { return s.history.last(n) }
 
 func (s *screen) resize(cols, rows int) {
-	s.grid.resize(cols, rows, s.history, !s.alt, &s.cur)
-	if s.main != nil {
-		var saved cursorState
-		s.main.resize(cols, rows, s.history, false, &saved)
+	if s.main == nil {
+		s.grid.resize(cols, rows, s.history, &s.cur)
+	} else {
+		s.grid.resize(cols, rows, nil, &s.cur)
+		s.main.resize(cols, rows, s.history, &s.savedMain)
 	}
 	s.cols, s.rows = cols, rows
-	s.cur.r = clamp(s.cur.r, 0, rows-1)
-	s.cur.c = clamp(s.cur.c, 0, cols-1)
 	s.cur.wrapPending = false
-	s.saved.r = clamp(s.saved.r, 0, rows-1)
-	s.saved.c = clamp(s.saved.c, 0, cols-1)
-	s.scrollTop = clamp(s.scrollTop, 0, rows-1)
-	s.scrollBot = clamp(s.scrollBot, 0, rows-1)
-	if s.scrollTop >= s.scrollBot {
-		s.scrollTop, s.scrollBot = 0, rows-1
-	}
+	s.scrollTop, s.scrollBot = 0, rows-1
 }
 
 func clamp(v, lo, hi int) int {
@@ -697,9 +697,9 @@ func (s *screen) csi(cmd ansi.Cmd, params ansi.Params) {
 			s.insert = false
 		}
 	case 's':
-		s.saved = s.cur
+		s.grid.saved = s.cur
 	case 'u':
-		s.cur = s.saved
+		s.cur = s.grid.saved
 		s.clampCursor()
 	case 'n':
 		s.deviceStatus(param(params, 0, 0))
@@ -868,9 +868,9 @@ func (s *screen) decMode(params ansi.Params, set bool) {
 			s.setAltScreen(set, false)
 		case 1048:
 			if set {
-				s.saved = s.cur
+				s.grid.saved = s.cur
 			} else {
-				s.cur = s.saved
+				s.cur = s.grid.saved
 				s.clampCursor()
 			}
 		case 1049:
@@ -884,8 +884,8 @@ func (s *screen) setAltScreen(on, saveCursor bool) {
 		return
 	}
 	if on {
+		s.savedMain = s.cur
 		if saveCursor {
-			s.savedMain = s.cur
 			s.cur = cursorState{}
 		}
 		s.main = s.grid
@@ -905,9 +905,9 @@ func (s *screen) setAltScreen(on, saveCursor bool) {
 func (s *screen) esc(cmd ansi.Cmd) {
 	switch cmd {
 	case '7':
-		s.saved = s.cur
+		s.grid.saved = s.cur
 	case '8':
-		s.cur = s.saved
+		s.cur = s.grid.saved
 		s.clampCursor()
 	case 'D':
 		s.lineFeed()
@@ -940,7 +940,6 @@ func (s *screen) ris() {
 		s.main = newGrid(s.cols, s.rows)
 	}
 	s.cur = cursorState{}
-	s.saved = cursorState{}
 	s.savedMain = cursorState{}
 	s.scrollTop, s.scrollBot = 0, s.rows-1
 	s.autoWrap = true
