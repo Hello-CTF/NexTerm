@@ -260,9 +260,6 @@ importers:
       fzstd:
         specifier: ^0.1.1
         version: 0.1.1
-      hash-wasm:
-        specifier: 4.13.0
-        version: 4.13.0
       lucide-react:
         specifier: ^1.94.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -1251,9 +1248,6 @@ packages:
 
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
-
-  hash-wasm@4.13.0:
-    resolution: {integrity: sha512-GrWl7wsV46fKIXQZB5ebskLZLAmKL6d9RS0fspCxDeQyjoNu1AfTJTMLPOJyfzaQm0ldFiwFN21/w+sE/kgEFQ==}
 
   hashery@1.5.1:
     resolution: {integrity: sha512-iZyKG96/JwPz1N55vj2Ie2vXbhu440zfUfJvSwEqEbeLluk7NnapfGqa7LH0mOsnDxTF85Mx8/dyR6HfqcbmbQ==}
@@ -2766,8 +2760,6 @@ snapshots:
       is-glob: 4.0.3
 
   graceful-fs@4.2.12: {}
-
-  hash-wasm@4.13.0: {}
 
   hashery@1.5.1:
     dependencies:
