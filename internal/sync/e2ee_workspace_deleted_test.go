@@ -275,6 +275,32 @@ func TestDeletionsAreRecordedWhileTheVaultIsLocked(t *testing.T) {
 	}
 }
 
+// An account that the user signed out of, or replaced, does not count after a start with a locked vault.
+func TestFormerAccountDoesNotCountWhileTheVaultIsLocked(t *testing.T) {
+	empty, other, password := "", "somebody-else", "wrong"
+	for name, patch := range map[string]LinkPatch{
+		"signed out": {URL: &empty, Username: &empty, Password: &empty},
+		"replaced":   {Username: &other, Password: &password},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			w := newSwitchWorld(t)
+			instance := newMasterTestInstance(t)
+			desk := &e2eeClient{testDevice: &testDevice{db: instance.db, vault: instance.vault, engine: instance.service.engine}, service: instance.service}
+			if result := w.link(t, desk); result.Connect != LinkConnectConnected {
+				t.Fatalf("link = %+v", result)
+			}
+			if _, err := desk.service.LinkSet(ctx, patch); err != nil {
+				t.Fatal(err)
+			}
+			restarted := New(instance.db, vault.Load(ctx, instance.db), WithMetadata("test", true))
+			if id, ok := restarted.SyncUserID(ctx); ok {
+				t.Fatalf("account = %q", id)
+			}
+		})
+	}
+}
+
 // The key of a host that nobody has checked replaces the question at the first connection, so the user sees it first.
 func TestE2EEWorkspaceShowsKeysOfNewHosts(t *testing.T) {
 	w := newWorkspaceWorld(t)

@@ -670,6 +670,7 @@ func (s *Service) linkSet(ctx context.Context, patch LinkPatch, passwordKnown bo
 		s.engine.clearPersistedSession(ctx)
 		if secret.URL != previous.URL || secret.Username != previous.Username {
 			s.engine.clearDevice(ctx)
+			s.engine.forgetAccount(ctx)
 			s.endFlows()
 		}
 		if secret.URL != previous.URL || secret.Username != previous.Username || secret.Password == "" {

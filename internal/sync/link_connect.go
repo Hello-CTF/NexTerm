@@ -101,7 +101,8 @@ func (e *Engine) connectLocked(ctx context.Context, config RemoteConfig, change 
 
 // savedPassword remembers with the saved link that the server refused its password.
 type savedPassword struct {
-	// later is the last answer to an automatic sign-in that asked to wait, and until the end of that wait.
+	// later is the last answer to an automatic sign-in that asked to wait or for a password reset, and until the end of
+	// that wait.
 	later error
 	until time.Time
 	now   func() time.Time
@@ -145,6 +146,10 @@ func (e *Engine) signInSaved(ctx context.Context, config RemoteConfig, client *r
 	var wait *signInWait
 	if errors.As(err, &wait) {
 		e.savedPassword.later, e.savedPassword.until = err, e.savedPassword.now().Add(time.Duration(wait.seconds)*time.Second)
+	}
+	if err == nil && outcome.resetRequired {
+		// Only the user can go on. Every device of the account asking again would use up the attempts of its owner.
+		e.savedPassword.later, e.savedPassword.until = errReloginReset, e.savedPassword.now().Add(refusedPasswordWait)
 	}
 	e.noteSignIn(ctx, config, err)
 	if errors.Is(err, errWrongPassword) {

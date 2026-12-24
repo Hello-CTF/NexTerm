@@ -426,6 +426,7 @@ func (e *Engine) openSession(ctx context.Context, config RemoteConfig, client *r
 	if accept == nil {
 		accept = func() error { return nil }
 	}
+	e.savedPassword.later = nil
 	userID, err := client.me(ctx)
 	var encrypted *encryptedAccount
 	if err == nil {

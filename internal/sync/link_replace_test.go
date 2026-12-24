@@ -378,3 +378,44 @@ func TestStartWithARefusedPassword(t *testing.T) {
 	f.set(t, LinkPatch{Password: testPtr("alice-pw-456")}, LinkConnectConnected)
 	f.requireUsable(t)
 }
+
+// After the administrator reset the account every device waits for the user: the attempts belong to the owner.
+func TestDevicesWaitForThePasswordReset(t *testing.T) {
+	ctx := context.Background()
+	f := newLinkReplaceFixture(t)
+	service, clock := f.instance.service, time.Now()
+	service.SetSignInClockForTest(func() time.Time { return clock })
+	if err := f.accounts.AdminResetUser(ctx, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	rounds := func(want int64) {
+		t.Helper()
+		before := f.logins.Load()
+		for range 5 {
+			service.syncBackground(ctx)
+		}
+		if tried := f.logins.Load() - before; tried != want {
+			t.Fatalf("%d sign-ins, want %d", tried, want)
+		}
+	}
+	rounds(1)
+	rounds(0)
+	if link, err := service.LinkGet(ctx); err != nil || link.LastError != errReloginReset.Error() {
+		t.Fatalf("link = %+v, %v", link, err)
+	}
+	clock = clock.Add(refusedPasswordWait)
+	rounds(1)
+	if result, err := service.LinkSet(ctx, LinkPatch{}); err != nil || result.Connect != LinkConnectResetRequired {
+		t.Fatalf("link set = %+v, %v", result, err)
+	}
+	rounds(1) // the user is still typing the new password
+	if result, err := service.LinkResetPassword(ctx, "alice-pw-456"); err != nil || result.Connect != LinkConnectConnected {
+		t.Fatalf("reset = %+v, %v", result, err)
+	}
+	service.engine.resetSession()
+	service.engine.clearPersistedSession(ctx)
+	rounds(1)
+	if status, err := service.Status(ctx); err != nil || !status.LoggedIn || status.LastError != "" {
+		t.Fatalf("status = %+v, %v", status, err)
+	}
+}
