@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { uiTextFactor, useAppearancePrefs } from "../../app/preferences";
 import type { FleetMetricsSample } from "../../ipc/fleetApi";
 import { formatBytes } from "./format";
+import { formatHourMinute } from "../../ui/format";
 import { formatDateTime, t as tr } from "../../i18n";
 
 // Samples further apart than this are a gap in reporting, not a line to draw.
@@ -51,8 +52,8 @@ export function timeTicks(start: number, end: number, maxTicks = 5): number[] {
 }
 
 export function formatTick(ts: number, spanMs: number): string {
-  const clock = { hour: "numeric", minute: "2-digit" } as const;
-  return formatDateTime(ts, spanMs > 24 * 3600_000 ? { month: "numeric", day: "numeric", ...clock } : clock);
+  const clock = formatHourMinute(ts);
+  return spanMs > 24 * 3600_000 ? `${formatDateTime(ts, { month: "2-digit", day: "2-digit" })} ${clock}` : clock;
 }
 
 export function formatAge(ms: number): string {
@@ -145,7 +146,11 @@ export function MetricTrendChart({ kind, samples, latest, windowStart, windowEnd
   }
 
   const tickSpacing = Math.max(MIN_TICK_SPACING, textWidth(formatTick(start, span), fontPx) + 12);
-  const ticks = timeTicks(start, end, Math.floor(plotW / tickSpacing));
+  // A label is centered on its tick; one that would be cut at the edge is left out.
+  const ticks = timeTicks(start, end, Math.floor(plotW / tickSpacing)).filter((tick) => {
+    const half = textWidth(formatTick(tick, span), fontPx) / 2;
+    return x(tick) >= half && x(tick) <= width - half;
+  });
 
   const onMove = (event: MouseEvent<SVGRectElement>) => {
     const rect = svgRef.current?.getBoundingClientRect();

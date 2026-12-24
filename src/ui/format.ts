@@ -1,7 +1,8 @@
 import { formatDateTime, t } from "../i18n";
 
 // The times of the interface, all in its language: formatTime shows date and time, formatTimestamp adds the seconds,
-// formatClock is the time of day alone.
+// formatListTime is short and always as wide, for columns. formatClock is the time of day, HH:MM:SS with 24 hours in
+// every language, so that logs align and sort.
 export function formatTime(ms: number): string {
   return ms ? formatDateTime(ms, { dateStyle: "medium", timeStyle: "short" }) : t("Never");
 }
@@ -10,8 +11,18 @@ export function formatTimestamp(ms: number): string {
   return formatDateTime(ms, { dateStyle: "medium", timeStyle: "medium" });
 }
 
+export function formatListTime(ms: number): string {
+  if (!ms) return t("Never");
+  return `${formatDateTime(ms, { year: "numeric", month: "2-digit", day: "2-digit" })} ${formatHourMinute(ms)}`;
+}
+
 export function formatClock(ms: number): string {
-  return formatDateTime(ms, { timeStyle: "medium" });
+  const date = new Date(ms);
+  return Number.isNaN(date.getTime()) ? "—" : date.toTimeString().slice(0, 8);
+}
+
+export function formatHourMinute(ms: number): string {
+  return formatClock(ms).slice(0, 5);
 }
 
 // Sizes count in steps of 1024 everywhere; only the Docker views use Docker's own steps of 1000 (docker/diskFormat.ts).

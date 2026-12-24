@@ -175,5 +175,26 @@ export function formatNumber(value: number, options?: Intl.NumberFormatOptions):
 
 export function formatDateTime(value: number | Date, options?: Intl.DateTimeFormatOptions): string {
   if (Number.isNaN(new Date(value).getTime())) return "—";
-  return new Intl.DateTimeFormat(current, options).format(value);
+  return dateFormatter(options).format(value);
+}
+
+// Building a formatter costs far more than using it. A formatter keeps the time zone it was built in, so they are
+// built anew after a while, for a device that travels.
+const DATE_FORMATTERS_MS = 60_000;
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+let dateFormattersSince = 0;
+
+function dateFormatter(options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const now = Date.now();
+  if (Math.abs(now - dateFormattersSince) > DATE_FORMATTERS_MS) {
+    dateFormatters.clear();
+    dateFormattersSince = now;
+  }
+  const key = `${current} ${JSON.stringify(options)}`;
+  let formatter = dateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(current, options);
+    dateFormatters.set(key, formatter);
+  }
+  return formatter;
 }

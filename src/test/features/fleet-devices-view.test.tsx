@@ -515,8 +515,30 @@ describe("Device management view - device list and metrics", () => {
     for (const chart of charts) {
       const xLabels = [...chart.querySelectorAll('text[data-axis="x"]')].map((t) => t.textContent ?? "");
       expect(xLabels.length).toBeGreaterThanOrEqual(3);
-      for (const label of xLabels) expect(label).toMatch(/^\d{1,2}:\d{2}\s[AP]M$/);
+      for (const label of xLabels) expect(label).toMatch(/^\d{2}:\d{2}$/);
     }
+  });
+
+  it("keeps the dated labels of two days apart and inside a narrow chart", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 330, 120));
+    // Midnight, which gets a label, is close to the right edge.
+    const end = new Date(NOW).setHours(0, 30, 0, 0);
+    const start = end - 48 * 3600_000;
+    route(() => ({
+      payload: { samples: [metricAt(start, 1), metricAt(end, 2)], latest: metricAt(end, 2), windowStart: start, windowEnd: end, sampleIntervalMs: 60_000 },
+    }));
+    const container = mountMetrics();
+    await flushUntil(() => container.querySelector('svg[role="img"]') !== null);
+    const svg = container.querySelector('svg[role="img"]')!;
+    expect(svg.getAttribute("width")).toBe("330");
+    const labels = [...svg.querySelectorAll('text[data-axis="x"]')].map((label) => {
+      const half = (label.textContent!.length * 0.6 * Number(label.getAttribute("font-size"))) / 2;
+      return { left: Number(label.getAttribute("x")) - half, right: Number(label.getAttribute("x")) + half };
+    });
+    expect(labels.length).toBeGreaterThanOrEqual(1);
+    expect(labels[0]!.left).toBeGreaterThanOrEqual(0);
+    expect(labels.at(-1)!.right).toBeLessThanOrEqual(330);
+    for (let i = 1; i < labels.length; i++) expect(labels[i]!.left).toBeGreaterThan(labels[i - 1]!.right);
   });
 
   it("switches the time range by requesting since_ms and shows the matching data", async () => {

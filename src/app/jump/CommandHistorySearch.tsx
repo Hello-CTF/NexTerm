@@ -23,7 +23,7 @@ import {
   type CommandRange,
 } from "./commandHistoryQuery";
 import { t } from "../../i18n";
-import { formatTime } from "../../ui/format";
+import { formatListTime } from "../../ui/format";
 
 const TERMINAL_ASSET_KINDS = new Set(["ssh", "local", "docker", "winrm", "telnet"]);
 
@@ -278,7 +278,7 @@ export function CommandHistorySearch({
               <span className="nx-command-hint max-w-[120px] shrink-0 truncate text-[11px]">
                 {hostLabelFor(entry.assetId, assets)}
               </span>
-              <span className="nx-command-hint shrink-0 text-[11px]">{formatTime(entry.startedAt)}</span>
+              <span className="nx-command-hint shrink-0 text-[11px] tabular-nums">{formatListTime(entry.startedAt)}</span>
               {entry.exitCode === null ? (
                 <span className="nx-command-hint w-6 shrink-0 text-center text-[11px]" title={t("No exit code recorded")}>—</span>
               ) : (
