@@ -326,13 +326,14 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 			stored := current.plaintext
 			var device accountObject
 			onDevice := false
-			if object.Kind == KindKnownHost && !inAccount {
+			if object.Kind == KindKnownHost && (!inAccount || current.kind == KindTombstone) {
 				var key knownHostObject
 				if err := json.Unmarshal(object.Payload, &key); err != nil {
 					return transferredPage{}, err
 				}
 				same, listed, other := known.hostKey(key, newKeys)
 				if same != nil { // it takes the place of the key under another id
+					id := object.ID
 					key.ID = same.ID
 					if object.Payload, err = marshalObject(key); err != nil {
 						return transferredPage{}, err
@@ -345,9 +346,12 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 					if listed {
 						current, inAccount, stored = version, true, version.plaintext
 					} else {
+						if inAccount && same.ID != id { // deleted under its own id, and trusted on this device under another one
+							current, inAccount, stored = accountObject{}, false, nil
+						}
 						device, onDevice = version, true
 					}
-				} else if hostKey = &key; other != nil && !useServer { // it would be trusted next to the one the user checked
+				} else if hostKey = &key; other != nil && !inAccount && !useServer { // it would be trusted next to the one the user checked
 					version, err := hostKeyVersion(other)
 					if err != nil {
 						return transferredPage{}, err
@@ -395,11 +399,13 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 			if noList {
 				version, fromDevice = device, true
 			}
-			if unchanged := inAccount && !differs && bytes.Equal(plan.plaintext, stored); !unchanged && onDevice && (!differs || newerList) {
+			// The next round would bring a deletion on this device to the account and undo the copy.
+			deletedHere := onDevice && inAccount && deletedLater(object, device, current)
+			if unchanged := inAccount && !differs && bytes.Equal(plan.plaintext, stored); (!unchanged || deletedHere) && onDevice && (!differs || newerList) {
 				// The account does not decide this, so the version of the device has to.
 				onlyDevice, other := planTransfer(object, device, true, useServer, now)
 				switch {
-				case other || !inAccount || newerList:
+				case other || !inAccount || newerList || deletedHere && !isMergedPreference(object.Payload):
 					plan, differs, version, fromDevice = onlyDevice, other, device, true
 				case isMergedPreference(object.Payload):
 					object.Payload = onlyDevice.plaintext
@@ -513,6 +519,21 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 	}
 	moved.copied = complete
 	return moved, nil
+}
+
+// deletedLater reports whether device holds a deletion of the object that the version of the account is not newer than.
+func deletedLater(object E2EEWorkspaceObject, device, current accountObject) bool {
+	if current.unreadable || current.unknown || current.retired {
+		return false
+	}
+	if theirs, ours, ok := mergedLists(object.Payload, device.plaintext); ok && len(theirs.Items) == 1 {
+		here, found := ours.Get(theirs.Items[0].ID)
+		_, listed, ok := mergedLists(object.Payload, current.plaintext)
+		there, held := listed.Get(theirs.Items[0].ID)
+		return found && here.Removed && ok && held && !there.Removed && here.At >= there.At
+	}
+	return compareDeleted(device.kind, device.plaintext) && !compareDeleted(current.kind, current.plaintext) &&
+		localRevision(device.kind, device.plaintext) >= localRevision(current.kind, current.plaintext)
 }
 
 func hostKeyVersion(key *knownHostObject) (accountObject, error) {

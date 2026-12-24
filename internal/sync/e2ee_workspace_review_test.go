@@ -201,9 +201,16 @@ func TestE2EEWorkspaceNeverReplacesATrustedKey(t *testing.T) {
 	}
 
 	// Several keys of a host that the account does not know arrive together, also on two pages. A second key of one type does not.
-	choices := newTransferChoices(E2EEWorkspaceTransferRequest{})
-	first := w.page(t, choices, hostKeyItem(ids.New(), "db", "ssh-ed25519", "SHA256:a", now), hostKeyItem(ids.New(), "db", "ssh-ed25519", "SHA256:b", now))
-	second := w.page(t, choices, hostKeyItem(ids.New(), "db", "ssh-rsa", "SHA256:c", now), hostKeyItem(ids.New(), "db", "ssh-rsa", "SHA256:d", now))
+	pages := [][]E2EEWorkspacePageItem{{hostKeyItem(ids.New(), "db", "ssh-ed25519", "SHA256:a", now), hostKeyItem(ids.New(), "db", "ssh-ed25519", "SHA256:b", now)},
+		{hostKeyItem(ids.New(), "db", "ssh-rsa", "SHA256:c", now), hostKeyItem(ids.New(), "db", "ssh-rsa", "SHA256:d", now)}}
+	var approved E2EEWorkspaceTransferRequest
+	for _, page := range pages {
+		for _, review := range w.page(t, nil, page...).review {
+			approved.Approve = append(approved.Approve, approval(review))
+		}
+	}
+	choices := newTransferChoices(approved)
+	first, second := w.page(t, choices, pages[0]...), w.page(t, choices, pages[1]...)
 	if len(first.copied) != 1 || len(first.conflicts) != 1 || len(second.copied) != 1 || len(second.conflicts) != 1 {
 		t.Fatalf("a new host = %+v, %+v", first, second)
 	}
