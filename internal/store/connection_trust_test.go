@@ -79,7 +79,7 @@ func TestConnectionFingerprintCountsTheTarget(t *testing.T) {
 func TestConnectionFingerprintOptions(t *testing.T) {
 	with := func(options map[string]any) string {
 		raw, _ := json.Marshal(options)
-		encoded, err := connectionDigest(connectionOptions(string(raw)))
+		encoded, err := connectionDigest(connectionOptions(string(raw), false))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,13 +92,13 @@ func TestConnectionFingerprintOptions(t *testing.T) {
 		}
 	}
 	for _, key := range []string{"proxyCommand", "proxy", "startupCommand", "initialCommand", "env", "shell", "insecureSkipVerify", "caData",
-		"acceptInvalidCerts", "tls", "tlsServerName", "forwardAgent", "agentSocket", "certPath", "autoAcceptUnknownHost", "aiRead", "clipboardAutoSync", "anOptionAddedLater"} {
+		"acceptInvalidCerts", "tls", "tlsServerName", "forwardAgent", "agentSocket", "certPath", "autoAcceptUnknownHost", "aiRead", "clipboardAutoSync", "terminalMode", "fileChannel", "anOptionAddedLater"} {
 		if with(map[string]any{key: "x"}) == empty {
 			t.Errorf("option %s does not change the fingerprint", key)
 		}
 	}
 	if with(map[string]any{"a": 1, "b": "x"}) != func() string {
-		encoded, _ := connectionDigest(connectionOptions(`{ "b":"x", "a":1, "icon":"z" }`))
+		encoded, _ := connectionDigest(connectionOptions(`{ "b":"x", "a":1, "icon":"z" }`, false))
 		return encoded
 	}() {
 		t.Error("the order of the options changed the fingerprint")
@@ -156,6 +156,27 @@ func TestConnectionFingerprintFollowsJumpHosts(t *testing.T) {
 	}
 	if trustFingerprint(t, s, target.ID) == before {
 		t.Error("a deleted jump host kept the fingerprint")
+	}
+}
+
+// A jump host counts with what its dial uses, not with the settings of its own terminals and files.
+func TestConnectionFingerprintOfAJumpHostLeavesItsOwnTerminalsOut(t *testing.T) {
+	s, err := OpenInMemory(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	jump := trustTestAsset(t, s, nil)
+	host := trustTestAsset(t, s, func(r *AssetRow) { r.OptionsJSON = `{"jumpAssetId":"` + jump.ID + `"}` })
+	before := trustFingerprint(t, s, host.ID)
+	for key, changes := range map[string]bool{
+		"terminalMode": false, "pasteUploadDir": false, "fileChannel": false, "backupBeforeOverwrite": false, "startupCommand": false,
+		"proxy": true, "proxyCommand": true, "agentSocket": true, "certPath": true, "env": true, "anOptionAddedLater": true,
+	} {
+		updateTrustAsset(t, s, &jump, func(r *AssetRow) { r.OptionsJSON = `{"` + key + `":"x"}` })
+		if changed := trustFingerprint(t, s, host.ID) != before; changed != changes {
+			t.Errorf("%s of the jump host changed the fingerprint: %v, want %v", key, changed, changes)
+		}
 	}
 }
 

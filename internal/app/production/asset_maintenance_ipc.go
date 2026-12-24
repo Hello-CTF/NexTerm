@@ -66,7 +66,15 @@ func registerAssetMaintenanceCommands(dispatcher *ipc.Dispatcher, database *stor
 				if database == nil {
 					return AssetBulkEditIPCResponse{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Bulk asset editing is unavailable"))
 				}
-				results, err := database.AssetBulkEdit(ctx, input.Targets, assetBulkEditStorePatch(input))
+				changed := make([]string, len(input.Targets))
+				for index, target := range input.Targets {
+					changed[index] = target.AssetID
+				}
+				var results []store.AssetBulkEditResult
+				err := database.SavedByPerson(ctx, changed, func(tx *store.Store) (err error) {
+					results, err = tx.AssetBulkEdit(ctx, input.Targets, assetBulkEditStorePatch(input))
+					return err
+				})
 				if err != nil {
 					return AssetBulkEditIPCResponse{}, err
 				}

@@ -47,6 +47,16 @@ type ConnectionUnconfirmedDetail struct {
 var displayOptions = map[string]bool{
 	"icon": true, "encoding": true, "localEcho": true, "commandAsCtrl": true, "h264": true, "width": true, "height": true,
 	"wakeMac": true, "wakeBroadcast": true, "wakePort": true, "connectTimeout": true, "requestTimeoutMs": true,
+	// Both only place files on the same host. The terminal mode and the file channel are not here: they decide whether
+	// the persistent terminal component is installed and started on the host.
+	AssetOptionPasteUploadDir: true, AssetOptionBackupBeforeOverwrite: true,
+}
+
+// hopDisplayOptions are the further options that a host does not use while it only serves as a jump host: they belong
+// to its own terminals and files. Every other option counts there too, a new one included.
+var hopDisplayOptions = map[string]bool{
+	"terminalMode": true, AssetOptionFileChannel: true, AssetOptionPasteTerminalDir: true, AssetOptionPasteNoRandomDir: true,
+	"startupCommand": true, "initialCommand": true, "shell": true, "shellArgs": true, "cwd": true,
 }
 
 // secretOptions hold a secret as their whole value; only their presence counts, so a rotation changes nothing.
@@ -91,14 +101,14 @@ func connectionDigest(value any) (string, error) {
 	return connectionTrustVersion + ":" + hex.EncodeToString(sum[:]), nil
 }
 
-func connectionOptions(raw string) map[string]any {
+func connectionOptions(raw string, jumpHost bool) map[string]any {
 	options := map[string]any{}
 	if err := json.Unmarshal(ParseJSONOr(raw), &options); err != nil || options == nil {
 		return map[string]any{}
 	}
 	for key, value := range options {
 		switch {
-		case value == nil || displayOptions[key]:
+		case value == nil || displayOptions[key] || jumpHost && hopDisplayOptions[key]:
 			delete(options, key)
 		case secretOptions[key]:
 			options[key] = value != ""
@@ -140,10 +150,10 @@ func databaseFailed(err error) bool {
 
 // connectionHopOf describes one resolved asset. The kubeconfig of a cluster names the server itself, so a rewritten one
 // counts as another target; every other credential counts by its id alone.
-func (s *Store) connectionHopOf(ctx context.Context, row ResolvedAsset) (connectionHop, error) {
+func (s *Store) connectionHopOf(ctx context.Context, row ResolvedAsset, jumpHost bool) (connectionHop, error) {
 	hop := connectionHop{
 		ID: row.ID, Kind: row.Kind, Host: trimmed(row.Host), Username: trimmed(row.Username), AuthKind: trimmed(row.AuthKind),
-		KeyPath: trimmed(row.KeyPath), CredID: trimmed(row.CredID), Options: connectionOptions(row.OptionsJSON),
+		KeyPath: trimmed(row.KeyPath), CredID: trimmed(row.CredID), Options: connectionOptions(row.OptionsJSON, jumpHost),
 	}
 	if row.Port != nil {
 		hop.Port = strconv.Itoa(int(*row.Port))
@@ -180,6 +190,39 @@ func connectionJumpID(kind, optionsJSON string) string {
 	return options.Jump
 }
 
+type connectionHopRead struct {
+	row ResolvedAsset
+	hop connectionHop
+}
+
+// connectionJumpHost reads one jump host. One that cannot be used has a state and no row.
+func (s *Store) connectionJumpHost(ctx context.Context, id string) (connectionHopRead, error) {
+	key := ipc.OwnerID(ctx) + "\x00" + id
+	if read, found := s.hops[key]; found {
+		return read, nil
+	}
+	var read connectionHopRead
+	row, err := s.AssetGetResolved(ctx, id)
+	var appErr *ipc.Error
+	switch {
+	case databaseFailed(err):
+		return connectionHopRead{}, err
+	case err == nil && row.DeletedAt != nil, errors.As(err, &appErr) && appErr.Code == ipc.CodeNotFound:
+		read.hop = connectionHop{ID: id, State: "missing"}
+	case err != nil:
+		read.hop = connectionHop{ID: id, State: "unresolved"}
+	default:
+		read.row = row
+		if read.hop, err = s.connectionHopOf(ctx, row, true); err != nil {
+			return connectionHopRead{}, err
+		}
+	}
+	if s.hops != nil {
+		s.hops[key] = read
+	}
+	return read, nil
+}
+
 // ConnectionRoute reads the jump hosts of a connection that starts with jumpID. A jump host that is missing,
 // closes a loop or has groups that cannot be resolved stays in the result as such: connecting reports it, and the
 // fingerprint differs once it is usable.
@@ -198,30 +241,16 @@ func (s *Store) ConnectionRoute(ctx context.Context, selfID, jumpID string) (str
 			hops = append(hops, connectionHop{ID: jumpID, State: "device"})
 			break
 		}
-		row, err := s.AssetGetResolved(ctx, jumpID)
-		if err != nil {
-			if databaseFailed(err) {
-				return "", nil, err
-			}
-			var appErr *ipc.Error
-			state := "unresolved"
-			if errors.As(err, &appErr) && appErr.Code == ipc.CodeNotFound {
-				state = "missing"
-			}
-			hops = append(hops, connectionHop{ID: jumpID, State: state})
-			break
-		}
-		if row.DeletedAt != nil {
-			hops = append(hops, connectionHop{ID: jumpID, State: "missing"})
-			break
-		}
-		hop, err := s.connectionHopOf(ctx, row)
+		read, err := s.connectionJumpHost(ctx, jumpID)
 		if err != nil {
 			return "", nil, err
 		}
-		rows[jumpID] = row
-		hops = append(hops, hop)
-		jumpID = connectionJumpID(row.Kind, row.OptionsJSON)
+		hops = append(hops, read.hop)
+		if read.hop.State != "" {
+			break
+		}
+		rows[jumpID] = read.row
+		jumpID = connectionJumpID(read.row.Kind, read.row.OptionsJSON)
 	}
 	route, err := connectionDigest(hops)
 	return route, rows, err
@@ -236,7 +265,7 @@ func (s *Store) ConnectionTargetOf(ctx context.Context, row ResolvedAsset) (Conn
 	if err != nil {
 		return ConnectionTarget{}, err
 	}
-	hop, err := s.connectionHopOf(ctx, row)
+	hop, err := s.connectionHopOf(ctx, row, false)
 	if err != nil {
 		return ConnectionTarget{}, err
 	}

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -282,5 +283,87 @@ func TestJumpHostThatAppearsAfterTheRouteWasReadIsRefused(t *testing.T) {
 	}
 	if _, err := connector.jumpAsset(pinned, jump); err == nil {
 		t.Error("the late jump host was accepted")
+	}
+}
+
+// The editor saves through these commands; what a person enters there needs no second connect.
+func TestSavingInTheInterfaceKeepsTheRecord(t *testing.T) {
+	production := newHostKeyTestProduction(t)
+	initConnectorTestVault(t, production)
+	database, ctx := production.Services.Store, context.Background()
+	first := createConnectorTestCredential(t, production, "p", "one")
+	jump := createConnectorTestAsset(t, production, "jump", "127.0.0.1", 22, "password", first, "{}")
+	host := createConnectorTestAsset(t, production, "h", "127.0.0.1", 22, "password", first, `{"jumpAssetId":"`+jump+`"}`)
+	confirmTestConnection(t, database, jump)
+	confirmTestConnection(t, database, host)
+	var group groupDTO
+	requireStoreTestResponse(t, dispatchHostKeyTest(t, production, "group_create", `{"name":"g"}`), &group)
+	second := createConnectorTestCredential(t, production, "p", "two")
+	row, err := database.AssetGet(ctx, host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ command, args string }{
+		{"asset_update", `{"args":{"id":"` + host + `","credId":"` + second + `"}}`},
+		{"asset_update", `{"args":{"id":"` + jump + `","credId":"` + second + `","options":{"terminalMode":"regular","proxy":"socks5://127.0.0.1:1080"}}}`},
+		{"credential_update", `{"args":{"id":"` + second + `","secret":"three"}}`},
+		{"asset_move", `{"id":"` + host + `","groupId":"` + group.ID + `"}`},
+		{"group_update", `{"id":"` + group.ID + `","name":"g","defaults":{"username":"u","jumpAssetId":"` + jump + `"}}`},
+	} {
+		if response := dispatchHostKeyTest(t, production, step.command, step.args); !response.OK {
+			t.Fatalf("%s: %+v", step.command, response.Error)
+		}
+		if err := database.ConnectionRequireTrustByID(ctx, host); err != nil {
+			t.Errorf("after %s %s: %v", step.command, step.args, err)
+		}
+	}
+	if row, err = database.AssetGet(ctx, host); err != nil {
+		t.Fatal(err)
+	}
+	response := dispatchHostKeyTest(t, production, "exec_batch_asset_edit", `{"targets":[{"assetId":"`+host+`","expectedUpdatedAt":`+strconv.FormatInt(row.UpdatedAt, 10)+`}],"port":2222}`)
+	if !response.OK {
+		t.Fatalf("batch edit: %+v", response.Error)
+	}
+	if after, err := database.AssetGet(ctx, host); err != nil || after.Port == nil || *after.Port != 2222 {
+		t.Fatalf("batch edit saved %+v, %v", after.Port, err)
+	}
+	if err := database.ConnectionRequireTrustByID(ctx, host); err != nil {
+		t.Errorf("after a batch edit: %v", err)
+	}
+	// The assistant writes with AssetUpdateCAS; that is not a person's save.
+	if row, err = database.AssetGet(ctx, host); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.AssetUpdateCAS(ctx, database.GORM(), host, row.UpdatedAt, store.AssetPatch{Username: store.Value("ai")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.ConnectionRequireTrustByID(ctx, host); !refusedUnconfirmed(err) {
+		t.Errorf("after an edit by the assistant: %v", err)
+	}
+}
+
+func TestAutomaticReconnectNeedsALiveAsset(t *testing.T) {
+	server := newSSHConnectorServer(t, nil)
+	production := newHostKeyTestProduction(t)
+	initConnectorTestVault(t, production)
+	database, ctx := production.Services.Store, context.Background()
+	credential := createConnectorTestCredential(t, production, "p", "secret")
+	id := createConnectorTestAsset(t, production, "h", "127.0.0.1", server.port(), "password", credential, `{"autoAcceptUnknownHost":true}`)
+	var info sessionInfoDTO
+	requireStoreTestResponse(t, dispatchHostKeyTest(t, production, "session_connect", `{"args":{"assetId":"`+id+`"}}`), &info)
+	connected, err := production.Services.Sessions.Session(info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.AssetDelete(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if response := dispatchHostKeyTest(t, production, "session_reconnect", `{"sessionId":"`+info.ID+`","automatic":true}`); response.OK {
+		t.Error("an automatic reconnect to a deleted host was accepted")
+	}
+	// The retry loop of the backend dials through the connector without that command.
+	if transport, err := production.Services.sshConnector.Connect(ctx, connected.Asset(), 2); err == nil {
+		_ = transport.Close()
+		t.Error("the connector dialed a deleted host")
 	}
 }
