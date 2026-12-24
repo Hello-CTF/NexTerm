@@ -111,10 +111,15 @@ func (report *SyncReport) warnf(format string, args ...any) {
 // Known hosts, AI profiles, AI permissions, AI grants, and preferences are collected per the session user's opt-in: when off, the corresponding objects and their tombstones are not collected
 // (disabling sync must not delete remote objects).
 func (e *Engine) collectLocalObjects(ctx context.Context, report *SyncReport, optIn kindOptIn, userIDs ...string) (map[string]localObject, error) {
-	collection := &localCollection{objects: map[string]localObject{}, report: report, optIn: optIn, userID: firstUserID(userIDs)}
+	return e.collectLocalKinds(ctx, report, optIn, firstUserID(userIDs), func(string) bool { return true })
+}
+
+// collectLocalKinds is collectLocalObjects for some kinds.
+func (e *Engine) collectLocalKinds(ctx context.Context, report *SyncReport, optIn kindOptIn, userID string, wanted func(kind string) bool) (map[string]localObject, error) {
+	collection := &localCollection{objects: map[string]localObject{}, report: report, optIn: optIn, userID: userID}
 	for index := range syncKinds {
 		spec := &syncKinds[index]
-		if spec.collect == nil || !optIn.enabled(spec.optIn) || (spec.collectNeedsUser && collection.userID == "") {
+		if spec.collect == nil || !wanted(spec.kind) || !optIn.enabled(spec.optIn) || (spec.collectNeedsUser && collection.userID == "") {
 			continue
 		}
 		if err := spec.collect(e, ctx, collection); err != nil {
@@ -1599,6 +1604,13 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 		}
 		record.APIKey = envelope
 	}
+	record.Received = local.Received
+	if receivesEncrypted(ctx) && (!exists || !sameModelService(payload, local)) {
+		record.Received = true
+		if state.ActiveID != nil && *state.ActiveID == record.ID {
+			state.ActiveID = nil
+		}
+	}
 	state.upsert(record)
 	state.ensureActive()
 	// The record keeps the remote edit time, so it never looks newer locally. The row time is only the fallback clock
@@ -1611,6 +1623,17 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 		return false, false
 	}
 	return true, false
+}
+
+// sameModelService reports whether prompts still go to the same place. A new key alone is an ordinary change.
+func sameModelService(payload aiProfileObject, local aiProfileRecord) bool {
+	proxy := func(value *string) string {
+		if value == nil {
+			return ""
+		}
+		return *value
+	}
+	return payload.BaseURL == local.BaseURL && payload.Provider == local.Provider && proxy(payload.Proxy) == proxy(local.Proxy)
 }
 
 func (e *Engine) applyAIProfileTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {

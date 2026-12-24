@@ -18,7 +18,7 @@ func (s *Server) mountSwitchRoutes(mux *routeMux, sync http.Handler) {
 	native := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if identity := accountIdentityFrom(r.Context()); identity == nil || !identity.NativeApp {
-				writeAccountFailure(w, errSwitchNeedsApp)
+				writeAccountFailure(w, account.ForNativeSessions(errSwitchNeedsApp))
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -33,6 +33,7 @@ func (s *Server) mountSwitchRoutes(mux *routeMux, sync http.Handler) {
 	mux.Handle("POST /sync/e2ee/switch/stage", guard(native(sync)))
 	mux.Handle("POST /sync/e2ee/switch/commit", guard(native(sync)))
 	mux.Handle("POST /sync/e2ee/switch/disable", guard(native(sync)))
+	s.mountWorkspaceRoutes(mux, func(next http.Handler) http.Handler { return guard(native(next)) }, sync)
 }
 
 // switchAuthority answers for one request what the account layer has to say about a switch.
@@ -63,7 +64,7 @@ func (s *Server) switchAuthority(r *http.Request, identity *account.Identity) *s
 		VerifyPassword: func(ctx context.Context, password string) (string, syncservice.E2EEReason, error) {
 			hash, refused, err := s.verifySwitchPassword(ctx, identity.UserID, password)
 			if err == nil && refused == "" {
-				s.accountThrottle.mfa.RecordSuccess(switchThrottleKey(identity.UserID))
+				s.accountThrottle.confirm.RecordSuccess(switchThrottleKey(identity.UserID))
 			}
 			return hash, refused, err
 		},
@@ -83,6 +84,11 @@ func (s *Server) switchAuthority(r *http.Request, identity *account.Identity) *s
 			s.auditSelf(r, identity.UserID, "e2ee_switch_cancel", map[string]any{"session_id": identity.SessionID, "disable": disable})
 		},
 		Switched: func(change syncservice.E2EESwitched) { s.encryptionSwitched(r, identity, change) },
+		Stop:     func(ctx context.Context) error { return s.StopAccount(ctx, identity.UserID) },
+		Audit: func(kind string, detail map[string]any) {
+			detail["session_id"] = identity.SessionID
+			s.auditSelf(r, identity.UserID, kind, detail)
+		},
 	}
 }
 
@@ -90,15 +96,15 @@ func switchThrottleKey(userID string) string { return "e2ee-switch|" + userID }
 
 func (s *Server) verifySwitchPassword(ctx context.Context, userID, password string) (string, syncservice.E2EEReason, error) {
 	key := switchThrottleKey(userID)
-	if !s.accountThrottle.mfa.Allow(key) {
-		return "", syncservice.E2EEReasonThrottled, nil
+	if !s.accountThrottle.confirm.Allow(key) {
+		return "", "", syncservice.SwitchThrottled(waitSeconds(s.accountThrottle.confirm.Wait(key)))
 	}
 	hash, ok, err := s.accounts.VerifyPassword(ctx, userID, password)
 	if err != nil {
 		return "", "", err
 	}
 	if !ok {
-		s.accountThrottle.mfa.RecordFailure(key)
+		s.accountThrottle.confirm.RecordFailure(key)
 		return "", syncservice.E2EEReasonWrongPassword, nil
 	}
 	return hash, "", nil
@@ -128,9 +134,9 @@ func (s *Server) verifySwitch(r *http.Request, userID, password, code string) (s
 		})
 		switch {
 		case locked:
-			return "", syncservice.E2EEReasonThrottled, nil
+			return "", "", syncservice.SwitchThrottled(waitSeconds(s.mfaLock.wait(userID)))
 		case isForbiddenError(err):
-			s.accountThrottle.mfa.RecordFailure(key)
+			s.accountThrottle.confirm.RecordFailure(key)
 			return "", syncservice.E2EEReasonWrongTwoFactorCode, nil
 		case err != nil:
 			return "", "", err
@@ -139,7 +145,7 @@ func (s *Server) verifySwitch(r *http.Request, userID, password, code string) (s
 			s.auditRecoveryCodeUse(r, userID, "e2ee_switch")
 		}
 	}
-	s.accountThrottle.mfa.RecordSuccess(key)
+	s.accountThrottle.confirm.RecordSuccess(key)
 	return hash, "", nil
 }
 

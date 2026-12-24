@@ -18,3 +18,9 @@ func defaultIndex() (*Index, error) {
 	}
 	return BuildIndex(sub)
 }
+
+// IsBuiltin reports whether NexTerm ships a skill with the name.
+func IsBuiltin(name string) bool {
+	_, err := fs.Stat(builtinFS, "builtin/"+name+".md")
+	return err == nil
+}

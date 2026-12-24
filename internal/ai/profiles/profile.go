@@ -41,6 +41,10 @@ type Profile struct {
 	// Only Save and Duplicate stamp it; Activate and load normalization leave it alone. Zero means unknown (data written
 	// before the field existed), and sync then falls back to the settings row time.
 	UpdatedAt int64 `json:"updatedAt,omitempty"`
+
+	// Received marks a profile that came to this device from an encrypted account and that nobody chose here yet. It never
+	// becomes the active one by itself. It belongs to the device and does not sync.
+	Received bool `json:"received,omitempty"`
 }
 
 const MaskedAPIKey = "••••••••••••"
@@ -182,6 +186,7 @@ func (p *Profile) UnmarshalJSON(data []byte) error {
 		Privacy provider.PrivacyOverride `json:"privacy"`
 
 		UpdatedAt int64 `json:"updatedAt"`
+		Received  bool  `json:"received"`
 	}
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return err
@@ -213,6 +218,7 @@ func (p *Profile) UnmarshalJSON(data []byte) error {
 	p.CircuitCooldownSeconds = wire.CircuitCooldownSeconds
 	p.Privacy = wire.Privacy
 	p.UpdatedAt = wire.UpdatedAt
+	p.Received = wire.Received
 	return nil
 }
 

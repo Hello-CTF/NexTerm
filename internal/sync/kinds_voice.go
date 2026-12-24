@@ -311,8 +311,13 @@ func (e *Engine) applyVoiceProfileObject(ctx context.Context, plaintext []byte, 
 		remote.APIKey = envelope
 	}
 	if index >= 0 {
+		local := profiles[index]
+		// Speech still goes to the same place. A new key alone is an ordinary change.
+		same := remote.Provider == local.Provider && remote.ProfileID == local.ProfileID && remote.BaseURL == local.BaseURL && remote.Region == local.Region
+		remote.Received = local.Received || !same && receivesEncrypted(ctx)
 		profiles[index] = remote
 	} else {
+		remote.Received = receivesEncrypted(ctx)
 		profiles = append(profiles, remote)
 	}
 	encoded, err := voice.EncodeProfiles(profiles)

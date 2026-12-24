@@ -53,6 +53,15 @@ func applyingRemote(ctx context.Context) context.Context {
 	return context.WithValue(ctx, applyingRemoteKey{}, true)
 }
 
+type receivesEncryptedKey struct{}
+
+// receivesEncrypted reports whether the round is one of an encrypted account. The server may have planted a profile there
+// before the user copied its data, so no profile that arrives is used before somebody chooses it.
+func receivesEncrypted(ctx context.Context) bool {
+	received, _ := ctx.Value(receivesEncryptedKey{}).(bool)
+	return received
+}
+
 // localChanges holds the pending notice of each owner whose synced data was written; a desktop has one owner, "".
 type localChanges struct {
 	mu      stdsync.Mutex

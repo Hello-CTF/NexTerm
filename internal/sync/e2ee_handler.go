@@ -130,6 +130,10 @@ func (h *ObjectHandler) serveE2EE(w http.ResponseWriter, r *http.Request, userID
 		h.serveE2EESwitch(w, r, userID, action)
 		return
 	}
+	if strings.HasPrefix(action, "workspace/") {
+		h.serveE2EEWorkspace(w, r, userID, action)
+		return
+	}
 	switch action {
 	case "state":
 		h.serveE2EEState(w, r, userID)

@@ -96,10 +96,10 @@ func (c endedConnections) CloseAccountSession(sessionID string) error {
 	return nil
 }
 
-func newApprovalWorld(t *testing.T) *approvalWorld {
+func newApprovalWorld(t *testing.T, mutate ...func(*Config)) *approvalWorld {
 	t.Helper()
 	w := &approvalWorld{ended: make(chan string, 64), cleaned: make(chan string, 64)}
-	w.closedFixture = newClosedFixture(t, func(config *Config) {
+	w.closedFixture = newClosedFixture(t, append([]func(*Config){func(config *Config) {
 		config.AccountConnections = endedConnections{w.ended}
 		config.AccountCleanup = func(_ context.Context, ownerID, _ string, sessionIDs ...string) error {
 			for _, id := range sessionIDs {
@@ -110,7 +110,7 @@ func newApprovalWorld(t *testing.T) *approvalWorld {
 		config.AccountCleanupPrepare = func(context.Context, string, string) (func(...string), func(), error) {
 			return func(...string) {}, func() {}, nil
 		}
-	})
+	}}, mutate...)...)
 	w.userID, _ = w.createKeyedUser(t, "alice")
 	w.createKeyedUser(t, "bob")
 	proxy := httptest.NewServer(http.HandlerFunc(func(out http.ResponseWriter, r *http.Request) {

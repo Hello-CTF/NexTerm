@@ -27,6 +27,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/mergeset"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
 
 const e2eeTestPassword = "alice-pw-123"
@@ -1825,5 +1826,43 @@ func TestOrdinaryAccountRequestsAreUnchanged(t *testing.T) {
 	}
 	if rows := must(device.db.SettingListPrefix(ctx, settingE2EEPrefix)); len(rows) != 0 {
 		t.Fatalf("%d encrypted account rows", len(rows))
+	}
+}
+
+// A server up to 2.0 on the database of an encrypted account sends what closes the data key. An app without keys names
+// the reason instead of the malformed parameters.
+func TestE2EENewcomerOnAnOlderServer(t *testing.T) {
+	w := newE2EEWorld(t)
+	w.setAnswer(func(request proxiedRequest, response *httptest.ResponseRecorder) {
+		switch request.path {
+		case "/auth/login", "/auth/me":
+			rewrite(t, response, func(answer *map[string]any) { delete(*answer, "e2ee_mode") })
+		case "/auth/dek":
+			response.Code = http.StatusOK
+			response.Body = bytes.NewBuffer(must(json.Marshal(map[string]any{"dek_envelope": []byte("closed"), "kdf_salt": []byte("closed"),
+				"kdf_params": vault.ClosedKDFParams})))
+		}
+	})
+	instance := newTestInstance(t, true)
+	client := &e2eeClient{testDevice: &testDevice{db: instance.db, vault: instance.vault, engine: instance.service.engine}, service: instance.service}
+	if result := w.link(t, client); result.Connect != "" || !strings.Contains(result.LastError, "end-to-end encrypted, but the server is too old") {
+		t.Fatalf("link = %+v", result)
+	}
+}
+
+func TestE2EERenewingNeedsAPassword(t *testing.T) {
+	ctx := context.Background()
+	w := newE2EEWorld(t)
+	a := w.newcomer(t)
+	session := a.engine.cachedSession(w.config())
+	w.takeRequests()
+	config := w.config()
+	config.Password = ""
+	refusal := &sessionNotNative{account.ErrE2EEServerClosed}
+	if err := a.engine.renewSession(ctx, config, session, refusal); !hasReason(err, E2EEReasonSignInAgain) {
+		t.Fatalf("renew = %v", err)
+	}
+	if paths := w.takePaths(); len(paths) != 0 || a.engine.cachedSession(w.config()) != session {
+		t.Fatalf("requests = %v, or the session is gone", paths)
 	}
 }

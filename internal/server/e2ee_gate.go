@@ -62,16 +62,22 @@ var routePolicies = map[string]routePolicy{
 
 	// Approving devices needs keys that only native apps hold. The entries win over the open prefix; the handlers
 	// check the session once more.
-	"POST /auth/e2ee/requests":        routeNative,
-	"GET /auth/e2ee/requests":         routeNative,
-	"GET /auth/e2ee/requests/{id}":    routeNative,
-	"POST /auth/e2ee/requests/{id}":   routeNative,
-	"DELETE /auth/e2ee/requests/{id}": routeNative,
-	"POST /sync/e2ee/session":         routeNative,
-	"POST /sync/e2ee/switch/begin":    routeNative,
-	"POST /sync/e2ee/switch/stage":    routeNative,
-	"POST /sync/e2ee/switch/commit":   routeNative,
-	"POST /sync/e2ee/switch/disable":  routeNative,
+	"POST /auth/e2ee/requests":            routeNative,
+	"GET /auth/e2ee/requests":             routeNative,
+	"GET /auth/e2ee/requests/{id}":        routeNative,
+	"POST /auth/e2ee/requests/{id}":       routeNative,
+	"DELETE /auth/e2ee/requests/{id}":     routeNative,
+	"POST /sync/e2ee/session":             routeNative,
+	"POST /sync/e2ee/switch/begin":        routeNative,
+	"POST /sync/e2ee/switch/stage":        routeNative,
+	"POST /sync/e2ee/switch/commit":       routeNative,
+	"POST /sync/e2ee/switch/disable":      routeNative,
+	"POST /sync/e2ee/workspace/status":    routeNative,
+	"POST /sync/e2ee/workspace/inventory": routeNative,
+	"POST /sync/e2ee/workspace/items":     routeNative,
+	"POST /sync/e2ee/workspace/export":    routeNative,
+	"POST /sync/e2ee/workspace/settle":    routeNative,
+	"POST /sync/e2ee/workspace/delete":    routeNative,
 
 	"GET /auth/preferences": routeClosed,
 	"PUT /auth/preferences": routeClosed,
@@ -94,9 +100,9 @@ var routePolicies = map[string]routePolicy{
 	"POST /share/remote-sessions":              routeClosed,
 	"GET /share/remote-sessions/{id}/feed":     routeClosed,
 	"DELETE /share/remote-sessions/{id}":       routeClosed,
-	"GET /share/transcripts":                   routeClosed,
+	"GET /share/transcripts":                   routeOpen, // names links and holds no content: a share can always be ended
 	"POST /share/transcripts":                  routeClosed,
-	"POST /share/transcripts/{id}/revoke":      routeClosed,
+	"POST /share/transcripts/{id}/revoke":      routeOpen,
 	"GET /share/preview/{token}":               routeOwnCredential, // sharing.Service checks the link's owner
 	"GET /share/replay/{token}":                routeOwnCredential, // static page
 	"GET /share/replay/{token}/data":           routeOwnCredential, // ciphertext; the key is in the URL fragment
@@ -184,6 +190,9 @@ func (s *Server) encryptedGate(mux *routeMux) http.Handler {
 			closure, err := s.accounts.SessionClosure(r.Context(), token)
 			if err == nil && closure == account.SessionClosed || closure == account.SessionNativeOnly && policy != routeNative {
 				err = account.ErrE2EEServerClosed
+				if closure == account.SessionClosed && policy == routeNative {
+					err = account.ForNativeSessions(account.ErrE2EEServerClosed)
+				}
 			}
 			if err != nil {
 				r.Pattern = pattern
@@ -252,7 +261,9 @@ func (c *ownerCalls) end(call *ownerCall) {
 	}
 }
 
-func (c *ownerCalls) markStopped(owner string) {
+// markStopped counts a stop of the account. self is the request that asks for it, or nil: it goes on afterwards, so the
+// stop neither ends it nor waits for it.
+func (c *ownerCalls) markStopped(owner string, self *ownerCall) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.stops++
@@ -260,6 +271,9 @@ func (c *ownerCalls) markStopped(owner string) {
 		c.stopped = map[string]uint64{}
 	}
 	c.stopped[owner] = c.stops
+	if self != nil && self.owner == owner {
+		self.since = c.stops
+	}
 }
 
 func (c *ownerCalls) cancelOwner(owner string) {

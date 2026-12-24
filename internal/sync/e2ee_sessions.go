@@ -140,20 +140,23 @@ func (o *e2eeStore) sessionMember(ctx context.Context, userID, sessionID string)
 
 // nameSession tells the server which member this device is when the server links the session to another one or to none.
 // Sync does not depend on it, so a failure only means that the next round tries again.
-func (a *encryptedAccount) nameSession(ctx context.Context, sessionID string, linked *string) {
+func (a *encryptedAccount) nameSession(ctx context.Context, sessionID string, linked *string) error {
 	id := a.device.device.ID()
 	if sessionID == "" || linked == nil || *linked == id {
-		return
+		return nil
 	}
 	signature, err := a.device.state.SignSession(a.device.device, a.userID, sessionID)
 	if err != nil {
 		a.engine.logger.Warn("sync session not linked to this device", "error", err)
-		return
+		return nil
 	}
 	var response E2EESessionResponse
-	if err := e2eePost(ctx, a.client, "session", E2EESessionRequest{Protocol: E2EEProtocolVersion, Member: id, Signature: signature}, &response); err != nil {
+	if err := e2eePost(ctx, a.client, "session", E2EESessionRequest{Protocol: E2EEProtocolVersion, Member: id, Signature: signature}, &response); isSessionNotNative(err) && a.client.renewal.Load() == renewalOpen && a.client.recentFailure() == nil {
+		return err
+	} else if err != nil {
 		a.engine.logger.Warn("sync session not linked to this device", "error", err)
 	}
+	return nil
 }
 
 type E2EESessionRequest struct {

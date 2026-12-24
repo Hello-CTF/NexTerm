@@ -12,7 +12,7 @@ import (
 
 // The web page tells these refusals from other forbidden answers by this phrase.
 func TestEncryptedAccountRefusalsNameTheReason(t *testing.T) {
-	for _, err := range []error{ErrE2EEAccount, ErrE2EEServerClosed} {
+	for _, err := range []error{ErrE2EEAccount, ErrE2EEAccountBrowser, ErrE2EEServerClosed} {
 		if !strings.Contains(err.Error(), "end-to-end encrypted") {
 			t.Errorf("refusal %q does not say that the account is end-to-end encrypted", err)
 		}

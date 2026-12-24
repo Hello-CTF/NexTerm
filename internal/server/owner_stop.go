@@ -18,7 +18,7 @@ const (
 
 // StopAccount ends everything this server is doing for one account: its requests and WebSockets, the viewers of its
 // share links, the terminals held for them, MCP calls, long polls and all background work. It returns what it could
-// not stop, nil when nothing is left. It deletes and revokes nothing and may be called again.
+// not stop, nil when nothing is left. The request ctx belongs to goes on. It deletes and revokes nothing and may be called again.
 //
 // The caller makes the account encrypted first and holds no database transaction or RevocationMu: from then on the
 // route gate and the owner gate of the background work refuse whatever would start again. Managed devices keep
@@ -28,7 +28,8 @@ func (s *Server) StopAccount(ctx context.Context, ownerID string) error {
 		return nil
 	}
 	ctx = context.WithoutCancel(ctx)
-	s.ownerCalls.markStopped(ownerID)
+	self, _ := ctx.Value(ownerCallKey{}).(*ownerCall)
+	s.ownerCalls.markStopped(ownerID, self)
 	syncservice.EndHeadWaits(ownerID)
 	closeAll := func() {
 		if s.mcp != nil {

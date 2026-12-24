@@ -140,12 +140,15 @@ func switchPost(ctx context.Context, c *remoteClient, path string, request, resp
 	if rpcErr != nil {
 		if detail, ok := rpcErr.Detail.(map[string]any); ok {
 			reason, _ := detail["reason"].(string)
+			if seconds, _ := detail["retry_after"].(float64); reason == string(E2EEReasonThrottled) {
+				return e2eeThrottled(int(min(seconds, 1e6)))
+			}
 			if refused := e2eeFail(E2EEReason(reason)); reason != "" && refused.Error() != "" {
 				return refused
 			}
 		}
 	}
-	if status == http.StatusNotFound {
+	if status == http.StatusNotFound || missingRoute(status, rpcErr) {
 		return e2eeFail(E2EEReasonServerOutdated)
 	}
 	return remoteAPIError(status, rpcErr)

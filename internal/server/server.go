@@ -222,6 +222,8 @@ type accountThrottles struct {
 	init      *account.LoginThrottle
 	register  *account.LoginThrottle
 	mfa       *account.LoginThrottle
+	// confirm bounds the passwords a signed-in account confirms, for example to change its encryption.
+	confirm *account.LoginThrottle
 	// approvalSession and approvalAccount bound the device approval requests one session and one account can open.
 	approvalSession, approvalAccount *account.LoginThrottle
 	// mcpBearer bounds MCP requests per client address whose bearer secret opens no token.
@@ -365,6 +367,7 @@ func New(config Config) (*Server, error) {
 			init:            account.NewLoginThrottle(),
 			register:        account.NewLoginThrottle(),
 			mfa:             account.NewLoginThrottle(),
+			confirm:         account.NewLoginThrottleWithPolicy(account.ConfirmThrottlePolicy),
 			mcpBearer:       account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
 			approvalSession: account.NewLoginThrottleWithPolicy(approvalSessionPolicy),
 			approvalAccount: account.NewLoginThrottleWithPolicy(approvalAccountPolicy),

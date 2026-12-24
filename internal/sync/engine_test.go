@@ -59,6 +59,8 @@ type testSyncServer struct {
 
 	// switches is what the account layer allows; see E2EESwitchAuthority.
 	switches testSwitches
+	// workspace serves the readable data of the browser workspace when it is set.
+	workspace *workspaceServer
 }
 
 type cutConnection int
@@ -74,10 +76,22 @@ type testSwitches struct {
 	refusal E2EEReason
 	code    string
 	done    []E2EESwitched
+	stopErr error
+	audit   []string
 }
 
 func (s *testSyncServer) switchAuthority(userID string) *E2EESwitchAuthority {
 	return &E2EESwitchAuthority{
+		Stop: func(context.Context) error {
+			s.switches.mu.Lock()
+			defer s.switches.mu.Unlock()
+			return s.switches.stopErr
+		},
+		Audit: func(kind string, detail map[string]any) {
+			s.switches.mu.Lock()
+			defer s.switches.mu.Unlock()
+			s.switches.audit = append(s.switches.audit, fmt.Sprint(kind, " ", detail))
+		},
 		Began:     func(bool) {},
 		Cancelled: func(bool) {},
 		Refusal: func(context.Context) (E2EEReason, error) {
@@ -244,7 +258,9 @@ func newTestSyncServerOn(t *testing.T, db *store.Store) *testSyncServer {
 	// As in the real server, every encrypted request names its session.
 	encrypted := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity, _ := r.Context().Value(testIdentityKey{}).(*account.Identity)
-		NewObjectHandler(db.GORM(), nil).ServeHTTP(w, r.WithContext(WithE2EESession(r.Context(),
+		handler := NewObjectHandler(db.GORM(), nil)
+		handler.workspace = server.workspace
+		handler.ServeHTTP(w, r.WithContext(WithE2EESession(r.Context(),
 			E2EESession{ID: identity.SessionID, Switch: server.switchAuthority(identity.UserID)})))
 	})
 	mux.Handle("POST /sync/e2ee/", server.requireSession(encrypted))

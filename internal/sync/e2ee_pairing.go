@@ -188,6 +188,15 @@ func (s *Service) approvalCallOnce(ctx context.Context, target e2eeTarget, metho
 			}
 		}
 		status, rpcErr, err := client.request(ctx, method, path, payload, out)
+		if missingRoute(status, rpcErr) || errors.Is(err, errWebPage) {
+			// Only the account itself tells an older server from something in between.
+			if _, meErr := client.me(ctx); meErr == nil && !encryptedMode(client.accountMode()) {
+				if client.encrypted.Load() {
+					return e2eeStopError(E2EEStateDowngraded)
+				}
+				return e2eeFail(E2EEReasonNotEncrypted)
+			}
+		}
 		if err != nil {
 			return err
 		}

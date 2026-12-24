@@ -27,6 +27,10 @@ type E2EESwitchAuthority struct {
 	Cancelled func(disable bool)
 	// Switched is called after the switch was committed, without locks and before the answer.
 	Switched func(E2EESwitched)
+	// Stop ends all work of the account on the server and fails when something is still running.
+	Stop func(ctx context.Context) error
+	// Audit records a step of dealing with the readable server data, without content.
+	Audit func(kind string, detail map[string]any)
 }
 
 // E2EESwitched says what a switch did beside the data.
@@ -390,6 +394,13 @@ func (h *ObjectHandler) ResumeE2EECleanups(ctx context.Context) error {
 	var errs []error
 	for _, userID := range userIDs {
 		errs = append(errs, h.e2ee.dropOrdinaryObjects(ctx, userID))
+	}
+	if h.workspace != nil {
+		userIDs, err := h.workspace.unfinished(ctx)
+		errs = append(errs, err)
+		for _, userID := range userIDs {
+			h.run(userID)
+		}
 	}
 	return errors.Join(errs...)
 }

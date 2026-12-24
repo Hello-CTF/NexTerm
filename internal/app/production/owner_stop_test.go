@@ -70,16 +70,6 @@ func newOwnerStopProduction(t *testing.T, dataDir string) *Production {
 	return production
 }
 
-func setEncrypted(t *testing.T, database *store.Store, ownerID, mode string) {
-	t.Helper()
-	if err := database.GORM().Create(&store.AppUser{ID: ownerID, Username: ownerID, Role: "user", State: "active", PasswordHash: "x", CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := database.GORM().Save(&store.UserE2EE{UserID: ownerID, Mode: mode, Manifest: []byte("m"), ResetTokenHash: "hash-" + ownerID, CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
-		t.Fatal(err)
-	}
-}
-
 func eventually(t *testing.T, what string, condition func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)

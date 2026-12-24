@@ -67,14 +67,21 @@ func (s *Service) withLinkedSession(ctx context.Context, fn func(config RemoteCo
 		return err
 	}
 	config := remoteConfigFromSecret(secret)
-	for attempt := 0; ; attempt++ {
+	for expired := false; ; {
 		session, err := s.engine.ensureSession(ctx, config)
 		if err != nil {
 			return err
 		}
 		err = fn(config, session)
-		if errors.Is(err, errSessionExpired) && attempt == 0 {
+		if errors.Is(err, errSessionExpired) && !expired {
+			expired = true
 			s.engine.dropSession(session)
+			continue
+		}
+		if isSessionNotNative(err) {
+			if err := s.engine.renewSession(ctx, config, session, err); err != nil {
+				return err
+			}
 			continue
 		}
 		return err

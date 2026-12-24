@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm/clause"
 )
@@ -771,6 +772,16 @@ func TestReferencesOfGroupsInACycleSettle(t *testing.T) {
 	if pushed != 0 {
 		t.Fatalf("still %d pushes", pushed)
 	}
+	// It is settled for good, not only until the pause between two answers is over.
+	for _, device := range []*testDevice{w.author, other} {
+		for id, answers := range device.engine.keptReferences {
+			answers.last = answers.last.Add(-keptReferencePause)
+			device.engine.keptReferences[id] = answers
+		}
+	}
+	if pushed := w.sync(t, w.author).Pushed + w.sync(t, other).Pushed; pushed != 0 {
+		t.Fatalf("%d pushes after the pause", pushed)
+	}
 }
 
 // The database was used by an older release for a while: the user chose another group and credential there, and the
@@ -818,5 +829,274 @@ func TestReferencesChosenInAnOlderReleaseStay(t *testing.T) {
 			row.PendingParentID != nil || row.PendingDefaultCredID != nil || row.PendingDefaultJumpAssetID != nil {
 			t.Fatalf("device %d: group %+v, %v", index, row, err)
 		}
+	}
+}
+
+// An older release compares the time and then the hash. Only a newer time makes it take the complete copy for sure.
+func TestReferencesAreGivenBackWithANewerTime(t *testing.T) {
+	w := newReferenceWorld(t)
+	w.fill(t)
+	child := ids.New()
+	putDeviceGroup(t, w.author, child, &w.group, "child", 100)
+	w.sync(t, w.author)
+	old := newTestDevice(t)
+	w.sync(t, old)
+	w.stripAndPush(t, old, child)
+	w.sync(t, w.author)
+	var rows []store.UserSyncObject
+	if err := w.server.db.GORM().Where("id IN ?", append(append([]string{child}, w.hosts...), w.snippets...)).Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	dek := mustDEK(t, w.server, "alice", "alice-pw-123")
+	for _, row := range rows {
+		kind, plaintext, err := tryOpenObject(dek, row.Blob, row.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if revision := localRevision(kind, plaintext); revision <= 100 {
+			t.Errorf("%s %s was given back with the time %d of the incomplete copy", kind, row.ID, revision)
+		}
+	}
+	if len(rows) != 2*referenceCount+1 {
+		t.Fatalf("%d objects", len(rows))
+	}
+}
+
+// What a device sends while it waits for a target names the target, so nobody depends on a later correction.
+func TestReferencesThatWaitAreSent(t *testing.T) {
+	ctx := context.Background()
+	w := newReferenceWorld(t)
+	w.fill(t)
+	child := ids.New()
+	putDeviceGroup(t, w.author, child, &w.group, "child", 100)
+	if err := w.author.db.GORM().Exec("UPDATE asset_group SET default_auth_kind = 'password', default_cred_id = ? WHERE id = ?", w.credential, child).Error; err != nil {
+		t.Fatal(err)
+	}
+	w.sync(t, w.author)
+	w.hold(t, w.group, w.credential)
+	device := newTestDevice(t)
+	w.sync(t, device)
+	for table, id := range map[string]string{"asset": w.hosts[0], "snippet": w.snippets[0], "asset_group": child} {
+		if err := device.db.GORM().Exec("UPDATE "+table+" SET name = 'edited', updated_at = 200 WHERE id = ?", id).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if report := w.sync(t, device); report.Pushed != 3 {
+		t.Fatalf("pushed %d objects", report.Pushed)
+	}
+	dek := mustDEK(t, w.server, "alice", "alice-pw-123")
+	for id, want := range map[string][]string{w.hosts[0]: {w.group, w.credential}, w.snippets[0]: {w.group}, child: {w.group, w.credential}} {
+		var row store.UserSyncObject
+		if err := w.server.db.GORM().Where("id = ?", id).First(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		kind, plaintext, err := tryOpenObject(dek, row.Blob, id)
+		if err != nil || !strings.Contains(string(plaintext), "edited") {
+			t.Fatalf("%s: %s, %v", kind, plaintext, err)
+		}
+		for _, target := range want {
+			if !strings.Contains(string(plaintext), target) {
+				t.Errorf("%s was sent without %s: %s", kind, target, plaintext)
+			}
+		}
+	}
+	if _, err := device.db.GroupGet(ctx, w.group); !isNotFound(err) {
+		t.Fatalf("the test expects the group to be missing: %v", err)
+	}
+}
+
+// A reference to a target that was deleted after the object changed is over. An older deletion says nothing about it.
+func TestReferencesEndOnlyWithALaterDeletion(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	group, credential := ids.New(), ids.New()
+	if err := device.engine.syncTombstonePut(ctx, group, KindGroup, 500); err != nil {
+		t.Fatal(err)
+	}
+	if err := device.db.GORM().Create(&store.CredentialTombstone{ID: credential, OwnerID: ipc.OwnerID(ctx), DeletedAt: 500}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for revision, ended := range map[int64]bool{100: true, 500: true, 600: false} {
+		for name, target := range map[string]reference{
+			"group":      must(device.engine.arrivedGroup(ctx, &group, revision)),
+			"credential": must(device.engine.arrivedCredential(ctx, &credential, revision)),
+		} {
+			if (target.pending == nil) != ended || (target.deletedAt == 500) != ended {
+				t.Errorf("%s of an object from %d = %+v", name, revision, target)
+			}
+		}
+	}
+}
+
+// Somebody can edit the object between the look at its references and the write.
+func TestReferencesAreFilledOnlyIntoTheSameVersion(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	group, host := ids.New(), ids.New()
+	putDeviceAsset(t, device, store.AssetRow{ID: host, PendingGroupID: &group, Kind: "ssh", Name: "host", CreatedAt: 100, UpdatedAt: 100})
+	visited := false
+	if err := device.engine.eachPendingReference(ctx, func(_, _ string, _ map[string]reference, row pendingRow) error {
+		visited = true
+		if err := device.db.GORM().Exec("UPDATE asset SET updated_at = 200 WHERE id = ?", host).Error; err != nil {
+			return err
+		}
+		if changed, err := row.update(map[string]any{"pending_group_id": nil}); err != nil || changed {
+			t.Errorf("changed = %v, %v", changed, err)
+		}
+		return nil
+	}); err != nil || !visited {
+		t.Fatal(visited, err)
+	}
+	if row, err := device.db.AssetGet(ctx, host); err != nil || !sameReference(row.PendingGroupID, &group) {
+		t.Fatalf("%+v, %v", row, err)
+	}
+	// Local data can get an owner, when the user signs in, without a new time.
+	if err := device.engine.eachPendingReference(ctx, func(_, _ string, _ map[string]reference, row pendingRow) error {
+		if err := device.db.GORM().Exec("UPDATE asset SET owner_id = 'somebody' WHERE id = ?", host).Error; err != nil {
+			return err
+		}
+		if changed, err := row.update(map[string]any{"pending_group_id": nil}); err != nil || changed {
+			t.Errorf("written into the row of another owner: %v, %v", changed, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Only an object that got a reference back is compared with the account once more.
+func TestReferencesThatEndNeedNoSecondLook(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	group, arrived, ended, filled := ids.New(), ids.New(), ids.New(), ids.New()
+	putDeviceGroup(t, device, arrived, nil, "arrived", 100)
+	putDeviceAsset(t, device, store.AssetRow{ID: ended, PendingGroupID: &group, Kind: "ssh", Name: "ended", CreatedAt: 100, UpdatedAt: 100})
+	putDeviceAsset(t, device, store.AssetRow{ID: filled, PendingGroupID: &arrived, Kind: "ssh", Name: "filled", CreatedAt: 100, UpdatedAt: 100})
+	if err := device.engine.syncTombstonePut(ctx, group, KindGroup, 500); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{ended, filled} {
+		if err := device.db.GORM().Create(&store.SyncState{UserID: "u", ObjectID: id, BlobHash: []byte{1}}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := device.engine.settlePendingReferences(ctx, &SyncReport{}); err != nil {
+		t.Fatal(err)
+	}
+	if row := must(device.db.AssetGet(ctx, ended)); row.PendingGroupID != nil || row.GroupID != nil {
+		t.Fatalf("the wait did not end: %+v", row)
+	}
+	if states := must(device.engine.syncStateMap(ctx, "u")); len(states) != 1 || states[ended].blobHash == "" {
+		t.Fatalf("states = %+v", states)
+	}
+}
+
+// What the user chooses for a group ends the wait for the old target, so it does not come back when the choice is
+// taken back.
+func TestReferencesOfGroupsFollowTheUser(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	missing, group, parent, credential := ids.New(), ids.New(), ids.New(), ids.New()
+	putDeviceGroup(t, device, parent, nil, "parent", 100)
+	putDeviceGroup(t, device, group, nil, "child", 100)
+	putDeviceCredential(t, device, credential, "root", "s3cret", 100)
+	if err := device.db.GORM().Exec("UPDATE asset_group SET pending_parent_id = ?, pending_default_cred_id = ? WHERE id = ?", missing, missing, group).Error; err != nil {
+		t.Fatal(err)
+	}
+	patch := store.GroupPatch{ParentID: store.Optional[string]{Set: true, Value: &parent}, Defaults: &store.GroupDefaults{AuthKind: "password", CredID: credential}}
+	if _, err := device.db.GroupUpdate(ctx, group, patch); err != nil {
+		t.Fatal(err)
+	}
+	if row, err := device.db.GroupGet(ctx, group); err != nil || !sameReference(row.ParentID, &parent) || !sameReference(row.DefaultCredID, &credential) || row.PendingParentID != nil || row.PendingDefaultCredID != nil {
+		t.Fatalf("%+v, %v", row, err)
+	}
+}
+
+func TestReferencesOfImportedGroupsAndDeletions(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	service := New(device.db, device.vault)
+	missing, waiting, same, deleted, credential, host := ids.New(), ids.New(), ids.New(), ids.New(), ids.New(), ids.New()
+	putDeviceCredential(t, device, credential, "root", "s3cret", 100)
+	putDeviceCredential(t, device, deleted, "old", "s3cret", 100)
+	putDeviceGroup(t, device, same, nil, "same", 200)
+	if err := device.db.GORM().Exec("UPDATE asset_group SET default_auth_kind = 'password', default_cred_id = ? WHERE id = ?", credential, same).Error; err != nil {
+		t.Fatal(err)
+	}
+	putDeviceAsset(t, device, store.AssetRow{ID: host, CredID: &deleted, Kind: "ssh", Name: "host", CreatedAt: 100, UpdatedAt: 100})
+	password, user := "password", "root"
+	if _, err := service.ImportBundle(ctx, ImportBundleRequest{Force: true, Bundle: SyncBundle{Protocol: BundleProtocolVersion, Groups: []SyncBundleGroup{
+		{ID: waiting, ParentID: &missing, Name: "waiting", CreatedAt: 100, UpdatedAt: 200, DefaultAuthKind: &password, DefaultCredID: &missing},
+		{ID: same, Name: "same", CreatedAt: 100, UpdatedAt: 200, DefaultAuthKind: &password, DefaultUsername: &user},
+	}, CredTombstones: []SyncCredentialTombstone{{ID: deleted, DeletedAt: 500}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if row, err := device.db.GroupGet(ctx, waiting); err != nil || !sameReference(row.PendingParentID, &missing) || !sameReference(row.PendingDefaultCredID, &missing) || row.ParentID != nil || row.DefaultCredID != nil {
+		t.Errorf("a group whose targets are missing: %+v, %v", row, err)
+	}
+	if row, err := device.db.GroupGet(ctx, same); err != nil || !sameReference(row.DefaultCredID, &credential) || !sameReference(row.DefaultUsername, &user) {
+		t.Errorf("the same version of a group: %+v, %v", row, err)
+	}
+	if row, err := device.db.AssetGet(ctx, host); err != nil || row.CredID != nil || row.UpdatedAt < 500 {
+		t.Errorf("a host whose credential was deleted: %+v, %v", row, err)
+	}
+}
+
+// The workspace of a server account waits only for a target that the account really has: nothing else will bring it.
+func TestReferencesOfAnImportIntoAServerAccount(t *testing.T) {
+	device := newTestDevice(t)
+	service := New(device.db, device.vault)
+	user, known, unknown := ids.New(), ids.New(), ids.New()
+	ctx := ipc.WithUserID(context.Background(), user)
+	for _, row := range []any{
+		&store.AppUser{ID: user, Username: user, Role: "user", PasswordHash: "x", State: "active", CreatedAt: 1, UpdatedAt: 1},
+		&store.UserSyncObject{UserID: user, ID: known, Seq: 1, Blob: []byte("x")},
+	} {
+		if err := device.db.GORM().Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, kind := range []string{KindGroup, KindCredential, KindAsset} {
+		if got, err := service.expectedReference(ctx, kind, known, 100); err != nil || !sameReference(got, &known) {
+			t.Errorf("%s that the account has: %v, %v", kind, got, err)
+		}
+		if got, err := service.expectedReference(ctx, kind, unknown, 100); err != nil || got != nil {
+			t.Errorf("%s that the account does not have: %v, %v", kind, got != nil, err)
+		}
+	}
+}
+
+// Filling in what arrived must not put two groups into each other, and a group whose default credential was deleted
+// loses the authentication kind that belongs to it, like on the device that deleted it.
+func TestReferencesOfGroupsAreFilledWithCare(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	outer, inner, plain, credential := ids.New(), ids.New(), ids.New(), ids.New()
+	putDeviceGroup(t, device, outer, nil, "outer", 100)
+	putDeviceGroup(t, device, inner, &outer, "inner", 100)
+	putDeviceGroup(t, device, plain, nil, "plain", 100)
+	for _, statement := range []struct {
+		text string
+		args []any
+	}{
+		{"UPDATE asset_group SET pending_parent_id = ? WHERE id = ?", []any{inner, outer}},
+		{"UPDATE asset_group SET default_auth_kind = 'password', default_username = 'root', pending_default_cred_id = ? WHERE id = ?", []any{credential, plain}},
+	} {
+		if err := device.db.GORM().Exec(statement.text, statement.args...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := device.db.GORM().Create(&store.CredentialTombstone{ID: credential, OwnerID: ipc.OwnerID(ctx), DeletedAt: 500}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := device.engine.settlePendingReferences(ctx, &SyncReport{}); err != nil {
+		t.Fatal(err)
+	}
+	if row, err := device.db.GroupGet(ctx, outer); err != nil || row.ParentID != nil {
+		t.Errorf("the outer group is inside the inner one: %+v, %v", row, err)
+	}
+	row, err := device.db.GroupGet(ctx, plain)
+	if err != nil || row.DefaultAuthKind != nil || row.DefaultCredID != nil || row.PendingDefaultCredID != nil || row.DefaultUsername == nil || row.UpdatedAt != 500 {
+		t.Errorf("a group whose credential was deleted: %+v, %v", row, err)
 	}
 }

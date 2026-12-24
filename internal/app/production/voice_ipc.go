@@ -884,10 +884,10 @@ func voiceConfigToDTO(config voice.Config) voiceConfigDTO {
 	return dto
 }
 
-// knownVoiceProfile is id when it names a profile, else "" (the scene uses the default).
+// knownVoiceProfile is id when it names a profile that may be used, else "" (the scene uses the default).
 func knownVoiceProfile(config voice.Config, id string) string {
 	for _, profile := range config.Profiles {
-		if profile.ID == id {
+		if profile.ID == id && !profile.Received {
 			return id
 		}
 	}

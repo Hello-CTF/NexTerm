@@ -403,6 +403,10 @@ func (a *Accounts) AdminResetUserKeeping(ctx context.Context, userID string) (ke
 			return err
 		}
 		if keptEncrypted {
+			// Whoever gets the account next has to confirm the deletion of its readable data again.
+			if err := store.HaltE2EEWorkspaceDeletion(ctx, a.db, tx, a.q, userID); err != nil {
+				return dbError(err)
+			}
 			return nil
 		}
 		// An attempt to turn encryption on ends here: what it sealed came from the objects deleted below, and its password

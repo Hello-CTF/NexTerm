@@ -30,6 +30,9 @@ func (a *Accounts) BeginDeleteUser(ctx context.Context, userID, actorID string) 
 	}
 	var target *User
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := a.haltWorkspaceDeletion(ctx, tx, userID); err != nil {
+			return err
+		}
 		appUser := a.q.AppUser
 		row, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -190,7 +193,7 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 	}
 	owned := keys[:0]
 	for _, key := range keys {
-		if settingKeyNamesUser(key, userID) {
+		if SettingKeyNamesUser(key, userID) {
 			owned = append(owned, key)
 		}
 	}
@@ -250,6 +253,14 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 		},
 		func() error {
 			_, err := store.QueryOn(a.db, tx, q.UserE2EERequest.WithContext(ctx)).Where(q.UserE2EERequest.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EEWorkspace.WithContext(ctx)).Where(q.UserE2EEWorkspace.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EEWorkspaceItem.WithContext(ctx)).Where(q.UserE2EEWorkspaceItem.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
@@ -468,9 +479,9 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 	return nil
 }
 
-// settingKeyNamesUser reports whether a setting key embeds userID as a whole key segment (".user.<id>",
+// SettingKeyNamesUser reports whether a setting key embeds userID as a whole key segment (".user.<id>",
 // "user.layout.<id>", "sync.cursor.<id>", "sync.kh_tombstone.<id>.<host>"), not as part of a longer token.
-func settingKeyNamesUser(key, userID string) bool {
+func SettingKeyNamesUser(key, userID string) bool {
 	if userID == "" {
 		return false
 	}

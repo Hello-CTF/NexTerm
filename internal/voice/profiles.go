@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -57,6 +58,19 @@ type Profile struct {
 	// Verified is the fingerprint of the configuration a test last succeeded with on this device. It hashes the key
 	// envelope, which differs per device, so it never syncs.
 	Verified string `json:"verified,omitempty"`
+	// Received marks a profile that came to this device from an encrypted account, or got another service there, and that
+	// nobody chose here since. No choice counts for it until then, and the mark never syncs.
+	Received bool `json:"received,omitempty"`
+}
+
+// firstOwn is the profile that a device without a choice uses.
+func firstOwn(profiles []Profile) (Profile, bool) {
+	for _, profile := range profiles {
+		if !profile.Received {
+			return profile, true
+		}
+	}
+	return Profile{}, false
 }
 
 // Preferences are the account-level voice options shared by every profile; they sync.
@@ -172,7 +186,7 @@ func (p Profile) Normalized() Profile {
 // ValidSynced reports whether a profile received through sync is complete and already in normal form, so storing it
 // reproduces the same payload.
 func (p Profile) ValidSynced() bool {
-	return ids.Valid(p.ID) && p.Provider.Valid() && p.UpdatedAt > 0 && p.Verified == "" && p.Normalized() == p
+	return ids.Valid(p.ID) && p.Provider.Valid() && p.UpdatedAt > 0 && p.Verified == "" && !p.Received && p.Normalized() == p
 }
 
 // settings is the profile's part of the effective configuration.
@@ -198,7 +212,7 @@ func (p Profile) Masked() Profile {
 }
 
 func sameProfileContent(a, b Profile) bool {
-	a.UpdatedAt, b.UpdatedAt, a.Verified, b.Verified = 0, 0, "", ""
+	a.UpdatedAt, b.UpdatedAt, a.Verified, b.Verified, a.Received, b.Received = 0, 0, "", "", false, false
 	return a == b
 }
 
@@ -270,8 +284,9 @@ func (d Device) Normalized(profiles []Profile) Device {
 		return ""
 	}
 	d.DefaultProfileID, d.ChatProfileID, d.TerminalProfileID = known(d.DefaultProfileID), known(d.ChatProfileID), known(d.TerminalProfileID)
-	if d.DefaultProfileID == "" && len(profiles) > 0 {
-		d.DefaultProfileID = profiles[0].ID
+	if d.DefaultProfileID == "" {
+		first, _ := firstOwn(profiles)
+		d.DefaultProfileID = first.ID
 	}
 	return d
 }
@@ -293,15 +308,12 @@ func findProfile(profiles []Profile, id string) (Profile, bool) {
 	return Profile{}, false
 }
 
-// DefaultProfile is the profile used where no scene choice applies: the chosen default, else the first profile.
+// DefaultProfile is the profile used where no scene choice applies: the chosen default, else the first one of this device.
 func (c Config) DefaultProfile() (Profile, bool) {
-	if profile, ok := findProfile(c.Profiles, c.Device.DefaultProfileID); ok {
+	if profile, ok := findProfile(c.Profiles, c.Device.DefaultProfileID); ok && !profile.Received {
 		return profile, true
 	}
-	if len(c.Profiles) == 0 {
-		return Profile{}, false
-	}
-	return c.Profiles[0], true
+	return firstOwn(c.Profiles)
 }
 
 // ProfileFor is the profile a scene records with: its own choice when that profile still exists, else the default.
@@ -313,7 +325,7 @@ func (c Config) ProfileFor(scene Scene) (Profile, bool) {
 	case SceneTerminal:
 		chosen = c.Device.TerminalProfileID
 	}
-	if profile, ok := findProfile(c.Profiles, chosen); ok {
+	if profile, ok := findProfile(c.Profiles, chosen); ok && !profile.Received {
 		return profile, true
 	}
 	return c.DefaultProfile()
@@ -757,6 +769,20 @@ func (s *SettingsStore) SaveOptions(ctx context.Context, owner string, prefs Pre
 		values[PreferencesKeyForUser(owner)] = encoded
 	}
 	device = device.Normalized(config.Profiles)
+	chosen := false
+	for index := range config.Profiles {
+		profile := &config.Profiles[index]
+		if profile.Received && slices.Contains([]string{device.DefaultProfileID, device.ChatProfileID, device.TerminalProfileID}, profile.ID) {
+			profile.Received, chosen = false, true
+		}
+	}
+	if chosen {
+		encoded, err := EncodeProfiles(config.Profiles)
+		if err != nil {
+			return Config{}, err
+		}
+		values[ProfilesKeyForUser(owner)] = encoded
+	}
 	encodedDevice, err := json.Marshal(device)
 	if err != nil {
 		return Config{}, err

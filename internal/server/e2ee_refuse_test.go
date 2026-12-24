@@ -115,9 +115,14 @@ func (f *authAuditFixture) dump(t *testing.T) string {
 
 func requireRefusal(t *testing.T, name string, call accountCall) {
 	t.Helper()
+	requireRefusalText(t, name, call, account.ErrE2EEAccount.Message)
+}
+
+func requireRefusalText(t *testing.T, name string, call accountCall, text string) {
+	t.Helper()
 	failure, _ := call.body["error"].(map[string]any)
 	message, _ := failure["message"].(string)
-	if call.status != http.StatusForbidden || failure["code"] != string(ipc.CodeForbidden) || message != account.ErrE2EEAccount.Message {
+	if call.status != http.StatusForbidden || failure["code"] != string(ipc.CodeForbidden) || message != text {
 		t.Errorf("%s = %d %v, want the 403 refusal", name, call.status, call.body)
 	}
 	if len(call.cookies) != 0 || call.body["ticket"] != nil {
@@ -141,7 +146,8 @@ func TestE2EEAccountRefusesReleasedClients(t *testing.T) {
 			before := fixture.dump(t)
 
 			requireRefusal(t, "app login", fixture.call(t, http.MethodPost, "/auth/login", oldLoginBody("alice"), nil, "", oldAppClient))
-			requireRefusal(t, "web login", fixture.call(t, http.MethodPost, "/auth/login", oldLoginBody("alice"), nil, "", map[string]string{"X-NexTerm-Client": "browser"}))
+			requireRefusalText(t, "web login", fixture.call(t, http.MethodPost, "/auth/login", oldLoginBody("alice"), nil, "", map[string]string{"X-NexTerm-Client": "browser"}), account.ErrE2EEAccountBrowser.Message)
+			requireRefusalText(t, "GET /auth/dek of a page", fixture.call(t, http.MethodGet, "/auth/dek", nil, session, "", map[string]string{"User-Agent": "Mozilla/5.0"}), account.ErrE2EEAccountBrowser.Message)
 			requireRefusal(t, "login with another header value", fixture.call(t, http.MethodPost, "/auth/login", oldLoginBody("alice"), nil, "", map[string]string{e2eeHeaderName: "0"}))
 			requireRefusal(t, "GET /auth/dek", fixture.call(t, http.MethodGet, "/auth/dek", nil, session, "", oldAppClient))
 			requireRefusal(t, "POST /auth/dek", fixture.call(t, http.MethodPost, "/auth/dek", envelopes, session, session.csrf, nil))
@@ -483,7 +489,11 @@ func TestAccountStatusAdvertisesE2EE(t *testing.T) {
 }
 
 func TestE2EERefusalTextDoesNotTriggerReleasedClients(t *testing.T) {
-	texts := map[string]string{"source": account.ErrE2EEAccount.Message}
+	refusals := []string{account.ErrE2EEAccount.Message, account.ErrE2EEAccountBrowser.Message, account.ErrE2EEServerClosed.Message}
+	texts := map[string]string{}
+	for _, refusal := range refusals {
+		texts["source: "+refusal] = refusal
+	}
 	catalogs, err := filepath.Glob("../../src/i18n/locales/*/server.json")
 	if err != nil || len(catalogs) != 9 {
 		t.Fatalf("server catalogs = %v, %v", catalogs, err)
@@ -497,7 +507,9 @@ func TestE2EERefusalTextDoesNotTriggerReleasedClients(t *testing.T) {
 		if err := json.Unmarshal(raw, &catalog); err != nil {
 			t.Fatal(err)
 		}
-		texts[path], _ = catalog[account.ErrE2EEAccount.Message].(string)
+		for _, refusal := range refusals {
+			texts[path+": "+refusal], _ = catalog[refusal].(string)
+		}
 	}
 	for path, text := range texts {
 		if text == "" || releasedClientTriggers.MatchString(text) {
@@ -536,6 +548,32 @@ func TestAdminSeesTheEncryptionOfAccounts(t *testing.T) {
 	for username, kept := range map[string]bool{"plain": false, "active": true} {
 		if call := fixture.call(t, http.MethodPost, "/admin/users/"+ids[username]+"/reset", nil, admin, admin.csrf, nil); call.status != http.StatusOK || call.body["encrypted_data_kept"] != kept {
 			t.Errorf("reset %s = %d %v", username, call.status, call.body)
+		}
+	}
+}
+
+func TestBrowserOfAnEncryptedAccountIsNotToldToUpdate(t *testing.T) {
+	w := newApprovalWorld(t)
+	w.firstApp(t)
+	message := func(headers map[string]string) string {
+		t.Helper()
+		w.server.accountThrottle.login = account.NewLoginThrottle()
+		call := w.call(t, http.MethodPost, "/auth/login", oldLoginBody("alice"), nil, "", headers)
+		failure, _ := call.body["error"].(map[string]any)
+		text, _ := failure["message"].(string)
+		if call.status != http.StatusForbidden || failure["code"] != "forbidden" || !strings.Contains(text, "end-to-end encrypted") {
+			t.Fatalf("login = %d %v", call.status, call.body)
+		}
+		return text
+	}
+	for _, headers := range []map[string]string{{"X-NexTerm-Client": "browser"}, {"X-NexTerm-Client": "mobile"}, {"User-Agent": "Mozilla/5.0"}} {
+		if text := message(headers); text != account.ErrE2EEAccountBrowser.Message {
+			t.Errorf("%v is told %q", headers, text)
+		}
+	}
+	for _, headers := range []map[string]string{{"X-NexTerm-Client": "desktop"}, {"X-NexTerm-Client": "desktop", "User-Agent": "Mozilla/5.0"}, nil} {
+		if text := message(headers); text != account.ErrE2EEAccount.Message {
+			t.Errorf("%v is told %q", headers, text)
 		}
 	}
 }

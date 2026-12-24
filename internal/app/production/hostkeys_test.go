@@ -3,14 +3,20 @@ package production
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/ssh"
+	gossh "golang.org/x/crypto/ssh"
 )
 
 func TestProductionHostKeyRemoveKeepsIndentedFileFormat(t *testing.T) {
@@ -173,5 +179,53 @@ func TestProductionHostKeyRemoveFailureRestoresFile(t *testing.T) {
 	remaining, err := database.KnownHostList(ctx)
 	if err != nil || len(remaining) != 1 || remaining[0].ID != rows[0].ID {
 		t.Fatalf("host key approval changed after failed removal: %+v, %v", remaining, err)
+	}
+}
+
+// A key that the user replaces leaves the file of the account as well, and a restart removes what interrupted writes left.
+func TestProductionHostKeyFileFollowsTheAccount(t *testing.T) {
+	dir := t.TempDir()
+	database, err := store.Open(t.Context(), filepath.Join(dir, "data.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	path := filepath.Join(dir, "known_hosts.json")
+	keys, err := newProductionHostKeyStore(t.Context(), path, database, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice := ipc.WithUserID(t.Context(), "alice")
+	for range 2 {
+		public, _, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := gossh.NewPublicKey(public)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fingerprint := gossh.FingerprintSHA256(key)
+		if err := productionKnownHostAccept(alice, database, keys, false, "web", 22, key.Type(), fingerprint, base64.StdEncoding.EncodeToString(key.Marshal())); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(filepath.Join(dir, platform.HostKeyDir, platform.HostKeyFile("alice")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var file productionHostKeyFile
+		if err := json.Unmarshal(data, &file); err != nil || len(file.Keys) != 1 || file.Keys[0].Fingerprint != fingerprint {
+			t.Fatalf("file = %s, want only %s, %v", data, fingerprint, err)
+		}
+	}
+	draft := filepath.Join(dir, platform.HostKeyDir, "."+platform.HostKeyFile("alice")+"-123")
+	if err := os.WriteFile(draft, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newProductionHostKeyStore(t.Context(), path, database, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(draft); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the draft is still there: %v", err)
 	}
 }

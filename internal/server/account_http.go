@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
@@ -105,6 +106,28 @@ func writeAccountJSON(w http.ResponseWriter, status int, payload any) {
 
 func writeAccountError(w http.ResponseWriter, status int, err *ipc.Error) {
 	writeAccountJSON(w, status, ipc.Failure(err))
+}
+
+// writeThrottled refuses an attempt that has to wait. The seconds are 0 when the wait ended in the meantime.
+func writeThrottled(w http.ResponseWriter, seconds int, text string) {
+	refused := ipc.NewError(ipc.CodeForbidden, text)
+	if seconds > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		refused = refused.WithDetail(map[string]any{"reason": "throttled", "retry_after": seconds})
+	}
+	writeAccountError(w, http.StatusTooManyRequests, refused)
+}
+
+func waitSeconds(wait time.Duration) int { return int((max(wait, 0) + time.Second - 1) / time.Second) }
+
+func signInThrottledText(seconds int) string {
+	switch {
+	case seconds <= 0:
+		return msg.T("Too many sign-in attempts. Try again later.")
+	case seconds > 120:
+		return msg.Sprintf("Too many sign-in attempts. Try again in %d min.", (seconds+59)/60)
+	}
+	return msg.Sprintf("Too many sign-in attempts. Try again in %d s.", seconds)
 }
 
 func writeAccountFailure(w http.ResponseWriter, err error) {
@@ -459,7 +482,8 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	// only exists to slow guessing spread over many addresses, and from the
 	// shared overflow guards of full tables; its own guards still apply.
 	var admitted bool
-	if s.loginDeviceKnown(r, request.Username) {
+	known := s.loginDeviceKnown(r, request.Username)
+	if known {
 		admitted = s.accountThrottle.loginIP.PeekOwn(ipKey) && s.accountThrottle.login.PeekOwn(key) &&
 			s.accountThrottle.loginIP.AllowOwn(ipKey) && s.accountThrottle.login.AllowOwn(key)
 	} else {
@@ -468,7 +492,11 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if !admitted {
 		s.metrics.login(loginStepPassword, loginThrottled)
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many sign-in attempts. Try again later.")))
+		wait := max(s.accountThrottle.loginIP.WaitOwn(ipKey), s.accountThrottle.login.WaitOwn(key))
+		if !known {
+			wait = max(s.accountThrottle.loginIP.Wait(ipKey), s.accountThrottle.login.Wait(key), s.accountThrottle.loginUser.Wait(userKey))
+		}
+		writeThrottled(w, waitSeconds(wait), signInThrottledText(waitSeconds(wait)))
 		return
 	}
 	// The password hash is verified outside the revocation lock so slow key
@@ -605,7 +633,7 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 	reset, err := s.accounts.PrepareRecoveryReset(r.Context(), request.Username, request.RecoveryKey, request.NewPassword, request.toEnvelopes())
 	if err != nil {
 		s.accountThrottle.recovery.RecordFailure(key)
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	// Serialize with logins and envelope uploads: the recovery reset revokes
@@ -616,7 +644,7 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 	defer s.accountRevocationMu.Unlock()
 	if err := s.accounts.CommitRecoveryReset(r.Context(), reset); err != nil {
 		s.accountThrottle.recovery.RecordFailure(key)
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	s.accountThrottle.recovery.RecordSuccess(key)
@@ -897,7 +925,7 @@ func (s *Server) serveAccountPasswordChange(w http.ResponseWriter, r *http.Reque
 	// lock, as login does; the commit applies only if the hash is unchanged.
 	change, err := s.accounts.PreparePasswordChange(r.Context(), identity.UserID, request.OldPassword, request.NewPassword, request.toEnvelopes())
 	if err != nil {
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	// Serialize with logins and envelope uploads: the password change revokes
@@ -907,7 +935,7 @@ func (s *Server) serveAccountPasswordChange(w http.ResponseWriter, r *http.Reque
 	s.accountRevocationMu.Lock()
 	defer s.accountRevocationMu.Unlock()
 	if err := s.accounts.CommitPasswordChange(r.Context(), change, identity.SessionID); err != nil {
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	s.unlockMFA(r, identity.UserID, "password_change", "")
@@ -932,7 +960,7 @@ func (s *Server) serveAccountDEKGet(w http.ResponseWriter, r *http.Request) {
 	epoch := s.accounts.Epoch(identity.UserID)
 	envelopes, err := s.accounts.GetUserDEKEnvelopes(r.Context(), identity.UserID)
 	if err != nil {
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	s.accountRevocationMu.Lock()
@@ -973,7 +1001,7 @@ func (s *Server) serveAccountDEKUpload(w http.ResponseWriter, r *http.Request) {
 			writeAccountError(w, http.StatusConflict, ipc.NewError(ipc.CodeBadParam, msg.T("The data key already exists; no need to upload it again")))
 			return
 		}
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})

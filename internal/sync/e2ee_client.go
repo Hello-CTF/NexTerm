@@ -42,11 +42,21 @@ func (r *E2EEPullResponse) e2eeProtocol() int   { return r.Protocol }
 func (r *E2EECommitResponse) e2eeProtocol() int { return r.Protocol }
 func (r *E2EEWaitResponse) e2eeProtocol() int   { return r.Protocol }
 
+// missingRoute reports the answer of a server that does not know a route: it names no error of its own. A server up to 2.0
+// answers 405 when it serves the web page and 404 otherwise. A proxy can answer the same, so this alone never decides
+// that an account is ordinary; see encryptedAccount.refused.
+func missingRoute(status int, rpcErr *ipc.Error) bool {
+	return rpcErr == nil && (status == http.StatusNotFound || status == http.StatusMethodNotAllowed)
+}
+
 // e2eePost sends one /sync/e2ee request. A changed server is errHeadMismatch, as in the ordinary protocol.
 func e2eePost(ctx context.Context, c *remoteClient, action string, payload any, out interface{ e2eeProtocol() int }) error {
 	status, rpcErr, err := c.post(ctx, e2eePathPrefix+action, payload, out, action == "commit" || action == "session")
 	if err != nil {
 		return err
+	}
+	if missingRoute(status, rpcErr) {
+		return &e2eeRefusal{remoteStatusError(status, rpcErr)}
 	}
 	switch status {
 	case http.StatusOK:

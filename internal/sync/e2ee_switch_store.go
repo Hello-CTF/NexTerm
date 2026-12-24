@@ -9,6 +9,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"github.com/Hello-CTF/NexTerm/internal/vault"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -31,12 +32,20 @@ import (
 // e2eeSwitchRefusal is the detail of an expected refusal, for the client to tell them apart.
 type e2eeSwitchRefusal struct {
 	Reason E2EEReason `json:"reason"`
+	// RetryAfter is the number of seconds to wait after E2EEReasonThrottled.
+	RetryAfter int `json:"retry_after,omitempty"`
 }
 
 // switchRefused is the server's side of e2eeFail: the reason travels as the detail of the error.
 func switchRefused(reason E2EEReason) error {
 	known := ipc.NormalizeError(errors.Unwrap(e2eeFail(reason)))
-	return &ipc.Error{Code: known.Code, Message: known.Message, Detail: e2eeSwitchRefusal{reason}}
+	return &ipc.Error{Code: known.Code, Message: known.Message, Detail: e2eeSwitchRefusal{Reason: reason}}
+}
+
+// SwitchThrottled refuses a password or code for the given number of seconds; 0 means that the time is not known.
+func SwitchThrottled(seconds int) error {
+	refused := e2eeThrottled(seconds)
+	return &ipc.Error{Code: refused.cause.Code, Message: refused.cause.Message, Detail: e2eeSwitchRefusal{E2EEReasonThrottled, refused.retryAfter}}
 }
 
 type e2eeSwitchStatus struct {
@@ -430,7 +439,7 @@ func (o *e2eeStore) enable(ctx context.Context, userID string, request e2eeEnabl
 			return err
 		}
 		result.Tokens, result.Links, result.Objects = tokens.RowsAffected, links.RowsAffected, int64(len(refs))
-		return nil
+		return store.ForgetE2EEWorkspace(ctx, o.db, tx, o.q, userID)
 	})
 	if err != nil {
 		return e2eeSwitched{}, err
@@ -493,8 +502,8 @@ func (o *e2eeStore) closeDEK(tx *gorm.DB, userID string, now int64) error {
 	return tx.Omit(clause.Associations).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "user_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"dek_envelope", "kdf_salt", "kdf_params", "recovery_envelope", "recovery_hash", "updated_at"}),
-	}).Create(&store.UserDEK{UserID: userID, DEKEnvelope: closed, KDFSalt: closed, KDFParams: "end-to-end-encrypted",
-		RecoveryEnvelope: closed, RecoveryHash: "end-to-end-encrypted", CreatedAt: now, UpdatedAt: now}).Error
+	}).Create(&store.UserDEK{UserID: userID, DEKEnvelope: closed, KDFSalt: closed, KDFParams: vault.ClosedKDFParams,
+		RecoveryEnvelope: closed, RecoveryHash: vault.ClosedKDFParams, CreatedAt: now, UpdatedAt: now}).Error
 }
 
 // endOtherSessions revokes every session except the one that switches, and links that one to its member.
@@ -565,24 +574,30 @@ func (o *e2eeStore) requireMember(ctx context.Context, userID, sessionID string)
 		if err != nil {
 			return err
 		}
-		session := o.q.UserSession
-		named, err := store.QueryOn(o.db, tx, session.WithContext(ctx)).Select(session.E2EEMember).
-			Where(session.ID.Eq(sessionID), session.UserID.Eq(userID), session.RevokedAt.IsNull()).First()
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return switchRefused(E2EEReasonNotMember)
-		}
-		if err != nil {
-			return err
-		}
-		log, err := o.openLog(ctx, tx, row)
-		if err != nil {
-			return err
-		}
-		if !slices.Contains(memberIDs(log), named.E2EEMember) {
-			return switchRefused(E2EEReasonNotMember)
-		}
-		return nil
+		_, err = o.sessionMemberOf(ctx, tx, row, sessionID)
+		return err
 	})
+}
+
+// sessionMemberOf returns the member of the encrypted account that signed for the session, or refuses.
+func (o *e2eeStore) sessionMemberOf(ctx context.Context, tx *gorm.DB, row *store.UserE2EE, sessionID string) (string, error) {
+	session := o.q.UserSession
+	named, err := store.QueryOn(o.db, tx, session.WithContext(ctx)).Select(session.E2EEMember).
+		Where(session.ID.Eq(sessionID), session.UserID.Eq(row.UserID), session.RevokedAt.IsNull()).First()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", switchRefused(E2EEReasonNotMember)
+	}
+	if err != nil {
+		return "", err
+	}
+	log, err := o.openLog(ctx, tx, row)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Contains(memberIDs(log), named.E2EEMember) {
+		return "", switchRefused(E2EEReasonNotMember)
+	}
+	return named.E2EEMember, nil
 }
 
 // ready finds out without a lock whether a switch request can succeed or repeats a finished one.

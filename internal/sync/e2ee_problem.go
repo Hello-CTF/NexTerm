@@ -89,6 +89,9 @@ const (
 	E2EEReasonUnreadableObjects E2EEReason = "unreadable_objects"
 	// E2EEReasonServerOutdated: the server does not know how to turn end-to-end encryption on or off.
 	E2EEReasonServerOutdated E2EEReason = "server_outdated"
+	// E2EEReasonSignInAgain: the session is older than the server's knowledge of encryption, and the saved password alone
+	// cannot replace it. The user signs in again in the sync settings and repeats the step.
+	E2EEReasonSignInAgain E2EEReason = "sign_in_again"
 	// E2EEReasonKeyNotConfirmed: the user has not typed back the asked parts of the new key, or typed them wrongly.
 	E2EEReasonKeyNotConfirmed E2EEReason = "key_not_confirmed"
 	// E2EEReasonSwitchRunning: this device is turning encryption on or off right now.
@@ -105,6 +108,19 @@ const (
 	E2EEReasonSwitchedByOther E2EEReason = "switched_by_other"
 	// E2EEReasonCopyDamaged: encryption is off, but the server does not return the copy this device made.
 	E2EEReasonCopyDamaged E2EEReason = "copy_damaged"
+	// E2EEReasonWorkspaceChanged: the server data is not the one the user confirmed. Read the inventory again.
+	E2EEReasonWorkspaceChanged E2EEReason = "workspace_changed"
+	// E2EEReasonWorkspaceOpen: items have no decision yet, or the server holds data this version does not know.
+	E2EEReasonWorkspaceOpen E2EEReason = "workspace_open"
+	// E2EEReasonWorkspaceInUse: something still runs for the account on the server, so nothing was deleted.
+	E2EEReasonWorkspaceInUse E2EEReason = "workspace_in_use"
+	// E2EEReasonWorkspaceDeleting: the deletion runs; decisions wait until it is done.
+	E2EEReasonWorkspaceDeleting E2EEReason = "workspace_deleting"
+	// E2EEReasonWorkspaceUnexpected: the server sent something that does not belong to the data this device asked for.
+	// Nothing of that page was copied.
+	E2EEReasonWorkspaceUnexpected E2EEReason = "workspace_unexpected"
+	// E2EEReasonWorkspaceFileExists: the target of an export exists. The result suggests another path.
+	E2EEReasonWorkspaceFileExists E2EEReason = "workspace_file_exists"
 
 	// The reasons below belong to the decisions of the user about a stopped account.
 
@@ -135,17 +151,32 @@ type E2EEProblem struct {
 	Message string     `json:"message"`
 	// MemberID is the new device a flow ended for although the account lists it, or may list it. It can accompany any reason.
 	MemberID string `json:"memberId,omitempty"`
+	// RetryAfter is the number of seconds to wait after E2EEReasonThrottled, or 0 when the server did not say.
+	RetryAfter int `json:"retryAfter,omitempty"`
 }
 
 // e2eeReasonError carries a reason to the edge of the service.
 type e2eeReasonError struct {
-	reason   E2EEReason
-	cause    *ipc.Error
-	memberID string
+	reason     E2EEReason
+	cause      *ipc.Error
+	memberID   string
+	retryAfter int
 }
 
 func (e *e2eeReasonError) Error() string { return e.cause.Error() }
 func (e *e2eeReasonError) Unwrap() error { return e.cause }
+
+func e2eeThrottled(seconds int) *e2eeReasonError {
+	seconds = max(seconds, 0)
+	text := msg.Sprintf("Too many attempts. Try again in %d s.", seconds)
+	switch {
+	case seconds == 0:
+		text = msg.T("Too many attempts; try again later")
+	case seconds > 120:
+		text = msg.Sprintf("Too many attempts. Try again in %d min.", (seconds+59)/60)
+	}
+	return &e2eeReasonError{reason: E2EEReasonThrottled, cause: ipc.NewError(ipc.CodeForbidden, text), retryAfter: seconds}
+}
 
 func e2eeFail(reason E2EEReason) error {
 	code, text := ipc.CodeForbidden, ""
@@ -213,7 +244,7 @@ func e2eeFail(reason E2EEReason) error {
 	case E2EEReasonWrongTwoFactorCode:
 		text = msg.T("The two-factor code is not correct.")
 	case E2EEReasonThrottled:
-		text = msg.T("Too many attempts; try again later")
+		return e2eeThrottled(0)
 	case E2EEReasonSwitchBusy:
 		text = msg.T("Another device is changing the end-to-end encryption of this account right now. Finish it there, or cancel it on any device.")
 	case E2EEReasonSwitchExpired:
@@ -226,6 +257,8 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("Some data on the server cannot be read by this device, so the encryption of the account was not changed. Update NexTerm, repair the data, or give up each item in the list.")
 	case E2EEReasonServerOutdated:
 		text = msg.T("This server cannot turn end-to-end encryption on or off. Update NexTerm on the server.")
+	case E2EEReasonSignInAgain:
+		text = msg.T("This device signed in before the server was updated. Sign in again in the sync settings, then repeat this step.")
 	case E2EEReasonKeyNotConfirmed:
 		text = msg.T("The typed parts do not match the new account key. Check the key you saved.")
 	case E2EEReasonSwitchRunning:
@@ -240,6 +273,18 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("End-to-end encryption was turned off by another request than this one. The recovery key you just saved may not belong to the account. Confirm the change on this device, then create a new recovery key.")
 	case E2EEReasonCopyDamaged:
 		text = msg.T("End-to-end encryption is off, but the server does not return the data as this device uploaded it. This device keeps its keys. The server keeps the encrypted data for 7 days, or until encryption is turned on again. Until this is solved, do not turn it on and do not remove any device.")
+	case E2EEReasonWorkspaceChanged:
+		text = msg.T("The data on the server has changed since you checked it. Nothing was deleted. Check it again.")
+	case E2EEReasonWorkspaceOpen:
+		text = msg.T("Some data on the server is neither transferred, exported nor given up. Nothing was deleted.")
+	case E2EEReasonWorkspaceInUse:
+		text = msg.T("Something is still running for this account on the server. Nothing was deleted. Try again later.")
+	case E2EEReasonWorkspaceUnexpected:
+		text = msg.T("The server sent something that does not belong to the data this device asked for. Nothing of it was copied. If this version of NexTerm is older than the server, update it. Otherwise ask who operates the server.")
+	case E2EEReasonWorkspaceFileExists:
+		text = msg.T("A file with this name exists already. It may hold data you saved before, so it was not replaced. Choose another name.")
+	case E2EEReasonWorkspaceDeleting:
+		text = msg.T("The server is still deleting the data you confirmed")
 	case E2EEReasonAccountChanged:
 		text = msg.T("Another account is linked now, so nothing was changed. Check the account and decide again.")
 	case E2EEReasonNoKeys:
@@ -252,10 +297,25 @@ func e2eeFail(reason E2EEReason) error {
 	return &e2eeReasonError{reason: reason, cause: ipc.NewError(code, text)}
 }
 
+// e2eeFailBecause is e2eeFail with the cause for the log.
+func e2eeFailBecause(reason E2EEReason, cause error) error {
+	failed := e2eeFail(reason)
+	var refused *e2eeReasonError
+	if errors.As(failed, &refused) {
+		code, text := ipc.CodeForbidden, failed.Error()
+		var shown *ipc.Error
+		if errors.As(refused.cause, &shown) {
+			code, text = shown.Code, shown.Message
+		}
+		refused.cause = ipc.WrapError(code, text, cause)
+	}
+	return failed
+}
+
 // approvalUnknown is E2EEReasonUnconfirmed for a device that may have been added.
 func approvalUnknown(memberID string) error {
-	return &e2eeReasonError{E2EEReasonUnconfirmed, ipc.NewError(ipc.CodeDisconnected,
-		msg.T("It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it. A server can also hide it from the list: replacing the account key shuts such a device out of new data.")), memberID}
+	return &e2eeReasonError{reason: E2EEReasonUnconfirmed, cause: ipc.NewError(ipc.CodeDisconnected,
+		msg.T("It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it. A server can also hide it from the list: replacing the account key shuts such a device out of new data.")), memberID: memberID}
 }
 
 // e2eeProblemOf sorts an expected failure. It returns nil for any other error, which the caller passes on.
@@ -273,7 +333,7 @@ func e2eeProblemOf(err error) *E2EEProblem {
 	switch {
 	case errors.As(err, &known):
 		found := problem(known.reason, known.cause.Message)
-		found.MemberID, found.State = known.memberID, e2eeStateOf(err)
+		found.MemberID, found.RetryAfter, found.State = known.memberID, known.retryAfter, e2eeStateOf(err)
 		return found
 	case errors.As(err, &unanswered):
 		return problem(E2EEReasonUnconfirmed, msg.T("The answer of the server was lost, so it is not known whether the change took effect. Try again to find out, and keep both account keys until then."))
