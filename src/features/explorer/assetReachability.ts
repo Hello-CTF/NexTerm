@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { assetApi } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
 
-export type ReachabilityState = "checking" | "reachable" | "unreachable";
+export type ReachabilityState = "checking" | "reachable" | "unreachable" | "unchecked";
 
 export interface ReachabilityEntry {
   state: ReachabilityState;
@@ -67,12 +67,14 @@ export const useAssetReachability = create<AssetReachabilityState>((set) => ({
             }
             entries[id] = result.reachable
               ? { state: "reachable", durationMs: result.durationMs, at: Date.now() }
-              : {
-                  state: "unreachable",
-                  error: result.error,
-                  durationMs: result.durationMs,
-                  at: Date.now(),
-                };
+              : result.kind === "not_checked"
+                ? { state: "unchecked", at: Date.now() }
+                : {
+                    state: "unreachable",
+                    error: result.error,
+                    durationMs: result.durationMs,
+                    at: Date.now(),
+                  };
           }
           return { entries };
         });

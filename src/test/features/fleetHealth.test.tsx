@@ -214,6 +214,22 @@ describe("FleetHealthPanel", () => {
     expect(text).toContain("None yet");
   });
 
+  it("says that a host was not checked instead of calling it unreachable", async () => {
+    mocks.healthProbe.mockImplementation((request: ExecBatchHealthRequest) =>
+      Promise.resolve({
+        batchId: request.batchId,
+        results: [{ assetId: "offline", reachable: false, notChecked: true, latencyMs: 0, status: "transport_error" }],
+      }));
+    mountPanel();
+    await waitForHosts();
+    clickButton(mounted!.container, "Refresh");
+    const row = () => mounted!.container.querySelector('tr[data-asset-id="offline"]')?.textContent ?? "";
+    await flushUntil(() => row().includes("Not checked automatically"));
+    expect(row()).not.toContain("Unreachable");
+    // The overview lists every host, so it never asks for the ones that need a command or a sign-in.
+    expect(mocks.healthProbe.mock.calls[0][0]).not.toHaveProperty("userStarted");
+  });
+
   it("coalesces manual refresh clicks while a probe is in flight", async () => {
     const pending = deferred<ExecBatchHealth>();
     mocks.healthProbe.mockReturnValue(pending.promise);
