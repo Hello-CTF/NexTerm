@@ -427,6 +427,59 @@ describe("the readable data on the server", () => {
     expect(text()).not.toContain("proxyCommand");
   });
 
+  it("names the proxy and the jump host of every address, and marks what an earlier copy brought", async () => {
+    const jump = { field: "jumpHost", text: "gate (gate.example:22)" };
+    const via = (id: string, more: object) => target(id, [{ ...jump, ...more }, { field: "proxy", text: "", secret: true }]);
+    mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ review: [via("t1", { inTransfer: true }), review("a")] }))
+      .mockResolvedValue(copied({ transferred: 1, review: [via("t2", {}), target("t3", [{ field: "jumpHost", text: "own (own.example:22)" }])] }));
+    await open();
+    await press("Copy now (4)");
+    await tick(consent);
+    await press("Copy the ticked items (1)");
+    const [second, own] = dialog().querySelector('[data-testid="review-targets"]')!.children;
+    const line = (row: Element) => row.querySelector("label")!.textContent!;
+    for (const part of ["Jump host gate (gate.example:22)", "Proxy Set, but not shown here.", "comes from the server as well"]) expect(line(second)).toContain(part);
+    expect(line(own)).toContain("Jump host own (own.example:22)");
+    expect(line(own)).not.toContain("comes from the server");
+    expect(second.querySelector("details summary")!.textContent).toBe("All values (7)");
+  });
+
+  it("leaves nothing invisible in any name or value", async () => {
+    const bad = "x\u202E\u200B\ny";
+    const raw = /[\u202E\u200B]/;
+    const hidden = (item: object) => ({ ...item, name: bad });
+    mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({
+      conflicts: [hidden(conflict("c", { fields: [{ field: bad, server: bad, account: bad }] })), hidden(conflict("k", { kind: bad, fields: [] }))],
+      review: [
+        hidden(review("a", { fields: [{ field: bad, text: bad, acts: true }, { field: bad, text: bad }] })), hidden(target("t1", [{ field: "jumpHost", text: bad }])),
+        hidden(review("p", { kind: "preferences", id: `prefs.user.u1.${bad}#e` })), hidden(review("n", { kind: "known_hosts" })),
+      ],
+      waiting: [{ kind: "hosts", id: "w", hash: "h", name: bad, missing: [{ kind: "credentials", id: bad, name: "", state: "open" }] }],
+    })).mockResolvedValue(copied());
+    await open();
+    await press("Copy now (4)");
+    expect(text()).toContain("[U+202E]");
+    expect(text()).not.toMatch(raw);
+    await tick("Version of the server", dialog().querySelectorAll("fieldset")[0]);
+    await press("Apply (1)");
+    expect(text()).toContain("Nobody can bring the replaced version back.");
+    expect(text()).not.toMatch(raw);
+    await press("Back");
+    await press("Decide later");
+    expect(dialog().querySelector('[data-testid="review-targets"]')).not.toBeNull();
+    expect(text()).not.toMatch(raw);
+  });
+
+  it("says that the quick commands of this device go along with a new one", async () => {
+    const along = "all of them go into it together with the new ones";
+    mocks.api.workspaceTransfer.mockResolvedValue(copied({ review: [review("q", { kind: "preferences", id: "prefs.user.u1.terminal.quickCommands#q", name: "Deploy" }), review("a")] }));
+    await open();
+    await press("Copy now (4)");
+    const [quick, host] = dialog().querySelectorAll("fieldset");
+    expect(quick.textContent).toContain(along);
+    expect(host.textContent).not.toContain(along);
+  });
+
   it("offers the approval of a long list only when all of it is on screen", async () => {
     mocks.api.workspaceTransfer.mockResolvedValue(copied({ review: Array.from({ length: 510 }, (_, index) => target(`t${index}`)) }));
     await open();
@@ -442,7 +495,7 @@ describe("the readable data on the server", () => {
 
   it("offers no approval without saying that a part is not shown, and marks a name that exists", async () => {
     mocks.api.workspaceTransfer.mockResolvedValue(copied({ review: [
-      review("a", { nameExists: true, fields: [{ field: "proxyCommand", text: "nc", acts: true, cut: true }] }), review("b"), target("t1", [{ field: "caData", text: "x", cut: true }]),
+      review("a", { nameExists: true, fields: [{ field: "proxyCommand", text: "nc", acts: true, cut: true }] }), review("b"), { ...target("t1", [{ field: "caData", text: "x", cut: true }, { field: "jumpHost", text: "0f3a", missing: true }]), nameCut: true },
     ] }));
     await open();
     await press("Copy now (4)");
@@ -452,6 +505,8 @@ describe("the readable data on the server", () => {
     expect(first.textContent).not.toContain(consent);
     expect(button("Tick all items shown above (1)")).toBeDefined();
     expect(text()).toContain("Of these items only a part of the text is shown: 1");
+    const row = dialog().querySelector('[data-testid="review-targets"] label')!.textContent;
+    for (const part of ["Only a part of the name is shown.", "Only a part of the other values is shown.", "Neither your devices nor the server have an entry with this id."]) expect(row).toContain(part);
   });
 
   it("shows every difference with both versions, and a secret only as different", async () => {

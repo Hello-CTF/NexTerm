@@ -3062,6 +3062,7 @@
   "If something is wrong here, cancel. Someone else may have access, or the server shows an old state.": "이상한 점이 있으면 취소하세요. 다른 사람이 접근할 수 있거나 서버가 이전 상태를 보여 주는 것일 수 있습니다.",
   "If the content has multiple lines, you are asked to confirm before it is sent.": "내용이 여러 줄이면 전송하기 전에 확인합니다.",
   "If the server still carries out the earlier request, the account becomes encrypted with keys that nobody has. Its data on the server could then not be read any more.": "서버가 이전 요청을 아직 실행하면 계정이 아무도 갖고 있지 않은 키로 암호화됩니다. 그러면 서버에 있는 데이터를 더 이상 읽을 수 없습니다.",
+  "If this device has quick commands or layout templates that the encrypted account does not have yet, all of them go into it together with the new ones.": "암호화된 계정에 아직 없는 빠른 명령이나 레이아웃 템플릿이 이 기기에 있으면 새 항목과 함께 모두 암호화된 계정으로 들어갑니다.",
   "If this was not your device, remove it in the device list.": "본인의 장치가 아니라면 장치 목록에서 제거하세요.",
   "If unchecked, only the key file path is saved and the key stays on this computer.": "선택하지 않으면 키 파일의 경로만 저장하고, 키는 이 컴퓨터에 남습니다.",
   "If you cannot use your authenticator, sign in with a recovery code. Each code can be used only once. You cannot view them again after closing.": "인증 앱을 사용할 수 없을 때 복구 코드로 로그인할 수 있으며, 각 코드는 한 번만 사용할 수 있습니다. 닫으면 다시 볼 수 없습니다.",

@@ -1,4 +1,4 @@
-import type { E2EEWorkspaceItemRef, E2EEWorkspaceReview } from "../../ipc/generated/types";
+import type { E2EEWorkspaceItemRef, E2EEWorkspaceReview, E2EEWorkspaceReviewField } from "../../ipc/generated/types";
 import { t } from "../../i18n";
 import { itemKey } from "./serverData";
 
@@ -95,5 +95,14 @@ export const isCut = (item: E2EEWorkspaceReview) => !!item.nameCut || item.field
 /** What names one consent: other content needs another one, also under the same hash. */
 export const reviewKey = (item: E2EEWorkspaceReview) => `${itemKey(item)}\u0000${item.content}`;
 export const reviewOf = (item: E2EEWorkspaceItemRef, reviews: readonly E2EEWorkspaceReview[]) => reviews.find((review) => itemKey(review) === itemKey(item));
+const reference = ({ field, text }: E2EEWorkspaceReviewField) => `${field}\u0000${text}`;
+/**
+ * An answer marks only what was brought by its own copy. `seen` keeps the marks of the earlier ones, so that a jump host
+ * copied a moment ago is not taken for one the user already had.
+ */
+export function withEarlierMarks(items: readonly E2EEWorkspaceReview[], seen: Set<string>): E2EEWorkspaceReview[] {
+  for (const field of items.flatMap((item) => item.fields)) if (field.inTransfer) seen.add(reference(field));
+  return items.map((item) => ({ ...item, fields: item.fields.map((field) => (!field.inTransfer && seen.has(reference(field)) ? { ...field, inTransfer: true } : field)) }));
+}
 /** The contract wants the content repeated as it came. */
 export const approval = ({ kind, id, hash, content }: E2EEWorkspaceReview) => ({ kind, id, hash, content });

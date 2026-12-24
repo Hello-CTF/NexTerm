@@ -3062,6 +3062,7 @@
   "If something is wrong here, cancel. Someone else may have access, or the server shows an old state.": "如果有任何不對，請取消。可能有其他人擁有存取權限，或者伺服器顯示的是舊狀態。",
   "If the content has multiple lines, you are asked to confirm before it is sent.": "內容包含多行時，傳送前會先確認。",
   "If the server still carries out the earlier request, the account becomes encrypted with keys that nobody has. Its data on the server could then not be read any more.": "如果伺服器仍執行之前的請求，帳號會用一個誰都沒有的金鑰加密。屆時伺服器上的資料將再也無法讀取。",
+  "If this device has quick commands or layout templates that the encrypted account does not have yet, all of them go into it together with the new ones.": "如果此裝置上有加密帳號中還沒有的快捷指令或版面範本，它們會和新的項目一起全部進入加密帳號。",
   "If this was not your device, remove it in the device list.": "如果這不是你的裝置，請在裝置清單中移除它。",
   "If unchecked, only the key file path is saved and the key stays on this computer.": "不勾選時只儲存金鑰檔案的路徑，金鑰留在這台電腦上。",
   "If you cannot use your authenticator, sign in with a recovery code. Each code can be used only once. You cannot view them again after closing.": "無法使用驗證器時可用復原碼登入，每個限用一次。關閉後無法再次檢視。",

@@ -71,7 +71,7 @@ const KINDS: Record<string, KindText> = {
 
 /** An unknown kind keeps its raw name, so that it can be reported. */
 export function dataKindLabel(kind: string): string {
-  return Object.hasOwn(KINDS, kind) ? KINDS[kind].label : kind;
+  return Object.hasOwn(KINDS, kind) ? KINDS[kind].label : exactName(kind);
 }
 
 export function dataKindWhat(kind: string): string {
@@ -181,7 +181,7 @@ function settingName(name: string): string {
   const key = name.startsWith(PREFERENCE) ? name.slice(PREFERENCE.length) : name;
   if (Object.hasOwn(PREFERENCE_LABELS, key)) return PREFERENCE_LABELS[key];
   const action = key.startsWith(KEYBINDING) && KEYBINDING_ACTIONS.find(({ id }) => id === key.slice(KEYBINDING.length));
-  return action ? t("Shortcut: {name}", { name: action.label }) : t("Setting of another version: {key}", { key });
+  return action ? t("Shortcut: {name}", { name: action.label }) : t("Setting of another version: {key}", { key: exactName(key) });
 }
 
 /** The name a user knows. The server names a setting by its key, and some items have no name at all. */
@@ -205,7 +205,7 @@ export function itemName(item: E2EEWorkspaceItemRef & { name: string; updatedAt?
     return looked ? `${exactName(name)} (${looked})` : exactName(name);
   }
   const time = item.updatedAt || item.serverUpdatedAt || 0;
-  return t("No title ({detail})", { detail: time > 0 ? formatTime(time) : item.id });
+  return t("No title ({detail})", { detail: time > 0 ? formatTime(time) : exactName(item.id) });
 }
 
 const LISTS = new Set(["forwards", "ai_profiles", "ai_skills", "voice_profiles"]);
@@ -216,6 +216,10 @@ export function isWholeList(item: E2EEWorkspaceItemRef & { name: string; unavail
   if (item.unavailable === "safeguard") return false; // held back on purpose, not unreadable
   return (item.id === ALL && LISTS.has(item.kind)) || (item.kind === "preferences" && LIST_SETTINGS.has(item.name.replace(PREFERENCE, "")));
 }
+
+/** Lists that sync as a whole: an entry that is copied into one takes along what only this device has in it. */
+export const takesListAlong = (item: E2EEWorkspaceItemRef) => item.kind === "preferences" && /(?:^|\.)(?:terminal\.quickCommands|workspace\.layoutTemplates)(?:#|$)/.test(item.id);
+export const LIST_ALONG = t("If this device has quick commands or layout templates that the encrypted account does not have yet, all of them go into it together with the new ones.");
 
 /** Another item that an item refers to, with what became of it. */
 export function referenceText(reference: E2EEWorkspaceReference): string {

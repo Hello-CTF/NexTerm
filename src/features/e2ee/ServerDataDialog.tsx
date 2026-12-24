@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
 import type {
-  E2EEProblem, E2EEWorkspaceConflict, E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef, E2EEWorkspaceProgress, E2EEWorkspaceReview, E2EEWorkspaceStatus, E2EEWorkspaceWaiting,
+  E2EEProblem, E2EEWorkspaceConflict, E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef, E2EEWorkspaceProgress, E2EEWorkspaceReview, E2EEWorkspaceStatus, E2EEWorkspaceTransferResult, E2EEWorkspaceWaiting,
 } from "../../ipc/generated/types";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { useUi } from "../../app/store";
@@ -15,11 +15,11 @@ import { t, translateMessage } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { Notice, ProblemNotice, useGuardedPress } from "./parts";
 import { NameNotes, ReviewFields, ReviewItems } from "./ReviewItems";
-import { approval, isCut, reviewKey, reviewOf } from "./reviewFields";
-import { dataKindLabel, dataKindWhat, deletionBlocked, isWholeList, itemKey, itemName, itemPlace, itemRef, recordsOf, referenceText, unavailableText, viewOf, type DataView } from "./serverData";
+import { approval, isCut, reviewKey, reviewOf, withEarlierMarks } from "./reviewFields";
+import { dataKindLabel, dataKindWhat, deletionBlocked, isWholeList, itemKey, itemName, itemPlace, itemRef, LIST_ALONG, recordsOf, referenceText, takesListAlong, unavailableText, viewOf, type DataView } from "./serverData";
 import { SignInAgain } from "./switchParts";
 import { VisibleText } from "./VisibleText";
-import { FieldName, FieldNotes } from "./FieldValue";
+import { FieldName, FieldNotes, ItemTitle } from "./FieldValue";
 
 type Step = "look" | "run" | "conflicts" | "review" | "items" | "export" | "confirm" | "deleting" | "ended" | "unknown" | "done";
 
@@ -111,6 +111,8 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
   const [reviews, setReviews] = useState<readonly E2EEWorkspaceReview[]>([]);
   /** What the user put off since the last copy began, so that the next request does not ask for it again. */
   const passed = useRef<ReadonlySet<string>>(new Set());
+  /** What came from the server in any copy of this window. */
+  const brought = useRef(new Set<string>());
   const [items, setItems] = useState({ kind: "", undo: false });
   const [saveAgain, setSaveAgain] = useState(false);
   const live = useRef(true);
@@ -197,11 +199,13 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
 
   const copiedText = (n: number) => t("Copied into the encrypted account and compared: {n}", { n });
 
+  const marked = (result: E2EEWorkspaceTransferResult) => ({ ...result, review: withEarlierMarks(result.review, brought.current) });
+
   const transfer = async () => {
     passed.current = new Set();
     begin();
     try {
-      const result = await e2eeApi.workspaceTransfer();
+      const result = marked(await e2eeApi.workspaceTransfer());
       finish(result.problem
         ? { problem: result.problem }
         : { tone: result.waiting.length > 0 ? "info" : "success", text: copiedText(result.transferred), waiting: result.waiting }, result.problem ? [] : result.conflicts, result.problem ? [] : result.review);
@@ -257,7 +261,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
       if (changed > 0) warnings.push(t("Changed on the server in the meantime, so they still need a decision: {n}", { n: changed }));
       if (take.length + approve.length > 0 || waited) {
         sent = true;
-        const result = await e2eeApi.workspaceTransfer({ ...(waited ? {} : { kinds: [...new Set([...take, ...approve].map((item) => item.kind))] }), useServer: take.map(itemRef), ...(approve.length > 0 ? { approve: approve.map(approval) } : {}) });
+        const result = marked(await e2eeApi.workspaceTransfer({ ...(waited ? {} : { kinds: [...new Set([...take, ...approve].map((item) => item.kind))] }), useServer: take.map(itemRef), ...(approve.length > 0 ? { approve: approve.map(approval) } : {}) }));
         // The versions replaced before a stop or an error stay replaced.
         if (result.replaced > 0) notes.push(t("Replaced by the version of the server: {n}", { n: result.replaced }));
         if (result.problem) return failed({ problem: result.problem });
@@ -554,7 +558,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
           {view.groups.unknown.length > 0 && (
             <Notice tone="warning">
               <p>{t("This version of NexTerm does not know the data below. It stays on the server, and nothing can be deleted before NexTerm is updated on this device.")}</p>
-              <p className="break-all">{joinNames(view.groups.unknown.map((entry) => labeled(entry.kind, String(entry.items))))}</p>
+              <p className="break-all">{joinNames(view.groups.unknown.map((entry) => labeled(dataKindLabel(entry.kind), String(entry.items))))}</p>
             </Notice>
           )}
           {inventory.deletable === 0 && view.groups.unknown.length === 0 && <Notice tone="success">{t("There is nothing left that can be deleted here.")}</Notice>}
@@ -562,6 +566,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
           {view.locked > 0 && <Notice tone="info">{t("Some of them are only locked ({n}): the server runs without the key of its credential vault. Ask whoever runs it to unlock the vault, then look again.", { n: view.locked })}</Notice>}
           <Section title={t("Copy into the encrypted account")} entries={view.groups.transfer} onItems={(kind, undo) => { setItems({ kind, undo }); setStep("items"); }}>
             {view.toCopy > 0 && <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => void transfer())}>{t("Copy now ({n})", { n: view.toCopy })}</button>}
+            {view.groups.transfer.some((entry) => entry.kind === "preferences" && entry.open > 0) && <p className="nx-hint">{LIST_ALONG}</p>}
           </Section>
           <Section title={t("Save to a file")} hint={t("The encrypted account has no place for these. You can keep them in a file.")} entries={view.groups.export} onItems={(kind, undo) => { setItems({ kind, undo }); setStep("items"); }}>
             {view.toSave > 0 && <button type="button" className="nx-btn nx-btn-outline" onClick={guarded(() => { setReport(null); setSaveAgain(false); setStep("export"); })}>{t("Save to a file ({n})…", { n: view.toSave })}</button>}
@@ -613,7 +618,7 @@ function ReportNotice({ report, onKeepCopies, onGiveUp, onSaveAs }: {
       )}
       {missing.length > 0 && onGiveUp && (
         <div className="flex flex-col gap-1.5">
-          <ul className="nx-e2ee-lost">{missing.map((item) => <li key={itemKey(item)} className="[overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), itemName(item))}</li>)}</ul>
+          <ul className="nx-e2ee-lost">{missing.map((item) => <li key={itemKey(item)} className="[overflow-wrap:anywhere]"><ItemTitle item={item} /></li>)}</ul>
           <button type="button" className="nx-btn nx-btn-danger self-start" onClick={() => onGiveUp(missing)}>{t("Give up ({n})", { n: missing.length })}</button>
           <p className="nx-hint">{t("Nobody has a copy of them after the deletion. Until you confirm it, you can take this back.")}</p>
         </div>
@@ -624,7 +629,7 @@ function ReportNotice({ report, onKeepCopies, onGiveUp, onSaveAs }: {
           <ul className="nx-e2ee-lost">
             {waiting.map((item) => (
               <li key={itemKey(item)} className="[overflow-wrap:anywhere]">
-                {labeled(dataKindLabel(item.kind), itemName(item))}
+                <ItemTitle item={item} />
                 <span className="nx-hint block">{t("Missing: {names}", { names: joinNames(item.missing.map(referenceText)) })}</span>
               </li>
             ))}
@@ -873,7 +878,7 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
           return (
             <li key={key}>
               <fieldset className="flex flex-col gap-1">
-                <legend className="text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), itemName(item))}</legend>
+                <legend className="text-neutral-200 [overflow-wrap:anywhere]"><ItemTitle item={item} /></legend>
                 {bringsKeyBack(item) && <p className="text-amber-300">{t("This host key was deleted, so it is no longer trusted. A manipulated server can offer it again, so that another computer can pretend to be the host.")}</p>}
                 {hostKey && !item.accountDeleted && <p className="text-amber-300">{addsKey(item)
                   ? t("The server names a key of a type that you do not have for this host yet. A manipulated server can have added it, so that another computer can pretend to be the host.")
@@ -889,6 +894,7 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
                   item.accountDeleted ? t("It comes back on all your devices.") : addsKey(item) ? t("All your devices trust this key as well. The keys you have stay as they are.") : item.onDevice
                     ? t("It goes into the encrypted account for all your devices, and replaces the one of this device as soon as this kind of data syncs here.")
                     : t("It replaces the current data in the encrypted account on all your devices."))}
+                {takesListAlong(item) && <span className="nx-hint block pl-6">{LIST_ALONG}</span>}
                 {review && (
                   <div className="flex flex-col gap-2 pl-6">
                     <p className="text-amber-300">{t("The version of the server holds this. A manipulated server can have changed or invented it.")}</p>

@@ -1,10 +1,17 @@
-import type { E2EEWorkspaceReviewField } from "../../ipc/generated/types";
+import type { E2EEWorkspaceItemRef, E2EEWorkspaceReviewField } from "../../ipc/generated/types";
+import { labeled } from "../../ui/listText";
 import { t } from "../../i18n";
 import { punycode } from "./exactText";
 import { fieldLabel } from "./reviewFields";
+import { dataKindLabel, itemName } from "./serverData";
 import { VisibleText } from "./VisibleText";
 
 const ADDRESSES = new Set(["address", "jumpHost", "proxy"]);
+
+/** The kind and the name of an item. The server chose the name, so nothing in it stays invisible (see itemName). */
+export function ItemTitle({ item }: { item: E2EEWorkspaceItemRef & { name: string } }) {
+  return <span dir="ltr" className="[overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), itemName(item))}</span>;
+}
 
 export function FieldName({ field }: { field: string }) {
   return <span className="text-neutral-200">{fieldLabel(field) || <VisibleText text={field} />}</span>;

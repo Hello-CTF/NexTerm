@@ -1,13 +1,12 @@
 import { useState, type ReactNode } from "react";
 import type { E2EEWorkspaceReview, E2EEWorkspaceReviewField } from "../../ipc/generated/types";
 import { disabledReasonProps } from "../../app/disabledReason";
-import { labeled } from "../../ui/listText";
 import { t } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
-import { FieldName, FieldNotes } from "./FieldValue";
+import { FieldName, FieldNotes, ItemTitle } from "./FieldValue";
 import { useGuardedPress } from "./parts";
 import { fieldLabel, isCut, isTarget, reviewFieldText, reviewKey } from "./reviewFields";
-import { dataKindLabel, itemKey, itemName } from "./serverData";
+import { itemKey, LIST_ALONG, takesListAlong } from "./serverData";
 import { VisibleText } from "./VisibleText";
 
 const PAGE = 50;
@@ -63,23 +62,24 @@ const EMPTY = new Set(["null", '""']);
 
 /** Where it goes, with what: user@address:port, then the credential and what lies on the way. */
 function TargetLine({ item }: { item: E2EEWorkspaceReview }) {
-  const of = (name: string) => item.fields.filter(({ field, text, secret }) => field === name && !secret && !EMPTY.has(text));
+  // What lies on the way is named even when its value stays hidden.
+  const of = (name: string) => item.fields.filter(({ field, text, secret }) => field === name && (secret ? field === "jumpHost" || field === "proxy" : !EMPTY.has(text)));
   const [address, user, port] = [of("address"), of("user"), of("port")];
   const single = address.length === 1 && user.length <= 1 && port.length <= 1;
   const first = single ? [...user, ...address, ...port] : [...address, ...user, ...port];
-  const named = ["credential", "jumpHost", "proxy", "tls", "type"].flatMap(of);
+  const named = ["jumpHost", "proxy", "credential", "tls", "type"].flatMap(of);
   const shown = new Set([...first, ...named]);
   const rest = item.fields.filter((field) => !shown.has(field));
   return (
     <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-      <span className="text-neutral-200">{labeled(dataKindLabel(item.kind), itemName(item))}</span>{" "}
+      <span className="text-neutral-200"><ItemTitle item={item} /></span>{" "}
       {single
         ? <span className="font-mono text-[12px]">{user[0] && <><VisibleText text={user[0].text} />@</>}<VisibleText text={address[0].text} />{port[0] && <>:<VisibleText text={port[0].text} /></>}</span>
         : <PlainFields fields={first} />}
       {named.map((field, index) => (
-        <span key={index} className="text-[12px]">{" · "}{fieldLabel(field.field)} <VisibleText text={field.text} /></span>
+        <span key={index} className="text-[12px]">{" · "}{fieldLabel(field.field)} {field.secret ? t("Set, but not shown here.") : <VisibleText text={field.text} />}</span>
       ))}
-      {[...(single ? first : []), ...named].map((field, index) => <FieldNotes key={index} {...field} />)}
+      {[...(single ? first : []), ...named].filter((field) => !field.secret).map((field, index) => <FieldNotes key={index} {...field} />)}
       <NameNotes item={item} />
       {rest.some((field) => field.cut) && <span className="block text-amber-300">{t("Only a part of the other values is shown.")}</span>}
     </span>
@@ -138,9 +138,10 @@ export function ReviewItems({ frame, top, items, onLater, onApprove }: {
             return (
               <li key={key}>
                 <fieldset className="flex min-w-0 flex-col gap-2">
-                  <legend className="mb-1 font-medium text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), itemName(item))}</legend>
+                  <legend className="mb-1 font-medium text-neutral-200 [overflow-wrap:anywhere]"><ItemTitle item={item} /></legend>
                   <NameNotes item={item} />
                   <ReviewFields item={item} />
+                  {takesListAlong(item) && <p className="nx-hint">{LIST_ALONG}</p>}
                   <label className="flex items-start gap-2">
                     <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" data-review={itemKey(item)} checked={ticked.has(key)} onChange={(event) => setTicked(flip(ticked, key, event.target.checked))} />
                     <span>{isCut(item) ? t("I know that a part of it is not shown. Copy it anyway.") : t("I recognize this. Copy it.")}</span>
