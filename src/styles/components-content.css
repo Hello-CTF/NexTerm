@@ -107,6 +107,12 @@
     text-transform: uppercase;
     color: var(--nx-fg-tertiary);
   }
+  .nx-md-pre-info {
+    min-width: 0;
+    letter-spacing: normal;
+    text-transform: none;
+    overflow-wrap: anywhere;
+  }
   .nx-md-pre-body {
     margin: 0;
     padding: 6px 8px;
