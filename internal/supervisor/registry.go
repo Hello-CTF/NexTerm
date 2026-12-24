@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -324,6 +325,11 @@ func readEntry(root, id string) (registryEntry, error) {
 	data, err := os.ReadFile(filepath.Join(root, id, entryName))
 	if err != nil {
 		return registryEntry{}, err
+	}
+	// Entries are written without a sync, because every resize writes one. A power cut can therefore leave the
+	// file without its content; one such session must not keep the helper from starting.
+	if len(bytes.Trim(data, "\x00")) == 0 {
+		return registryEntry{}, fmt.Errorf("supervisor registry entry for %s is empty: %w", id, os.ErrNotExist)
 	}
 	var entry registryEntry
 	if err := json.Unmarshal(data, &entry); err != nil {
