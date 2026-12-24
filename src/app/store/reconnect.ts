@@ -8,7 +8,7 @@ import { useUi } from "./useUi";
 import { reconnectRestoredWorkspace } from "./workspaceRestore";
 import { t } from "../../i18n";
 
-const inflightReconnects = new Map<string, Promise<SessionInfo | null>>();
+const inflightReconnects = new Map<string, { promise: Promise<SessionInfo | null>; automatic: boolean }>();
 
 // SESSION_RECONNECT_WAIT_MS aligns with the backend reconnect lifecycle: internal/session defaults to 10 attempts with
 // backoff 1/2/4/8/16/30s (181s total), each SSH dial defaults to 15s, so 6 minutes covers the worst case;
@@ -17,6 +17,10 @@ export const SESSION_RECONNECT_WAIT_MS = 360_000;
 
 export function isSessionReconnectPending(sessionId: string): boolean {
   return inflightReconnects.has(JSON.stringify([useUi.getState().workspaceRuntimeEpoch, sessionId]));
+}
+
+export function isAutomaticReconnectPending(sessionId: string): boolean {
+  return inflightReconnects.get(JSON.stringify([useUi.getState().workspaceRuntimeEpoch, sessionId]))?.automatic ?? false;
 }
 
 // dropGoneSession handles a reconnect the backend refused with not_found. When its session list confirms the session is
@@ -81,19 +85,24 @@ export function reconnectSessionAndWait(
 ): Promise<SessionInfo | null> {
   const epoch = useUi.getState().workspaceRuntimeEpoch;
   const key = JSON.stringify([epoch, session.id]);
+  const automatic = options?.automatic ?? false;
   const inflight = inflightReconnects.get(key);
-  if (inflight) return inflight;
-  const isCurrent = () => currentConnectionEpoch(epoch) && (options?.isCurrent?.() ?? true);
+  // A reconnect the user asks for replaces an automatic one, which ends without a result.
+  if (inflight && (automatic || !inflight.automatic)) return inflight.promise;
+  let superseded = () => false;
+  const isCurrent = () => !superseded() && currentConnectionEpoch(epoch) && (options?.isCurrent?.() ?? true);
   const promise = runReconnectAndWait(
     session,
     options?.timeoutMs ?? SESSION_RECONNECT_WAIT_MS,
     options?.intervalMs ?? 600,
     isCurrent,
-    options?.automatic ?? false,
+    automatic,
   ).finally(() => {
-    if (inflightReconnects.get(key) === promise) inflightReconnects.delete(key);
+    if (inflightReconnects.get(key) === entry) inflightReconnects.delete(key);
   });
-  inflightReconnects.set(key, promise);
+  const entry = { promise, automatic };
+  inflightReconnects.set(key, entry);
+  superseded = () => inflightReconnects.get(key) !== entry;
   return promise;
 }
 

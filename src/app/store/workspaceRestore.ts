@@ -17,6 +17,7 @@ import { t } from "../../i18n";
 const inflightRestoreConnects = new Map<string, {
   workspace: Workspace;
   epoch: number;
+  automatic: boolean;
   promise: Promise<ConnectOutcome>;
 }>();
 
@@ -67,34 +68,45 @@ export function reconnectRestoredWorkspace(
   const epoch = state.workspaceRuntimeEpoch;
   const workspace = state.workspaces.find((item) => item.id === workspaceId);
   const inflight = inflightRestoreConnects.get(workspaceId);
-  if (inflight && workspace && continuesAttempt(workspace, inflight.workspace) && epoch === inflight.epoch) return inflight.promise;
+  const automatic = options?.automatic ?? false;
+  // As in reconnectSessionAndWait, what the user asks for replaces an automatic attempt.
+  if (inflight && workspace && continuesAttempt(workspace, inflight.workspace) && epoch === inflight.epoch &&
+    (automatic || !inflight.automatic)) return inflight.promise;
+  let superseded = () => false;
   const context = captureConnectionAttempt();
-  const attempt = connectRestoredWorkspace(workspaceId, options);
+  const attempt = connectRestoredWorkspace(workspaceId, options, () => superseded());
   const tracked = attempt.then((outcome) => {
-    if (workspace && currentConnectionEpoch(epoch)) {
+    if (workspace && currentConnectionEpoch(epoch) && !superseded()) {
       settleWorkspaceConnectionOutcome(context, workspace, outcome, workspaceId);
     }
     return outcome;
   }).finally(() => {
     if (inflightRestoreConnects.get(workspaceId)?.promise === tracked) inflightRestoreConnects.delete(workspaceId);
   });
-  if (workspace) inflightRestoreConnects.set(workspaceId, { workspace, epoch, promise: tracked });
+  if (workspace) {
+    inflightRestoreConnects.set(workspaceId, { workspace, epoch, automatic, promise: tracked });
+    superseded = () => {
+      const latest = inflightRestoreConnects.get(workspaceId);
+      return latest !== undefined && latest.promise !== tracked;
+    };
+  }
   return tracked;
 }
 
 async function connectRestoredWorkspace(
   workspaceId: string,
-  options?: RestoreWorkspaceOptions,
+  options: RestoreWorkspaceOptions | undefined,
+  superseded: () => boolean,
 ): Promise<ConnectOutcome> {
   const state = useUi.getState();
   const workspace = state.workspaces.find((item) => item.id === workspaceId);
   if (!workspace) return { ok: false, error: t("The workspace does not need to reconnect") };
-  if (!workspace.restorePending) return reconnectDeadRestoredWorkspace(workspace, options);
+  if (!workspace.restorePending) return reconnectDeadRestoredWorkspace(workspace, options, superseded);
   if (workspace.deletedTarget) return { ok: false, error: t("The original asset was deleted; choose another target from the asset tree") };
   const epoch = state.workspaceRuntimeEpoch;
   const stillPending = () => {
     const current = useUi.getState();
-    return current.workspaceRuntimeEpoch === epoch &&
+    return !superseded() && current.workspaceRuntimeEpoch === epoch &&
       current.workspaces.some((item) => item === workspace && item.restorePending &&
         item.assetId === workspace.assetId && item.quickTarget?.id === workspace.quickTarget?.id);
   };
@@ -156,7 +168,7 @@ async function connectRestoredWorkspace(
       if (!(await ensureVaultReadyFor(asset, epoch))) return { ok: false, canceled: true };
     }
     if (!stillPending()) return { ok: false, canceled: true };
-    const session = await reconnectDeadHost(workspace, { isCurrent: stillPending, automatic: options?.automatic });
+    const session = await reconnectDeadHost(workspace, { isCurrent: stillPending, automatic: options?.automatic, superseded });
     if (!session) return { ok: false, canceled: true };
     if (!stillPending()) return discardStaleSession(session);
     useUi.setState((current) => ({
@@ -186,7 +198,8 @@ async function connectRestoredWorkspace(
 
 async function reconnectDeadRestoredWorkspace(
   workspace: Workspace,
-  options?: RestoreWorkspaceOptions,
+  options: RestoreWorkspaceOptions | undefined,
+  superseded: () => boolean,
 ): Promise<ConnectOutcome> {
   const state = useUi.getState();
   if (!workspaceSessionIsDead(workspace, state.sessions)) {
@@ -197,7 +210,7 @@ async function reconnectDeadRestoredWorkspace(
   const existing = state.sessions.find((item) => item.id === workspace.sessionId);
   const stillCurrent = () => {
     const current = useUi.getState();
-    return current.workspaceRuntimeEpoch === epoch && current.workspaces.some((item) => continuesAttempt(item, workspace));
+    return !superseded() && current.workspaceRuntimeEpoch === epoch && current.workspaces.some((item) => continuesAttempt(item, workspace));
   };
   try {
     if (workspace.assetId && !workspace.assetId.startsWith("device/")) {
@@ -224,7 +237,7 @@ async function reconnectDeadRestoredWorkspace(
       }
     }
 
-    const session = await reconnectDeadHost(workspace, { isCurrent: stillCurrent, automatic: options?.automatic });
+    const session = await reconnectDeadHost(workspace, { isCurrent: stillCurrent, automatic: options?.automatic, superseded });
     if (!session) return supersededOutcome(workspace, epoch);
     if (!stillCurrent()) {
       await discardStaleSession(session);

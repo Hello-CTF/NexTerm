@@ -51,7 +51,7 @@ export function startForwardStartupRecovery(
   };
 }
 
-// More hosts than this share the summary notice, which still names them.
+// Hosts that wait for a person get a notice each, this many at a time.
 const MAX_CONNECT_NOTICES = 3;
 
 export async function connectSkippedHost(assetId: string, pushToast: (kind: "error", text: string) => void): Promise<void> {
@@ -60,6 +60,35 @@ export async function connectSkippedHost(assetId: string, pushToast: (kind: "err
   } catch (error) {
     pushToast("error", describeError(error));
   }
+}
+
+type PushToast = ReturnType<typeof useUi.getState>["pushToast"];
+
+function skippedText(skips: ForwardRecoverySkip[]): string {
+  return t("Skipped {count}: {items}", {
+    count: skips.length,
+    items: joinClauses(skips.map((skip) => `${skip.unconfirmed ?? skip.assetId} — ${translateMessage(skip.reason)}`)),
+  });
+}
+
+function offerToConnect(waiting: ForwardRecoverySkip[], pushToast: PushToast): void {
+  for (const skip of waiting.slice(0, MAX_CONNECT_NOTICES)) {
+    // Connecting starts the host's auto-start rules, so the notice needs nothing but the button.
+    pushToast(
+      "warning",
+      t("Forwarding rules of \"{name}\" did not start: connect to it once by hand, because its settings are new here or have changed", { name: skip.unconfirmed ?? skip.assetId }),
+      { label: t("Connect"), onSelect: () => void connectSkippedHost(skip.assetId, pushToast) },
+      { persistent: true, group: `forward-unconfirmed:${skip.assetId}` },
+    );
+  }
+  const rest = waiting.slice(MAX_CONNECT_NOTICES);
+  if (rest.length === 0) return;
+  pushToast(
+    "warning",
+    skippedText(rest),
+    { label: t("Show"), onSelect: () => offerToConnect(rest, pushToast) },
+    { persistent: true, group: "forward-unconfirmed-rest" },
+  );
 }
 
 const defaultApi = createForwardSettingsIpcApi();
@@ -75,25 +104,9 @@ export function ForwardStartupRecovery({ api = defaultApi }: { api?: ForwardStar
     const run = startForwardStartupRecovery(api, (error) => {
       pushToast("error", t("Failed to restore on startup: {value}", { value: describeError(error) }));
     }, (all) => {
-      const waiting = all.filter((skip) => skip.unconfirmed).slice(0, MAX_CONNECT_NOTICES);
-      for (const skip of waiting) {
-        // Connecting starts the host's auto-start rules, so the notice needs nothing but the button.
-        pushToast(
-          "warning",
-          t("Forwarding rules of \"{name}\" did not start: connect to it once by hand, because its settings are new here or have changed", { name: skip.unconfirmed }),
-          { label: t("Connect"), onSelect: () => void connectSkippedHost(skip.assetId, pushToast) },
-          { persistent: true, group: `forward-unconfirmed:${skip.assetId}` },
-        );
-      }
-      const skips = all.filter((skip) => !waiting.includes(skip));
-      if (skips.length === 0) return;
-      pushToast(
-        "info",
-        t("Skipped {count}: {items}", {
-          count: skips.length,
-          items: joinClauses(skips.map((skip) => `${skip.unconfirmed ?? skip.assetId} — ${translateMessage(skip.reason)}`)),
-        }),
-      );
+      offerToConnect(all.filter((skip) => skip.unconfirmed), pushToast);
+      const skips = all.filter((skip) => !skip.unconfirmed);
+      if (skips.length > 0) pushToast("info", skippedText(skips));
     });
     return run.cancel;
   }, [accountEpoch, api, pushToast, ready]);
