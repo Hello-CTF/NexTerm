@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { click, clickButton, deferred, mountWithClient, setInputValue, type MountedView } from "../reactTestUtils";
 
@@ -26,6 +26,7 @@ vi.mock("../../../ui/mobileDownload", async (original) => ({
 import { useUi } from "../../../app/store";
 import { ServerDataDialog } from "../../../features/e2ee/ServerDataDialog";
 import { ServerDataSection } from "../../../features/e2ee/ServerDataSection";
+import { AccountMoved } from "../../../features/e2ee/accountMoved";
 import { OpenSignIn } from "../../../features/e2ee/openSignIn";
 
 const entry = (kind: string, fate: string, more = {}) =>
@@ -414,6 +415,25 @@ describe("the readable data on the server", () => {
     mocks.api.workspaceTransfer.mockResolvedValue(copied({ transferred: 1 }));
     await press("Trust the added host keys (1)");
     expect(mocks.api.workspaceTransfer).toHaveBeenLastCalledWith({ kinds: ["known_hosts"], useServer: [{ kind: "known_hosts", id: "two", hash: "hash-two" }] });
+  });
+
+  it("goes no further when the account changed, but still names the saved file", async () => {
+    mocks.api.workspaceExport.mockResolvedValue({ path: "/home/me/data.zip", exported: 3, bytes: 10, unavailable: 0 });
+    let move = (_state: string) => {};
+    const Account = () => {
+      const [state, setState] = useState<string | null>(null);
+      move = setState;
+      return createElement(AccountMoved.Provider, { value: state }, createElement(ServerDataDialog, { onClose }));
+    };
+    view = mountWithClient(createElement(Account));
+    await advance();
+    await press("Save to a file (3)…");
+    await press("Save without encryption…");
+    expect(text()).toContain("/home/me/data.zip");
+    act(() => move("removed"));
+    expect(text()).toContain("This device was removed from the encrypted account");
+    expect(text()).toContain("/home/me/data.zip");
+    expect([...dialog().querySelectorAll("button")].map((item) => item.textContent)).toEqual(["Close"]);
   });
 
   it("offers to sign in again when the server refused the sign-in", async () => {

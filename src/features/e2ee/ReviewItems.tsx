@@ -33,7 +33,7 @@ export function ReviewFields({ item }: { item: E2EEWorkspaceReview }) {
  * not know. Each has its own tick below its text. The button for all of them stands below the last one.
  */
 export function ReviewItems({ frame, top, items, onLater, onApprove }: {
-  frame: { title: string; step: string; onClose: () => void };
+  frame: { title: string; step: string; settled: boolean; done: ReactNode; onClose: () => void };
   top: ReactNode;
   items: readonly E2EEWorkspaceReview[];
   onLater: () => void;

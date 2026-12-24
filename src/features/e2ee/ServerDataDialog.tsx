@@ -441,7 +441,9 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
   const close = <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>{t("Close")}</button>;
   const again = (label: string) => <button type="button" className="nx-btn nx-btn-primary" disabled={busy} onClick={guarded(() => void look())}>{label}</button>;
   const top = report && <ReportNotice report={report} onKeepCopies={(waiting) => guarded(() => void keepCopies(waiting))()} onGiveUp={(missing) => guarded(() => void giveUpMissing(missing))()} onSaveAs={(target) => guarded(() => void save(target.again, target.path))()} />;
-  const frame = { title: t("Readable data on the server"), step, onClose };
+  // A request to delete that is under way, and what the server or this device goes on with, keep their own window.
+  const settled = ["run", "deleting", "ended", "unknown", "done"].includes(step) || (step === "confirm" && busy);
+  const frame: Frame = { title: t("Readable data on the server"), step, settled, done: report && <ReportNotice report={report} />, onClose };
 
   if (step === "conflicts") return <Conflicts key={[...conflicts.map(itemKey), ...reviews.map(reviewKey)].join()} frame={frame} top={top} items={conflicts} reviews={reviews} onLater={conflictsLater} onApply={(decisions) => void settle(decisions)} />;
   if (step === "review") {
@@ -585,6 +587,8 @@ function givenUp(result: { givenUp: number; changed: number }): Report {
 interface Frame {
   title: string;
   step: string;
+  settled: boolean;
+  done: ReactNode;
   onClose: () => void;
 }
 
