@@ -330,6 +330,9 @@ func (f *workspaceFixture) seed(t *testing.T, owner string) {
 		if strings.HasPrefix(key, "ai.restricted.") || strings.HasPrefix(key, knownHostSilentPrefix) {
 			row.Value, row.UpdatedAt = restricted.Mark, 1 // as the deletion writes them again
 		}
+		if key == restricted.Key(restricted.Permission, owner) {
+			row.Value = restricted.RulesLost // for the seeded permissions, which nobody can read
+		}
 		if err := f.db.GORM().Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
