@@ -6729,6 +6729,7 @@
   "This group is empty. Drag assets into it, or choose \"New asset\".": "그룹이 비어 있습니다. 자산을 끌어다 놓거나 \"새 자산\"을 선택하세요.",
   "This historical SQL was truncated. What gets loaded is an incomplete copy, not the original full SQL.\n\nCancel: keep the current draft\nOK: load the incomplete copy": "이 기록의 SQL은 잘려 있어 불러오는 것은 불완전한 사본이며 원본 전체 SQL이 아닙니다.\n\n취소: 현재 초안 유지\n확인: 불완전한 사본 불러오기",
   "This historical SQL was truncated. What gets loaded is an incomplete copy, not the original full SQL.\n\nThe current SQL draft will also be overwritten.\n\nCancel: keep the current draft\nOK: load the incomplete copy": "이 기록의 SQL은 잘려 있어 불러오는 것은 불완전한 사본이며 원본 전체 SQL이 아닙니다.\n\n현재 SQL 초안도 덮어써집니다.\n\n취소: 현재 초안 유지\n확인: 불완전한 사본 불러오기",
+  "This host connects through a ProxyCommand, so checking will run that command on this computer.": "이 호스트는 ProxyCommand를 통해 연결되므로 확인하면 이 컴퓨터에서 해당 명령이 실행됩니다.",
   "This host connects through a jump host, so checking will sign in to the jump host.": "이 호스트는 점프 호스트를 통해 연결되므로 확인할 때 점프 호스트에 로그인합니다.",
   "This host does not support systemd, or the system bus is currently inaccessible": "이 호스트는 systemd를 지원하지 않거나 현재 system bus에 접근할 수 없습니다",
   "This host does not support the host monitor": "이 호스트는 호스트 모니터를 지원하지 않습니다",

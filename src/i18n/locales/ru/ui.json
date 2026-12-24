@@ -6872,6 +6872,7 @@
   "This group is empty. Drag assets into it, or choose \"New asset\".": "Группа пуста. Перетащите в неё ресурсы или выберите «Создать ресурс».",
   "This historical SQL was truncated. What gets loaded is an incomplete copy, not the original full SQL.\n\nCancel: keep the current draft\nOK: load the incomplete copy": "Этот SQL из истории усечён: загрузится лишь неполная копия, а не исходный SQL целиком.\n\nОтмена: оставить текущий черновик\nОК: загрузить неполную копию",
   "This historical SQL was truncated. What gets loaded is an incomplete copy, not the original full SQL.\n\nThe current SQL draft will also be overwritten.\n\nCancel: keep the current draft\nOK: load the incomplete copy": "Этот SQL из истории усечён: загрузится лишь неполная копия, а не исходный SQL целиком.\n\nТекущий черновик SQL тоже будет перезаписан.\n\nОтмена: оставить текущий черновик\nОК: загрузить неполную копию",
+  "This host connects through a ProxyCommand, so checking will run that command on this computer.": "Этот хост подключается через ProxyCommand, поэтому при проверке эта команда выполнится на этом компьютере.",
   "This host connects through a jump host, so checking will sign in to the jump host.": "Этот хост подключается через промежуточный хост, при проверке будет выполнен вход на него.",
   "This host does not support systemd, or the system bus is currently inaccessible": "Этот хост не поддерживает systemd или сейчас недоступна системная шина",
   "This host does not support the host monitor": "Этот хост не поддерживает монитор хоста",

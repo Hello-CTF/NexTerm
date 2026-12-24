@@ -75,6 +75,16 @@ export function useAssetInheritance(input: InheritanceInput): InheritanceView {
   };
 }
 
+// useInheritsJump is true when a stored asset without a jump host of its own gets one from its group.
+export function useInheritsJump(asset: Asset): boolean {
+  const { assetId, kind, groupId, username, authKind, keyPath, credId, jumpAssetId, hasSecret, promptPassword } = previewRequest(asset, asset.groupId);
+  const view = useAssetInheritance({
+    assetId: assetId ?? undefined, kind, groupId: groupId ?? null, username: username ?? "", authKind: authKind ?? "", keyPath: keyPath ?? "", credId: credId ?? "",
+    jumpAssetId: jumpAssetId ?? "", hasSecret: hasSecret ?? false, promptPassword,
+  });
+  return view.applied("jump") !== null;
+}
+
 // The line shown under an empty field: where the value would come from, or why the group's default is skipped.
 export function InheritanceHint({ view, field, empty }: { view: InheritanceView; field: "username" | "auth" | "jump"; empty: boolean }) {
   if (!empty) return null;

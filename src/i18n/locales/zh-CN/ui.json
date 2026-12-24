@@ -6727,6 +6727,7 @@
   "This group is empty. Drag assets into it, or choose \"New asset\".": "分组为空。可拖入资产，或选择「新建资产」。",
   "This historical SQL was truncated. What gets loaded is an incomplete copy, not the original full SQL.\n\nCancel: keep the current draft\nOK: load the incomplete copy": "此历史 SQL 已截断，载入的只是不完整副本，不是原始完整 SQL。\n\n取消：保留当前草稿\n确定：载入不完整副本",
   "This historical SQL was truncated. What gets loaded is an incomplete copy, not the original full SQL.\n\nThe current SQL draft will also be overwritten.\n\nCancel: keep the current draft\nOK: load the incomplete copy": "此历史 SQL 已截断，载入的只是不完整副本，不是原始完整 SQL。\n\n当前 SQL 草稿也会被覆盖。\n\n取消：保留当前草稿\n确定：载入不完整副本",
+  "This host connects through a ProxyCommand, so checking will run that command on this computer.": "这台主机通过 ProxyCommand 连接，检查时会在这台电脑上运行该命令。",
   "This host connects through a jump host, so checking will sign in to the jump host.": "该主机经跳板机连接，检查时将登录跳板机。",
   "This host does not support systemd, or the system bus is currently inaccessible": "该主机不支持 systemd，或当前无法访问 system bus",
   "This host does not support the host monitor": "此主机不支持主机监控",
