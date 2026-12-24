@@ -402,6 +402,18 @@ func TestDatabaseE2EEWorkspaceReplacedHostKeyIsNotSent(t *testing.T) {
 	if got := sent(); len(got) != 2 {
 		t.Fatalf("sent after a new deletion = %v", got)
 	}
+	// The key comes back, which ends the mark as well.
+	back := knownHostObject{ID: replaced, Host: "back.example", Port: 22, KeyType: "ssh-ed25519", Fingerprint: "SHA256:back", AddedAt: 700}
+	if err := f.db.GORM().Create(&store.Setting{Key: knownHostSilentPrefixForUser(ctx) + replaced, Value: restricted.Mark, UpdatedAt: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	must(service.ApplyObjects(ctx, ApplyObjectsRequest{Objects: []ApplyObject{{ID: replaced, Kind: KindKnownHost, Payload: must(marshalObject(back))}}}))
+	if _, found, err := service.engine.knownHostByID(ctx, replaced); err != nil || !found {
+		t.Fatalf("the key did not come back: %v, %v", found, err)
+	}
+	if silent := must(service.engine.knownHostSilentTombstones(ctx)); silent[replaced] {
+		t.Fatal("the mark outlived the return of the key")
+	}
 }
 
 // Through the real sync after encryption was turned off: the marks reach no app, with the switch for AI permissions on
