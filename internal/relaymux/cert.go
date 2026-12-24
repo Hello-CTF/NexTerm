@@ -12,10 +12,13 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 )
 
 // PinnedServerName is the TLS server name of a self-signed relay certificate; the client checks the pinned
@@ -121,18 +124,13 @@ func loadOrCreateKey(path string) (ed25519.PrivateKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err := atomicfile.Write(path, 0o600, func(writer io.Writer) error {
+		return pem.Encode(writer, &pem.Block{Type: "PRIVATE KEY", Bytes: der})
+	}); err != nil {
 		return nil, err
 	}
-	encoded := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
-	temporary := path + ".tmp"
-	if err := os.WriteFile(temporary, encoded, 0o600); err != nil {
-		return nil, err
-	}
-	if err := os.Rename(temporary, path); err != nil {
-		_ = os.Remove(temporary)
-		return nil, err
-	}
+	// Clients pin this key: it must still be there after a power cut.
+	atomicfile.SyncDir(filepath.Dir(path))
 	return key, nil
 }
 
