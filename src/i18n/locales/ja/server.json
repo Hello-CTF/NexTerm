@@ -1679,6 +1679,7 @@
   "The AI model profile does not exist; it may have been deleted. Check Settings": "AI モデルプロファイルが存在しません。削除された可能性があります。設定を確認してください",
   "The AI model profile has no usable API key; check the profile's key settings": "AI モデルプロファイルに使用可能な API Key がありません。プロファイルのキー設定を確認してください",
   "The AI model profile is unavailable, so its key cannot be reused": "AI モデルプロファイルを利用できないため、そのキーを再利用できません",
+  "The AI permission mode of host %s was removed on another device. This device keeps it, because its general mode allows more. Remove it here if the general mode should apply": "ホスト %s の AI の権限モードが別のデバイスで削除されました。このデバイスの全体のモードの方が許可範囲が広いため、このデバイスでは保持します。全体のモードを適用する場合は、ここで削除してください",
   "The AI privacy model precision is invalid": "AI プライバシーモデルの精度が無効です",
   "The AI privacy model version is invalid": "AI プライバシーモデルのバージョンが無効です",
   "The AI reply contains no rule": "AI の応答にルールが含まれていません",

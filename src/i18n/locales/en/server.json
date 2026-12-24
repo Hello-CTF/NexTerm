@@ -1679,6 +1679,7 @@
   "The AI model profile does not exist; it may have been deleted. Check Settings": "The AI model profile does not exist; it may have been deleted. Check Settings",
   "The AI model profile has no usable API key; check the profile's key settings": "The AI model profile has no usable API key; check the profile's key settings",
   "The AI model profile is unavailable, so its key cannot be reused": "The AI model profile is unavailable, so its key cannot be reused",
+  "The AI permission mode of host %s was removed on another device. This device keeps it, because its general mode allows more. Remove it here if the general mode should apply": "The AI permission mode of host %s was removed on another device. This device keeps it, because its general mode allows more. Remove it here if the general mode should apply",
   "The AI privacy model precision is invalid": "The AI privacy model precision is invalid",
   "The AI privacy model version is invalid": "The AI privacy model version is invalid",
   "The AI reply contains no rule": "The AI reply contains no rule",

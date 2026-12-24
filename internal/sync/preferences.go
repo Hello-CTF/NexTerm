@@ -126,6 +126,21 @@ func (e *Engine) putDeviceModeClocks(ctx context.Context, clocks map[string]int6
 	return e.settingPut(ctx, guard.DeviceModeClockSettingKeyForUser(ctx), string(encoded), updatedAt)
 }
 
+// generalAIMode is the mode of this device for hosts without one of their own.
+func (e *Engine) generalAIMode(ctx context.Context) (guard.Mode, error) {
+	value, _, found, err := e.settingRow(ctx, guard.PermissionSettingKeyForUser(ctx))
+	if err != nil {
+		return "", err
+	}
+	var config guard.Config
+	if found && value != "" {
+		if err := json.Unmarshal([]byte(value), &config); err != nil {
+			return "", err
+		}
+	}
+	return config.Normalized().Mode, nil
+}
+
 func modeClock(clocks map[string]int64, deviceID string, rowRevision int64) int64 {
 	if clock := clocks[deviceID]; clock > 0 {
 		return clock
@@ -749,7 +764,26 @@ func (e *Engine) applyAIGrantModeTombstone(ctx context.Context, objectID string,
 		report.warnf(msg.T("Failed to record AI device permission mode deletion markers: %v"), err)
 		return false, false
 	}
-	if _, exists := modes[deviceID]; exists {
+	if mode, exists := modes[deviceID]; exists {
+		general, err := e.generalAIMode(ctx)
+		if err != nil {
+			report.warnf(msg.T("Unable to read the AI permission settings: %v"), err)
+			return false, false
+		}
+		if general.LooserThan(mode) {
+			// The deletion is recorded and the mode stays here with its time, so this device sends nothing back.
+			clocks[deviceID] = modeClock(clocks, deviceID, revision)
+			if err := e.putDeviceModeClocks(ctx, clocks, max(revision, deletedAt)); err != nil {
+				report.warnf(msg.T("Failed to record the clock for the AI device permission mode: %v"), err)
+				return false, false
+			}
+			name := deviceID
+			if asset, err := e.store.AssetGet(ctx, deviceID); err == nil {
+				name = asset.Name
+			}
+			report.warnf(msg.T("The AI permission mode of host %s was removed on another device. This device keeps it, because its general mode allows more. Remove it here if the general mode should apply"), name)
+			return true, false
+		}
 		delete(modes, deviceID)
 		delete(clocks, deviceID)
 		if err := e.aiGrantSettingPut(ctx, key, modes, max(revision, deletedAt)); err != nil {

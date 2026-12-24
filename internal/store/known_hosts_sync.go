@@ -59,6 +59,19 @@ func (s *Store) SyncTombstoneRecord(ctx context.Context, id, kind string, delete
 	return nil
 }
 
+// SyncTombstoneTime returns when an object was deleted, or 0.
+func (s *Store) SyncTombstoneTime(ctx context.Context, id string) (int64, error) {
+	tombstone := s.q.SyncTombstone
+	row, err := tombstone.WithContext(ctx).Where(tombstone.ID.Eq(id)).Where(ownerConditions(ctx, tombstone.TableName())...).First()
+	if isNoRows(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, dbError(err)
+	}
+	return row.DeletedAt, nil
+}
+
 func (s *Store) syncOptInGet(ctx context.Context, key string) (bool, error) {
 	raw, found, err := s.SettingGet(ctx, key)
 	if err != nil {

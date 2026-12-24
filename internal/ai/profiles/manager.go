@@ -545,11 +545,17 @@ func (m *Manager) Delete(ctx context.Context, id string) (Overview, error) {
 	if err != nil {
 		return Overview{}, err
 	}
-	next := entry.state.clone()
+	next, err := pinLegacyStamps(ctx, m.settings, ownerID, entry.state.clone())
+	if err != nil {
+		return entry.state.overview(), err
+	}
 	profiles := make([]Profile, 0, len(next.Profiles))
+	deletedAt := ids.NowMS()
 	for _, profile := range next.Profiles {
 		if profile.ID != id {
 			profiles = append(profiles, profile)
+		} else {
+			deletedAt = max(deletedAt, profile.UpdatedAt+1) // the clock that dated it may be ahead
 		}
 	}
 	if len(profiles) == len(next.Profiles) {
@@ -558,15 +564,11 @@ func (m *Manager) Delete(ctx context.Context, id string) (Overview, error) {
 	next.Profiles = profiles
 	next.ensureActive()
 	if deleter, ok := m.settings.(aiProfileSyncDeleter); ok {
-		next, err = pinLegacyStamps(ctx, m.settings, ownerID, next)
-		if err != nil {
-			return entry.state.overview(), err
-		}
 		saved, encoded, err := encodeState(ctx, m.protector, next)
 		if err != nil {
 			return entry.state.overview(), err
 		}
-		if err := deleter.AIProfilesDeleteTx(ctx, string(encoded), id, ids.NowMS()); err != nil {
+		if err := deleter.AIProfilesDeleteTx(ctx, string(encoded), id, deletedAt); err != nil {
 			return entry.state.overview(), err
 		}
 		entry.state = saved
@@ -579,7 +581,7 @@ func (m *Manager) Delete(ctx context.Context, id string) (Overview, error) {
 	}
 	entry.state = saved
 	delete(entry.circuits, id)
-	if err := m.recordDeleteTombstone(ctx, id); err != nil {
+	if err := m.recordDeleteTombstone(ctx, id, deletedAt); err != nil {
 		return entry.state.overview(), err
 	}
 	return entry.state.overview(), nil

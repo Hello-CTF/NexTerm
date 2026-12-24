@@ -90,7 +90,13 @@ func (s *Service) kindOptInUserID(ctx context.Context) (string, bool) {
 // account of the device, also while the device is offline or its session is not restored yet.
 func (s *Service) SyncUserID(ctx context.Context) (string, bool) {
 	userID, err := s.preferenceUserID(ctx)
-	return userID, err == nil
+	if err != nil {
+		// A locked vault hides the link, which cannot change until it is unlocked. The id is stored next to it.
+		if _, linkErr := s.LinkGet(ctx); linkErr != nil {
+			userID = s.lastAccount(ctx).UserID
+		}
+	}
+	return userID, userID != ""
 }
 
 // KindOptInGet returns the owning user's opt-in; with no identity (anonymous and desktop engine not logged in) it returns all false (default off) without error.

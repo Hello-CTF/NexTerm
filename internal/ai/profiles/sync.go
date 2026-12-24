@@ -3,7 +3,6 @@ package profiles
 import (
 	"context"
 
-	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
@@ -33,7 +32,7 @@ type aiProfileSyncDeleter interface {
 // delete is persisted (without the conflict triple). Opt-in is isolated per account user and defaults on:
 // no tombstone when there is no account (neither a signed-in user nor a linked one) or opt-in is off;
 // deleting a never-synced or sync-disabled profile must not delete the remote copy.
-func (m *Manager) recordDeleteTombstone(ctx context.Context, id string) error {
+func (m *Manager) recordDeleteTombstone(ctx context.Context, id string, deletedAt int64) error {
 	userID, ok := ipc.UserIDFromContext(ctx)
 	if source, linked := m.settings.(syncUserSource); linked {
 		userID, ok = source.SyncUser(ctx)
@@ -56,5 +55,5 @@ func (m *Manager) recordDeleteTombstone(ctx context.Context, id string) error {
 	if !ok {
 		return nil
 	}
-	return recorder.SyncTombstoneRecord(ctx, id, store.SyncTombstoneKindAIProfile, ids.NowMS())
+	return recorder.SyncTombstoneRecord(ctx, id, store.SyncTombstoneKindAIProfile, deletedAt)
 }

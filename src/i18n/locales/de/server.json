@@ -1679,6 +1679,7 @@
   "The AI model profile does not exist; it may have been deleted. Check Settings": "KI-Modellprofil existiert nicht oder wurde möglicherweise gelöscht, bitte die Einstellungen prüfen",
   "The AI model profile has no usable API key; check the profile's key settings": "Dem KI-Modellprofil fehlt ein verwendbarer API-Key, bitte die Schlüsselkonfiguration des Profils prüfen",
   "The AI model profile is unavailable, so its key cannot be reused": "KI-Modellprofil nicht verfügbar, sein Schlüssel kann nicht wiederverwendet werden",
+  "The AI permission mode of host %s was removed on another device. This device keeps it, because its general mode allows more. Remove it here if the general mode should apply": "Der KI-Berechtigungsmodus des Hosts %s wurde auf einem anderen Gerät entfernt. Dieses Gerät behält ihn, weil sein allgemeiner Modus mehr erlaubt. Entfernen Sie ihn hier, wenn der allgemeine Modus gelten soll",
   "The AI privacy model precision is invalid": "Die Genauigkeit des KI-Datenschutzmodells ist ungültig",
   "The AI privacy model version is invalid": "Die Version des KI-Datenschutzmodells ist ungültig",
   "The AI reply contains no rule": "Die Antwort der KI enthält keine Regel",

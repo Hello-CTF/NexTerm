@@ -146,6 +146,9 @@ func TestDatabaseApplyAIGrant(t *testing.T) {
 		t.Fatalf("mode = %v %v", mode, ok)
 	}
 
+	if err := manager.Set(ctx, guard.Config{Mode: guard.ReadOnly}); err != nil { // otherwise the removal of the mode would loosen the host
+		t.Fatal(err)
+	}
 	tombstone := func(id string) ApplyObject {
 		return ApplyObject{ID: id, Kind: KindTombstone, Payload: applyPayload(t, tombstoneObject{TargetKind: KindAIGrant, DeletedAt: 200})}
 	}

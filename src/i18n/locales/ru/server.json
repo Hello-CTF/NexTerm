@@ -1679,6 +1679,7 @@
   "The AI model profile does not exist; it may have been deleted. Check Settings": "Профиль модели ИИ не существует, возможно, он удалён; проверьте настройки",
   "The AI model profile has no usable API key; check the profile's key settings": "В профиле модели ИИ нет доступного API-ключа, проверьте конфигурацию ключа профиля",
   "The AI model profile is unavailable, so its key cannot be reused": "Профиль модели ИИ недоступен, его ключ нельзя использовать повторно",
+  "The AI permission mode of host %s was removed on another device. This device keeps it, because its general mode allows more. Remove it here if the general mode should apply": "Режим разрешений ИИ для хоста %s удалён на другом устройстве. На этом устройстве он сохранён, потому что общий режим здесь разрешает больше. Удалите его здесь, если должен действовать общий режим",
   "The AI privacy model precision is invalid": "Недопустимая точность модели приватности ИИ",
   "The AI privacy model version is invalid": "Недопустимая версия модели приватности ИИ",
   "The AI reply contains no rule": "В ответе ИИ нет правила",

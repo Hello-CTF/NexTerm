@@ -1679,6 +1679,7 @@
   "The AI model profile does not exist; it may have been deleted. Check Settings": "AI 模型設定檔不存在，可能已被刪除，請檢查設定",
   "The AI model profile has no usable API key; check the profile's key settings": "AI 模型設定檔缺少可用的 API Key，請檢查設定檔的金鑰設定",
   "The AI model profile is unavailable, so its key cannot be reused": "AI 模型設定檔無法使用，無法重複使用其金鑰",
+  "The AI permission mode of host %s was removed on another device. This device keeps it, because its general mode allows more. Remove it here if the general mode should apply": "主機 %s 的 AI 權限模式已在另一台裝置上移除。本機的全域模式更寬鬆，因此本機保留該模式。如需使用全域模式，請在本機移除",
   "The AI privacy model precision is invalid": "AI 隱私模型精度無效",
   "The AI privacy model version is invalid": "AI 隱私模型版本無效",
   "The AI reply contains no rule": "AI 的回覆中沒有規則",
