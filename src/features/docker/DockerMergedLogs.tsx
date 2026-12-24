@@ -9,6 +9,7 @@ import { useUi } from "../../app/store";
 import { createLogLineDecoder } from "./DockerLogStream";
 import { MERGED_LOG_LINE_LIMIT, createMergedLogBuffer, type MergedLogLine } from "./mergedLogs";
 import { t } from "../../i18n";
+import { formatClock } from "../../ui/format";
 
 const PALETTE = [
   "text-sky-300",
@@ -22,12 +23,6 @@ const PALETTE = [
 ];
 
 const TAIL = 200;
-
-function clock(ts: number): string {
-  const d = new Date(ts);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-}
 
 function highlight(text: string, needle: string): ReactNode {
   if (!needle) return text;
@@ -264,7 +259,7 @@ export function DockerMergedLogs({
               visible.map((line) => (
                 <div key={line.seq} className="whitespace-pre-wrap">
                   <span className={PALETTE[line.source % PALETTE.length]}>[{containers[line.source]?.name ?? line.source}]</span>{" "}
-                  {showTime && Number.isFinite(line.ts) && <span className="text-neutral-500">{clock(line.ts)} </span>}
+                  {showTime && Number.isFinite(line.ts) && <span className="text-neutral-500">{formatClock(line.ts)} </span>}
                   {highlight(line.text, needle)}
                 </div>
               ))
