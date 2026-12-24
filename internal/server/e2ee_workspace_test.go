@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
@@ -58,6 +59,13 @@ func TestWorkspaceFilesAreThoseOfTheAccount(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The copy of the host keys has the account only as a checksum in its name.
+	if err := errors.Join(os.Mkdir(filepath.Join(data, platform.HostKeyDir), 0o700),
+		os.WriteFile(filepath.Join(data, platform.HostKeyDir, platform.HostKeyFile(alice)), []byte("keys"), 0o600),
+		os.WriteFile(filepath.Join(data, platform.HostKeyDir, platform.HostKeyFile(bob)), []byte("others"), 0o600),
+		os.WriteFile(filepath.Join(data, "holiday.jpg"), []byte("x"), 0o600), os.WriteFile(filepath.Join(data, "master.key"), []byte("x"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
 	files := workspaceFiles{NewBlobStore(data, testLogger())}
 	found := map[string]syncservice.E2EEWorkspaceFile{}
 	for _, file := range need(files.Kept(alice)) {
@@ -67,7 +75,8 @@ func TestWorkspaceFilesAreThoseOfTheAccount(t *testing.T) {
 		t.Fatalf("kept = %+v", found)
 	}
 	others := need(files.Others(alice))
-	if want := map[string][2]int64{"blobs": {1, 5}, "inventory-ssh-watches.json": {2, 0}, "later": {1, 0}}; !maps.Equal(others, want) {
+	if want := map[string][2]int64{"blobs": {1, 5}, "inventory-ssh-watches.json": {2, 0}, "later": {1, 0}, platform.HostKeyDir: {1, 4},
+		syncservice.E2EEWorkspaceUnassigned: {4, 0}}; !maps.Equal(others, want) {
 		t.Fatalf("others = %v, want %v", others, want)
 	}
 	for _, id := range []string{theirs, nobodys, unlabelled, linked, "..", "", "../blobs"} {

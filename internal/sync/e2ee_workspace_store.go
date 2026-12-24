@@ -40,11 +40,14 @@ type E2EEWorkspaceFiles interface {
 	OpenKept(userID, id string) (name string, file io.ReadSeekCloser, err error)
 	RemoveKept(userID, id string) error
 	// Others returns the other entries of the data directory that hold something of the account, as a count and a size
-	// per top level name.
+	// per top level name, and under E2EEWorkspaceUnassigned what could belong to anybody.
 	Others(userID string) (map[string][2]int64, error)
 }
 
 const workspaceKeptFiles = "kept_files"
+
+// E2EEWorkspaceUnassigned stands for the files of the data directory that neither name an account nor are known.
+const E2EEWorkspaceUnassigned = "*"
 
 var (
 	// errWorkspaceHeld leaves an item in place because rows outside of it depend on it.

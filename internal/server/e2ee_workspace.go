@@ -17,6 +17,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
 )
 
@@ -152,7 +153,8 @@ func (f workspaceFiles) RemoveKept(userID, id string) error {
 }
 
 // Others looks for the account in everything but the kept files. A name that is not in the list of the server's own
-// entries is reported, so that data of another version is noticed.
+// entries is reported, so that data of another version is noticed. An entry that neither names the account nor is known
+// to NexTerm could be anybody's: it is only counted, without its name, because it can belong to somebody else.
 func (f workspaceFiles) Others(userID string) (map[string][2]int64, error) {
 	found := map[string][2]int64{}
 	add := func(name string, count, size int64) {
@@ -175,6 +177,20 @@ func (f workspaceFiles) Others(userID string) (map[string][2]int64, error) {
 			return nil
 		})
 		add("blobs", 1, size)
+	}
+	if info, err := os.Stat(filepath.Join(f.blobs.dataDir, platform.HostKeyDir, platform.HostKeyFile(userID))); err == nil {
+		add(platform.HostKeyDir, 1, info.Size())
+	}
+	for _, root := range []string{f.blobs.keepRoot(), f.blobs.stageRoot()} {
+		inner, err := os.ReadDir(root)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		for _, entry := range inner {
+			if owner, ok := stagedOwner(filepath.Join(root, entry.Name())); !entry.IsDir() || !ok || owner == "" { // a link is nobody's
+				add(syncservice.E2EEWorkspaceUnassigned, 1, 0)
+			}
+		}
 	}
 	entries, err := os.ReadDir(f.blobs.dataDir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -203,6 +219,9 @@ func (f workspaceFiles) Others(userID string) (map[string][2]int64, error) {
 			}
 		case entry.Type().IsRegular():
 			add(name, namedIn(filepath.Join(f.blobs.dataDir, name), userID), 0)
+		}
+		if _, named := found[name]; !named && !platform.IsServerDataEntry(name) {
+			add(syncservice.E2EEWorkspaceUnassigned, 1, 0)
 		}
 	}
 	return found, nil

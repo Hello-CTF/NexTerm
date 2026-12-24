@@ -2,7 +2,6 @@ package production
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -19,6 +18,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/ssh"
 	gossh "golang.org/x/crypto/ssh"
@@ -53,7 +53,7 @@ func newProductionHostKeyStore(ctx context.Context, path string, database *store
 	}
 	store := &productionHostKeyStore{database: database, files: files, path: path, shared: shared}
 	if !shared {
-		store.accountDir = filepath.Join(filepath.Dir(path), "known_hosts")
+		store.accountDir = filepath.Join(filepath.Dir(path), platform.HostKeyDir)
 		store.accountFiles = make(map[string]*ssh.FileHostKeyStore)
 		if err := store.ensureAccountDir(); err != nil {
 			return nil, err
@@ -151,8 +151,7 @@ func (s *productionHostKeyStore) fileFor(ctx context.Context) (*ssh.FileHostKeyS
 	if err := s.ensureAccountDir(); err != nil {
 		return nil, "", err
 	}
-	digest := sha256.Sum256([]byte(ownerID))
-	path := filepath.Join(s.accountDir, fmt.Sprintf("u-%x.json", digest))
+	path := filepath.Join(s.accountDir, platform.HostKeyFile(ownerID))
 	files := s.accountFiles[ownerID]
 	if files == nil {
 		files, err = ssh.NewFileHostKeyStore(path)
@@ -288,8 +287,7 @@ func (s *productionHostKeyStore) reconcileMirrors(ctx context.Context) error {
 	// the owner ID hash, so any u-*.json outside the expected set belongs to a row-less owner: remove it.
 	expected := make(map[string]struct{}, len(owners))
 	for ownerID := range owners {
-		digest := sha256.Sum256([]byte(ownerID))
-		expected[fmt.Sprintf("u-%x.json", digest)] = struct{}{}
+		expected[platform.HostKeyFile(ownerID)] = struct{}{}
 	}
 	entries, err := os.ReadDir(s.accountDir)
 	if err != nil {

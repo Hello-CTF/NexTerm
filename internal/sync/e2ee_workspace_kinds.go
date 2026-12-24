@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 )
 
 // E2EEWorkspaceFate is what happens to one kind of readable data that a server holds for an encrypted account.
@@ -76,6 +77,10 @@ var workspaceKinds = []workspaceKind{
 	{name: "ai_switches", fate: E2EEWorkspaceKeep, undecided: true, settings: []string{"ai.durable_wait_seconds.user.<id>",
 		"ai.cron_connect_opt_in.user.<id>", "ai.cron_connect_production.user.<id>", "ai.terminal_connect_opt_in.user.<id>", "ai.terminal_connect_production.user.<id>",
 		"ai.broadcast_connect_opt_in.user.<id>", "ai.broadcast_connect_production.user.<id>", "ai.target_set_connect_opt_in.user.<id>", "ai.target_set_connect_production.user.<id>"}},
+	// What the program notes for itself about the two run settings among the preferences: that an old row was carried over,
+	// and the last values the account confirmed.
+	{name: "ai_run_settings", fate: E2EEWorkspaceKeep, undecided: true, settings: []string{"ai.max_turns.user.<id>.migrated",
+		"ai.record_evidence.user.<id>.migrated", "ai.run_settings.confirmed.user.<id>"}},
 	{name: "ai_privacy_settings", fate: E2EEWorkspaceKeep, undecided: true, settings: []string{"user.ai.privacy.<id>"}},
 	{name: "voice_device_settings", fate: E2EEWorkspaceKeep, undecided: true, settings: []string{"user.voice_device.<id>"}},
 	{name: "ai_memory_settings", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"memory_settings"}},
@@ -91,8 +96,14 @@ var workspaceKinds = []workspaceKind{
 		tables: []string{"sync_state"}},
 	{name: "deletion_records", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"sync_tombstone", "credential_tombstone"}},
 	{name: "inventory_watches", fate: E2EEWorkspaceKeep, undecided: true, files: []string{"inventory-ssh-watches.json"}},
+	// The server keeps the trusted host keys a second time, in a file. It removes the file of an account without known hosts
+	// when it starts.
+	{name: "known_hosts_copy", fate: E2EEWorkspaceKeep, undecided: true, files: []string{platform.HostKeyDir}},
 	{name: "unfinished_uploads", fate: E2EEWorkspaceKeep, undecided: true, files: []string{"blobs"}},
 	{name: "unfinished_transfers", fate: E2EEWorkspaceKeep, undecided: true, files: []string{"download-staging", "chunked-staging-targets.json"}},
+
+	// Not known to belong to the account. No decision of one account may reach it.
+	{name: "unassigned_files", fate: E2EEWorkspaceKeep, files: []string{E2EEWorkspaceUnassigned}},
 
 	// The user agreed that this stays.
 	{name: "account", fate: E2EEWorkspaceKeep, tables: []string{"app_user", "user_session", "user_totp", "user_totp_recovery_code", "sync_credential"}},
