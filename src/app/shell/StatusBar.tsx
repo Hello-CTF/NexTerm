@@ -64,7 +64,7 @@ export function StatusBar({ vaultStatus, sync, onOpenVaultProtection, onOpenSync
           </button>
         ) : null}
       </div>
-      <div className="nx-statusbar-side" data-required={sync.signInAgain || undefined}>
+      <div className="nx-statusbar-side" data-required={sync.signInAgain || sync.showWarnings || undefined}>
         {sync.signInAgain && (
           <button type="button" className={ITEM} title={sync.title} onClick={onOpenSyncSettings}>
             <IconNetwork size={11} />

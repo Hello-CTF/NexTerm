@@ -7,6 +7,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/skills"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"log/slog"
+	"slices"
 	"strings"
 	stdsync "sync"
 	"sync/atomic"
@@ -1300,6 +1301,11 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	status.SignInAgain = link.refused && !status.LoggedIn
 	if link.IsConfigured() {
+		for _, kept := range s.engine.keptHostModes(ctx) {
+			if !slices.Contains(status.Warnings, kept) {
+				status.Warnings = append(status.Warnings, kept)
+			}
+		}
 		status.Encryption = s.engine.encryptionState(ctx, link, session)
 		if records, err := s.engine.loadE2EERecords(ctx); err == nil && status.UserID != "" {
 			status.EncryptionElsewhere = records.keptElsewhere(e2eeLink(RemoteConfig{URL: link.URL, Username: link.Username}), status.UserID)

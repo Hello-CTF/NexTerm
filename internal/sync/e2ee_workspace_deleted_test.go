@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -675,6 +676,13 @@ func TestRemovedHostModeNeverLoosensAnotherDevice(t *testing.T) {
 		if mode(desk) != "" || mode(other) != want {
 			t.Errorf("%+v: %q here, %q there", test, mode(desk), mode(other))
 		}
+		// The status says so for as long as the mode is kept, not only after the round that kept it.
+		says := func(client *e2eeClient) bool {
+			return slices.ContainsFunc(must(client.service.Status(ctx)).Warnings, func(warning string) bool { return strings.Contains(warning, "prod") })
+		}
+		if says(other) != test.keeps || says(desk) {
+			t.Errorf("%+v: the status here says so %v, there %v", test, says(desk), says(other))
+		}
 		if !test.keeps {
 			continue
 		}
@@ -686,6 +694,9 @@ func TestRemovedHostModeNeverLoosensAnotherDevice(t *testing.T) {
 		desk.round(t)
 		if mode(desk) != guard.Unattended {
 			t.Errorf("%+v: the new mode did not arrive: %q", test, mode(desk))
+		}
+		if says(other) || says(desk) {
+			t.Errorf("%+v: the status still names a mode that was set again", test)
 		}
 	}
 }

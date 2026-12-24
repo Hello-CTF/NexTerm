@@ -269,6 +269,8 @@ describe("status bar sync state", () => {
     mocks.syncStatus.mockImplementation(() => Promise.resolve(current));
     mounted = mountApp();
     await flushUntil(() => document.body.textContent?.includes("Sync warnings 1") ?? false);
+    // A narrow phone hides this part of the status bar unless it is required.
+    expect(document.querySelector(".nx-statusbar-side[data-required]")).not.toBeNull();
 
     current = {
       ...current, lastError: "connection refused", lastAttemptAt: "2026-01-02T04:05:00.000Z",

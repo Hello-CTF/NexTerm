@@ -220,6 +220,8 @@ export type SyncStatus = {
   signInAgain?: boolean,
   lastAttemptAt?: string,
   lastSuccessAt?: string,
+  // What the last round could not do as asked, and AI modes of hosts that this device keeps although they were removed.
+  warnings?: string[],
   // Sync waits for the credential vault to be unlocked; the kind of the account is not known then.
   paused?: boolean,
   // Objects of the account this device skips because their sync switch is off, by switch.

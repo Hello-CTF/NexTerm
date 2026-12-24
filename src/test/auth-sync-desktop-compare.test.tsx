@@ -110,6 +110,23 @@ describe("desktop sync console row-by-row comparison", () => {
     expect(text()).toContain('Terminal recordings are not synced by default; turn them on individually in "Terminal history"');
   });
 
+  it("shows the warnings of the sync status as text, which the tooltip of the status bar cannot do for touch", async () => {
+    const warning = "The AI permission mode of host prod was removed on another device. This device keeps it, because its general mode allows more. Remove it here if the general mode should apply";
+    const status = await mocks.status();
+    mocks.status.mockResolvedValue({ ...status, warnings: [warning, "credential skipped"] });
+    mounted = mountSyncCard();
+    const shown = () => mounted?.container.querySelector('[data-testid="sync-warnings"]');
+    await flushUntil(() => shown() != null);
+    expect(shown()!.textContent).toContain(warning);
+    expect(shown()!.textContent).toContain("credential skipped");
+
+    mounted.unmount();
+    mocks.status.mockResolvedValue({ ...status, warnings: [warning], paused: true, vaultLocked: true });
+    mounted = mountSyncCard();
+    await flushUntil(() => text().includes("sync is paused"));
+    expect(shown()).toBeNull();
+  });
+
   it("loads the comparison on mount and renders the summary, cloud object count, and row badges", async () => {
     mounted = mountSyncCard();
     await flushUntil(() => mocks.compare.mock.calls.length > 0 && text().includes("1 difference"));

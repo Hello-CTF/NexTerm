@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -733,6 +734,42 @@ func (e *Engine) applyAIGrantRuleTombstone(ctx context.Context, objectID string,
 	return true, false
 }
 
+// keptHostMode tells the user that a mode removed on another device still applies here.
+func (e *Engine) keptHostMode(ctx context.Context, deviceID string) string {
+	name := deviceID
+	if asset, err := e.store.AssetGet(ctx, deviceID); err == nil {
+		name = asset.Name
+	}
+	return msg.Sprintf("The AI permission mode of host %s was removed on another device. This device keeps it, because its general mode allows more. Remove it here if the general mode should apply", name)
+}
+
+// keptHostModes repeats keptHostMode for as long as it holds: the round that kept a mode says so only once.
+func (e *Engine) keptHostModes(ctx context.Context) []string {
+	value, revision, found, err := e.settingRow(ctx, guard.DevicePermissionSettingKeyForUser(ctx))
+	if err != nil || !found || value == "" {
+		return nil
+	}
+	modes := map[string]guard.Mode{}
+	if json.Unmarshal([]byte(value), &modes) != nil || len(modes) == 0 {
+		return nil
+	}
+	general, err := e.generalAIMode(ctx)
+	if err != nil {
+		return nil
+	}
+	clocks, kept := e.deviceModeClocks(ctx), []string{}
+	for _, deviceID := range slices.Sorted(maps.Keys(modes)) {
+		if !general.LooserThan(modes[deviceID]) {
+			continue
+		}
+		deletedAt, err := e.store.SyncTombstoneTime(ctx, aiGrantModePrefix+deviceID)
+		if err == nil && deletedAt > 0 && deletedAt >= modeClock(clocks, deviceID, revision) {
+			kept = append(kept, e.keptHostMode(ctx, deviceID))
+		}
+	}
+	return kept
+}
+
 func (e *Engine) applyAIGrantModeTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
 		report.warnf(msg.T("AI device permission mode deletion markers require an account identity: %v"), err)
@@ -777,11 +814,7 @@ func (e *Engine) applyAIGrantModeTombstone(ctx context.Context, objectID string,
 				report.warnf(msg.T("Failed to record the clock for the AI device permission mode: %v"), err)
 				return false, false
 			}
-			name := deviceID
-			if asset, err := e.store.AssetGet(ctx, deviceID); err == nil {
-				name = asset.Name
-			}
-			report.warnf(msg.T("The AI permission mode of host %s was removed on another device. This device keeps it, because its general mode allows more. Remove it here if the general mode should apply"), name)
+			report.warnf("%s", e.keptHostMode(ctx, deviceID))
 			return true, false
 		}
 		delete(modes, deviceID)

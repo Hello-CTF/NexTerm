@@ -1205,6 +1205,20 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
         </div>
       )}
 
+      {/* The badge in the status bar has these texts only as a tooltip, which touch cannot read. */}
+      {!status?.paused && !status?.vaultLocked && (status?.warnings?.length ?? 0) > 0 && (
+        <div className="nx-alert nx-alert-info mb-3 flex items-start gap-2" role="status" data-testid="sync-warnings">
+          <IconInfo size={13} className="mt-0.5 shrink-0" />
+          <div className="min-w-0 flex-1 text-amber-300">
+            {status?.warnings?.map((warning, index) => (
+              <div key={index} className="break-words">
+                {translateMessage(warning)}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {error && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
