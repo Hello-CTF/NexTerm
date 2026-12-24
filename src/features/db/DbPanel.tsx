@@ -29,7 +29,7 @@ import { CommandHistory } from "./commandHistory";
 import { modHint } from "../../app/platform";
 import { useCoarsePointer } from "../../app/shell";
 import { PLAIN_ROWS, ResultGrid } from "./ResultGrid";
-import { csvField, csvValue } from "../../ui/csv";
+import { csvField, csvQuoted } from "../../ui/csv";
 import {
   IconChevronUp,
   IconDatabase,
@@ -1020,10 +1020,11 @@ function ResultTable({
   );
 }
 
+// The copied values are exact: the data may go into another database, so nothing guards them against spreadsheet formulas.
 async function copyAsCsv(result: QueryResult) {
   const lines = [
     result.columns.map(csvField).join(","),
-    ...result.rows.map((r) => r.map((c) => (c === null ? "" : csvValue(String(c)))).join(",")),
+    ...result.rows.map((r) => r.map((c) => (c === null ? "" : csvQuoted(String(c)))).join(",")),
   ];
   await copyText(lines.join("\n"));
 }

@@ -6,7 +6,7 @@ import { stubCoarsePointer } from "../lib/coarsePointer";
 import { click, flush, mount, type MountedView } from "./reactTestUtils";
 import type { QueryResult } from "../../ipc/commands";
 import { ResultGrid } from "../../features/db/ResultGrid";
-import { csvField, csvValue } from "../../ui/csv";
+import { csvField, csvQuoted } from "../../ui/csv";
 
 const ROW = 33;
 const VIEW = 330;
@@ -140,15 +140,6 @@ describe("CSV fields", () => {
     expect(csvField("id")).toBe("id");
     expect(csvField('a "b", c')).toBe('"a ""b"", c"');
     expect(csvField("two\nlines")).toBe('"two\nlines"');
-    expect(csvValue("")).toBe('""');
-  });
-
-  it("disarms formulas but leaves signed numbers of a table alone", () => {
-    expect(csvField("=1+1")).toBe("'=1+1");
-    expect(csvValue("@SUM(A1)")).toBe('"\'@SUM(A1)"');
-    expect(csvField("-2+3")).toBe("'-2+3");
-    expect(csvValue("-2+3")).toBe('"\'-2+3"');
-    expect(csvValue("-9223372036854775808")).toBe('"-9223372036854775808"');
-    expect(csvValue("+1.5e-3")).toBe('"+1.5e-3"');
+    expect(csvQuoted("")).toBe('""');
   });
 });
