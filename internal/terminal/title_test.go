@@ -226,14 +226,35 @@ func TestOSCTitleReadableAfterClose(t *testing.T) {
 }
 
 // A title character whose UTF-8 encoding holds 0x9C, the 8-bit string terminator, keeps the whole title and prints
-// none of it on the screen.
+// none of it on the screen, whatever ends the title and however the output is split. x/ansi before v0.12 failed this.
 func TestOSCTitleKeepsCharactersEncodingTheStringTerminatorByte(t *testing.T) {
-	tab := newTestTab(t)
-	feedString(tab, "\x1b]2;部署: 看板\x07ok")
-	if got := tab.Title(); got != "部署: 看板" {
-		t.Fatalf("title = %q, want %q", got, "部署: 看板")
+	const title = "部署: 看板"
+	for name, terminator := range map[string]string{"BEL": "\x07", "ESC \\": "\x1b\\", "8-bit ST": "\x9c"} {
+		output := []byte("a\x1b]2;" + title + terminator + "ok")
+		for _, chunk := range []int{len(output), 1} {
+			s := newScreen(80, 2, 0)
+			for i := 0; i < len(output); i += chunk {
+				s.write(output[i : i+chunk])
+			}
+			if s.title != title {
+				t.Errorf("%s, %d bytes at a time: title = %q, want %q", name, chunk, s.title, title)
+			}
+			if got := s.text(); got != "aok\n" {
+				t.Errorf("%s, %d bytes at a time: screen = %q; the title must not be printed and the output after it must be", name, chunk, got)
+			}
+		}
 	}
-	if got := tab.ScreenText(); strings.Contains(got, "板") || !strings.Contains(got, "ok") {
-		t.Fatalf("screen = %q; the title must not be printed and the output after it must be", got)
+}
+
+// CAN drops a title, and an ESC that ends one starts the next sequence instead of printing it.
+func TestOSCTitleCancelledOrEndedByTheNextSequence(t *testing.T) {
+	s := newScreen(80, 2, 0)
+	s.write([]byte("\x1b]2;dropped\x18x"))
+	if s.title != "" {
+		t.Fatalf("title = %q, want the cancelled one dropped", s.title)
+	}
+	s.write([]byte("\x1b]0;kept\x1b[1mz"))
+	if s.title != "kept" || s.text() != "xz\n" {
+		t.Fatalf("title = %q, screen = %q", s.title, s.text())
 	}
 }
