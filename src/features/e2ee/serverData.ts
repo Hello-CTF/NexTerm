@@ -44,6 +44,7 @@ const KINDS: Record<string, KindText> = {
   ai_permissions: { label: t("AI permissions"), what: t("What the assistant may do. Rules can name hosts, commands and paths.") },
   ai_switches: { label: t("AI switches"), what: t("Which AI options are on or off") },
   ai_run_settings: { label: t("AI run settings"), what: t("The last confirmed values, and marks that older ones were carried over") },
+  connection_records: { label: t("Connection records"), what: t("Which hosts and clusters you have connected to with their present settings, as ids and checksums") },
   ai_privacy_settings: { label: t("AI privacy settings"), what: t("Options of the privacy filter") },
   voice_device_settings: { label: t("Voice input device settings"), what: t("Options of a device") },
   ai_memory_settings: { label: t("AI memory settings"), what: t("Whether the memory is on or off") },

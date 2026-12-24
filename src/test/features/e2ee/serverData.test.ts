@@ -22,7 +22,7 @@ describe("readable server data", () => {
     expect(groupOf(entry("future_kind", "keep"))).toBe("undecided");
     // The account does not need files that may belong to somebody else.
     expect(groupOf(entry("unassigned_files", "keep"))).toBe("undecided");
-    for (const kind of ["ai_run_settings", "known_hosts_copy", "unassigned_files"]) expect(dataKindLabel(kind)).not.toBe(kind);
+    for (const kind of ["ai_run_settings", "connection_records", "known_hosts_copy", "unassigned_files"]) expect(dataKindLabel(kind)).not.toBe(kind);
   });
 
   it("separates what can be copied, saved, or only given up", () => {
