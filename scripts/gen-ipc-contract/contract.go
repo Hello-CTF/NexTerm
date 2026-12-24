@@ -113,6 +113,7 @@ var contractScopes = []scopeSpec{
 	{name: "cron", prefixes: []string{"cron_"}},
 	{name: "log-tail", prefixes: []string{"log_tail_"}},
 	{name: "asset", commands: []string{
+		"asset_connection_known",
 		"asset_create",
 		"asset_delete",
 		"asset_credential_required",

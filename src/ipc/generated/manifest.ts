@@ -481,9 +481,12 @@ export const ipcContractManifest = {
       output: { go: "uint32", ts: "number" },
     },
     "asset_connection_known": {
+      scope: "asset",
       nested: false,
       channel: false,
       stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.assetConnectionKnownRequest", ts: "AssetConnectionKnownRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.assetConnectionKnownDTO", ts: "AssetConnectionKnownDTO" },
     },
     "asset_create": {
       scope: "asset",
@@ -3893,7 +3896,6 @@ export const ipcContractManifest = {
     "ai_test_provider",
     "ai_usage_summary",
     "app_info",
-    "asset_connection_known",
     "memory_create",
     "memory_delete",
     "memory_edit",
@@ -4073,6 +4075,10 @@ export interface IPCCommandTypeMap {
   "app_windows_build": {
     input: Record<string, never>;
     output: number;
+  };
+  "asset_connection_known": {
+    input: contractTypes.AssetConnectionKnownRequest;
+    output: contractTypes.AssetConnectionKnownDTO;
   };
   "asset_create": {
     input: contractTypes.AssetInputRequest;

@@ -132,6 +132,16 @@ export type AssetBulkEditTarget = {
   expectedUpdatedAt: number;
 };
 
+export type AssetConnectionKnownDTO = {
+  known: boolean;
+  viaJump: boolean;
+  runsCommand: boolean;
+};
+
+export type AssetConnectionKnownRequest = {
+  assetId: string;
+};
+
 export type AssetCredentialRequiredDTO = {
   required: boolean;
 };

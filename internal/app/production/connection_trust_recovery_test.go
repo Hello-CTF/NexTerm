@@ -25,9 +25,9 @@ func TestStartupRecoverySkipsAChangedHost(t *testing.T) {
 
 	known := func() bool {
 		t.Helper()
-		var value bool
+		var value assetConnectionKnownDTO
 		requireStoreTestResponse(t, dispatchHostKeyTest(t, production, "asset_connection_known", `{"assetId":"`+assetID+`"}`), &value)
-		return value
+		return value.Known
 	}
 	if outcome := recoverNowOutcomes(t, production)[assetID]; outcome.Skipped == "" || outcome.Unconfirmed != "h" || outcome.Error != "" || known() {
 		t.Fatalf("recovery of a host nobody opened = %+v", outcome)
