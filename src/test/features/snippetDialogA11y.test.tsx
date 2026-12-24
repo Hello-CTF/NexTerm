@@ -160,6 +160,30 @@ describe("snippets panel dialog accessibility", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
+  it("gives the focus back to the opener after the run on several hosts was opened and closed", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mounted = mount(createElement(QueryClientProvider, { client }, createElement(SnippetsHost)));
+    const several = () => [...document.querySelectorAll("button")].find((button) => /Multiple hosts/.test(button.textContent + button.title));
+    await waitForRendered(() => expect(several()).toBeTruthy());
+    const escape = async () => {
+      await act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      });
+      await flush();
+    };
+    click(several()!);
+    await flush();
+    expect(several()).toBeUndefined();
+    await escape();
+    expect(several()).toBeTruthy();
+    await escape();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("traps Tab inside the list dialog", async () => {
     mounted = mountPanel(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));

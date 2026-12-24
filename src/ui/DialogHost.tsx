@@ -8,6 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react";
+import { isAppLocked } from "../app/appLockState";
 import { useUi } from "../app/store";
 import { IconAlert, IconInfo } from "./icons";
 import { isImeKeyEvent } from "./imeKeyEvent";
@@ -54,6 +55,9 @@ type OverlayFocusOptions = {
 };
 
 const overlays: OverlayEntry[] = [];
+// Where the focus goes back to after an overlay that closes in this very commit; one that opens in its place, such as
+// the next step of a dialog, finds the focus on the page and takes this over.
+let handedOver: HTMLElement | null = null;
 const inertRecords = new Map<HTMLElement, { inert: boolean; ariaHidden: string | null }>();
 let scrollLock: { overflow: string } | null = null;
 
@@ -166,7 +170,8 @@ export function useOverlayFocus<T extends HTMLElement>(
   const handleRef = useRef<OverlayFocusHandle | null>(null);
   if (!handleRef.current) {
     handleRef.current = {
-      isTopmost: () => overlays.at(-1)?.token === tokenRef.current,
+      // The app lock lies over every overlay without being one.
+      isTopmost: () => overlays.at(-1)?.token === tokenRef.current && !isAppLocked(),
       getReturnFocus: () =>
         overlays.find((entry) => entry.token === tokenRef.current)?.restoreFocus ?? restoreFocusRef.current,
       setReturnFocus: (target) => {
@@ -193,7 +198,9 @@ export function useOverlayFocus<T extends HTMLElement>(
         !currentFocus.isConnected ||
         element.contains(currentFocus) ||
         overlays.some((entry) => entry.element()?.contains(currentFocus)));
-    if (!preserveReturnFocus) restoreFocusRef.current = currentFocus;
+    if (!preserveReturnFocus) {
+      restoreFocusRef.current = !currentFocus || currentFocus === document.body ? (handedOver ?? currentFocus) : currentFocus;
+    }
     hasOpenRef.current = true;
 
     const entry: OverlayEntry = {
@@ -227,7 +234,9 @@ export function useOverlayFocus<T extends HTMLElement>(
       syncOverlays();
 
       const target = entry.restoreFocus;
+      handedOver = target;
       queueMicrotask(() => {
+        handedOver = null;
         const top = overlays.at(-1);
         if (top) {
           const root = top.element();

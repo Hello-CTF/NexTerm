@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 
-import { act, createElement, type ReactNode } from "react";
+import { act, createElement, useState, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, mount, type MountedView } from "./features/reactTestUtils";
 import { handleAndroidBack } from "../app/androidBack";
+import { APP_LOCK_ROOT_ID, lockApp, resetAppLockForTest } from "../app/appLockState";
 import { Modal } from "../ui/Modal";
 
 let mounted: MountedView | undefined;
@@ -56,6 +57,62 @@ describe("Modal", () => {
     (document.activeElement as HTMLElement).blur();
     press(document.body, "Escape");
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // A layer over the page that is no overlay, with a field of its own.
+  function layer(id: string, className = ""): HTMLInputElement {
+    const root = document.createElement("div");
+    root.id = id;
+    root.className = className;
+    const field = document.createElement("input");
+    root.append(field);
+    document.body.append(root);
+    return field;
+  }
+
+  it("stays open under the app lock, whatever has the focus", () => {
+    const onClose = open({});
+    const field = layer(APP_LOCK_ROOT_ID);
+    act(() => lockApp());
+    try {
+      press(field, "Escape");
+      press(document.body, "Escape");
+      press(byId("first"), "Escape");
+      act(() => { handleAndroidBack(); });
+      expect(onClose).not.toHaveBeenCalled();
+    } finally {
+      act(() => resetAppLockForTest());
+    }
+    press(byId("first"), "Escape");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Escape typed in the sign-in gate to the gate, and still closes in front of it", () => {
+    const onClose = open({});
+    const field = layer("gate", "nx-auth-gate");
+    press(field, "Escape");
+    expect(onClose).not.toHaveBeenCalled();
+    press(byId("first"), "Escape");
+    act(() => { expect(handleAndroidBack()).toBe(true); });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the focus back to the opener after dialogs that replaced each other", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    let show!: (step: number) => void;
+    function Steps() {
+      const [step, setStep] = useState(1);
+      show = setStep;
+      return step === 0 ? null : createElement(Modal, { key: step, onClose: () => undefined, "aria-label": "Step" } as Parameters<typeof Modal>[0], createElement("button", { id: `step-${step}` }, "next"));
+    }
+    mounted = mount(createElement(Steps));
+    await act(async () => show(2));
+    await act(async () => show(1));
+    expect(document.activeElement).toBe(byId("step-1"));
+    await act(async () => show(0));
+    expect(document.activeElement).toBe(opener);
   });
 
   it("stays open when a control inside used Escape itself", () => {
