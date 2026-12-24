@@ -19,8 +19,9 @@ type rule struct {
 	accept func(credential string) bool
 }
 
-// start is a word boundary, or an escaped line break as in JSON, whose letter would hide the boundary.
-const start = `(\b|\\[nrt])`
+// start is a word boundary, or what hides one because it ends in a letter, a digit or an underscore: an escape as in
+// JSON, a percent escape, a colour code (written out or not), a name joined with an underscore.
+const start = `(\b|_|\\[nrt]|\\u[0-9A-Fa-f]{4}|\\x[0-9A-Fa-f]{2}|%[0-9A-Fa-f]{2}|\[[0-9;]*m)`
 
 var rules = []rule{
 	{prefixes: []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"},
@@ -42,9 +43,15 @@ var rules = []rule{
 		pattern: regexp.MustCompile(start + `(sk-[\w-]{20,})`), accept: randomKey},
 	{prefixes: []string{"eyJ"},
 		pattern: regexp.MustCompile(start + `(eyJ[\w-]{10,}\.[\w-]{10,}(?:\.[\w-]*)*)`)},
+	// A password may hold a slash before its first @, and further @ as long as the rest looks like one word.
 	{prefixes: []string{"://"},
-		pattern: regexp.MustCompile("([A-Za-z][A-Za-z0-9+.-]*://[^\\s/:@'\"`]*:)([^\\s/@\"]+)@")},
+		pattern: regexp.MustCompile("([A-Za-z][A-Za-z0-9+.-]*://[^\\s/:@'\"`[]*:)([^\\s/@\"](?:[^\\s/@\"]|/[^\\s/@\"])*/?(?:@[^\\s/@\",;<>()]+)*)@"), accept: password},
 }
+
+// port matches what follows the host of a URL without a password, up to an @ that belongs to something else.
+var port = regexp.MustCompile("^(?:[0-9]{1,5}[/,;?#)|<>'`\\]\\\\]|(?:[$<{%]|(?i:port))[^/]*/)")
+
+func password(credential string) bool { return !port.MatchString(credential) }
 
 // randomKey tells a key from a name such as sk-learn-model-server-deployment.
 func randomKey(credential string) bool {
@@ -69,13 +76,13 @@ func randomKey(credential string) bool {
 const beginKey = "-----BEGIN"
 
 var (
-	keyBegin = regexp.MustCompile(`-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`)
-	keyEnd   = regexp.MustCompile(`-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`)
-	// keyLines are the lines of a key whose end is missing. Whatever follows them is not part of the key.
-	keyLines = regexp.MustCompile(`^(?:(?:\s|\\[nrt])+(?:(?:Proc-Type|DEK-Info|Version|Comment): [^\n\\]*|[A-Za-z0-9+/]{20,}={0,2}))+`)
+	keyBegin  = regexp.MustCompile(`-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`)
+	keyEnd    = regexp.MustCompile(`-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`)
+	keyHeader = regexp.MustCompile(`^(?:Proc-Type|DEK-Info|Version|Comment): [^\n\\]*`)
 )
 
-// maxKeyBytes is more than any private key in text form takes.
+// maxKeyBytes bounds the search for the end of a key: text between a BEGIN line and an END line far below it need
+// not be a key. Longer keys are recognized by their lines.
 const maxKeyBytes = 32 << 10
 
 func maskPrivateKeys(text, mask string) string {
@@ -93,8 +100,8 @@ func maskPrivateKeys(text, mask string) string {
 		end := 0
 		if found := keyEnd.FindStringIndex(window); found != nil {
 			end = found[1]
-		} else if found := keyLines.FindStringIndex(window); found != nil {
-			end = found[1]
+		} else {
+			end = keyLines(text[strings.LastIndexByte(text[:at[0]], '\n')+1:at[0]], rest)
 		}
 		if end == 0 { // the line alone, for example found by grep
 			out.WriteString(text[:at[1]])
@@ -107,6 +114,93 @@ func maskPrivateKeys(text, mask string) string {
 		return text
 	}
 	return out.String() + text
+}
+
+const (
+	base64Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	// minKeyLine is the length from which a line of base64 alone counts as part of a key.
+	minKeyLine = 20
+)
+
+// keyLines returns the length of the key that text starts with, after its BEGIN line, or 0. Whatever follows the
+// last line of the key is not part of it. lead is what a log wrote before the BEGIN line, and so before the others.
+func keyLines(lead, text string) (end int) {
+	lead = strings.TrimSpace(lead)
+	for at := 0; ; {
+		gap := lineBreaks(text[at:])
+		if gap == 0 {
+			return end
+		}
+		at += gap
+		if n := leadLength(lead, text[at:]); n > 0 {
+			at += n
+			at += len(text[at:]) - len(strings.TrimLeft(text[at:], " \t"))
+		}
+		if found := keyEnd.FindStringIndex(text[at:min(len(text), at+200)]); end > 0 && found != nil && found[0] == 0 {
+			return at + found[1]
+		}
+		if header := keyHeader.FindString(text[at:min(len(text), at+200)]); header != "" {
+			at += len(header)
+			continue
+		}
+		body := len(text[at:]) - len(strings.TrimLeft(text[at:], base64Chars))
+		line := body + len(text[at+body:]) - len(strings.TrimLeft(text[at+body:], "="))
+		if after := text[at+line:]; after != "" && !strings.ContainsRune(" \t\r\n\\\"'`,;<)}", rune(after[0])) {
+			return end
+		}
+		if body < minKeyLine && line > 0 && (end == 0 || !lastKeyLine(text[at:at+line])) {
+			return end
+		}
+		at += line
+		if line > 0 {
+			end = at
+		}
+	}
+}
+
+// lineBreaks returns the length of the white space text starts with, escaped any number of times or not at all.
+func lineBreaks(text string) int {
+	at := 0
+	for at < len(text) {
+		if strings.IndexByte(" \t\r\n", text[at]) >= 0 {
+			at++
+			continue
+		}
+		slashes := len(text[at:]) - len(strings.TrimLeft(text[at:], `\`))
+		if slashes == 0 || at+slashes == len(text) || strings.IndexByte("nrt", text[at+slashes]) < 0 {
+			break
+		}
+		at += slashes + 1
+	}
+	return at
+}
+
+// leadLength returns the length of lead at the start of text, where any number may stand for another: times and
+// line numbers change from line to line.
+func leadLength(lead, text string) int {
+	at := 0
+	for lead != "" {
+		number, other := digits(lead), digits(text[at:])
+		if (number == 0) != (other == 0) {
+			return 0
+		}
+		if number == 0 {
+			if at == len(text) || lead[0] != text[at] {
+				return 0
+			}
+			number, other = 1, 1
+		}
+		lead, at = lead[number:], at+other
+	}
+	return at
+}
+
+func digits(text string) int { return len(text) - len(strings.TrimLeft(text, "0123456789")) }
+
+// lastKeyLine tells the short last line of a key from a word such as Done.
+func lastKeyLine(line string) bool {
+	letters := strings.Trim(line, "0123456789+/=")
+	return letters != "" && (len(letters) < len(line) || strings.ContainsAny(letters[1:], "ABCDEFGHIJKLMNOPQRSTUVWXYZ") && strings.ToUpper(letters) != letters)
 }
 
 type prefix struct {
