@@ -466,7 +466,7 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
       {!loaded && !loadError && <p role="status" className="nx-hint">{tr("Checking sign-in status…")}</p>}
 
       {refused && step.kind === "form" && (
-        <div className="nx-alert nx-alert-info mb-3 flex flex-col items-start gap-2 text-amber-300" role="status" data-testid="sign-in-again">
+        <div className="nx-alert mb-3 flex flex-col items-start gap-2" role="status" data-testid="sign-in-again">
           <p>{tr("The server does not accept the saved password of \"{name}\". This device has stopped syncing until you sign in again. Its data and the changes it has not sent yet are kept.", { name: link?.username ?? "" })}</p>
           {!formOpen && (
             <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" onClick={() => {
