@@ -251,10 +251,12 @@ type e2eeServerSwitch struct {
 	target e2eeTarget
 	at     time.Time
 	// seen is the mode sync had read from the server by then.
-	seen    string
-	mode    string
-	own     bool
-	refusal *E2EEProblem
+	seen string
+	mode string
+	own  bool
+	// unexpected is E2EESwitchStatus.Unexpected.
+	unexpected int64
+	refusal    *E2EEProblem
 }
 
 // serverSwitch asks the server for its view of the switch, over the open session and at most once a minute: the interface
@@ -289,7 +291,7 @@ func (s *Service) serverSwitch(ctx context.Context, config RemoteConfig) *e2eeSe
 	err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchStatusPath, request, &answer)
 	switch {
 	case err == nil:
-		next.mode, next.own = answer.Mode, answer.Own
+		next.mode, next.own, next.unexpected = answer.Mode, answer.Own, answer.Unexpected
 		if answer.Refusal != "" && !encryptedMode(answer.Mode) {
 			next.refusal = e2eeProblemOf(e2eeFail(answer.Refusal))
 		}

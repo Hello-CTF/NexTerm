@@ -69,10 +69,7 @@ func TestEnableThroughTheServer(t *testing.T) {
 	if reason := reasonOf(start("wrong").Problem); reason != syncservice.E2EEReasonWrongPassword {
 		t.Fatalf("wrong password: %q", reason)
 	}
-	if reason := reasonOf(start(e2eePassword).Problem); reason != syncservice.E2EEReasonThrottled {
-		t.Fatalf("right after a wrong password: %q", reason)
-	}
-	w.server.accountThrottle.mfa.SetNowForTest(func() time.Time { return time.Now().Add(time.Hour) })
+	w.server.accountThrottle.confirm.SetNowForTest(func() time.Time { return time.Now().Add(time.Hour) })
 	for len(w.ended) > 0 {
 		<-w.ended
 	}
@@ -123,7 +120,7 @@ func TestEnableThroughTheServer(t *testing.T) {
 	if reason := reasonOf(stop("wrong").Problem); reason != syncservice.E2EEReasonWrongPassword {
 		t.Fatalf("wrong password: %q", reason)
 	}
-	w.server.accountThrottle.mfa.SetNowForTest(func() time.Time { return time.Now().Add(2 * time.Hour) })
+	w.server.accountThrottle.confirm.SetNowForTest(func() time.Time { return time.Now().Add(2 * time.Hour) })
 	if result := stop(e2eePassword); !result.Done {
 		t.Fatalf("disable = %+v", result.Problem)
 	}

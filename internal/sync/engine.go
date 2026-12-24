@@ -316,6 +316,13 @@ func (e *Engine) syncLocked(ctx context.Context, config RemoteConfig) (SyncRepor
 			e.dropSession(session)
 			continue
 		}
+		if isSessionNotNative(err) {
+			// Sync does not need the new session: without one it goes on with the old one.
+			if err := e.renewSession(ctx, config, session, err); err != nil {
+				e.logger.Warn("sync session not renewed", "error", err)
+			}
+			continue
+		}
 		if errors.Is(err, errHeadMismatch) {
 			conflict, err = true, nil
 		}
@@ -408,6 +415,15 @@ func (e *Engine) ensureSession(ctx context.Context, config RemoteConfig) (*remot
 // cache the session, and persist it as a durable session. An end-to-end encrypted account has no DEK; its session can be
 // blocked, see remoteSession.blocked.
 func (e *Engine) establishSession(ctx context.Context, config RemoteConfig, client *remoteClient, password string) (*remoteSession, error) {
+	return e.openSession(ctx, config, client, password, nil)
+}
+
+// openSession is establishSession with a step that runs once the new session is complete and before it replaces the
+// current one. When the step or anything before it fails, the current session stays.
+func (e *Engine) openSession(ctx context.Context, config RemoteConfig, client *remoteClient, password string, accept func() error) (*remoteSession, error) {
+	if accept == nil {
+		accept = func() error { return nil }
+	}
 	userID, err := client.me(ctx)
 	var encrypted *encryptedAccount
 	if err == nil {
@@ -420,6 +436,9 @@ func (e *Engine) establishSession(ctx context.Context, config RemoteConfig, clie
 		return nil, err
 	}
 	if encrypted != nil {
+		if err := accept(); err != nil {
+			return nil, err
+		}
 		return e.adoptEncrypted(ctx, config, encrypted), nil
 	}
 	envelopes, err := client.dekEnvelopes(ctx)
@@ -428,6 +447,10 @@ func (e *Engine) establishSession(ctx context.Context, config RemoteConfig, clie
 	}
 	dek, err := vault.UnwrapUserDEK(password, envelopes.DEKEnvelope, envelopes.KDFSalt, envelopes.KDFParams)
 	if err != nil {
+		return nil, err
+	}
+	if err := accept(); err != nil {
+		clear(dek)
 		return nil, err
 	}
 	client.encrypted.Store(false)

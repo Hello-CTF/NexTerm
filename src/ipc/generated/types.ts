@@ -1373,6 +1373,7 @@ export type E2EEProblem = {
   state?: string;
   message: string;
   memberId?: string;
+  retryAfter?: number;
 };
 
 export type E2EERequestIDRequest = {
@@ -1451,6 +1452,7 @@ export type E2EESwitchStatus = {
   mode?: string;
   elsewhere: boolean;
   refusal?: E2EEProblem | null;
+  unexpected?: number;
   progress?: E2EESwitchProgress | null;
 };
 

@@ -94,7 +94,7 @@ func (e *Engine) openEncrypted(ctx context.Context, config RemoteConfig, client 
 		return nil, nil
 	}
 	if !e.native {
-		return nil, account.ErrE2EEAccount
+		return nil, account.ErrE2EEAccountBrowser
 	}
 	a := &encryptedAccount{engine: e, client: client, userID: userID, link: e2eeLink(config), secret: make([]byte, 32), excepted: records.excepted(e2eeLink(config), userID)}
 	if _, err := rand.Read(a.secret); err != nil {
@@ -319,8 +319,7 @@ func (a *encryptedAccount) refresh(ctx context.Context, config RemoteConfig) err
 	if err := a.advance(ctx, answer, pin, manifest, false); err != nil {
 		return err
 	}
-	a.nameSession(ctx, answer.last.SessionID, answer.last.SessionMember)
-	return nil
+	return a.nameSession(ctx, answer.last.SessionID, answer.last.SessionMember)
 }
 
 // proveDisabled looks for the signed end of encryption when the server calls the account ordinary. The request holds

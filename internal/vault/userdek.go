@@ -226,7 +226,14 @@ func deriveUserKEK(password string, salt []byte, params UserDEKKDFParams) (*secr
 	return key, nil
 }
 
+// ClosedKDFParams stands in for the KDF parameters of an end-to-end encrypted account, which has no data key. A server
+// that knows about encryption never sends it; an older one that runs on the same database does.
+const ClosedKDFParams = "end-to-end-encrypted"
+
 func parseUserDEKKDFParams(raw string) (*UserDEKKDFParams, error) {
+	if raw == ClosedKDFParams {
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("This account is end-to-end encrypted, but the server is too old for such an account. Update NexTerm on the server."))
+	}
 	var params UserDEKKDFParams
 	if err := json.Unmarshal([]byte(raw), &params); err != nil {
 		return nil, ipc.WrapError(ipc.CodeBadParam, msg.T("Argument error: KDF parameters are not valid JSON"), err)

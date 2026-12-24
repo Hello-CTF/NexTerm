@@ -121,6 +121,7 @@ func openForEncrypted(pattern string) bool {
 		path = pattern
 	}
 	return slices.Contains(openToEncryptedAccounts, pattern) || strings.HasPrefix(path, "/auth/totp") || strings.HasPrefix(path, "/auth/devices") ||
+		pattern == "GET /share/transcripts" || pattern == "POST /share/transcripts/{id}/revoke" ||
 		path == "/auth/e2ee/reset" || strings.HasPrefix(path, "/sync/e2ee/") || strings.HasPrefix(path, "/sync/v2/") || strings.HasPrefix(path, "/admin/")
 }
 
@@ -355,7 +356,7 @@ func markEncrypted(t *testing.T, fixture *accountFixture, userID string) {
 	}
 }
 
-// A replay is ciphertext for the server, so its link outlives the switch while managing links does not.
+// A replay is ciphertext for the server, so its link outlives the switch while making new ones does not.
 func TestReplayLinkOfAnEncryptedAccountStaysOpen(t *testing.T) {
 	f := newTranscriptShareFixture(t)
 	var aliceID string

@@ -9,6 +9,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"github.com/Hello-CTF/NexTerm/internal/vault"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -31,12 +32,20 @@ import (
 // e2eeSwitchRefusal is the detail of an expected refusal, for the client to tell them apart.
 type e2eeSwitchRefusal struct {
 	Reason E2EEReason `json:"reason"`
+	// RetryAfter is the number of seconds to wait after E2EEReasonThrottled.
+	RetryAfter int `json:"retry_after,omitempty"`
 }
 
 // switchRefused is the server's side of e2eeFail: the reason travels as the detail of the error.
 func switchRefused(reason E2EEReason) error {
 	known := ipc.NormalizeError(errors.Unwrap(e2eeFail(reason)))
-	return &ipc.Error{Code: known.Code, Message: known.Message, Detail: e2eeSwitchRefusal{reason}}
+	return &ipc.Error{Code: known.Code, Message: known.Message, Detail: e2eeSwitchRefusal{Reason: reason}}
+}
+
+// SwitchThrottled refuses a password or code for the given number of seconds; 0 means that the time is not known.
+func SwitchThrottled(seconds int) error {
+	refused := e2eeThrottled(seconds)
+	return &ipc.Error{Code: refused.cause.Code, Message: refused.cause.Message, Detail: e2eeSwitchRefusal{E2EEReasonThrottled, refused.retryAfter}}
 }
 
 type e2eeSwitchStatus struct {
@@ -493,8 +502,8 @@ func (o *e2eeStore) closeDEK(tx *gorm.DB, userID string, now int64) error {
 	return tx.Omit(clause.Associations).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "user_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"dek_envelope", "kdf_salt", "kdf_params", "recovery_envelope", "recovery_hash", "updated_at"}),
-	}).Create(&store.UserDEK{UserID: userID, DEKEnvelope: closed, KDFSalt: closed, KDFParams: "end-to-end-encrypted",
-		RecoveryEnvelope: closed, RecoveryHash: "end-to-end-encrypted", CreatedAt: now, UpdatedAt: now}).Error
+	}).Create(&store.UserDEK{UserID: userID, DEKEnvelope: closed, KDFSalt: closed, KDFParams: vault.ClosedKDFParams,
+		RecoveryEnvelope: closed, RecoveryHash: vault.ClosedKDFParams, CreatedAt: now, UpdatedAt: now}).Error
 }
 
 // endOtherSessions revokes every session except the one that switches, and links that one to its member.
