@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { kubeApi, type KubeResourceRef, type KubeRow, type KubeStream, type KubeTable } from "../../ipc/kubeApi";
-import { describeError } from "../../ui/errorText";
+import { describeError, isConnectionUnconfirmed } from "../../ui/errorText";
 import { applyWatchEvent, isPluginTimeout } from "./kubeModel";
 
 // A list or watch that failed is retried with exponential backoff from RETRY_BASE_MS up to RETRY_MAX_MS, so an
@@ -21,6 +21,8 @@ export interface KubeTableState {
   listedKey: string | null;
   loading: boolean;
   error: string | null;
+  // The backend refused the cluster until the user connects to it by hand.
+  unconfirmed: boolean;
   // The last watch failure; the table keeps its rows and lists again.
   watchError: string | null;
   // When the next attempt runs after a failure (epoch milliseconds), or null.
@@ -39,6 +41,7 @@ export function useKubeTable(assetId: string, resource: KubeResourceRef | null, 
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [watchError, setWatchError] = useState<string | null>(null);
   const [retryAt, setRetryAt] = useState<number | null>(null);
   const [generation, setGeneration] = useState(0);
@@ -70,6 +73,7 @@ export function useKubeTable(assetId: string, resource: KubeResourceRef | null, 
         if (disposed) return;
         setTable({ columns: listed.columns, rows: listed.rows, truncated: listed.truncated, listedKey: `${resourceId}|${namespace}` });
         setError(null);
+        setUnconfirmed(false);
         setLoading(false);
         const watchStarted = Date.now();
         const opened = await kubeApi.watch({ assetId, resource: target, namespace, resourceVersion: listed.resourceVersion }, (event) => {
@@ -90,6 +94,9 @@ export function useKubeTable(assetId: string, resource: KubeResourceRef | null, 
         if (disposed) return;
         setLoading(false);
         setError(describeError(cause));
+        const refused = isConnectionUnconfirmed(cause);
+        setUnconfirmed(refused);
+        if (refused) return;
         // Nobody finished the sign-in: starting it again by itself would keep opening login pages. Refresh does.
         if (isPluginTimeout(cause)) return;
         failures += 1;
@@ -98,6 +105,7 @@ export function useKubeTable(assetId: string, resource: KubeResourceRef | null, 
     };
     setTable({ columns: [], rows: [], truncated: false, listedKey: null });
     setError(null);
+    setUnconfirmed(false);
     setWatchError(null);
     void start();
     return () => {
@@ -109,5 +117,5 @@ export function useKubeTable(assetId: string, resource: KubeResourceRef | null, 
     };
   }, [assetId, resourceId, namespace, visible, generation]);
 
-  return { ...table, loading, error, watchError, retryAt, reload };
+  return { ...table, loading, error, unconfirmed, watchError, retryAt, reload };
 }

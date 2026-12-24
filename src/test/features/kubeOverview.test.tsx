@@ -84,6 +84,17 @@ describe("KubeOverview", () => {
     expect(rowText("edge")).toContain("nodes: The cluster does not allow this");
   });
 
+  it("offers to connect a cluster that was left out because nobody opened it here", async () => {
+    mocks.overview.mockResolvedValue([{ assetId: "new", name: "new", reachable: false, unconfirmed: true, error: "Connect to it once by hand" }]);
+    mountOverview();
+    await flushUntil(() => rowText("new") !== "");
+    expect(rowText("new")).toContain("Not read");
+    expect(rowText("new")).not.toContain("Unreachable");
+    clickButton(mounted!.container.querySelector<HTMLElement>('[data-testid="kube-overview-new"]')!, "Connect");
+    await flushUntil(() => mocks.connectAsset.mock.calls.length === 1);
+    expect(mocks.connectAsset.mock.calls[0][0]).toMatchObject({ id: "new" });
+  });
+
   it("reads lazily, refreshes on demand and on the chosen interval while visible", async () => {
     const show = mountOverview(false);
     await act(async () => undefined);
