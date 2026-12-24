@@ -8223,6 +8223,7 @@
   "Your other devices show this name. If you leave it empty, the name of this computer is used.": "ほかのデバイスにこの名前が表示されます。空欄の場合は、このコンピューターの名前が使われます。",
   "Your password was changed and you are signed in. Your other devices ask for the new password.": "パスワードを変更し、ログインしました。ほかのデバイスでは新しいパスワードの入力が必要です。",
   "Your password was changed.": "パスワードを変更しました。",
+  "Your sign-in changed in another tab before this was finished. Try again.": "完了する前に別のタブでサインイン状態が変わりました。もう一度お試しください。",
   "Your version cannot be read here, so the differences cannot be shown.": "あなたのバージョンをここで読み取れないため、違いを表示できません。",
   "Your version for all in the list ({n})": "リストのすべてで自分のバージョンを選ぶ（{n}）",
   "Zhipu GLM-ASR": "智譜 GLM-ASR",

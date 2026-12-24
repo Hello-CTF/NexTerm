@@ -8353,6 +8353,7 @@
   "Your other devices show this name. If you leave it empty, the name of this computer is used.": "Vos autres appareils affichent ce nom. Si vous le laissez vide, le nom de cet ordinateur est utilisé.",
   "Your password was changed and you are signed in. Your other devices ask for the new password.": "Votre mot de passe a été changé et vous êtes connecté. Vos autres appareils demandent le nouveau mot de passe.",
   "Your password was changed.": "Votre mot de passe a été changé.",
+  "Your sign-in changed in another tab before this was finished. Try again.": "Votre connexion a changé dans un autre onglet avant la fin de l'opération. Réessayez.",
   "Your version cannot be read here, so the differences cannot be shown.": "Votre version ne peut pas être lue ici, les différences ne peuvent donc pas être affichées.",
   "Your version for all in the list ({n})": "Votre version pour toute la liste ({n})",
   "Zhipu GLM-ASR": "Zhipu GLM-ASR",
