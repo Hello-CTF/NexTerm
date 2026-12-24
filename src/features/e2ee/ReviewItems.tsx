@@ -64,7 +64,7 @@ export function ReviewItems({ frame, top, items, onLater, onApprove }: {
           return (
             <li key={key}>
               <fieldset className="flex min-w-0 flex-col gap-2">
-                <legend className="mb-1 font-medium text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), "")}<VisibleText text={itemName(item)} /></legend>
+                <legend className="mb-1 font-medium text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), itemName(item))}</legend>
                 <ReviewFields item={item} />
                 <label className="flex items-start gap-2">
                   <input

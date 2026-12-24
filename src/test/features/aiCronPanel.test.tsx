@@ -172,7 +172,7 @@ describe("CronPanel", () => {
     await flush();
     expect(mounted.container.textContent).toContain("Tasks without a model of their own cannot run on this device until you choose one.");
     expect(mounted.container.textContent).toContain("Follow conversation (no model chosen on this device)");
-    expect(mounted.container.querySelectorAll('[data-testid="choose-model"] button')).toHaveLength(3);
+    expect(mounted.container.querySelectorAll('[data-testid="choose-model"] li button')).toHaveLength(3);
   });
 
   it("reads and displays only the current conversation's scheduled jobs", async () => {

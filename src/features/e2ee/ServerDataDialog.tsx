@@ -839,7 +839,7 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
           return (
             <li key={key}>
               <fieldset className="flex flex-col gap-1">
-                <legend className="text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), "")}<VisibleText text={itemName(item)} /></legend>
+                <legend className="text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), itemName(item))}</legend>
                 {bringsKeyBack(item) && <p className="text-amber-300">{t("This host key was deleted in the encrypted account, so your devices no longer trust it. A manipulated server can offer it again, so that another computer can pretend to be the host.")}</p>}
                 {hostKey && !item.accountDeleted && <p className="text-amber-300">{addsKey(item)
                   ? t("The server names a key of a type that the encrypted account does not know for this host. A manipulated server can have added it, so that another computer can pretend to be the host.")

@@ -2,6 +2,7 @@ import type { E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2E
 import { KEYBINDING_ACTIONS } from "../../app/keybindings";
 import { t } from "../../i18n";
 import { formatTime } from "../../ui/format";
+import { exactName, punycode } from "./exactText";
 import { labeled } from "../../ui/listText";
 
 /** What becomes of one kind of readable server data, as the window groups it. */
@@ -190,11 +191,14 @@ export function itemName(item: E2EEWorkspaceItemRef & { name: string; updatedAt?
   if (item.kind === "preferences") {
     // An entry of a list has the name of its setting in front. The keys themselves contain no ": ".
     const at = name.indexOf(": ");
-    return at < 0 ? settingName(name) : labeled(settingName(name.slice(0, at)), name.slice(at + 2));
+    return at < 0 ? settingName(name) : labeled(settingName(name.slice(0, at)), exactName(name.slice(at + 2)));
   }
   // The voice settings of an old version are one value next to the profiles.
   if (item.kind === "voice_profiles" && item.id.startsWith("user.voice.")) return t("Voice input");
-  if (name.trim() !== "") return name;
+  if (name.trim() !== "") {
+    const looked = item.kind === "known_hosts" ? punycode(name) : "";
+    return looked ? `${exactName(name)} (${looked})` : exactName(name);
+  }
   const time = item.updatedAt || item.serverUpdatedAt || 0;
   return t("No title ({detail})", { detail: time > 0 ? formatTime(time) : item.id });
 }

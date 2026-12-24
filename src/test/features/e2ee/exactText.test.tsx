@@ -2,8 +2,9 @@
 
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import { visibleParts } from "../../../features/e2ee/exactText";
+import { exactName, punycode, visibleParts } from "../../../features/e2ee/exactText";
 import { reviewFieldText } from "../../../features/e2ee/reviewFields";
+import { itemName } from "../../../features/e2ee/serverData";
 import { VisibleText } from "../../../features/e2ee/VisibleText";
 import { mount } from "../reactTestUtils";
 
@@ -29,6 +30,24 @@ describe("a text that must not hide anything", () => {
     expect(view.container.textContent).toContain("xU+202Ey");
     expect(view.container.textContent).toContain("normally invisible");
     view.unmount();
+  });
+});
+
+describe("names and addresses", () => {
+  it("marks what is invisible inside a sentence as well", () => {
+    expect(exactName("db\u202E\nprod")).toBe("db[U+202E][\\n]prod");
+    const item = { kind: "hosts", id: "1", hash: "h", name: "a\u200Bb" };
+    expect(itemName(item)).toBe("a[U+200B]b");
+    expect(itemName({ ...item, name: "你好" })).toBe("你好");
+  });
+
+  it.each([
+    ["example.com", ""], ["10.0.0.1:22", ""], ["[::1]:22", ""], ["not a host é", ""],
+    ["ex\u0430mple.com", "xn--exmple-4nf.com"], ["münchen.example:2222", "xn--mnchen-3ya.example"],
+  ])("shows how %s is looked up", (address, looked) => expect(punycode(address)).toBe(looked));
+
+  it("adds the form that is looked up to a known host", () => {
+    expect(itemName({ kind: "known_hosts", id: "1", hash: "h", name: "münchen.example" })).toBe("münchen.example (xn--mnchen-3ya.example)");
   });
 });
 

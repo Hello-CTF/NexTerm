@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { modelApi, type ModelProfilesView } from "../../../ipc/commands";
 import { IconAlert, IconArrowDown, IconRefresh, IconBot, IconShield, IconInfo, IconList } from "../../../ui/icons";
 import { useUi } from "../../../app/store";
@@ -20,18 +20,23 @@ function NoModelHint({ tabKey, empty, onConfigure }: { tabKey: string; empty: bo
   const revision = useUi((s) => s.modelProfilesRevision);
   const choice = useChatModelChoice(tabKey);
   const [view, setView] = useState<ModelProfilesView | null>(null);
+  const shown = useRef(false);
   useEffect(() => {
     let alive = true;
     Promise.resolve(modelApi.overview()).then(
       (next) => {
-        if (alive) setView(next?.profiles ? next : null);
+        // In a conversation the hint is the exception: without one before or now there is nothing to draw again.
+        const hint = !!next?.profiles && (empty || needsModelChoice(next));
+        if (!alive || (!hint && !shown.current)) return;
+        shown.current = hint;
+        setView(hint ? next : null);
       },
       () => {},
     );
     return () => {
       alive = false;
     };
-  }, [revision]);
+  }, [revision, empty]);
   if (needsModelChoice(view) && !view?.profiles.some(({ id }) => id === choice)) return <ChooseModel profiles={view?.profiles ?? []} />;
   if (!empty || view?.profiles.length !== 0) return null;
   return (

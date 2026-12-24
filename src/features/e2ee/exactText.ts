@@ -33,3 +33,19 @@ export function visibleParts(text: string): TextPart[] {
   flush();
   return parts;
 }
+
+/** The same as one string, for a name inside a sentence. */
+export const exactName = (text: string): string =>
+  visibleParts(text).map((part) => ("text" in part ? part.text : `[${part.count > 1 ? `${part.mark} ×${part.count}` : part.mark}]`)).join("");
+
+/** The form in which an address with letters of other scripts is looked up, or "": letters that look alike differ in it. */
+export function punycode(address: string): string {
+  const host = address.trim().replace(/:\d+$/, "");
+  if (!/[^\p{ASCII}]/u.test(host)) return "";
+  try {
+    const { hostname } = new URL(`http://${host}/`);
+    return hostname.includes("xn--") ? hostname : "";
+  } catch {
+    return ""; // no name that can be looked up
+  }
+}
