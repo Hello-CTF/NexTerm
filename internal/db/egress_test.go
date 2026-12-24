@@ -22,7 +22,7 @@ func TestEgressPolicyOnDirectDatabaseConnections(t *testing.T) {
 				if kind == "redis" {
 					database = "0"
 				}
-				connection, err := service.open(ctx, ConnectArgs{Inline: &InlineConnection{
+				connection, _, err := service.open(ctx, ConnectArgs{Inline: &InlineConnection{
 					Kind: kind, Host: host, Port: &value, Username: "u", Password: "p", Database: database,
 				}})
 				if err == nil {
@@ -37,7 +37,7 @@ func TestEgressPolicyOnDirectDatabaseConnections(t *testing.T) {
 func TestEgressPolicyRefusesAPostgresUnixSocket(t *testing.T) {
 	egress := netguardtest.New(&netguardtest.Switches{}, &netguardtest.Resolver{})
 	service := NewService(nil, WithEgress(egress))
-	_, err := service.open(context.Background(), ConnectArgs{Inline: &InlineConnection{Kind: "postgres", Host: "/var/run/postgresql", Username: "u"}})
+	_, _, err := service.open(context.Background(), ConnectArgs{Inline: &InlineConnection{Kind: "postgres", Host: "/var/run/postgresql", Username: "u"}})
 	netguardtest.RequireRefused(t, err, "is not allowed on this server")
 }
 
@@ -63,7 +63,7 @@ func TestEgressPolicySkipsTheJumpHost(t *testing.T) {
 			}, nil
 		}),
 	)
-	_, err := service.open(context.Background(), ConnectArgs{AssetID: "db-1"})
+	_, _, err := service.open(context.Background(), ConnectArgs{AssetID: "db-1"})
 	if netguard.Refused(err) || tunneled.Load() == 0 {
 		t.Fatalf("the jump host's connection was checked: %v, tunneled %d", err, tunneled.Load())
 	}

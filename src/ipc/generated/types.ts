@@ -132,6 +132,16 @@ export type AssetBulkEditTarget = {
   expectedUpdatedAt: number;
 };
 
+export type AssetConnectionKnownDTO = {
+  known: boolean;
+  viaJump: boolean;
+  runsCommand: boolean;
+};
+
+export type AssetConnectionKnownRequest = {
+  assetId: string;
+};
+
 export type AssetCredentialRequiredDTO = {
   required: boolean;
 };
@@ -155,6 +165,7 @@ export type AssetDTO = {
   updatedAt: number;
   deletedAt: number | null;
   builtin: boolean;
+  revision?: string;
 };
 
 export type AssetGroupDTO = {
@@ -172,6 +183,7 @@ export type AssetGroupDTO = {
   pendingParentId?: string | null;
   pendingDefaultCredId?: string | null;
   pendingDefaultJumpAssetId?: string | null;
+  revision?: string;
 };
 
 export type AssetGroupInputRequest = {
@@ -187,6 +199,7 @@ export type AssetGroupPatchRequest = {
   parentId?: string | null;
   sort?: number | null;
   defaults?: GroupDefaultsRequest | null;
+  openedRevision?: string;
 };
 
 export type AssetInheritanceDTO = {
@@ -244,6 +257,7 @@ export type AssetPatchRequest = {
   tags?: string | null;
   note?: string | null;
   sort?: number | null;
+  openedRevision?: string;
 };
 
 export type AssetProbeBatchDTO = {
@@ -2059,6 +2073,7 @@ export type ForwardRecoverOutcomeDTO = {
   sessionId?: string;
   started?: string[];
   skipped?: string;
+  unconfirmed?: string;
   error?: string;
 };
 
@@ -2683,6 +2698,7 @@ export type KubeClusterSummary = {
   warningEvents?: number | null;
   warningEventsMore?: boolean;
   error?: string;
+  unconfirmed?: boolean;
   problems?: string[];
 };
 
@@ -2799,6 +2815,12 @@ export type KubeHelmUninstallRequest = {
   productionConfirmation?: unknown;
 };
 
+export type KubeInfoRequest = {
+  assetId: string;
+  refresh?: boolean;
+  connect?: boolean;
+};
+
 export type KubeKubeconfigParseRequest = {
   kubeconfig: string;
 };
@@ -2882,6 +2904,7 @@ export type KubeSearchCluster = {
   matches: number;
   truncated?: boolean;
   error?: string;
+  unconfirmed?: boolean;
 };
 
 export type KubeSearchMatch = {
@@ -3806,6 +3829,7 @@ export type RemoteDesktopConnectionInfo = {
 
 export type RemoteDesktopPrepareRequest = {
   assetId: string;
+  automatic?: boolean;
 };
 
 export type RemoteDesktopPrepareResult = {
@@ -4216,6 +4240,10 @@ export type SessionConnectDeviceRequest = {
   name: string;
 };
 
+export type SessionConnectLocalRequest = {
+  automatic?: boolean;
+};
+
 export type SessionIDRequest = {
   sessionId: string;
 };
@@ -4239,6 +4267,11 @@ export type SessionInfoDTO = {
 export type SessionProgress = {
   state: string;
   value?: number | null;
+};
+
+export type SessionReconnectRequest = {
+  sessionId: string;
+  automatic?: boolean;
 };
 
 export type SessionReleaseRequest = {

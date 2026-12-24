@@ -50,3 +50,25 @@ export const KUBE_FOCUS_EXPIRY_MS = 10_000;
 export function expireKubeFocus(assetId: string, nonce: number, delay = KUBE_FOCUS_EXPIRY_MS): void {
   setTimeout(() => clearKubeFocus(assetId, nonce), delay);
 }
+
+interface KubeConnectState {
+  // Clusters the user asked to connect to, each until its tab has sent that request.
+  requests: Record<string, number>;
+}
+
+export const useKubeConnect = create<KubeConnectState>(() => ({ requests: {} }));
+
+// requestKubeConnect notes that the user opens this cluster now. A cluster tab that only came back with the saved layout
+// has no such request, so the backend refuses it unless the user connected to the cluster here before.
+export function requestKubeConnect(assetId: string): void {
+  useKubeConnect.setState((state) => ({ requests: { ...state.requests, [assetId]: ++nonceCounter } }));
+}
+
+export function takeKubeConnect(assetId: string): boolean {
+  const requests = useKubeConnect.getState().requests;
+  if (requests[assetId] === undefined) return false;
+  const rest = { ...requests };
+  delete rest[assetId];
+  useKubeConnect.setState({ requests: rest });
+  return true;
+}

@@ -154,6 +154,7 @@ describe("AssetEditor edits of a connected asset", () => {
     updatedAt: 1,
     deletedAt: null,
     builtin: false,
+    revision: "r1",
   };
 
   async function saveEdit(edit: () => void): Promise<void> {
@@ -178,7 +179,7 @@ describe("AssetEditor edits of a connected asset", () => {
 
   it("stays quiet after a rename saved through the editor", async () => {
     await saveEdit(() => fillName("web-renamed"));
-    expect(mocks.update.mock.calls[0][0]).toMatchObject({ name: "web-renamed", host: "10.0.0.8" });
+    expect(mocks.update.mock.calls[0][0]).toMatchObject({ name: "web-renamed", host: "10.0.0.8", openedRevision: "r1" });
     expect(useUi.getState().toasts).toEqual([]);
   });
 

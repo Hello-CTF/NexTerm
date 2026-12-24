@@ -31,6 +31,7 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		AuditRow:               newAuditRow(db, opts...),
 		CheckpointRow:          newCheckpointRow(db, opts...),
 		CommandLog:             newCommandLog(db, opts...),
+		ConnectionTrust:        newConnectionTrust(db, opts...),
 		ConversationRow:        newConversationRow(db, opts...),
 		CredentialRow:          newCredentialRow(db, opts...),
 		CredentialTombstone:    newCredentialTombstone(db, opts...),
@@ -107,6 +108,7 @@ type Query struct {
 	AuditRow               auditRow
 	CheckpointRow          checkpointRow
 	CommandLog             commandLog
+	ConnectionTrust        connectionTrust
 	ConversationRow        conversationRow
 	CredentialRow          credentialRow
 	CredentialTombstone    credentialTombstone
@@ -186,6 +188,7 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		AuditRow:               q.AuditRow.clone(db),
 		CheckpointRow:          q.CheckpointRow.clone(db),
 		CommandLog:             q.CommandLog.clone(db),
+		ConnectionTrust:        q.ConnectionTrust.clone(db),
 		ConversationRow:        q.ConversationRow.clone(db),
 		CredentialRow:          q.CredentialRow.clone(db),
 		CredentialTombstone:    q.CredentialTombstone.clone(db),
@@ -270,6 +273,7 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		AuditRow:               q.AuditRow.replaceDB(db),
 		CheckpointRow:          q.CheckpointRow.replaceDB(db),
 		CommandLog:             q.CommandLog.replaceDB(db),
+		ConnectionTrust:        q.ConnectionTrust.replaceDB(db),
 		ConversationRow:        q.ConversationRow.replaceDB(db),
 		CredentialRow:          q.CredentialRow.replaceDB(db),
 		CredentialTombstone:    q.CredentialTombstone.replaceDB(db),
@@ -344,6 +348,7 @@ type queryCtx struct {
 	AuditRow               *auditRowDo
 	CheckpointRow          *checkpointRowDo
 	CommandLog             *commandLogDo
+	ConnectionTrust        *connectionTrustDo
 	ConversationRow        *conversationRowDo
 	CredentialRow          *credentialRowDo
 	CredentialTombstone    *credentialTombstoneDo
@@ -418,6 +423,7 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		AuditRow:               q.AuditRow.WithContext(ctx),
 		CheckpointRow:          q.CheckpointRow.WithContext(ctx),
 		CommandLog:             q.CommandLog.WithContext(ctx),
+		ConnectionTrust:        q.ConnectionTrust.WithContext(ctx),
 		ConversationRow:        q.ConversationRow.WithContext(ctx),
 		CredentialRow:          q.CredentialRow.WithContext(ctx),
 		CredentialTombstone:    q.CredentialTombstone.WithContext(ctx),

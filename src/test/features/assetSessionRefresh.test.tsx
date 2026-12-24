@@ -423,7 +423,7 @@ async function reconnectAndExpectStaleCleared(): Promise<void> {
   // The reconnect settles the session list first; the stale banner follows the store, not the poll.
   await flushUntil(() => useUi.getState().sessions[0]?.staleConfig === false);
   expect(document.body.textContent).not.toContain("The asset configuration was changed and takes effect after reconnecting");
-  expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1");
+  expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1", false);
 }
 
 describe("persistent asset session refresh", () => {

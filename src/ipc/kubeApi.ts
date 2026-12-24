@@ -95,7 +95,9 @@ export function decodeStreamData(event: KubeStreamEvent): Uint8Array {
 export const kubeApi = {
   parseKubeconfig: (kubeconfig: string) => call("kube_kubeconfig_parse", { kubeconfig }),
   approveExecPlugin: (command: string, args: string[], env: string[] = []) => call("kube_exec_plugin_approve", { command, args, env }),
-  info: (assetId: string, refresh = false) => call("kube_info", { assetId, refresh }),
+  // connect says that the user opens the cluster now; without it a cluster nobody connected to here is refused.
+  info: (assetId: string, refresh = false, connect = false) =>
+    call("kube_info", connect ? { assetId, refresh, connect } : { assetId, refresh }),
   namespaces: (assetId: string) => call("kube_namespaces", { assetId }),
   // overview reads the health summary of the given clusters, or of every cluster asset when none are given.
   overview: (assetIds?: string[]) => call("kube_overview", assetIds && assetIds.length > 0 ? { assetIds } : {}),

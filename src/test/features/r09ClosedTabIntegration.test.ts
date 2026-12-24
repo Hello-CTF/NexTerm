@@ -401,7 +401,7 @@ describe("reconnectRestoredTab reconnects only on explicit request", () => {
     const outcome = await reconnectRestoredTab("t1");
 
     expect(outcome.ok).toBe(true);
-    expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-1");
+    expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-1", false);
     const restored = findTab("t1");
     expect(restored?.restorePending).toBeUndefined();
     expect(restored?.sessionId).toBe("s2");

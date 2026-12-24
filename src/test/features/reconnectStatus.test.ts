@@ -171,7 +171,7 @@ describe("session reconnect status", () => {
     expect(toasts[0].action?.label).toBe("Reconnect");
 
     toasts[0].action?.onSelect();
-    await vi.waitFor(() => expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1"));
+    await vi.waitFor(() => expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1", false));
     await vi.waitFor(() => expect(useUi.getState().sessions[0]?.status).toBe("connected"));
   });
 
@@ -209,7 +209,7 @@ describe("session reconnect status", () => {
       expect(latest[0].id).not.toBe(firstToast.id);
 
       latest[0].action?.onSelect();
-      await vi.waitFor(() => expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1"));
+      await vi.waitFor(() => expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1", false));
       await vi.waitFor(() => expect(useUi.getState().sessions[0]?.status).toBe("connected"));
     },
   );

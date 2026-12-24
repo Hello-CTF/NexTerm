@@ -581,6 +581,6 @@ describe("terminal control resync compensation", () => {
     click(reconnect!);
 
     await waitForRendered(() => expect(useUi.getState().sessions[0]?.staleConfig).toBe(false), 3_000);
-    expect(harness.sessionReconnect).toHaveBeenCalledWith("s1");
+    expect(harness.sessionReconnect).toHaveBeenCalledWith("s1", false);
   });
 });
