@@ -327,6 +327,7 @@ describe("desktop account card regular user", () => {
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
     mocks.status.mockResolvedValue(syncStatus(false));
     await act(async () => { await client.invalidateQueries({ queryKey: ["sync-link"] }); });
+    await flushUntil(() => !(mounted!.container.textContent ?? "").includes("MacBook"));
     await act(async () => { confirmation.resolve(true); });
     expect(mocks.deviceRevoke).not.toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("so nothing was done"));
