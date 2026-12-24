@@ -120,7 +120,8 @@ func NewManager(ctx context.Context, settings Settings, opts ...Option) (*Manage
 
 // GeneralConfig is what applies to hosts without a mode of their own. An account whose settings were deleted from the
 // server starts with read-only when they were stricter than the default, see package restricted. If it had rules of its
-// own, what they could have matched is refused, also after settings without any rule arrived from an app.
+// own, what they could have matched is refused, also after settings without any rule arrived from an app. If a host had a
+// stricter mode, read-only counts instead of any general setting that arrives.
 func GeneralConfig(ctx context.Context, settings interface {
 	SettingGet(context.Context, string) (string, bool, error)
 }) (Config, error) {
@@ -142,8 +143,9 @@ func GeneralConfig(ctx context.Context, settings interface {
 		return Config{}, err
 	}
 	if marked {
-		config.rulesLost = mark != restricted.Mark
-		if !found {
+		rules, host, _ := restricted.Parts(mark)
+		config.rulesLost = rules
+		if host || !found {
 			config.Mode = ReadOnly
 		}
 	}
@@ -151,34 +153,30 @@ func GeneralConfig(ctx context.Context, settings interface {
 }
 
 // Restriction returns the mark that has to replace the stored general setting and the stored modes of the hosts, or ""
-// if they let the assistant do at least what it may without any settings. What cannot be read counts as the strictest.
+// if they let the assistant do at least what it may without any settings. A host counts when its mode is stricter than
+// the default or than the general one. What cannot be read counts as the strictest.
 func Restriction(general, modes string) string {
-	mark := ""
+	config := Config{Mode: ReadWrite}
+	rules, host := false, false
 	if general != "" {
-		var config Config
 		if json.Unmarshal([]byte(general), &config) != nil {
-			return restricted.RulesLost
+			// Nobody knows the mode, so every host that did not allow everything may have been stricter.
+			config, rules = Config{Mode: FullAccess}, true
 		}
-		if config = config.Normalized(); len(config.DangerRules) > 0 {
-			return restricted.RulesLost
-		}
-		if ReadWrite.LooserThan(config.Mode) {
-			mark = restricted.Mark
-		}
+		config = config.Normalized()
+		rules = rules || len(config.DangerRules) > 0
 	}
-	if modes == "" {
-		return mark
-	}
-	var hosts map[string]Mode
-	if json.Unmarshal([]byte(modes), &hosts) != nil {
-		return restricted.Mark
-	}
-	for _, mode := range hosts {
-		if ReadWrite.LooserThan(mode) {
-			return restricted.Mark
+	if modes != "" {
+		var hosts map[string]Mode
+		host = json.Unmarshal([]byte(modes), &hosts) != nil
+		for _, mode := range hosts {
+			host = host || ReadWrite.LooserThan(mode) || config.Mode.LooserThan(mode)
 		}
 	}
-	return mark
+	if !rules && !host && !ReadWrite.LooserThan(config.Mode) {
+		return ""
+	}
+	return restricted.Of(rules, host)
 }
 
 func loadPermission(ctx context.Context, settings Settings) (permissionState, error) {

@@ -39,11 +39,21 @@ func keepRestriction(ctx context.Context, tx *gorm.DB, userID string, item *work
 		general, ruled = values[guard.PermissionSettingKeyForUser(of)]
 		mark = guard.Restriction(general, values[guard.DevicePermissionSettingKeyForUser(of)])
 		strict = mark != ""
-		// A mark for lost rules stands next to a setting without rules from an app. Only the user or rules end it, not
-		// another deletion.
+		// The parts of an earlier mark that count on beside a setting from an app hold through another deletion.
 		earlier, marked, err := restricted.For(ctx, settingsOf{tx}, area, userID)
-		if err != nil || marked && earlier != restricted.Mark {
+		if err != nil {
 			return err
+		}
+		if marked && earlier != restricted.Mark {
+			rules, host, known := restricted.Parts(earlier)
+			if !known {
+				return nil
+			}
+			if strict {
+				rulesNow, hostNow, _ := restricted.Parts(mark)
+				rules, host = rules || rulesNow, host || hostNow
+			}
+			strict, mark = true, restricted.Of(rules, host)
 		}
 	case "ai_privacy_settings":
 		area, ruled = restricted.Privacy, true

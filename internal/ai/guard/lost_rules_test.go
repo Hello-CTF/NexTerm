@@ -79,7 +79,7 @@ func TestLostRulesAreNotStored(t *testing.T) {
 	if got := Restriction(`{"mode":"silent","dangerRules":[" "]}`, ""); got != "" {
 		t.Fatalf("a blank rule leaves %q", got)
 	}
-	if got := Restriction("", `{"h":"read_only"}`); got != restricted.Mark {
+	if got := Restriction("", `{"h":"read_only"}`); got != restricted.HostLost {
 		t.Fatalf("a strict host leaves %q", got)
 	}
 }

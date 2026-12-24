@@ -994,7 +994,7 @@ describe("the deletion", () => {
     await open();
     for (const part of ["AI permissions: 1", "The settings in your apps do not change", "AI runs that wait for approval: 4", "These runs cannot go on", "Replaced host keys: 2", "Strict start for AI settings: 2"]) expect(text()).toContain(part);
     await press("Delete from the server…");
-    for (const part of ["no copy: 7", "AI runs that wait for approval: 4", "starts with the stricter settings until you change them"]) expect(text()).toContain(part);
+    for (const part of ["no copy: 7", "AI runs that wait for approval: 4", "starts with the stricter settings until you change them", "Settings synced from an app do not end this", "in memory until they restart"]) expect(text()).toContain(part);
   });
 
   it("does not speak of stricter settings when the server keeps the AI settings", async () => {
@@ -1003,7 +1003,7 @@ describe("the deletion", () => {
     expect(text()).not.toContain("The settings in your apps do not change");
     await press("Delete from the server…");
     expect(text()).toContain("AI permissions");
-    expect(text()).not.toContain("stricter settings");
+    expect(text()).not.toContain("stricter");
   });
 
   it("shows the counts, needs the ticks and the password, and repeats what was shown", async () => {

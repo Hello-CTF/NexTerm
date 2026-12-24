@@ -1212,6 +1212,12 @@ function Confirm({ frame, top, inventory, view, busy, back, onDelete }: {
       {view.groups.lost.some(startsStrict) && (
         <p>{t("AI settings: if you turn encryption off later, the server starts with the stricter settings until you change them.")}</p>
       )}
+      {view.groups.lost.some((entry) => entry.kind === "ai_permissions") && (
+        <>
+          <p>{t("If one host had a stricter AI permission mode than the others, AI on the server only reads until you choose the global mode in the browser. Settings synced from an app do not end this.")}</p>
+          <p className="nx-hint">{t("If several servers share the database, the others keep the deleted AI settings in memory until they restart.")}</p>
+        </>
+      )}
       {view.groups.undecided.length > 0 && (
         <p>{t("Stays on the server, and its operator can read it: {names}", { names: joinNames(view.groups.undecided.map((entry) => dataKindLabel(entry.kind))) })}</p>
       )}

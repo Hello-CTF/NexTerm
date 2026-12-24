@@ -42,14 +42,11 @@ func (f *workspaceFixture) marks(t *testing.T) (areas string) {
 			t.Fatal(err)
 		}
 		for _, row := range rows {
-			if row.Value != restricted.Mark && (area != restricted.Permission || row.Value != restricted.RulesLost) || row.UpdatedAt != 1 {
+			suffix, known := map[string]string{restricted.Mark: "", restricted.RulesLost: "-rules", restricted.HostLost: "-host", restricted.RulesAndHostLost: "-rules-host"}[row.Value]
+			if !known || suffix != "" && area != restricted.Permission || row.UpdatedAt != 1 {
 				t.Errorf("the mark says %+v", row)
 			}
-			areas += string(area)
-			if row.Value == restricted.RulesLost {
-				areas += "-rules"
-			}
-			areas += " "
+			areas += string(area) + suffix + " "
 		}
 	}
 	return strings.TrimSpace(areas)
@@ -96,15 +93,19 @@ func TestDatabaseE2EEWorkspaceRestrictions(t *testing.T) {
 	}{
 		"nothing set":          {nil, true, true, ""},
 		"the default itself":   {map[string]string{general: `{"mode":"read_write","dangerRules":[]}`, modes: `{"h":"read_write"}`, privacy: `{"enabled":false}`}, true, true, ""},
-		"looser":               {map[string]string{general: `{"mode":"full_access"}`, modes: `{"h":"silent"}`}, true, true, ""},
+		"looser":               {map[string]string{general: `{"mode":"silent"}`, modes: `{"h":"full_access"}`}, true, true, ""},
+		"looser, a host less":  {map[string]string{general: `{"mode":"full_access"}`, modes: `{"h":"silent"}`}, true, true, "permission-host"},
+		"as strict as all":     {map[string]string{general: `{"mode":"read_only"}`, modes: `{"h":"read_only"}`}, true, true, "permission-host"},
+		"rules, a looser host": {map[string]string{general: `{"dangerRules":["drop"]}`, modes: `{"h":"silent"}`}, true, true, "permission-rules"},
+		"unreadable general":   {map[string]string{general: `{`, modes: `{"h":"silent"}`}, true, true, "permission-rules-host"},
 		"grants alone":         {map[string]string{"ai.grant_rules.user.<id>": `[{"host":"prod"}]`}, true, true, ""},
 		"read-only":            {map[string]string{general: `{"mode":"read_only"}`}, true, true, "permission"},
 		"unattended":           {map[string]string{general: `{"mode":"unattended"}`}, true, true, "permission"},
 		"an own rule":          {map[string]string{general: `{"mode":"silent","dangerRules":["drop"]}`}, true, true, "permission-rules"},
-		"a rule and a host":    {map[string]string{general: `{"mode":"read_only","dangerRules":["drop"]}`, modes: `{"h":"read_only"}`}, true, true, "permission-rules"},
-		"one host":             {map[string]string{general: `{"mode":"silent"}`, modes: `{"a":"silent","h":"read_only"}`}, true, true, "permission"},
-		"unreadable":           {map[string]string{general: `{`, modes: "[]", privacy: "{"}, true, true, "permission-rules privacy"},
-		"unreadable modes":     {map[string]string{modes: "[]"}, true, true, "permission"},
+		"a rule and a host":    {map[string]string{general: `{"mode":"read_only","dangerRules":["drop"]}`, modes: `{"h":"read_only"}`}, true, true, "permission-rules-host"},
+		"one host":             {map[string]string{general: `{"mode":"silent"}`, modes: `{"a":"silent","h":"read_only"}`}, true, true, "permission-host"},
+		"unreadable":           {map[string]string{general: `{`, modes: "[]", privacy: "{"}, true, true, "permission-rules-host privacy"},
+		"unreadable modes":     {map[string]string{modes: "[]"}, true, true, "permission-host"},
 		"filter":               {map[string]string{privacy: `{"enabled":true,"precision":"fp32","revision":"r","seed":"s"}`}, true, true, "privacy"},
 		"memory not used":      {nil, false, true, "memory"},
 		"memory without tools": {nil, true, false, "memory"},
@@ -192,7 +193,11 @@ func TestDatabaseE2EEWorkspaceRestrictionIsNotWeakened(t *testing.T) {
 	}{
 		"a looser host":                    {"1", map[string]string{modes: `{"h":"silent"}`}, "permission"},
 		"a looser general setting":         {"1", map[string]string{general: `{"mode":"silent"}`}, ""},
-		"lost rules, a stricter host":      {"2", map[string]string{modes: `{"h":"read_only"}`}, "permission-rules"},
+		"lost rules, a stricter host":      {"2", map[string]string{modes: `{"h":"read_only"}`}, "permission-rules-host"},
+		"a lost host, a looser general":    {"3", map[string]string{general: `{"mode":"silent"}`}, "permission-host"},
+		"a lost host, nothing new":         {"3", map[string]string{"ai.grant_rules.user.<id>": `[]`}, "permission-host"},
+		"a lost host, then an own rule":    {"3", map[string]string{general: `{"dangerRules":["drop"]}`}, "permission-rules-host"},
+		"both, a looser general":           {"4", map[string]string{general: `{"mode":"silent"}`}, "permission-rules-host"},
 		"lost rules, an app without rules": {"2", map[string]string{general: `{"mode":"read_write","dangerRules":[]}`}, "permission-rules"},
 		"read-only, then an own rule":      {"1", map[string]string{general: `{"mode":"read_write","dangerRules":["drop"]}`}, "permission-rules"},
 	} {
@@ -282,13 +287,89 @@ func TestDatabaseE2EEWorkspaceLostRules(t *testing.T) {
 	if got := read(); got != guard.ActionAllow {
 		t.Fatalf("after a restart = %s", got)
 	}
-	// A value of a later version is as strict.
+	// A value of a later version is as strict, also after the rules of an app.
 	f.put(t, map[string]string{"ai.permission.user.<id>": "", "ai.restricted.permission.user.<id>": "9"})
-	if err := manager.Reload(ctx); err != nil {
-		t.Fatal(err)
+	arrive("payroll")
+	if got, mode := read(), must(manager.Snapshot(ctx)).Mode; got != guard.ActionDeny || mode != guard.ReadOnly {
+		t.Fatalf("an unknown value = %s in %s", got, mode)
 	}
-	if got := read(); got != guard.ActionDeny {
-		t.Fatalf("an unknown value = %s", got)
+}
+
+// One host was stricter than the others. Apps send the general setting without the modes of hosts, or that mode later,
+// so what arrives opens no host, until the user saves the general setting on the server.
+func TestDatabaseE2EEWorkspaceLostHostMode(t *testing.T) {
+	for name, rules := range map[string]bool{"a host": false, "a host and own rules": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newWorkspaceFixture(t)
+			f.plain(t)
+			ctx := ipc.WithUserID(context.Background(), f.userID)
+			prod, other := ids.New(), ids.New()
+			general := `{"mode":"full_access","dangerRules":[]}`
+			if rules {
+				general = `{"mode":"full_access","dangerRules":["payroll"]}`
+			}
+			f.put(t, map[string]string{"ai.permission.user.<id>": general, "ai.device_permission.user.<id>": `{"` + prod + `":"read_only"}`})
+			f.delete(t)
+			manager := must(guard.NewManager(ctx, f.db))
+			service := New(f.db, nil, WithPermissionsReload(manager.Reload))
+			on := true
+			if _, err := service.KindOptInSet(ctx, KindOptInPatch{AIPermission: &on, AIGrant: &on}); err != nil {
+				t.Fatal(err)
+			}
+			action := func(host, command string) guard.Action {
+				t.Helper()
+				config := must(manager.WithDeviceMode(ctx, must(manager.Snapshot(ctx)), host))
+				return guard.Decide(config, guard.ClassifyTool("exec_commands", []byte(`{"commands":["`+command+`"]}`), config), nil).Action
+			}
+			arrive := func(id, kind string, object any) {
+				t.Helper()
+				result := must(service.ApplyObjects(ctx, ApplyObjectsRequest{Objects: []ApplyObject{{ID: id, Kind: kind, Payload: must(marshalObject(object))}}}))
+				if result.Applied != 1 {
+					t.Fatalf("%s: %+v", id, result)
+				}
+			}
+			const change, read = "systemctl restart nginx", "cat /srv/payroll.csv"
+			closed := func(when, mark string) {
+				t.Helper()
+				if got := f.marks(t); got != mark || action(prod, change) != guard.ActionDeny || action(other, change) != guard.ActionDeny {
+					t.Fatalf("%s: %q, %s, %s", when, got, action(prod, change), action(other, change))
+				}
+			}
+			start := "permission-host"
+			if rules {
+				start = "permission-rules-host"
+			}
+			closed("after the deletion", start)
+			// The round is interrupted after the general setting.
+			arrive("global", KindAIPermission, aiPermissionObject{ID: "global", Mode: "full_access", DangerRules: []string{}, UpdatedAt: 2000})
+			closed("after a general setting", start)
+			if got := action(prod, read); (got == guard.ActionDeny) != rules {
+				t.Fatalf("reading = %s", got)
+			}
+			arrive("global", KindAIPermission, aiPermissionObject{ID: "global", Mode: "full_access", DangerRules: []string{"payroll"}, UpdatedAt: 3000})
+			closed("after rules", "permission-host")
+			// A rule is compared again, and read-only refuses what it names.
+			if got := action(prod, read); got != guard.ActionDeny {
+				t.Fatalf("reading what the arrived rule names = %s", got)
+			}
+			f.again(t)
+			if err := manager.Reload(ctx); err != nil {
+				t.Fatal(err)
+			}
+			closed("after another deletion", "permission-rules-host")
+			// The mode of one host counts for this host, and leaves the others closed.
+			arrive(aiGrantModePrefix+other, KindAIGrant, aiGrantModeObject{ID: aiGrantModePrefix + other, DeviceID: other, Mode: "full_access", UpdatedAt: 3500})
+			arrive("global", KindAIPermission, aiPermissionObject{ID: "global", Mode: "full_access", DangerRules: []string{"payroll"}, UpdatedAt: 4000})
+			if action(other, change) != guard.ActionAllow || action(prod, change) != guard.ActionDeny {
+				t.Fatalf("with a mode for one host = %s, %s", action(other, change), action(prod, change))
+			}
+			if err := manager.Set(ctx, guard.Config{Mode: guard.FullAccess}); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.marks(t); got != "" || action(prod, change) != guard.ActionAllow {
+				t.Fatalf("after the user saved = %q, %s", got, action(prod, change))
+			}
+		})
 	}
 }
 

@@ -3,7 +3,8 @@
 // content stays, and the account starts with the strict value until it has a setting of its own again.
 //
 // A mark is no setting of the user: nothing collects it for sync, and it counts only while the real setting is missing.
-// RulesLost alone counts on, until the user saves the AI permissions on the server or block rules arrive from an app.
+// Two parts of a Permission mark count on beside a setting from an app: lost rules until block rules arrive, and the lost
+// mode of a stricter host for good. Saving the AI permissions on the server ends every one.
 package restricted
 
 import (
@@ -23,13 +24,44 @@ const (
 	Memory Area = "memory"
 )
 
-// Mark is the value of a mark. RulesLost is the stricter one of Permission: the user had block rules, which stopped
-// reading too, so read-only alone would allow more than before. A value that this version does not know is as strict as
-// the strictest one, so only the presence of a mark counts elsewhere.
+// Mark is the value of a mark. Permission has stricter ones:
+//   - RulesLost: the user had block rules, which stopped reading too, so read-only alone would allow more than before.
+//   - HostLost: a host had a stricter mode of its own. Apps do not send which one, so all hosts stay read-only, whatever
+//     general setting arrives.
+//
+// A value that this version does not know is as strict as both, so only the presence of a mark counts elsewhere.
 const (
-	Mark      = "1"
-	RulesLost = "2"
+	Mark             = "1"
+	RulesLost        = "2"
+	HostLost         = "3"
+	RulesAndHostLost = "4"
 )
+
+// Parts returns what a Permission mark says beyond Mark, and whether this version knows it.
+func Parts(mark string) (rules, host, known bool) {
+	switch mark {
+	case Mark:
+		return false, false, true
+	case RulesLost:
+		return true, false, true
+	case HostLost:
+		return false, true, true
+	}
+	return true, true, mark == RulesAndHostLost
+}
+
+// Of returns the Permission mark with these parts.
+func Of(rules, host bool) string {
+	switch {
+	case rules && host:
+		return RulesAndHostLost
+	case rules:
+		return RulesLost
+	case host:
+		return HostLost
+	}
+	return Mark
+}
 
 // Key returns the setting that holds the mark of an account.
 func Key(area Area, userID string) string {

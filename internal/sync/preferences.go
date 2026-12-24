@@ -316,14 +316,17 @@ func (e *Engine) applyAIPermissionObject(ctx context.Context, plaintext []byte, 
 }
 
 // putAIPermission stores the settings of an app and ends the restriction of an account whose settings were deleted from
-// the server, see package restricted. Lost block rules are replaced by rules only.
+// the server, see package restricted. Only rules replace lost block rules, and nothing here replaces the lost mode of a
+// host.
 func (e *Engine) putAIPermission(ctx context.Context, value string, rules bool, updatedAt int64) error {
 	key := guard.PermissionSettingKeyForUser(ctx)
 	mark, marked, err := restricted.In(ctx, e.store, restricted.Permission)
 	if err != nil {
 		return err
 	}
-	if !marked || !rules && mark != restricted.Mark {
+	rulesLost, hostLost, known := restricted.Parts(mark)
+	next := restricted.Of(rulesLost && !rules, hostLost)
+	if !marked || !known || next == mark && mark != restricted.Mark {
 		return e.settingPut(ctx, key, value, updatedAt)
 	}
 	userID, _ := ipc.UserIDFromContext(ctx)
@@ -332,7 +335,11 @@ func (e *Engine) putAIPermission(ctx context.Context, value string, rules bool, 
 			Create(&store.Setting{Key: key, Value: value, UpdatedAt: updatedAt}).Error; err != nil {
 			return err
 		}
-		return tx.Where(clause.Eq{Column: workspaceColumn("key"), Value: restricted.Key(restricted.Permission, userID)}).Delete(&store.Setting{}).Error
+		row := tx.Where(clause.Eq{Column: workspaceColumn("key"), Value: restricted.Key(restricted.Permission, userID)})
+		if next != restricted.Mark {
+			return row.Model(&store.Setting{}).UpdateColumn("value", next).Error
+		}
+		return row.Delete(&store.Setting{}).Error
 	})
 }
 
