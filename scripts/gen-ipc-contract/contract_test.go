@@ -797,6 +797,7 @@ func TestAssetGroupKnownHostVerticalContracts(t *testing.T) {
 		output string
 	}{
 		{name: "asset_list", scope: "asset", output: "AssetDTO[]"},
+		{name: "asset_connection_known", scope: "asset", output: "AssetConnectionKnownDTO"},
 		{name: "asset_get", scope: "asset", output: "AssetDTO"},
 		{name: "asset_create", scope: "asset", nested: true, output: "AssetDTO"},
 		{name: "asset_update", scope: "asset", nested: true, output: "AssetDTO"},
@@ -847,8 +848,8 @@ func TestAssetGroupKnownHostVerticalContracts(t *testing.T) {
 			selected[test.name] = true
 		})
 	}
-	if len(selected) != 20 {
-		t.Fatalf("selected asset/group/known-host command count = %d, want 20", len(selected))
+	if len(selected) != len(tests) {
+		t.Fatalf("selected asset/group/known-host command count = %d, want %d", len(selected), len(tests))
 	}
 	for name, command := range commands {
 		if (command.Scope == "asset" || command.Scope == "group" || command.Scope == "known-host") && !selected[name] {

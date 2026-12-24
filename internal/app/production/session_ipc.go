@@ -572,12 +572,8 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 		},
 		func() error {
 			// asset_connection_known tells whether a person connected to the asset here with its present settings.
-			return ipc.Register(dispatcher, "asset_connection_known", func(ctx context.Context, _ *ipc.Call, input assetConnectionKnownRequest) (bool, error) {
-				err := s.database.ConnectionRequireTrustByID(ctx, input.AssetID)
-				if _, unconfirmed := store.ConnectionUnconfirmedOf(err); unconfirmed {
-					return false, nil
-				}
-				return err == nil, err
+			return ipc.Register(dispatcher, "asset_connection_known", func(ctx context.Context, _ *ipc.Call, input assetConnectionKnownRequest) (assetConnectionKnownDTO, error) {
+				return assetConnectionKnown(ctx, s.database, input.AssetID)
 			})
 		},
 		func() error {

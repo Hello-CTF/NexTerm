@@ -424,6 +424,7 @@
       "stream": "none"
     },
     "asset_connection_known": {
+      "scope": "asset",
       "nested": false,
       "channel": false,
       "stream": "none"
@@ -3025,7 +3026,6 @@
     "ai_test_provider",
     "ai_usage_summary",
     "app_info",
-    "asset_connection_known",
     "memory_create",
     "memory_delete",
     "memory_edit",
