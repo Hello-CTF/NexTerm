@@ -192,9 +192,14 @@ func (c *productionConnector) Connect(ctx context.Context, asset session.Asset, 
 	}
 	var transport base.Transport
 	var err error
-	if asset.StoreBacked {
+	if asset.StoreBacked && generation > 1 {
 		// A session goes on with its own settings after a drop, but not to a host that was deleted or changed hands.
 		if _, err := c.database.AssetGetLive(ctx, asset.ID); err != nil {
+			var appErr *ipc.Error
+			if errors.As(err, &appErr) && appErr.Code == ipc.CodeNotFound {
+				// This code ends the retry loop: waiting does not bring the asset back.
+				err = ipc.WrapError(ipc.CodeBadParam, appErr.Message, err)
+			}
 			return nil, err
 		}
 	}
