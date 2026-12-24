@@ -284,7 +284,7 @@ func TestDiskUsageReadsTheTableWithoutJSON(t *testing.T) {
 		"output limit":        {Stdout: dfJSON[:200], Truncated: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			backend, _ := diskTestBackend(func(command string) CommandResult {
+			backend, cli := diskTestBackend(func(command string) CommandResult {
 				if command == dfJSONCommand {
 					return answer
 				}
@@ -300,6 +300,9 @@ func TestDiskUsageReadsTheTableWithoutJSON(t *testing.T) {
 			}
 			if !slices.Equal(usage.Containers, want) {
 				t.Fatalf("containers = %+v", usage.Containers)
+			}
+			if verbose := cli.count(dfTableCommand); name == "Podman 3" && verbose != 1 {
+				t.Fatalf("the disk usage was measured %d times", verbose)
 			}
 			if volume := usage.Volumes[1]; volume.Name != "used-volume" || len(volume.Containers) != 1 || volume.Containers[0].Name != "数据库" {
 				t.Fatalf("volumes = %+v", usage.Volumes)
