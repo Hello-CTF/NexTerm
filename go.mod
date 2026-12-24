@@ -10,6 +10,7 @@ require (
 	github.com/UserExistsError/conpty v0.1.4
 	github.com/anthropics/anthropic-sdk-go/v2 v2.26.0
 	github.com/charmbracelet/x/ansi v0.12.1
+	github.com/clipperhouse/uax29/v2 v2.7.0
 	github.com/cloudwego/eino v0.9.24
 	github.com/cloudwego/eino-ext/components/model/openai v0.1.13
 	github.com/coder/websocket v1.8.17
@@ -76,7 +77,6 @@ require (
 	github.com/bytedance/sonic/loader v0.5.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
-	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/cloudwego/base64x v0.1.6 // indirect
 	github.com/cloudwego/eino-ext/libs/acl/openai v0.1.17 // indirect
 	github.com/containerd/errdefs/pkg v0.3.0 // indirect
