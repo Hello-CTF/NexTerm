@@ -151,11 +151,19 @@ func TestWorkspaceThroughTheServer(t *testing.T) {
 	}
 	inventory = need(app.E2EEWorkspaceInventory(ctx))
 	request := syncservice.E2EEWorkspaceDeleteRequest{Digest: inventory.Digest, Deletable: inventory.Deletable, Lost: inventory.Lost, Password: "wrong"}
-	if reason := reasonOf(need(app.E2EEWorkspaceDelete(ctx, request)).Problem); reason != syncservice.E2EEReasonWrongPassword {
-		t.Fatalf("wrong password: %q", reason)
+	// A few typing errors are free, then the refusal says how long to wait, as when encryption is turned on or off.
+	now := time.Now()
+	w.server.accountThrottle.confirm.SetNowForTest(func() time.Time { return now })
+	for range 5 {
+		if reason := reasonOf(need(app.E2EEWorkspaceDelete(ctx, request)).Problem); reason != syncservice.E2EEReasonWrongPassword {
+			t.Fatalf("wrong password: %q", reason)
+		}
 	}
-	w.server.accountThrottle.mfa.SetNowForTest(func() time.Time { return time.Now().Add(time.Hour) })
 	request.Password = e2eePassword
+	if problem := need(app.E2EEWorkspaceDelete(ctx, request)).Problem; reasonOf(problem) != syncservice.E2EEReasonThrottled || problem.RetryAfter != 30 {
+		t.Fatalf("after five wrong passwords: %+v", problem)
+	}
+	now = now.Add(30 * time.Second)
 	status := need(app.E2EEWorkspaceDelete(ctx, request))
 	for deadline := time.Now().Add(10 * time.Second); status.State == syncservice.E2EEWorkspaceDeleting && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		status = need(app.E2EEWorkspaceStatus(ctx))
