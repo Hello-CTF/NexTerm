@@ -156,6 +156,9 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	if err := database.ConnectionTrustTakeOver(ctx, store.ConnectionTrustAsset, database.ConnectionTrustAssets); err != nil {
 		return nil, err
 	}
+	if err := profiles.TakeOverTrust(ctx, database); err != nil {
+		return nil, err
+	}
 	credentialVault := vault.Load(ctx, database)
 	if config.Desktop && !credentialVault.Status().Initialized {
 		if err := credentialVault.InitMaster(ctx, ""); err != nil {
@@ -182,7 +185,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		})
 	}
 	privacyManager := privacy.NewManager(database, filepath.Join(config.DataDir, "ai-privacy", "models"), config.Desktop, loadPrivacyEngine)
-	profileManager, err := profiles.NewManager(ctx, database, profiles.WithShared(config.Desktop), profiles.WithEgress(egress), profiles.WithClientOptions(provider.WithPrivacy(privacyManager.Exchange)))
+	profileManager, err := profiles.NewManager(ctx, database, profiles.WithTrust(database), profiles.WithShared(config.Desktop), profiles.WithEgress(egress), profiles.WithClientOptions(provider.WithPrivacy(privacyManager.Exchange)))
 	if err != nil {
 		return nil, err
 	}

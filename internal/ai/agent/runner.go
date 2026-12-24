@@ -237,6 +237,9 @@ func (r *Runner) Start(ctx context.Context, args ChatArgs, factory StreamFactory
 			args.ModelProfileID = profile.ID
 		}
 	}
+	if args.Source == "" && r.config.Profiles != nil {
+		r.config.Profiles.ConfirmUse(executionCtx, args.ModelProfileID)
+	}
 	jobID := r.config.NewID()
 	if strings.TrimSpace(jobID) == "" {
 		return StartResponse{}, msg.New("AI job ID is empty")
