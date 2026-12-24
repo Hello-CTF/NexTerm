@@ -29,6 +29,7 @@ export function E2eeDialog({
   step: ownStep,
   wide = false,
   settled = false,
+  done,
   onClose,
   footer: ownFooter,
   children,
@@ -38,6 +39,8 @@ export function E2eeDialog({
   wide?: boolean;
   /** Shows a result, or a change whose outcome is not known. That stays on screen when the state of the account changes. */
   settled?: boolean;
+  /** What the window has already done; it stays readable when the window cannot go on. */
+  done?: ReactNode;
   /** Escape and the back gesture; null while closing is not possible. */
   onClose: (() => void) | null;
   footer: ReactNode;
@@ -91,7 +94,7 @@ export function E2eeDialog({
         <div className="nx-modal-header">
           <h2 id={titleId} ref={headingRef} tabIndex={-1} className="nx-e2ee-title">{title}</h2>
         </div>
-        <div className="nx-modal-body nx-e2ee-body"><OpenSignIn.Provider value={leaveToSignIn}>{moved ? <MovedText state={state} /> : children}</OpenSignIn.Provider></div>
+        <div className="nx-modal-body nx-e2ee-body"><OpenSignIn.Provider value={leaveToSignIn}>{moved ? <>{done}<MovedText state={state} /></> : children}</OpenSignIn.Provider></div>
         <div className="nx-modal-footer">{footer}</div>
       </div>
     </div>,
