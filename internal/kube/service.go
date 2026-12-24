@@ -200,10 +200,32 @@ func (s *Service) connectionGate() ConnectionGate {
 // connect resolves an asset for the caller and returns a client for its current version. Every call that reaches a
 // cluster comes through here, so nothing is sent to a cluster nobody has connected to here with its present settings.
 func (s *Service) connect(ctx context.Context, assetID string) (Asset, *client, error) {
-	return s.connectAs(ctx, assetID, false)
+	return s.connectAs(ctx, assetID, accessKnown)
 }
 
-func (s *Service) connectAs(ctx context.Context, assetID string, byHand bool) (Asset, *client, error) {
+// clusterAccess says why a cluster is reached. The zero value is the strict one.
+type clusterAccess int
+
+const (
+	// accessKnown reaches only a cluster a person connected to here with its present settings.
+	accessKnown clusterAccess = iota
+	// accessOnce is one call a person asked for in a conversation; it opens the cluster to nothing else.
+	accessOnce
+	// accessOpen is a person opening the cluster; the other calls may use it from then on.
+	accessOpen
+)
+
+type personAskedKey struct{}
+
+// AskedByPerson marks the AI calls of a conversation somebody is present in, as opposed to a scheduled or
+// event-triggered run.
+func AskedByPerson(ctx context.Context) context.Context {
+	return context.WithValue(ctx, personAskedKey{}, true)
+}
+
+func personAsked(ctx context.Context) bool { return ctx.Value(personAskedKey{}) != nil }
+
+func (s *Service) connectAs(ctx context.Context, assetID string, access clusterAccess) (Asset, *client, error) {
 	if s.resolver == nil {
 		return Asset{}, nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Kubernetes clusters are not available here"))
 	}
@@ -211,14 +233,23 @@ func (s *Service) connectAs(ctx context.Context, assetID string, byHand bool) (A
 	if err != nil {
 		return Asset{}, nil, err
 	}
+	return s.connectTo(ctx, asset, access)
+}
+
+func (s *Service) connectTo(ctx context.Context, asset Asset, access clusterAccess) (Asset, *client, error) {
+	var err error
 	if asset.Kind != AssetKind {
 		return Asset{}, nil, ipc.NewError(ipc.CodeBadParam, msg.T("The asset is not a Kubernetes cluster"))
 	}
 	if gate := s.connectionGate(); gate != nil {
-		if byHand {
+		switch access {
+		case accessOpen:
 			gate.Choose(asset.OwnerID, asset.ID, asset.Target)
-		} else if err := gate.Require(ctx, asset.OwnerID, asset.ID, asset.Name, asset.Target); err != nil {
-			return Asset{}, nil, err
+		case accessOnce:
+		default:
+			if err := gate.Require(ctx, asset.OwnerID, asset.ID, asset.Name, asset.Target); err != nil {
+				return Asset{}, nil, err
+			}
 		}
 	}
 	key := ipc.OwnerID(ctx) + "\x00" + asset.ID
@@ -305,7 +336,11 @@ func (s *Service) Connect(ctx context.Context, assetID string, refresh bool) (Ku
 }
 
 func (s *Service) info(ctx context.Context, assetID string, refresh, byHand bool) (KubeClusterInfo, error) {
-	asset, c, err := s.connectAs(ctx, assetID, byHand)
+	access := accessKnown
+	if byHand {
+		access = accessOpen
+	}
+	asset, c, err := s.connectAs(ctx, assetID, access)
 	if err != nil {
 		return KubeClusterInfo{}, err
 	}
