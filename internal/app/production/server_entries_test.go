@@ -10,6 +10,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/remotedesktop"
+	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/ssh"
 )
 
@@ -64,5 +65,15 @@ func TestServerDataEntriesAreKnown(t *testing.T) {
 		if !platform.IsServerDataEntry(entry.Name()) {
 			t.Errorf("%s is not known", entry.Name())
 		}
+	}
+}
+
+func setEncrypted(t *testing.T, database *store.Store, ownerID, mode string) {
+	t.Helper()
+	if err := database.GORM().Create(&store.AppUser{ID: ownerID, Username: ownerID, Role: "user", State: "active", PasswordHash: "x", CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.GORM().Save(&store.UserE2EE{UserID: ownerID, Mode: mode, Manifest: []byte("m"), ResetTokenHash: "hash-" + ownerID, CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
+		t.Fatal(err)
 	}
 }
