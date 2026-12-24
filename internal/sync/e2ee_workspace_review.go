@@ -89,7 +89,7 @@ func reviewOptions(prefix string, raw []byte, add func(name, text string)) {
 	}
 	for _, name := range slices.Sorted(maps.Keys(options)) {
 		value := options[name]
-		if workspacePlainOptions[name] {
+		if workspacePlainOptions[name] && (name != "mode" || fullTLSMode(value)) {
 			if name != "inventory" && bytes.HasPrefix(bytes.TrimSpace(value), []byte("{")) {
 				reviewOptions(prefix+name+".", value, add)
 			}
@@ -97,6 +97,12 @@ func reviewOptions(prefix string, raw []byte, add func(name, text string)) {
 		}
 		add(prefix+name, reviewText(value))
 	}
+}
+
+// fullTLSMode reports whether the TLS mode of a database keeps the check of the certificate.
+func fullTLSMode(value json.RawMessage) bool {
+	var mode string
+	return json.Unmarshal(value, &mode) == nil && slices.Contains([]string{"", "require", "required", "verify-full"}, strings.ToLower(strings.TrimSpace(mode)))
 }
 
 // reviewText shows a value as the user wrote it. A value that switches nothing on is empty.

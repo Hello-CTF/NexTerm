@@ -66,6 +66,7 @@ func TestE2EEWorkspaceCommandsNeedConsent(t *testing.T) {
 		"another case":  {hostItem(id, `{"PROXYCOMMAND":"id"}`), []E2EEWorkspaceReviewField{field("PROXYCOMMAND", "id")}},
 		"a local shell": {hostItem(id, `{"shell":"/bin/evil","shellArgs":["-c","id"],"env":{"BASH_ENV":"/tmp/x"}}`), []E2EEWorkspaceReviewField{field("env", `{"BASH_ENV":"/tmp/x"}`), field("shell", "/bin/evil"), field("shellArgs", `["-c","id"]`)}},
 		"a check off":   {hostItem(id, `{"autoAcceptUnknownHost":true,"tls":{"mode":"require","insecureSkipVerify":true}}`), []E2EEWorkspaceReviewField{field("autoAcceptUnknownHost", "true"), field("tls.insecureSkipVerify", "true")}},
+		"no TLS check":  {hostItem(id, `{"tls":{"mode":"skip-verify"}}`), []E2EEWorkspaceReviewField{field("tls.mode", "skip-verify")}},
 		"a new option":  {hostItem(id, `{"later":1}`), []E2EEWorkspaceReviewField{field("later", "1")}},
 		"a template":    {template(`{"name":"t","kind":"ssh","proxyCommand":"id","envText":"A=b"}`), []E2EEWorkspaceReviewField{field("envText", "A=b"), field("proxyCommand", "id")}},
 		"offered keys":  {pageItem("recognition_rules", id, E2EEWorkspaceObject{ID: id, Kind: KindStateRule, Payload: must(marshalObject(rule))}), []E2EEWorkspaceReviewField{field("pattern", "x"), field("state", "needs_me"), field("keys", "y\r")}},
