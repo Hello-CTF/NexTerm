@@ -6,7 +6,7 @@ import { fleetPathApi, type DeviceP2PDiagnostics } from "../../ipc/fleetPathApi"
 import { describeError } from "../../ui/errorText";
 import { IconNetwork, IconRefresh } from "../../ui/icons";
 import { HostSection, SectionHint } from "../hosts/HostSections";
-import { formatTime } from "./format";
+import { formatListTime } from "../../ui/format";
 import { connectionModeLabel, devicePathLabel, devicePathReasonText } from "./devicePath";
 import { t } from "../../i18n";
 
@@ -202,7 +202,7 @@ export function DeviceDiagnosticsSection({ deviceId, visible }: { deviceId: stri
                     const why = devicePathReasonText(item.reason);
                     return (
                       <li key={`${item.at}-${item.from}-${item.to}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-neutral-300">
-                        <span className="shrink-0 font-mono text-[11px] text-neutral-500">{formatTime(item.at)}</span>
+                        <span className="shrink-0 font-mono text-[11px] text-neutral-500">{formatListTime(item.at)}</span>
                         <span className="shrink-0">{`${devicePathLabel(item.from)} → ${devicePathLabel(item.to)}`}</span>
                         {why && <span className="nx-hint min-w-0 [overflow-wrap:anywhere]">{why}</span>}
                       </li>
