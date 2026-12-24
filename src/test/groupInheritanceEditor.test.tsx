@@ -129,7 +129,7 @@ describe("group editor connection defaults", () => {
     await flush();
     expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", undefined, {
       username: "root", authKind: "password", keyPath: "", credId: "pw-1", jumpAssetId: "jump-1",
-    }, "r1");
+    }, undefined);
   });
 
   it("clears the credential it showed when the authentication method is changed or removed", () => {
