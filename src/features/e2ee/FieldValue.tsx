@@ -40,7 +40,7 @@ export function FieldNotes({ field, text, cut, inTransfer, missing }: Partial<E2
       <LookedUp field={field} text={text} />
       {cut && <span className="block text-amber-300">{t("Only a part of this text is shown.")}</span>}
       {inTransfer && <span className="nx-hint block">{t("This entry comes from the server as well.")}</span>}
-      {missing && <span className="block text-amber-300">{t("Neither your devices nor the server have an entry with this id.")}</span>}
+      {missing && <span className="block text-amber-300">{t("None of your devices has an entry with this id, and it is not copied. You may have given it up here.")}</span>}
     </>
   );
 }

@@ -517,7 +517,7 @@ describe("the readable data on the server", () => {
     expect(button("Tick all items shown above (1)")).toBeDefined();
     expect(text()).toContain("Of these items only a part of the text is shown: 1");
     const row = dialog().querySelector('[data-testid="review-targets"] label')!.textContent;
-    for (const part of ["Only a part of the name is shown.", "Only a part of the other values is shown.", "Neither your devices nor the server have an entry with this id."]) expect(row).toContain(part);
+    for (const part of ["Only a part of the name is shown.", "Only a part of the other values is shown.", "None of your devices has an entry with this id, and it is not copied. You may have given it up here."]) expect(row).toContain(part);
   });
 
   it("shows every difference with both versions, and a secret only as different", async () => {
