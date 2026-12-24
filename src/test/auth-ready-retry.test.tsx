@@ -225,10 +225,15 @@ async function logout(): Promise<void> {
   });
 }
 
-// The asset tree loads through a dynamic import. A cold import transforms the module
+// These parts of the app load through dynamic imports. A cold import transforms the module
 // in real time, which no tick budget bounds under machine load, so warm them before flushUntil counts ticks.
+// One that finishes during a later test reports a React act warning there.
 beforeAll(async () => {
-  await import("../features/explorer/AssetTree");
+  await Promise.all([
+    import("../features/explorer/AssetTree"),
+    import("../features/forward/ForwardStartupRecovery"),
+    import("../app/AutoSync"),
+  ]);
 });
 
 beforeEach(() => {
