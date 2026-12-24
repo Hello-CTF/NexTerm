@@ -837,7 +837,7 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
           return (
             <li key={key}>
               <fieldset className="flex flex-col gap-1">
-                <legend className="text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), itemName(item))}</legend>
+                <legend className="text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), "")}<VisibleText text={itemName(item)} /></legend>
                 {hostKey && !item.accountDeleted && <p className="text-amber-300">{addsKey(item)
                   ? t("The server names a key of a type that the encrypted account does not know for this host. A manipulated server can have added it, so that another computer can pretend to be the host.")
                   : t("The key of this host differs. The host may have been set up again or got a new key. It can also mean that another computer pretends to be the host. Compare the fingerprint on the host itself or ask whoever runs it. If you cannot check it, keep the version of the encrypted account.")}</p>}
