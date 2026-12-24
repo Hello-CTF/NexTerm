@@ -5,12 +5,15 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // Server-driven upgrades to a version that was rolled back wait upgradeFailureBackoff after the first failure,
@@ -54,19 +57,10 @@ func markUpgradeHealthy(executable, version string) (bool, error) {
 		}
 		return false, err
 	}
-	marker := target + upgradeHealthySuffix
-	temp, err := os.CreateTemp(filepath.Dir(target), ".nexterm-healthy-*")
-	if err != nil {
-		return false, err
-	}
-	_, writeErr := temp.WriteString(version)
-	closeErr := temp.Close()
-	if err := errors.Join(writeErr, closeErr); err != nil {
-		_ = os.Remove(temp.Name())
-		return false, err
-	}
-	if err := os.Rename(temp.Name(), marker); err != nil {
-		_ = os.Remove(temp.Name())
+	if err := atomicfile.Write(target+upgradeHealthySuffix, 0o600, func(writer io.Writer) error {
+		_, err := io.WriteString(writer, version)
+		return err
+	}); err != nil {
 		return false, err
 	}
 	forgetUpgradeFailures(target, version)

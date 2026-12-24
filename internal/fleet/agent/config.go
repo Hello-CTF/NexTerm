@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/netip"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 )
 
@@ -153,16 +155,14 @@ func (s *Store) Save(config *Config) error {
 	if err != nil {
 		return fmt.Errorf("encode agent config: %w", err)
 	}
-	temporary := s.path + ".tmp"
-	if err := os.WriteFile(temporary, data, 0o600); err != nil {
+	// The credentials exist nowhere else on this device: losing them to a power cut means enrolling it again.
+	if err := atomicfile.Write(s.path, 0o600, func(writer io.Writer) error {
+		_, err := writer.Write(data)
+		return err
+	}); err != nil {
 		return fmt.Errorf("write agent config: %w", err)
 	}
-	if err := os.Chmod(temporary, 0o600); err != nil {
-		return fmt.Errorf("restrict agent config: %w", err)
-	}
-	if err := os.Rename(temporary, s.path); err != nil {
-		return fmt.Errorf("replace agent config: %w", err)
-	}
+	atomicfile.SyncDir(dir)
 	return nil
 }
 

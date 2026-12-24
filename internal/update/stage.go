@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // A verified package waits in the stage directory until the restart that applies it:
@@ -259,40 +261,32 @@ func stagePackage(directory, archive string, staged stagedPackage, fetched check
 	if err := os.Rename(archive, staged.path(directory)); err != nil {
 		return err
 	}
-	if err := writeSynced(packageDir, checksumsAssetName, fetched.manifest); err != nil {
+	if err := writeStageFile(filepath.Join(packageDir, checksumsAssetName), fetched.manifest); err != nil {
 		return err
 	}
 	if len(fetched.signature) > 0 {
-		if err := writeSynced(packageDir, checksumSignatureAssetName, fetched.signature); err != nil {
+		if err := writeStageFile(filepath.Join(packageDir, checksumSignatureAssetName), fetched.signature); err != nil {
 			return err
 		}
 	}
-	syncDir(packageDir)
+	atomicfile.SyncDir(packageDir)
 	data, err := json.Marshal(staged)
 	if err != nil {
 		return err
 	}
-	if err := writeSynced(directory, stagedManifestName, data); err != nil {
+	if err := writeStageFile(filepath.Join(directory, stagedManifestName), data); err != nil {
 		return err
 	}
-	syncDir(directory)
+	atomicfile.SyncDir(directory)
 	return nil
 }
 
-// writeSynced writes data to directory/name through a synced temporary file and a rename.
-func writeSynced(directory, name string, data []byte) error {
-	temporary, err := os.CreateTemp(directory, ".staged-")
-	if err != nil {
+// writeStageFile leaves only dot-prefixed files behind when it is interrupted, which sweepStageLeftovers removes.
+func writeStageFile(path string, data []byte) error {
+	return atomicfile.Write(path, 0o600, func(writer io.Writer) error {
+		_, err := writer.Write(data)
 		return err
-	}
-	_, writeErr := temporary.Write(data)
-	syncErr := temporary.Sync()
-	closeErr := temporary.Close()
-	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
-		_ = os.Remove(temporary.Name())
-		return err
-	}
-	return os.Rename(temporary.Name(), filepath.Join(directory, name))
+	})
 }
 
 func syncFile(path string) error {
@@ -301,14 +295,6 @@ func syncFile(path string) error {
 		return err
 	}
 	return errors.Join(file.Sync(), file.Close())
-}
-
-// syncDir makes renames in directory durable where the platform supports syncing a directory.
-func syncDir(directory string) {
-	if file, err := os.Open(directory); err == nil {
-		_ = file.Sync()
-		_ = file.Close()
-	}
 }
 
 // openRegular opens path only when it is a regular file reached without following a symbolic link, and checks the

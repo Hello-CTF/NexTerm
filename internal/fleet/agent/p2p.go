@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/grant"
 )
 
@@ -197,6 +198,10 @@ func LoadOrCreateP2PKey(path string) (ed25519.PrivateKey, error) {
 		_ = temporary.Close()
 		return nil, fmt.Errorf("write p2p device key: %w", err)
 	}
+	if err := temporary.Sync(); err != nil {
+		_ = temporary.Close()
+		return nil, fmt.Errorf("write p2p device key: %w", err)
+	}
 	if err := temporary.Close(); err != nil {
 		return nil, fmt.Errorf("write p2p device key: %w", err)
 	}
@@ -207,6 +212,7 @@ func LoadOrCreateP2PKey(path string) (ed25519.PrivateKey, error) {
 		}
 		return nil, fmt.Errorf("save p2p device key: %w", err)
 	}
+	atomicfile.SyncDir(dir)
 	return ed25519.NewKeyFromSeed(seed), nil
 }
 

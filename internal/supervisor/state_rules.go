@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/terminal/staterule"
 )
 
@@ -147,9 +149,7 @@ func readOwnerRules(path string) (*staterule.Compiled, time.Time, error) {
 	return compiled, time.UnixMilli(file.PushedAt), nil
 }
 
-// writeOwnerRules persists a set durably: the data is synced before the
-// rename, and a failed write leaves no temporary file behind.
-func writeOwnerRules(dir, key string, file ownerRulesFile) (err error) {
+func writeOwnerRules(dir, key string, file ownerRulesFile) error {
 	if err := ensurePrivateDir(dir); err != nil {
 		return fmt.Errorf("state rule directory: %w", err)
 	}
@@ -157,30 +157,11 @@ func writeOwnerRules(dir, key string, file ownerRulesFile) (err error) {
 	if err != nil {
 		return fmt.Errorf("encode state rules: %w", err)
 	}
-	path := filepath.Join(dir, key+".json")
-	temp := path + ".tmp"
-	out, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
+	if err := atomicfile.Write(filepath.Join(dir, key+".json"), 0o600, func(writer io.Writer) error {
+		_, err := writer.Write(data)
+		return err
+	}); err != nil {
 		return fmt.Errorf("write state rules: %w", err)
-	}
-	defer func() {
-		if err != nil {
-			_ = os.Remove(temp)
-		}
-	}()
-	if _, err := out.Write(data); err != nil {
-		_ = out.Close()
-		return fmt.Errorf("write state rules: %w", err)
-	}
-	if err := out.Sync(); err != nil {
-		_ = out.Close()
-		return fmt.Errorf("sync state rules: %w", err)
-	}
-	if err := out.Close(); err != nil {
-		return fmt.Errorf("close state rules: %w", err)
-	}
-	if err := os.Rename(temp, path); err != nil {
-		return fmt.Errorf("commit state rules: %w", err)
 	}
 	return nil
 }
