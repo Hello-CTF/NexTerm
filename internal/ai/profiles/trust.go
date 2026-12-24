@@ -2,11 +2,13 @@ package profiles
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -72,7 +74,7 @@ func (m *Manager) ConfirmUse(ctx context.Context, id string) {
 
 // TakeOverTrust records every profile an installation from before the records has, for each account, once.
 func TakeOverTrust(ctx context.Context, database *store.Store) error {
-	return database.ConnectionTrustTakeOver(ctx, store.ConnectionTrustAIProfile, func(ctx context.Context) ([]store.ConnectionTrust, error) {
+	return database.ConnectionTrustTakeOver(ctx, store.ConnectionTrustAIProfile, func(ctx context.Context) ([]store.ConnectionTrustSubject, error) {
 		owners := []string{""}
 		prefix := store.AIProfilesSettingKeyForUser("x")
 		prefix = strings.TrimSuffix(prefix, "x")
@@ -83,16 +85,20 @@ func TakeOverTrust(ctx context.Context, database *store.Store) error {
 		for _, setting := range settings {
 			owners = append(owners, strings.TrimPrefix(setting.Key, prefix))
 		}
-		var rows []store.ConnectionTrust
+		var rows []store.ConnectionTrustSubject
 		for _, ownerID := range owners {
 			result, err := load(ctx, database, ownerID)
+			var appErr *ipc.Error
+			if errors.As(err, &appErr) && appErr.Code == ipc.CodeDB {
+				return nil, err
+			}
 			if err != nil {
 				// The profiles cannot be read, so no run can use them either.
 				slog.Warn("AI profiles were not taken over; use one in a chat before a scheduled run needs it", "error", err)
 				continue
 			}
 			for _, profile := range result.state.Profiles {
-				rows = append(rows, store.ConnectionTrust{OwnerID: ownerID, SubjectID: profile.ID, Fingerprint: profile.fingerprint()})
+				rows = append(rows, store.ConnectionTrustSubject{OwnerID: ownerID, SubjectID: profile.ID, Fingerprint: profile.fingerprint()})
 			}
 		}
 		return rows, nil

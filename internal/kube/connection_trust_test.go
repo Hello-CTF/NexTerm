@@ -95,7 +95,7 @@ func TestCredentialStaysHomeUntilConnectedByHand(t *testing.T) {
 	}
 	reached()
 
-	if err := database.GORM().Model(&credential).Update("updated_at", 2).Error; err != nil {
+	if err := database.GORM().Model(&credential).Update("blob", []byte{2}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if rows, err := service.Overview(ctx, nil); err != nil || !rows[0].Reachable {

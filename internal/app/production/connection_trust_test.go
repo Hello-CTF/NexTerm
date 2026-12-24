@@ -2,6 +2,8 @@ package production
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
@@ -178,5 +181,106 @@ func TestBroadcastReconnectFollowsTheReason(t *testing.T) {
 	}
 	if _, err := fixture.service.connectDroppedBroadcastSession(fixture.ctx, fixture.staging.sessionID, fixture.staging.assetID); err != nil || fixture.connector.dials.Load() != before+1 {
 		t.Errorf("broadcast by a person = %v", err)
+	}
+}
+
+func TestAssetConnectionKnownDescribesTheWay(t *testing.T) {
+	ctx := context.Background()
+	database, err := store.OpenInMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	create := func(options string) string {
+		t.Helper()
+		host := "h.example"
+		row, err := database.AssetCreate(ctx, store.AssetInput{Kind: session.KindSSH, Name: "h", Host: &host, OptionsJSON: options})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row.ID
+	}
+	plain, command := create("{}"), create(`{"proxyCommand":"nc %h %p"}`)
+	for id, want := range map[string]assetConnectionKnownDTO{
+		plain:   {},
+		command: {RunsCommand: true},
+		create(`{"jumpAssetId":"` + plain + `"}`):   {ViaJump: true},
+		create(`{"jumpAssetId":"` + command + `"}`): {ViaJump: true, RunsCommand: true},
+	} {
+		if got, err := assetConnectionKnown(ctx, database, id); err != nil || got != want {
+			t.Errorf("known = %+v, %v, want %+v", got, err, want)
+		}
+	}
+	confirmTestConnection(t, database, command)
+	if got, err := assetConnectionKnown(ctx, database, command); err != nil || !got.Known {
+		t.Errorf("confirmed asset = %+v, %v", got, err)
+	}
+}
+
+// A failed take-over is only logged: the start goes on, and the next one tries again.
+func TestTakeOverConnectionTrustSurvivesADatabaseError(t *testing.T) {
+	ctx := context.Background()
+	database, err := store.OpenInMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	row, err := database.AssetCreate(ctx, store.AssetInput{Kind: session.KindLocal, Name: "l"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	rename := func(from, to string) {
+		t.Helper()
+		if err := database.GORM().Migrator().RenameTable(from, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rename("connection_trust", "away")
+	takeOverConnectionTrust(ctx, database, logger)
+	rename("away", "connection_trust")
+	if err := database.ConnectionRequireTrustByID(ctx, row.ID); !refusedUnconfirmed(err) {
+		t.Fatalf("before the next start = %v", err)
+	}
+	takeOverConnectionTrust(ctx, database, logger)
+	if err := database.ConnectionRequireTrustByID(ctx, row.ID); err != nil {
+		t.Errorf("after the next start = %v", err)
+	}
+}
+
+func TestPinRouteRefusesAJumpHostWithoutARoute(t *testing.T) {
+	connector := &productionConnector{}
+	if _, err := connector.pinRoute(context.Background(), session.Asset{Name: "h"}, "jump"); err == nil {
+		t.Error("a jump host nobody read was accepted")
+	}
+	if _, err := connector.pinRoute(context.Background(), session.Asset{Name: "h"}, ""); err != nil {
+		t.Errorf("direct connection = %v", err)
+	}
+}
+
+// A jump host that could not be used when the route was read must not be used because it can be read a moment later.
+func TestJumpHostThatAppearsAfterTheRouteWasReadIsRefused(t *testing.T) {
+	ctx := context.Background()
+	database, err := store.OpenInMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	jump := ids.New()
+	route, _, err := database.ConnectionRoute(ctx, "h", jump)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connector := &productionConnector{database: database}
+	pinned, err := connector.pinRoute(ctx, session.Asset{ID: "h", Name: "h", RouteFingerprint: route}, jump)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := "h.example"
+	if _, err := database.AssetUpsert(ctx, store.AssetRow{ID: jump, Kind: session.KindSSH, Name: "jump", Host: &host, OptionsJSON: "{}", Tags: "[]", CreatedAt: 1, UpdatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := connector.jumpAsset(pinned, jump); err == nil {
+		t.Error("the late jump host was accepted")
 	}
 }

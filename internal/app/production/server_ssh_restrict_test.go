@@ -146,7 +146,7 @@ func connectLegacy(t *testing.T, connector *productionConnector, ctx context.Con
 	if err != nil {
 		t.Fatal(err)
 	}
-	asset, err := productionSessionAsset(resolved, false)
+	asset, err := connectableSessionAsset(t.Context(), database, resolved, false, connectByHand, "")
 	if err != nil {
 		t.Fatal(err)
 	}
