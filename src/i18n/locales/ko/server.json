@@ -2684,6 +2684,7 @@
   "The server did not confirm the clear. Refresh the comparison.": "서버가 삭제를 확인하지 않았습니다. 비교 결과를 새로 고치세요",
   "The server did not confirm the repair. Refresh the comparison.": "서버가 복구를 확인하지 않았습니다. 비교 결과를 새로 고치세요",
   "The server did not provide a certificate": "서버에서 인증서를 제공하지 않았습니다",
+  "The server does not accept the saved password of this account. Sign in again in the sync settings.": "서버가 이 계정의 저장된 비밀번호를 받아들이지 않습니다. 동기화 설정에서 다시 로그인하세요.",
   "The server does not answer. Check the connection and try again.": "서버가 응답하지 않습니다. 연결을 확인한 후 다시 시도하세요.",
   "The server does not provide a session list": "서버가 세션 목록을 제공하지 않습니다",
   "The server does not support hosting device terminals": "서버가 기기 터미널 호스팅을 지원하지 않습니다",

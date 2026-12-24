@@ -2684,6 +2684,7 @@
   "The server did not confirm the clear. Refresh the comparison.": "服务端未确认清除，请刷新对比结果",
   "The server did not confirm the repair. Refresh the comparison.": "服务端未确认修复，请刷新对比结果",
   "The server did not provide a certificate": "服务器没有提供证书",
+  "The server does not accept the saved password of this account. Sign in again in the sync settings.": "服务器不接受此账号已保存的密码。请在同步设置中重新登录。",
   "The server does not answer. Check the connection and try again.": "服务端没有响应。请检查连接后重试。",
   "The server does not provide a session list": "服务端不提供会话列表",
   "The server does not support hosting device terminals": "服务器不支持托管设备终端",

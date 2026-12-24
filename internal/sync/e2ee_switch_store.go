@@ -44,7 +44,7 @@ func switchRefused(reason E2EEReason) error {
 
 // SwitchThrottled refuses a password or code for the given number of seconds; 0 means that the time is not known.
 func SwitchThrottled(seconds int) error {
-	refused := e2eeThrottled(seconds)
+	refused := e2eeThrottled(E2EEReasonThrottled, seconds)
 	return &ipc.Error{Code: refused.cause.Code, Message: refused.cause.Message, Detail: e2eeSwitchRefusal{E2EEReasonThrottled, refused.retryAfter}}
 }
 

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -217,7 +218,7 @@ func (a *Accounts) GetUserByUsername(ctx context.Context, username string) (*Use
 	appUser := a.q.AppUser
 	row, err := appUser.WithContext(ctx).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()
 	if err != nil {
-		if err == gorm.ErrRecordNotFound {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 		}
 		return nil, dbError(err)
@@ -225,14 +226,21 @@ func (a *Accounts) GetUserByUsername(ctx context.Context, username string) (*Use
 	return userFromModel(row), nil
 }
 
+// ErrWrongCredentials refuses a sign-in. Apps recognize its text, which servers since 2.0.0 use, and stop signing in with
+// the saved password.
+var ErrWrongCredentials = ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or password"))
+
 func (a *Accounts) Authenticate(ctx context.Context, username, password string) (*User, error) {
 	user, err := a.GetUserByUsername(ctx, username)
 	if err != nil {
 		verifyPassword(dummyPasswordHash(), password)
-		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or password"))
+		if ipc.NormalizeError(err).Code != ipc.CodeNotFound {
+			return nil, err
+		}
+		return nil, ErrWrongCredentials
 	}
 	if !verifyPassword(user.passwordHash, password) {
-		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or password"))
+		return nil, ErrWrongCredentials
 	}
 	if user.State == StateDisabled {
 		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("The account is disabled"))

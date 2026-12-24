@@ -345,7 +345,7 @@ func (s *Service) updateLinkedPassword(ctx context.Context, oldPassword, newPass
 	if err != nil || secret.Password != oldPassword {
 		return
 	}
-	secret.Password = newPassword
+	secret.Password, secret.Refused, secret.RefusedAt = newPassword, false, 0
 	if err := s.saveLinkSecret(ctx, secret); err != nil {
 		s.engine.logger.Warn("linked password update failed", "error", err)
 	}

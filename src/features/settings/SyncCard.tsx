@@ -909,7 +909,7 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
     const before = status;
     const startedAt = Date.now();
     try {
-      await syncApi.wake();
+      await syncApi.wake(true);
       let timer: number | undefined;
       const finished = await new Promise<boolean>((resolve) => {
         roundWaitRef.current = () => resolve(true);

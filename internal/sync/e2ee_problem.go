@@ -151,7 +151,7 @@ type E2EEProblem struct {
 	Message string     `json:"message"`
 	// MemberID is the new device a flow ended for although the account lists it, or may list it. It can accompany any reason.
 	MemberID string `json:"memberId,omitempty"`
-	// RetryAfter is the number of seconds to wait after E2EEReasonThrottled, or 0 when the server did not say.
+	// RetryAfter is the number of seconds to wait after E2EEReasonThrottled and, for a password reset, E2EEReasonTooManyRequests; 0 when the server did not say.
 	RetryAfter int `json:"retryAfter,omitempty"`
 }
 
@@ -166,16 +166,29 @@ type e2eeReasonError struct {
 func (e *e2eeReasonError) Error() string { return e.cause.Error() }
 func (e *e2eeReasonError) Unwrap() error { return e.cause }
 
-func e2eeThrottled(seconds int) *e2eeReasonError {
-	seconds = max(seconds, 0)
-	text := msg.Sprintf("Too many attempts. Try again in %d s.", seconds)
+// ThrottledText names the time to wait; 0 seconds means that it is not known.
+func ThrottledText(seconds int) string {
 	switch {
-	case seconds == 0:
-		text = msg.T("Too many attempts; try again later")
+	case seconds <= 0:
+		return msg.T("Too many attempts; try again later")
 	case seconds > 120:
-		text = msg.Sprintf("Too many attempts. Try again in %d min.", (seconds+59)/60)
+		return msg.Sprintf("Too many attempts. Try again in %d min.", (seconds+59)/60)
 	}
-	return &e2eeReasonError{reason: E2EEReasonThrottled, cause: ipc.NewError(ipc.CodeForbidden, text), retryAfter: seconds}
+	return msg.Sprintf("Too many attempts. Try again in %d s.", seconds)
+}
+
+func e2eeThrottled(reason E2EEReason, seconds int) *e2eeReasonError {
+	return &e2eeReasonError{reason: reason, cause: ipc.NewError(ipc.CodeForbidden, ThrottledText(seconds)), retryAfter: max(seconds, 0)}
+}
+
+// retryAfter reads the seconds to wait from a refusal of the server, or 0.
+func retryAfter(refused *ipc.Error) int {
+	if refused == nil {
+		return 0
+	}
+	detail, _ := refused.Detail.(map[string]any)
+	seconds, _ := detail["retry_after"].(float64)
+	return int(max(0, min(seconds, 1e6)))
 }
 
 func e2eeFail(reason E2EEReason) error {
@@ -244,7 +257,7 @@ func e2eeFail(reason E2EEReason) error {
 	case E2EEReasonWrongTwoFactorCode:
 		text = msg.T("The two-factor code is not correct.")
 	case E2EEReasonThrottled:
-		return e2eeThrottled(0)
+		return e2eeThrottled(reason, 0)
 	case E2EEReasonSwitchBusy:
 		text = msg.T("Another device is changing the end-to-end encryption of this account right now. Finish it there, or cancel it on any device.")
 	case E2EEReasonSwitchExpired:

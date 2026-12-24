@@ -2684,6 +2684,7 @@
   "The server did not confirm the clear. Refresh the comparison.": "Сервер не подтвердил очистку, обновите результат сравнения",
   "The server did not confirm the repair. Refresh the comparison.": "Сервер не подтвердил исправление, обновите результат сравнения",
   "The server did not provide a certificate": "Сервер не предоставил сертификат",
+  "The server does not accept the saved password of this account. Sign in again in the sync settings.": "Сервер не принимает сохранённый пароль этой учётной записи. Войдите снова в настройках синхронизации.",
   "The server does not answer. Check the connection and try again.": "Сервер не отвечает. Проверьте подключение и повторите попытку.",
   "The server does not provide a session list": "Сервер не предоставляет список сеансов",
   "The server does not support hosting device terminals": "Сервер не поддерживает размещение терминалов устройств",

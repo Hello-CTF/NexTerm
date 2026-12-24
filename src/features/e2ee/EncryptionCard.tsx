@@ -411,7 +411,7 @@ function StateActions({ state, join, shown, onDecide, onJoin }: {
   const again = async () => {
     setBusy(true);
     try {
-      await syncApi.wake();
+      await syncApi.wake(true);
       pushToast("info", t("NexTerm asks the server again. This page changes when the answer is different."));
     } catch (error) {
       pushToast("error", describeError(error));

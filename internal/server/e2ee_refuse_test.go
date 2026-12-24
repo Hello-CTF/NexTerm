@@ -240,9 +240,9 @@ func TestE2EERefusedLoginsNeitherLockOutNorUnlock(t *testing.T) {
 	if status := login(e2eePassword, nil); status != http.StatusForbidden {
 		t.Fatalf("refusal after the backoff = %d, want 403", status)
 	}
-	login("wrong", nil)
+	login("wrong-2", nil) // the same one again would not count
 	now = now.Add(31 * time.Second)
-	if status := login("wrong", nil); status != http.StatusTooManyRequests {
+	if status := login("wrong-3", nil); status != http.StatusTooManyRequests {
 		t.Fatalf("the refusal cleared the failure streak: %d, want 429", status)
 	}
 }
@@ -363,6 +363,9 @@ func TestE2EEResetEndpoint(t *testing.T) {
 		if call.status != http.StatusForbidden || fmt.Sprint(call.body) != fmt.Sprint(wrong.body) {
 			t.Fatalf("%s = %d %v, want the answer of a wrong token: %v", name, call.status, call.body, wrong.body)
 		}
+	}
+	for range 4 {
+		reset("alice", "wrong")
 	}
 	if call := reset("alice", "token-"+aliceID); call.status != http.StatusTooManyRequests {
 		t.Fatalf("reset during the backoff = %d, want 429", call.status)

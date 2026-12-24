@@ -602,8 +602,10 @@ func TestAccountHTTPRecoveryReset(t *testing.T) {
 
 	resetBody, _, _ := envelopeBody(t, "password-g2")
 	resetBody = mergeBody(resetBody, map[string]any{"username": "root", "recovery_key": "WRONG-KEY", "new_password": "password-g2"})
-	if call := fixture.call(t, http.MethodPost, "/auth/recovery/reset", resetBody, nil, "", nil); call.status != http.StatusForbidden {
-		t.Fatalf("wrong recovery key status=%d", call.status)
+	for range 5 { // four typing errors are free
+		if call := fixture.call(t, http.MethodPost, "/auth/recovery/reset", resetBody, nil, "", nil); call.status != http.StatusForbidden {
+			t.Fatalf("wrong recovery key status=%d", call.status)
+		}
 	}
 	if call := fixture.call(t, http.MethodPost, "/auth/recovery/reset", resetBody, nil, "", nil); call.status != http.StatusTooManyRequests {
 		t.Fatalf("recovery throttle status=%d", call.status)

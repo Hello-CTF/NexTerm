@@ -4558,6 +4558,7 @@ export type Status = {
   warnings?: string[];
   paused: boolean;
   vaultLocked: boolean;
+  signInAgain?: boolean;
   ignored?: Record<string, number>;
   encryption?: string;
   encryptionEnding?: boolean;
@@ -5321,6 +5322,10 @@ export type WakeAssetResult = {
   bytes: number;
   sentAtMs: number;
   note?: string;
+};
+
+export type WakeRequest = {
+  user?: boolean;
 };
 
 export type WatchConditionDTO = {

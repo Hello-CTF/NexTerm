@@ -2,8 +2,12 @@ package account
 
 import (
 	"container/list"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"hash/fnv"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -65,14 +69,17 @@ var LoginUserThrottlePolicy = ThrottlePolicy{
 	FailureDecay: loginGuardIdleTTL,
 }
 
-// ConfirmThrottlePolicy bounds the password confirmations of one signed-in account, from all its sessions. A few typing
-// errors are free. The window only bounds a burst of parallel requests, whose failures are not counted yet when the next
-// one is admitted. The streak is kept for a day, so waiting it out is slower than the backoff.
+// ConfirmThrottlePolicy bounds the password confirmations of one signed-in account, from all its sessions, and the
+// recovery and account keys typed for one account from one address. A few typing errors are free. The window only bounds a
+// burst of parallel requests, whose failures are not counted yet when the next one is admitted. The streak is kept for a day, so waiting it out is slower than the backoff.
 var ConfirmThrottlePolicy = ThrottlePolicy{
 	Window: time.Minute, WindowLimit: 10,
 	FreeFailures: 4, BackoffBase: loginBackoffBase, BackoffMax: loginBackoffMax,
 	FailureDecay: 24 * time.Hour,
 }
+
+// loginWrongPasswords is the number of wrong passwords a guard remembers: outdated ones of a few devices.
+const loginWrongPasswords = 4
 
 type loginGuard struct {
 	key              string
@@ -81,7 +88,12 @@ type loginGuard struct {
 	consecutiveFails int
 	lastFailure      time.Time
 	blockedUntil     time.Time
-	lastSeen         time.Time
+	wrong            [][sha256.Size]byte // salted hashes of refused passwords, in memory only, the latest first
+	// spare admits one other password: the only one that failed was repeated during the wait it caused.
+	spare bool
+	// others is set when another password was refused or checked during the current wait.
+	others   bool
+	lastSeen time.Time
 }
 
 // LoginThrottle tracks attempts per key in a bounded table. Guards serving a
@@ -100,6 +112,7 @@ type LoginThrottle struct {
 	overflow   [loginOverflowShards]loginGuard
 	now        func() time.Time
 	lastSweep  time.Time
+	salt       [sha256.Size]byte
 }
 
 func NewLoginThrottle() *LoginThrottle {
@@ -107,7 +120,9 @@ func NewLoginThrottle() *LoginThrottle {
 }
 
 func NewLoginThrottleWithPolicy(policy ThrottlePolicy) *LoginThrottle {
-	return &LoginThrottle{policy: policy, maxEntries: loginGuardMaxEntries, entries: make(map[string]*list.Element), now: time.Now}
+	throttle := &LoginThrottle{policy: policy, maxEntries: loginGuardMaxEntries, entries: make(map[string]*list.Element), now: time.Now}
+	_, _ = rand.Read(throttle.salt[:])
+	return throttle
 }
 
 // SetNowForTest replaces the throttle's clock. It exists for tests only.
@@ -142,7 +157,7 @@ func (t *LoginThrottle) AllowOwn(key string) bool {
 	return t.allow(key, true)
 }
 
-// Wait returns how long key is refused from now on, or 0 when it is admitted.
+// Wait returns how long key is refused from now on, or 0 when it is admitted. It ignores the exception of WaitsAgain.
 func (t *LoginThrottle) Wait(key string) time.Duration {
 	return t.wait(key, false)
 }
@@ -157,7 +172,11 @@ func (t *LoginThrottle) wait(key string, own bool) time.Duration {
 	defer t.mu.Unlock()
 	now := t.now()
 	guard, overflow := t.lookup(key, now)
-	if guard == nil || overflow && own || t.admits(guard, now) {
+	if guard == nil || overflow && own {
+		return 0
+	}
+	plain := loginGuard{windowStart: guard.windowStart, windowCount: guard.windowCount, blockedUntil: guard.blockedUntil}
+	if t.admits(&plain, now) {
 		return 0
 	}
 	wait := guard.blockedUntil.Sub(now)
@@ -194,6 +213,9 @@ func (t *LoginThrottle) allow(key string, own bool) bool {
 	}
 	if !t.admits(guard, now) {
 		return false
+	}
+	if guard.spare {
+		guard.spare, guard.others = false, true
 	}
 	if t.policy.WindowLimit > 0 {
 		if now.Sub(guard.windowStart) >= t.policy.Window {
@@ -236,6 +258,7 @@ func (t *LoginThrottle) RecordFailure(key string) {
 		}
 	}
 	guard.consecutiveFails++
+	guard.spare, guard.others = false, false
 	guard.lastFailure = now
 	over := guard.consecutiveFails - t.policy.FreeFailures
 	if over <= 0 {
@@ -248,6 +271,72 @@ func (t *LoginThrottle) RecordFailure(key string) {
 	guard.blockedUntil = now.Add(backoff)
 }
 
+// An app that keeps signing in with an outdated password must not lock its owner out. So a repeated wrong password does
+// not count, and while it alone has caused the wait and is being repeated, one other password is checked. That is one
+// guess more for the whole streak. A refused request is answered in the same way whether its password is known or not,
+// and an unknown one that was refused ends the exception for that wait: otherwise a list of passwords could be asked for
+// the one the owner's app uses.
+
+// WaitsAgain is asked before the lookups of an attempt. It reports whether password is known as wrong and key waits: the
+// attempt is then refused like every other one of that wait, also when another password would be admitted.
+func (t *LoginThrottle) WaitsAgain(key, password string) bool {
+	digest := t.digest(password)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	guard, index := t.findWrong(key, digest)
+	if index < 0 || !t.now().Before(guard.blockedUntil) {
+		return false
+	}
+	guard.spare = guard.spare || guard.consecutiveFails == 1 && !guard.others
+	return true
+}
+
+// RefusedPassword records that an attempt with password was refused without a check.
+func (t *LoginThrottle) RefusedPassword(key, password string) {
+	digest := t.digest(password)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if guard, index := t.findWrong(key, digest); guard != nil && index < 0 {
+		guard.others, guard.spare = true, false
+	}
+}
+
+// RecordWrongPassword is RecordFailure for a refused password. It reports false for a repeated one, which does not count.
+func (t *LoginThrottle) RecordWrongPassword(key, password string) bool {
+	digest := t.digest(password)
+	t.mu.Lock()
+	if guard, index := t.findWrong(key, digest); index >= 0 {
+		guard.wrong = slices.Insert(slices.Delete(guard.wrong, index, index+1), 0, digest)
+		t.mu.Unlock()
+		return false
+	}
+	t.mu.Unlock()
+	t.RecordFailure(key)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if guard, index := t.findWrong(key, digest); guard != nil && index < 0 {
+		guard.wrong = slices.Insert(guard.wrong, 0, digest)
+		guard.wrong = guard.wrong[:min(len(guard.wrong), loginWrongPasswords)]
+	}
+	return true
+}
+
+// findWrong returns the guard of key, if any, and the index of digest in what it remembers, or -1.
+func (t *LoginThrottle) findWrong(key string, digest [sha256.Size]byte) (*loginGuard, int) {
+	element, ok := t.entries[key]
+	if !ok {
+		return nil, -1
+	}
+	guard := element.Value.(*loginGuard)
+	return guard, slices.IndexFunc(guard.wrong, func(known [sha256.Size]byte) bool { return hmac.Equal(known[:], digest[:]) })
+}
+
+func (t *LoginThrottle) digest(password string) [sha256.Size]byte {
+	mac := hmac.New(sha256.New, t.salt[:])
+	_, _ = mac.Write([]byte(password))
+	return [sha256.Size]byte(mac.Sum(nil))
+}
+
 func (t *LoginThrottle) RecordSuccess(key string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -257,7 +346,7 @@ func (t *LoginThrottle) RecordSuccess(key string) {
 }
 
 func (t *LoginThrottle) admits(guard *loginGuard, now time.Time) bool {
-	if now.Before(guard.blockedUntil) {
+	if now.Before(guard.blockedUntil) && !guard.spare {
 		return false
 	}
 	if t.policy.WindowLimit <= 0 {

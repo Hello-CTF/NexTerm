@@ -206,6 +206,8 @@ type Engine struct {
 	sessionMu sync.Mutex
 	session   *remoteSession
 	pending   map[string]*pendingLinkLogin
+	// savedPassword is empty for an engine without a saved link.
+	savedPassword savedPassword
 	// device is the in-memory copy of the saved login device token.
 	device *persistedDevice
 
@@ -398,7 +400,7 @@ func (e *Engine) ensureSession(ctx context.Context, config RemoteConfig) (*remot
 	if err != nil {
 		return nil, err
 	}
-	outcome, err := client.login(ctx, config.Username, config.Password)
+	outcome, err := e.signInSaved(ctx, config, client)
 	if err != nil {
 		return nil, err
 	}

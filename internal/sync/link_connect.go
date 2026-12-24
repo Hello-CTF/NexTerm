@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
@@ -73,6 +74,8 @@ func (e *Engine) connectLocked(ctx context.Context, config RemoteConfig, change 
 		return LinkConnectResult{}, err
 	}
 	outcome, err := client.login(ctx, config.Username, config.Password)
+	e.savedPassword.later = nil
+	e.noteSignIn(ctx, config, err)
 	if err != nil {
 		return LinkConnectResult{}, err
 	}
@@ -94,6 +97,77 @@ func (e *Engine) connectLocked(ctx context.Context, config RemoteConfig, change 
 		return LinkConnectResult{}, err
 	}
 	return LinkConnectResult{State: LinkConnectConnected}, nil
+}
+
+// savedPassword remembers with the saved link that the server refused its password.
+type savedPassword struct {
+	// later is the last answer to an automatic sign-in that asked to wait, and until the end of that wait.
+	later error
+	until time.Time
+	now   func() time.Time
+	// held is why config must not sign in without the user now, nil when it may.
+	held func(ctx context.Context, config RemoteConfig) error
+	// note records that the server accepted or refused the password of config.
+	note func(ctx context.Context, config RemoteConfig, accepted bool)
+}
+
+func (e *Engine) noteSignIn(ctx context.Context, config RemoteConfig, err error) {
+	if e.savedPassword.note != nil && (err == nil || errors.Is(err, errWrongPassword)) {
+		e.savedPassword.note(ctx, config, err == nil)
+	}
+}
+
+func (e *Engine) savedPasswordHeld(ctx context.Context, config RemoteConfig) error {
+	if e.savedPassword.held == nil { // an engine without a service
+		return nil
+	}
+	return e.savedPassword.held(ctx, config)
+}
+
+// signInSaved signs in without the user. After the server refused the saved password twice that stops until the user signs
+// in or saves the link again: every further attempt would extend the time in which the server refuses the right one, too.
+// The second attempt follows after refusedPasswordWait, because servers up to 2.0.1 give the same answer when their
+// database fails; a round the user asks for does not wait for that. When
+// the server asks to wait, nothing is sent until then. Pages and rounds ask for a session every few seconds. The caller
+// holds opMu.
+func (e *Engine) signInSaved(ctx context.Context, config RemoteConfig, client *remoteClient) (*loginOutcome, error) {
+	if err := e.savedPasswordHeld(ctx, config); err != nil {
+		return nil, err
+	}
+	if e.savedPassword.now == nil { // an engine without a service
+		e.savedPassword.now = time.Now
+	}
+	if e.savedPassword.later != nil && e.savedPassword.now().Before(e.savedPassword.until) {
+		return nil, e.savedPassword.later
+	}
+	outcome, err := client.login(ctx, config.Username, config.Password)
+	e.savedPassword.later = nil
+	var wait *signInWait
+	if errors.As(err, &wait) {
+		e.savedPassword.later, e.savedPassword.until = err, e.savedPassword.now().Add(time.Duration(wait.seconds)*time.Second)
+	}
+	e.noteSignIn(ctx, config, err)
+	if errors.Is(err, errWrongPassword) {
+		if held := e.savedPasswordHeld(ctx, config); held != nil {
+			return nil, held
+		}
+		return nil, savedPasswordDoubted()
+	}
+	return outcome, err
+}
+
+// refusedPasswordWait is the time between the first refusal of the saved password and the attempt that decides.
+const refusedPasswordWait = 10 * time.Minute
+
+// savedPasswordDoubted is the answer to an automatic sign-in between the two.
+func savedPasswordDoubted() error {
+	wrong := account.ErrWrongCredentials
+	return ipc.WrapError(wrong.Code, msg.Sprintf("Remote sign-in failed: %s", wrong.Message), errors.Join(errWrongPassword, errSignInLater))
+}
+
+func savedPasswordRefused(cause error) error {
+	return &e2eeReasonError{reason: E2EEReasonSignInAgain, cause: ipc.WrapError(ipc.CodeForbidden,
+		msg.T("The server does not accept the saved password of this account. Sign in again in the sync settings."), cause)}
 }
 
 func (e *Engine) takePending(key string) *pendingLinkLogin {
@@ -231,7 +305,7 @@ func (e *Engine) renewSession(ctx context.Context, config RemoteConfig, session 
 	if err != nil {
 		return err
 	}
-	outcome, err := client.login(ctx, config.Username, config.Password)
+	outcome, err := e.signInSaved(ctx, config, client)
 	switch {
 	case err != nil && (unreachable(err) || errors.Is(err, errSignInLater)):
 		return later(err)
