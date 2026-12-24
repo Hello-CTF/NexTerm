@@ -525,6 +525,26 @@ func refusal(status int, body string) *httptest.ResponseRecorder {
 	return recorder
 }
 
+// After a reset the server has the new password, so it is saved also when the sign-in that follows gets no answer.
+func TestPasswordOfAResetIsSavedWithoutASignIn(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first := w.firstApp(t)
+	w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if r.URL.Path == "/auth/login" {
+			return nil
+		}
+		return next()
+	})
+	result := need(first.E2EEResetPassword(ctx, syncservice.E2EEResetPasswordRequest{AccountKey: w.key.Text(), NewPassword: "password-new-1"}))
+	if !result.Reset || reasonOf(result.Problem) != syncservice.E2EEReasonSignInFailed {
+		t.Fatalf("reset = %+v, %+v", result, result.Problem)
+	}
+	w.honest()
+	first = w.restart(first)
+	first.sync(t)
+}
+
 // A typing error in the account key does not refuse the right one, guessing does.
 func TestWrongAccountKeysForAReset(t *testing.T) {
 	ctx := context.Background()
