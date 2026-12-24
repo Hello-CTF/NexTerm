@@ -6369,6 +6369,7 @@
   "The account layout was updated on another device. Review it again before restoring.": "アカウントのレイアウトが他のデバイスで更新されました。再確認してから復元してください",
   "The account may be restricted from signing in, for example blank passwords are not allowed or it is outside permitted sign-in hours. Contact an administrator or check the account policy.": "アカウントのログインが制限されている可能性があります（空のパスワードが許可されていない、許可されたログイン時間外など）。管理者に連絡するか、アカウントポリシーを確認してください。",
   "The account may not have remote desktop sign-in permission. Add the user to the \"Remote Desktop Users\" group, or contact an administrator.": "アカウントにリモートデスクトップのログイン権限がない可能性があります。ユーザーを「Remote Desktop Users」グループに追加するか、管理者に連絡してください。",
+  "The account or its sign-in changed in the meantime, so nothing was done. Check what is shown now, and repeat the step if you still want it.": "その間にアカウントまたはサインインの状態が変わったため、何も実行されませんでした。現在の表示を確認し、必要であればもう一度操作してください。",
   "The account stays end-to-end encrypted. A recovery key saved for this attempt is not used; delete your copies of it.": "アカウントはエンドツーエンドで暗号化されたままです。この試行のために保存した復旧キーは使用されません。コピーを削除してください。",
   "The account was switched and the old connection was canceled": "アカウントが切り替わったため、以前の接続はキャンセルされました",
   "The account was switched and the old request was canceled": "アカウントが切り替わったため、以前のリクエストはキャンセルされました",

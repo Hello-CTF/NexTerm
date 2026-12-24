@@ -314,6 +314,22 @@ describe("desktop account card regular user", () => {
     clickButton(mounted!.container, "Revoke");
     await flush();
     expect(mocks.deviceRevoke).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it("says that nothing was revoked when the sign-in ended while the question was open", async () => {
+    seedUser();
+    const confirmation = deferred<boolean>();
+    mocks.ask.mockImplementationOnce(() => confirmation.promise);
+    const { client } = mountCards("auth");
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("MacBook"));
+    clickButton(mounted!.container, "Revoke");
+    await flushUntil(() => mocks.ask.mock.calls.length === 1);
+    mocks.status.mockResolvedValue(syncStatus(false));
+    await act(async () => { await client.invalidateQueries({ queryKey: ["sync-link"] }); });
+    await act(async () => { confirmation.resolve(true); });
+    expect(mocks.deviceRevoke).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("so nothing was done"));
   });
 });
 
@@ -369,13 +385,13 @@ describe("desktop account card superadmin", () => {
     expect(mounted!.container.textContent).not.toContain("alice");
   });
 
-  it("does not execute an old admin confirmation after the account switches", async () => {
+  it.each(["Disable", "Reset", "Delete"])("does not execute an old admin confirmation after the account switches, and says so (%s)", async (action) => {
     seedAdmin();
     const { client } = mountCards("account");
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
     const confirmation = deferred<boolean>();
     mocks.ask.mockImplementationOnce(() => confirmation.promise);
-    chooseAction(mounted!.container, "alice", "Disable");
+    chooseAction(mounted!.container, "alice", action);
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
 
     const nextAdmin = { ...ADMIN, id: "u-admin-b", username: "second-admin" };
@@ -388,6 +404,8 @@ describe("desktop account card superadmin", () => {
 
     await act(async () => { confirmation.resolve(true); });
     expect(mocks.adminSetUserState).not.toHaveBeenCalled();
+    expect(mocks.adminDeleteUser).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("so nothing was done"));
     expect(mounted!.container.textContent).not.toContain("alice");
   });
 

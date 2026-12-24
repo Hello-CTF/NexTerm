@@ -16,6 +16,7 @@ import { ask } from "../../ui/dialogs";
 import { copyText as copyToClipboard } from "../../ui/clipboard";
 import { describeError } from "../../ui/errorText";
 import { formatTime } from "../../ui/format";
+import { reportAccountChanged } from "./accountChanged";
 import { ListPager, usePagedList } from "./ListPager";
 import { PasswordChangeForm } from "../../ui/PasswordChangeForm";
 import { SecretInput } from "../../ui/SecretInput";
@@ -210,7 +211,8 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
       title: t("Revoke device"),
       kind: "warning",
     });
-    if (!ok || !actionAccount || accountKeyRef.current !== actionAccount) return;
+    if (!ok) return;
+    if (!actionAccount || accountKeyRef.current !== actionAccount) return reportAccountChanged();
     await guarded(`device:${device.id}`, async () => {
       try {
         if (DESKTOP) {
@@ -233,7 +235,8 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
       t("Sign out session \"{name}\"?{value}", { name: session.name, value: session.current ? t("\n\nThis browser will be signed out immediately.") : t("\n\nThis session will be invalidated immediately.") }),
       { title: t("Sign out of session"), kind: "warning" },
     );
-    if (!ok || !actionAccount || accountKeyRef.current !== actionAccount) return;
+    if (!ok) return;
+    if (!actionAccount || accountKeyRef.current !== actionAccount) return reportAccountChanged();
     await guarded(`session:${session.id}`, async () => {
       try {
         if (session.current) await logout();

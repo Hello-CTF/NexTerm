@@ -647,6 +647,20 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     expect(mocks.syncPush).not.toHaveBeenCalled();
   });
 
+  it("says that nothing was cleared when the account switched while the question was open", async () => {
+    await seedUndecryptableCloudOnly("cloud-only");
+    mocks.ask.mockImplementationOnce(async () => {
+      useAuth.setState({ user: { ...useAuth.getState().user!, id: "u-2", username: "bob" } });
+      return true;
+    });
+    mounted = mountSyncCard();
+    openDetails();
+    await waitUntil(() => text().includes("Clear server copy"));
+    clickButton(mounted.container, "Clear server copy");
+    await waitUntil(() => mocks.toast.mock.calls.length > 0);
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("so nothing was done"));
+  });
+
   it("does not overwrite a cloud row that becomes readable before a manual repair", async () => {
     mocks.collectAssets.mockResolvedValue({
       assets: [{ id: "a-1", kind: "ssh", name: "web-01", optionsJson: "{}", tags: "", note: "", sort: 0, createdAt: 1, updatedAt: 200 }],
