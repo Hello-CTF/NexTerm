@@ -14,6 +14,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
@@ -380,4 +381,58 @@ func TestAutomaticReconnectNeedsALiveAsset(t *testing.T) {
 	if attempt := connected.Info().Attempt; attempt > 1 {
 		t.Errorf("the loop dialed %d times", attempt)
 	}
+}
+
+// On a server the retry loop dials for the owner of the session.
+func TestAutomaticReconnectNeedsAnAssetOfTheOwner(t *testing.T) {
+	server := newSSHConnectorServer(t, nil)
+	production := newHostKeyTestProduction(t)
+	initConnectorTestVault(t, production)
+	database := production.Services.Store
+	owner := ipc.WithUserID(context.Background(), "owner-a")
+	credential, err := putProductionCredential(owner, production.Services.Vault, database, "", "p", "password", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, port, user, auth := "127.0.0.1", int32(server.port()), "test", "password"
+	row, err := database.AssetCreate(owner, store.AssetInput{
+		Kind: "ssh", Name: "h", Host: &host, Port: &port, Username: &user, AuthKind: &auth, CredID: &credential, OptionsJSON: `{"autoAcceptUnknownHost":true}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := database.AssetGetResolved(owner, row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset, err := connectableSessionAsset(owner, database, resolved, false, connectByHand, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := production.Services.Sessions
+	connected, err := sessions.Connect(owner, asset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reconnect := func(want session.Status) {
+		t.Helper()
+		if err := sessions.StartReconnectFor(owner, connected.ID); err != nil {
+			t.Fatal(err)
+		}
+		for deadline := time.Now().Add(20 * time.Second); connected.Info().Status != want; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("status = %s, want %s", connected.Info().Status, want)
+			}
+		}
+	}
+	reconnect(session.StatusReconnecting)
+	for deadline := time.Now().Add(20 * time.Second); connected.Info().Status != session.StatusConnected; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("an owner's live host did not reconnect: %s", connected.Info().Status)
+		}
+	}
+	if err := database.GORM().Model(&store.AssetRow{}).Where("id = ?", row.ID).Update("owner_id", "owner-b").Error; err != nil {
+		t.Fatal(err)
+	}
+	reconnect(session.StatusFailed)
 }

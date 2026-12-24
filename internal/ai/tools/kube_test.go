@@ -255,17 +255,20 @@ func TestKubeToolsPassOnWhetherAPersonIsPresent(t *testing.T) {
 	service := kube.NewService(kube.NewStoreResolver(database, plainDecryptor{}))
 	t.Cleanup(func() { _ = service.Close() })
 	registry := NewRegistry(Dependencies{Kube: service})
-	for name, test := range map[string]struct {
+	// In this order: what a person reads must not open the cluster to a run nobody watches.
+	for _, test := range []struct {
+		name    string
 		ctx     context.Context
 		reaches bool
 	}{
-		"conversation": {t.Context(), true},
-		"scheduled":    {guard.WithUnattended(t.Context()), false},
-		"event":        {guard.WithEventTriggered(t.Context()), false},
+		{"scheduled", guard.WithUnattended(t.Context()), false},
+		{"conversation", t.Context(), true},
+		{"scheduled after a conversation", guard.WithUnattended(t.Context()), false},
+		{"event", guard.WithEventTriggered(t.Context()), false},
 	} {
 		registry.kubeRead(test.ctx, "kube_list", []byte(`{"asset_id":"`+row.ID+`","kind":"pods"}`))
 		if reached := len(requests) > 0; reached != test.reaches {
-			t.Errorf("%s: reached the cluster = %v, want %v", name, reached, test.reaches)
+			t.Errorf("%s: reached the cluster = %v, want %v", test.name, reached, test.reaches)
 		}
 		for len(requests) > 0 {
 			<-requests

@@ -184,6 +184,9 @@ func TestAIReadFollowsThePerson(t *testing.T) {
 	if _, err := service.AIList(AskedByPerson(ctx), row.ID, query); err != nil {
 		t.Errorf("a read in a conversation = %v", err)
 	}
+	if _, err := service.AIList(ctx, row.ID, query); !unconfirmed(err) {
+		t.Errorf("a scheduled read after one in a conversation = %v", err)
+	}
 	if _, err := service.Info(ctx, row.ID, false); !unconfirmed(err) {
 		t.Errorf("an AI read opened the cluster to the overview: %v", err)
 	}
