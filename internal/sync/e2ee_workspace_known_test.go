@@ -313,7 +313,7 @@ func TestE2EEWorkspaceJoinsNewerListsOfTheDevice(t *testing.T) {
 			return fmt.Sprintf(`{"label":%q,"text":%q,"appendEnter":true}`, name, content)
 		},
 		layoutTemplatesKey: func(name, content string) string {
-			return fmt.Sprintf(`{"id":"id-%s","name":%q,"assetId":%q,"layout":{"type":"leaf"}}`, name, name, content)
+			return fmt.Sprintf(`{"id":"id-%s","name":%q,"assetId":%q,"layout":{"type":"leaf"}}`, strings.NewReplacer(" ", "", "(", "", ")", "").Replace(name), name, content)
 		},
 	}
 	const inAccount, onDevice, full = "the account's version", "the device's version", "full"
