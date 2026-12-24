@@ -4,14 +4,10 @@ import { toAppError } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
 import { announceMobileSave, ask, discardStaged, finishSave, isNativeMobileShell, pickSavePath } from "../../ui/dialogs";
 import { copyText } from "../../ui/clipboard";
-import { formatBytes } from "../../ui/format";
+import { formatBytes, formatClock, formatTimestamp } from "../../ui/format";
 import { IconActivity, IconArchive, IconCopy, IconDownload, IconFolderOpen, IconLoader, IconStop, IconTrash } from "../../ui/icons";
 import { t } from "../../i18n";
 import { labeled } from "../../ui/listText";
-
-function formatTime(timeMs: number): string {
-  return timeMs > 0 ? new Date(timeMs).toLocaleString() : "";
-}
 
 export function DiagnosticsCard() {
   const [status, setStatus] = useState<DiagnosticsStatus | null>(null);
@@ -116,7 +112,7 @@ export function DiagnosticsCard() {
       if (mounted.current) setStatus(next);
       if (result.recording) {
         return t("Packed up to {time}: {path}. Recording continues; package again to include what happens later.", {
-          time: new Date(result.untilMs).toLocaleTimeString(),
+          time: formatClock(result.untilMs),
           path: result.path,
         }) + gap;
       }
@@ -225,7 +221,7 @@ export function DiagnosticsCard() {
       )}
 
       <p className="nx-hint">
-        {t("Takes effect at the next launch and records for up to 24 hours or 500 MB; stop it here or restart the app to end it earlier. May slow the app slightly. Captures performance data, debug logs and system info, never terminal input or output. Passwords, tokens and private keys are removed; addresses, host and user names, paths and the names of your assets are replaced with placeholders, also when you package an earlier record. Masking can miss something, so look through the archive before sharing it.")}
+        {t("Takes effect at the next launch and records for up to 24 hours or 500 MiB; stop it here or restart the app to end it earlier. May slow the app slightly. Captures performance data, debug logs and system info, never terminal input or output. Passwords, tokens and private keys are removed; addresses, host and user names, paths and the names of your assets are replaced with placeholders, also when you package an earlier record. Masking can miss something, so look through the archive before sharing it.")}
       </p>
       <p className="nx-hint mt-2">{t("Share the packaged archive, not the folder: only the archive is fully cleaned.")}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -283,7 +279,7 @@ export function DiagnosticsCard() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1 break-all text-neutral-200">
                     {capture.name} · {formatBytes(capture.sizeBytes)}
-                    {capture.timeMs > 0 ? ` · ${formatTime(capture.timeMs)}` : ""}
+                    {capture.timeMs > 0 ? ` · ${formatTimestamp(capture.timeMs)}` : ""}
                   </span>
                   {canOpen && (
                     <button

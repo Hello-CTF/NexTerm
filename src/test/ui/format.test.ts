@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { formatBytes, formatTime } from "../../ui/format";
+import { afterEach, describe, expect, it } from "vitest";
+import { applyLocale, ENGLISH_UI, formatDateTime } from "../../i18n";
+import { formatBytes, formatClock, formatTime, formatTimestamp } from "../../ui/format";
 import {
   formatBytes as fleetFormatBytes,
   formatTime as fleetFormatTime,
@@ -10,9 +11,32 @@ describe("formatTime", () => {
     expect(formatTime(0)).toBe("Never");
   });
 
-  it("formats local time as YYYY-MM-DD HH:mm", () => {
-    expect(formatTime(new Date(2026, 0, 2, 3, 4).getTime())).toBe("2026-01-02 03:04");
-    expect(formatTime(new Date(2026, 11, 31, 23, 59).getTime())).toBe("2026-12-31 23:59");
+  it("shows date and time to the minute", () => {
+    expect(plain(formatTime(new Date(2026, 0, 2, 3, 4).getTime()))).toBe("Jan 2, 2026, 3:04 AM");
+  });
+});
+
+// ICU versions differ in the kind of space before AM and PM.
+const plain = (text: string) => text.replace(/\s/g, " ");
+
+describe("times in the interface language", () => {
+  const at = new Date(2026, 11, 31, 23, 5, 9).getTime();
+  afterEach(() => applyLocale("en", ENGLISH_UI, {}));
+
+  it("follow the language chosen in the app, not the system", () => {
+    expect(plain(formatTimestamp(at))).toBe("Dec 31, 2026, 11:05:09 PM");
+    expect(plain(formatClock(at))).toBe("11:05:09 PM");
+    applyLocale("de", {}, {});
+    expect(formatTime(at)).toBe("31.12.2026, 23:05");
+    expect(formatTimestamp(at)).toBe("31.12.2026, 23:05:09");
+    applyLocale("zh-CN", {}, {});
+    expect(formatTime(at)).toBe("2026年12月31日 23:05");
+    expect(formatClock(at)).toBe("23:05:09");
+  });
+
+  it("shows a dash for a time that is no date instead of failing", () => {
+    expect(formatTimestamp(Number.NaN)).toBe("—");
+    expect(formatDateTime(1e20)).toBe("—");
   });
 });
 

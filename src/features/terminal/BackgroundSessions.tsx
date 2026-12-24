@@ -58,6 +58,7 @@ import {
 } from "../../ui/icons";
 import { t as tr } from "../../i18n";
 import { labeled } from "../../ui/listText";
+import { formatTimestamp } from "../../ui/format";
 
 const POLL_MS = 5000;
 const COLUMN_COUNT = 5;
@@ -205,15 +206,6 @@ const STATUS_TONE_CLASS: Record<StatusView["tone"], string> = {
   normal: "text-[var(--nx-fg)]",
 };
 
-function pad(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-function absoluteTime(ms: number): string {
-  const at = new Date(ms);
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`;
-}
-
 interface TimeView {
   output: string;
   detached: string;
@@ -239,7 +231,7 @@ function moment(at: number | undefined, msAgo: number | undefined, fetchedAt: nu
 
 function timeView(tab: BackgroundTab, now: number): TimeView {
   const createdLabel = tab.createdOnHost ? tr("Created (host time)") : tr("Created");
-  const created = tab.createdAt && tab.createdAt > 0 ? labeled(createdLabel, absoluteTime(tab.createdAt)) : null;
+  const created = tab.createdAt && tab.createdAt > 0 ? labeled(createdLabel, formatTimestamp(tab.createdAt)) : null;
   const noActivity =
     tab.lastOutputAt === undefined && tab.lastOutputMsAgo === undefined && !tab.attachedElsewhere &&
     tab.detachedAt === undefined && tab.detachedMsAgo === undefined;
@@ -256,8 +248,8 @@ function timeView(tab: BackgroundTab, now: number): TimeView {
     if (last) {
       lines.push(
         tab.hostClock
-          ? tr("Latest output (host time): {time}", { time: absoluteTime(last.at) })
-          : tr("Latest output: {time}", { time: absoluteTime(last.at) }),
+          ? tr("Latest output (host time): {time}", { time: formatTimestamp(last.at) })
+          : tr("Latest output: {time}", { time: formatTimestamp(last.at) }),
       );
     }
   }
@@ -268,13 +260,13 @@ function timeView(tab: BackgroundTab, now: number): TimeView {
     lines.push(tr("Moved to background: a device is still connected to this terminal"));
   } else if (left && tab.detachedSinceOpen) {
     detached = tr("Moved to the background {ago} or earlier", { ago: ago(left.age) });
-    lines.push(tr("Moved to background: no later than {value} (since this app reopened the terminal)", { value: absoluteTime(left.at) }));
+    lines.push(tr("Moved to background: no later than {value} (since this app reopened the terminal)", { value: formatTimestamp(left.at) }));
   } else if (left) {
     detached = tr("Moved to the background {ago}", { ago: ago(left.age) });
     lines.push(
       tab.hostClock
-        ? tr("Moved to background (host time): {time}", { time: absoluteTime(left.at) })
-        : tr("Moved to background: {time}", { time: absoluteTime(left.at) }),
+        ? tr("Moved to background (host time): {time}", { time: formatTimestamp(left.at) })
+        : tr("Moved to background: {time}", { time: formatTimestamp(left.at) }),
     );
   } else {
     detached = "—";

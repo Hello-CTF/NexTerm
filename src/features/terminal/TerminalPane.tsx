@@ -1922,7 +1922,7 @@ export function TerminalPane({
       const notes: string[] = [];
       if (skipped.length > 0) {
         notes.push(
-          tr("Skipped files larger than {value} MB: {join}", { value: MAX_PASTE_FILE_BYTES / 1024 / 1024, join: joinNames(skipped.map((f) => displayFileName(f.name))) }),
+          tr("Skipped files larger than {value} MiB: {join}", { value: MAX_PASTE_FILE_BYTES / 1024 / 1024, join: joinNames(skipped.map((f) => displayFileName(f.name))) }),
         );
       }
       if (skippedEntries.length > 0) notes.push(tr("Skipped items that cannot be uploaded: {join}", { join: joinNames(skippedEntries) }));

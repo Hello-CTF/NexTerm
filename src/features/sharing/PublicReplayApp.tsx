@@ -5,10 +5,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { TranscriptReplayView, type ReplaySource } from "../terminal/TranscriptReplayView";
 import type { ReplayChunk } from "../terminal/transcriptReplay";
-import { formatTranscriptTime, formatTranscriptDuration } from "../terminal/transcriptText";
+import { formatTranscriptDuration } from "../terminal/transcriptText";
 import { fetchReplayData, ReplayFetchError } from "./transcriptShareApi";
 import { decryptReplay, shareCryptoAvailable, ShareFormatError, type ShareMeta } from "./transcriptShareFormat";
 import { t } from "../../i18n";
+import { formatTime } from "../../ui/format";
 
 type ReplayFailure = "missing_key" | "insecure" | "bad_key" | "invalid" | "rate_limited" | "network" | "too_large";
 
@@ -106,7 +107,7 @@ export function PublicReplayApp({ token }: { token: string }) {
         {heading && <span className="min-w-0 max-w-full truncate text-xs text-neutral-300">{heading}</span>}
         {meta && (
           <span className="text-xs text-neutral-500">
-            {formatTranscriptTime(meta.startedAt)} · {formatTranscriptDuration(meta.startedAt, meta.endedAt ?? null)}
+            {formatTime(meta.startedAt)} · {formatTranscriptDuration(meta.startedAt, meta.endedAt ?? null)}
           </span>
         )}
         <span className="ml-auto text-xs text-neutral-500">{t("Read-only replay, keyboard input not included")}</span>

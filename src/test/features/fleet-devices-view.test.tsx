@@ -515,7 +515,7 @@ describe("Device management view - device list and metrics", () => {
     for (const chart of charts) {
       const xLabels = [...chart.querySelectorAll('text[data-axis="x"]')].map((t) => t.textContent ?? "");
       expect(xLabels.length).toBeGreaterThanOrEqual(3);
-      for (const label of xLabels) expect(label).toMatch(/^\d{2}:\d{2}$/);
+      for (const label of xLabels) expect(label).toMatch(/^\d{1,2}:\d{2}\s[AP]M$/);
     }
   });
 

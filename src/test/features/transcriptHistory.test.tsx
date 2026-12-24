@@ -93,9 +93,9 @@ import { TranscriptHistoryPanel } from "../../features/terminal/TranscriptHistor
 import {
   chunkToText,
   createTranscriptDecoder,
-  formatTranscriptBytes,
   stripAnsi,
 } from "../../features/terminal/transcriptText";
+import { formatBytes } from "../../ui/format";
 
 // hostCount is the number of hosts the picker offers; its placeholder is not an option.
 const hostCount = (): number => {
@@ -685,19 +685,19 @@ describe("TranscriptHistoryPanel", () => {
     await flushUntil(() => mocks.transcriptList.mock.calls.length === 2);
 
     second.resolve([summary({ bytes: 2048 })]);
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("2.0 KB"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("2.0 KiB"));
     first.resolve([summary({ bytes: 1024 })]);
     await flush();
 
-    expect(mounted.container.textContent).toContain("2.0 KB");
-    expect(mounted.container.textContent).not.toContain("1.0 KB");
+    expect(mounted.container.textContent).toContain("2.0 KiB");
+    expect(mounted.container.textContent).not.toContain("1.0 KiB");
   });
 
   it("displays compressed storage size when available", async () => {
     mocks.transcriptList.mockResolvedValue([summary({ bytes: 2048, storedBytes: 512 })]);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("512 B"));
-    expect(mounted.container.textContent).not.toContain("2.0 KB");
+    expect(mounted.container.textContent).not.toContain("2.0 KiB");
   });
 
   it("does not let stale content responses overwrite the newly selected record", async () => {
@@ -1044,9 +1044,9 @@ describe("transcriptText", () => {
   });
 
   it("formats byte sizes", () => {
-    expect(formatTranscriptBytes(512)).toBe("512 B");
-    expect(formatTranscriptBytes(2048)).toBe("2.0 KB");
-    expect(formatTranscriptBytes(3 * 1024 * 1024)).toBe("3.0 MB");
+    expect(formatBytes(512)).toBe("512 B");
+    expect(formatBytes(2048)).toBe("2.0 KiB");
+    expect(formatBytes(3 * 1024 * 1024)).toBe("3.0 MiB");
   });
 
   it("streams utf-8 characters split across chunks", () => {

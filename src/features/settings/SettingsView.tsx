@@ -952,11 +952,11 @@ export function SettingsView({ active = true }: { active?: boolean }) {
                       value={terminalPrefs.durableHistoryMiB?.toString() ?? ""}
                       disabled={durableHistorySaving}
                       options={[
-                        { value: "", label: t("Default ({DEFAULT_DURABLE_HISTORY_MIB} MB)", { DEFAULT_DURABLE_HISTORY_MIB }) },
+                        { value: "", label: t("Default ({DEFAULT_DURABLE_HISTORY_MIB} MiB)", { DEFAULT_DURABLE_HISTORY_MIB }) },
                         ...(terminalPrefs.durableHistoryMiB !== null && !DURABLE_HISTORY_OPTIONS_MIB.includes(terminalPrefs.durableHistoryMiB)
-                          ? [{ value: terminalPrefs.durableHistoryMiB.toString(), label: `${terminalPrefs.durableHistoryMiB} MB` }]
+                          ? [{ value: terminalPrefs.durableHistoryMiB.toString(), label: `${terminalPrefs.durableHistoryMiB} MiB` }]
                           : []),
-                        ...DURABLE_HISTORY_OPTIONS_MIB.map((mib) => ({ value: mib.toString(), label: `${mib} MB` })),
+                        ...DURABLE_HISTORY_OPTIONS_MIB.map((mib) => ({ value: mib.toString(), label: `${mib} MiB` })),
                       ]}
                       onChange={(value) => void saveDurableHistory(value === "" ? null : Number(value))}
                     />

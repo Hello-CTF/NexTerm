@@ -657,7 +657,7 @@ describe("SSH import from pasted or uploaded config text", () => {
     await pick(new File([content], "config"), content);
     expect(mounted.container.querySelector("textarea")!.value).toBe(content);
     await pick(new File([new Uint8Array((1 << 20) + 1)], "huge"));
-    await waitFor(() => expect(mounted!.container.querySelector("[role=alert]")?.textContent).toContain("1 MB"));
+    await waitFor(() => expect(mounted!.container.querySelector("[role=alert]")?.textContent).toContain("1 MiB"));
     expect(mounted.container.querySelector("textarea")!.value).toBe("Host up\n  HostName up.example.com\n");
   });
 });

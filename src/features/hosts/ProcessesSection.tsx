@@ -13,6 +13,7 @@ import { ListToolbar, Pager, useListFocus, usePaging, type ListFocus } from "./l
 import { buildRows, type ProcessSort } from "./processTree";
 import { t } from "../../i18n";
 import { joinNames } from "../../ui/listText";
+import { formatBytes, formatClock } from "../../ui/format";
 
 const AUTO_REFRESH_MS = 5000;
 const COLUMN_LABELS: Record<string, string> = { cpu: "CPU", mem: t("RAM"), user: t("User"), elapsed: t("Uptime") };
@@ -35,12 +36,6 @@ function formatElapsed(p: HostProcess): string {
   if (h > 0) return t("{h}h {m}m", { h, m });
   if (m > 0) return t("{m}m {value}s", { m, value: s % 60 });
   return t("{s}s", { s });
-}
-
-function formatRss(kib: number): string {
-  if (kib >= 1048576) return `${(kib / 1048576).toFixed(1)} GiB`;
-  if (kib >= 1024) return `${(kib / 1024).toFixed(1)} MiB`;
-  return `${kib} KiB`;
 }
 
 // ProcessesSection lists the processes of a connected workspace's host. It reads only on demand (or on the
@@ -227,7 +222,7 @@ export function ProcessesSection({
         connected && visible ? (
           <>
             {query.dataUpdatedAt > 0 && (
-              <span className="nx-hint text-[11px]">{t("Read at {toLocaleTimeString}", { toLocaleTimeString: new Date(query.dataUpdatedAt).toLocaleTimeString() })}</span>
+              <span className="nx-hint text-[11px]">{t("Read at {toLocaleTimeString}", { toLocaleTimeString: formatClock(query.dataUpdatedAt) })}</span>
             )}
             <label className="flex items-center gap-1 text-[12px] text-neutral-400">
               <input
@@ -341,7 +336,7 @@ export function ProcessesSection({
                             <td>{missing("user") ? "-" : p.user || "-"}</td>
                             <td className="nx-mono">{missing("cpu") ? "-" : p.cpu.toFixed(1)}</td>
                             <td className="nx-mono">
-                              {missing("mem") ? "-" : `${p.mem.toFixed(1)}% · ${formatRss(p.rssKiB)}`}
+                              {missing("mem") ? "-" : `${p.mem.toFixed(1)}% · ${formatBytes(p.rssKiB * 1024)}`}
                             </td>
                             <td>{missing("elapsed") ? "-" : formatElapsed(p)}</td>
                             <td>{p.zombie ? t("Zombie") : p.stat || "-"}</td>

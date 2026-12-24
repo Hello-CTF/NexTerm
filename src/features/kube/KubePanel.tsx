@@ -32,6 +32,7 @@ import { KubeHelm } from "./KubeHelm";
 import { KubeSignIn } from "./KubeSignIn";
 import { clearKubeFocus, requestKubeConnect, takeKubeConnect, useKubeConnect, useKubeFocus, type KubeFocusTarget } from "./kubeFocus";
 import { disabledReasonProps } from "../../app/disabledReason";
+import { formatClock } from "../../ui/format";
 
 const SERVICES: KubeResourceRef = { group: "", version: "v1", resource: "services" };
 
@@ -304,7 +305,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
             {table.watchError && <span className="text-xs text-amber-300">{table.watchError}</span>}
             {table.retryAt !== null && (
               <span className="text-xs text-amber-300" data-testid="kube-retrying">
-                {t("Retrying at {time}", { time: new Date(table.retryAt).toLocaleTimeString() })}
+                {t("Retrying at {time}", { time: formatClock(table.retryAt) })}
               </span>
             )}
           </div>

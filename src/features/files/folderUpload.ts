@@ -6,12 +6,12 @@ import { listAndroidFolder, pickAndroidFolder, releaseAndroidFolder, type Androi
 import { isAndroidShell } from "../../ui/mobileDownload";
 import { describeError } from "../../ui/errorText";
 import type { FileEntryDto } from "../../ipc/types";
-import { formatSize } from "./fileTypes";
 import { packExtractSupported, packUploadAndExtract } from "./folderPackUpload";
 import { dropLocalFiles, dropUploadFiles, enqueueFolderUpload, sessionConflictCaseInsensitive } from "./transferActions";
 import { takenNames, uniqueRemoteName, type TakenNames } from "./transferQueue";
 import { t } from "../../i18n";
 import { joinNames } from "../../ui/listText";
+import { formatBytes } from "../../ui/format";
 
 export interface FolderFileEntry {
   // file is present when the entry came from browser File APIs (drop / webkitdirectory picker);
@@ -208,7 +208,7 @@ function packProgressToast(folderName: string): (transferred: number, total: num
     last = pct;
     pushToast(
       "info",
-      t("Packaged upload of \"{folderName}\": {pct}% ({value} / {value2})", { folderName, pct, value: formatSize(transferred), value2: formatSize(total) }),
+      t("Packaged upload of \"{folderName}\": {pct}% ({value} / {value2})", { folderName, pct, value: formatBytes(transferred), value2: formatBytes(total) }),
     );
   };
 }
@@ -220,7 +220,7 @@ async function chooseUploadMode(
   const total = selection.files.reduce((sum, f) => sum + f.size, 0);
   const kind = useUi.getState().sessions.find((s) => s.id === sessionId)?.kind ?? "";
   const key = await askChoice(
-    t("Upload folder \"{folderName}\": {length} files, {value} in total", { folderName: selection.folderName, length: selection.files.length, value: formatSize(total) }),
+    t("Upload folder \"{folderName}\": {length} files, {value} in total", { folderName: selection.folderName, length: selection.files.length, value: formatBytes(total) }),
     {
       title: t("Upload folder"),
       choices: [

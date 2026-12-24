@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { AnswerNote, HostLive, Prompt } from "../../ipc/generated/types";
 import { t } from "../../i18n";
 import { rich } from "../../ui/richText";
+import { formatClock } from "../../ui/format";
 
 // Everything in a prompt, message or step title is text printed by a remote
 // script. It is only ever rendered as React text children (never as HTML,
@@ -135,8 +136,8 @@ function ScriptPromptCard({
       <div className="whitespace-pre-wrap break-all text-[12px] text-neutral-100" data-testid="runbook-script-prompt-text">{prompt.text}</div>
       <div className="mt-0.5 text-[10.5px] text-neutral-500">
         {prompt.variable
-          ? t("Variable {variable} · Times out at {time} and fails the run on this host", { variable: prompt.variable, time: new Date(prompt.expiresAt).toLocaleTimeString() })
-          : t("Times out at {time} and fails the run on this host", { time: new Date(prompt.expiresAt).toLocaleTimeString() })}
+          ? t("Variable {variable} · Times out at {time} and fails the run on this host", { variable: prompt.variable, time: formatClock(prompt.expiresAt) })
+          : t("Times out at {time} and fails the run on this host", { time: formatClock(prompt.expiresAt) })}
       </div>
       {confirm ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">

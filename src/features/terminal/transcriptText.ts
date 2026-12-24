@@ -185,13 +185,6 @@ function decodeRune(raw: Uint8Array, index: number): { rune: number; size: numbe
   return { rune: 0xfffd, size: 1 };
 }
 
-export function formatTranscriptBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return "0 B";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 export function formatTranscriptDuration(startedAt: number, endedAt: number | null): string {
   const end = endedAt ?? Date.now();
   const seconds = Math.max(0, Math.round((end - startedAt) / 1000));
@@ -203,8 +196,3 @@ export function formatTranscriptDuration(startedAt: number, endedAt: number | nu
   return t("{floor} days", { floor: Math.floor(hours / 24) });
 }
 
-export function formatTranscriptTime(ts: number): string {
-  const date = new Date(ts);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}

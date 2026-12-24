@@ -499,7 +499,7 @@ describe("TerminalPane file paste orchestration", () => {
     await waitForRendered(() => expect(mocks.paste).toHaveBeenCalledTimes(1));
     expect(mocks.paste.mock.calls[0]?.[0]).toContain("ok.txt");
     expect(mocks.paste.mock.calls[0]?.[0]).not.toContain("huge.bin");
-    expect(statusText()).toContain("Skipped files larger than 20 MB: huge.bin");
+    expect(statusText()).toContain("Skipped files larger than 20 MiB: huge.bin");
     expect(useUi.getState().toasts.at(-1)?.text).toContain("huge.bin");
   });
 

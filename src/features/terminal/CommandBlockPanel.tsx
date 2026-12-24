@@ -6,6 +6,7 @@ import { IconChevronDown, IconChevronRight, IconCopy, IconList, IconLocate, Icon
 import { describeError } from "../../ui/errorText";
 import { copyText } from "../../ui/clipboard";
 import { t } from "../../i18n";
+import { formatClock } from "../../ui/format";
 
 export interface CommandBlockPanelProps {
   blocks: CommandBlock[];
@@ -22,13 +23,6 @@ export interface CommandBlockPanelProps {
 }
 
 const PREVIEW_LINES = 20;
-
-function clockOf(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(
-    d.getSeconds(),
-  ).padStart(2, "0")}`;
-}
 
 // The left edge of each row repeats the terminal's status mark color.
 const STATUS_EDGE: Record<ReturnType<typeof commandBlockStatus>, string> = {
@@ -164,7 +158,7 @@ export function CommandBlockPanel({
                         )}
                       </div>
                       <div className="mt-0.5 font-mono text-[10px] text-neutral-500">
-                        {clockOf(b.startedAt)} · {commandBlockDuration(b)}
+                        {formatClock(b.startedAt)} · {commandBlockDuration(b)}
                         {b.exitCode !== null && (
                           <span className={b.exitCode === 0 ? "text-green-300" : "text-red-300"}>
                             {" "}

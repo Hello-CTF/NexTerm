@@ -27,6 +27,7 @@ import { statementAtCursor } from "./sqlStatements";
 import { parseRedisArgs } from "./redisArgs";
 import { CommandHistory } from "./commandHistory";
 import { modHint } from "../../app/platform";
+import { formatTimestamp } from "../../ui/format";
 import { useCoarsePointer } from "../../app/shell";
 import {
   IconChevronUp,
@@ -813,7 +814,7 @@ function SqlExecutionHistory({
                   }
                 >
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-neutral-400">
-                    <time dateTime={startedAt.toISOString()}>{startedAt.toLocaleString()}</time>
+                    <time dateTime={startedAt.toISOString()}>{formatTimestamp(record.startedAt)}</time>
                     <span>
                       {record.target.title} · {record.target.connId} · {DB_KIND_LABEL[record.target.dbKind]}
                       {record.target.assetId !== undefined ? ` · ${record.target.assetId}` : ""}

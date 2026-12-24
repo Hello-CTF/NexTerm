@@ -9,8 +9,9 @@ import { beginFileEditorLoad, endFileEditorOperation, fileEditorCaseInsensitive 
 import { takeFileReveal } from "./fileReveal";
 import { subscribeFsChanged, useFsWatch } from "./fsWatch";
 import { baseName, parentOf } from "./pathUtils";
-import { MAX_PREVIEW_BYTES, fileVisual, formatSize, previewKind, previewMime, type FilePreviewKind } from "./fileTypes";
+import { MAX_PREVIEW_BYTES, fileVisual, previewKind, previewMime, type FilePreviewKind } from "./fileTypes";
 import type { PDFDocumentProxy, RenderTask } from "./pdfDocument";
+import { formatBytes } from "../../ui/format";
 
 export interface FileViewerProps {
   sessionId: string;
@@ -137,7 +138,7 @@ export function FileViewer({ sessionId, path, onClose }: FileViewerProps) {
         <FileIcon size={14} className={`shrink-0 ${tone}`} />
         <span className="nx-toolbar-title truncate font-mono">{path}</span>
         {state.kind === "ready" && (
-          <span className="shrink-0 text-[10.5px] text-neutral-500">{formatSize(state.file.size)}</span>
+          <span className="shrink-0 text-[10.5px] text-neutral-500">{formatBytes(state.file.size)}</span>
         )}
         <span className="nx-badge shrink-0">{t("Read-only")}</span>
         <div className="nx-spacer" />
@@ -161,8 +162,8 @@ export function FileViewer({ sessionId, path, onClose }: FileViewerProps) {
         {state.kind === "tooLarge" && (
           <ViewerNotice
             text={t("The file is {size}, above the {limit} preview limit; download it and open it locally", {
-              size: formatSize(state.size),
-              limit: formatSize(MAX_PREVIEW_BYTES),
+              size: formatBytes(state.size),
+              limit: formatBytes(MAX_PREVIEW_BYTES),
             })}
           />
         )}

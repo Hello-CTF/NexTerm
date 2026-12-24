@@ -168,11 +168,12 @@ export function operationLabel(text: string, explanation: string): string | null
   return found ? relabel(server, found, explanation) : null;
 }
 
-// formatNumber and formatDateTime format for the interface language.
+// formatNumber and formatDateTime format for the interface language. A time that is no date gives a dash.
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
   return new Intl.NumberFormat(current, options).format(value);
 }
 
 export function formatDateTime(value: number | Date, options?: Intl.DateTimeFormatOptions): string {
+  if (Number.isNaN(new Date(value).getTime())) return "—";
   return new Intl.DateTimeFormat(current, options).format(value);
 }

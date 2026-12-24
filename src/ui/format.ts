@@ -1,11 +1,20 @@
-import { t } from "../i18n";
+import { formatDateTime, t } from "../i18n";
+
+// The times of the interface, all in its language: formatTime shows date and time, formatTimestamp adds the seconds,
+// formatClock is the time of day alone.
 export function formatTime(ms: number): string {
-  if (!ms) return t("Never");
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return ms ? formatDateTime(ms, { dateStyle: "medium", timeStyle: "short" }) : t("Never");
 }
 
+export function formatTimestamp(ms: number): string {
+  return formatDateTime(ms, { dateStyle: "medium", timeStyle: "medium" });
+}
+
+export function formatClock(ms: number): string {
+  return formatDateTime(ms, { timeStyle: "medium" });
+}
+
+// Sizes count in steps of 1024 everywhere; only the Docker views use Docker's own steps of 1000 (docker/diskFormat.ts).
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "—";
   if (bytes < 1024) return `${bytes} B`;

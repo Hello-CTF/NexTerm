@@ -28,6 +28,7 @@ import {
 import { t, translateMessage } from "../../i18n";
 import { joinNames, labeled } from "../../ui/listText";
 import { rich } from "../../ui/richText";
+import { formatTimestamp } from "../../ui/format";
 
 const BUNDLE_PROTOCOL = 1;
 
@@ -76,7 +77,7 @@ function parseBundle(text: string): { bundle?: SyncBundle; error?: string } {
 
 function formatExportedAt(ms: number): string | null {
   if (!Number.isFinite(ms) || ms <= 0) return null;
-  return new Date(ms).toLocaleString();
+  return formatTimestamp(ms);
 }
 
 // BundleProvenance lists only the provenance a bundle actually records, and nothing when it records none.

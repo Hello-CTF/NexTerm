@@ -5,10 +5,11 @@ import { describeError } from "../../ui/errorText";
 import { IconAlert, IconHistory, IconLoader, IconSearch } from "../../ui/icons";
 import { Select } from "../../ui/Select";
 import { openHostHistoryTab, openTranscriptFocus } from "../terminal/transcriptFocus";
-import { formatTranscriptBytes, formatTranscriptTime, stripAnsi } from "../terminal/transcriptText";
+import { stripAnsi } from "../terminal/transcriptText";
 import { HostSection } from "./HostSections";
 import { t } from "../../i18n";
 import { isImeEnter } from "../../ui/imeEnter";
+import { formatBytes, formatTime } from "../../ui/format";
 
 const MAX_QUERY_BYTES = 256;
 const MATCH_CAP = 50;
@@ -152,7 +153,7 @@ export function HostOutputSearch({ assetId }: { assetId: string }) {
           className="flex items-center gap-2 rounded border border-amber-700/60 bg-amber-950/40 px-3 py-2 text-[12.5px] text-amber-300"
         >
           <IconAlert size={14} />
-          {t("Scanned {scannedSessions} sessions / {value}. Results were truncated; narrow the time range.", { scannedSessions: result.scannedSessions, value: formatTranscriptBytes(result.scannedBytes) })}
+          {t("Scanned {scannedSessions} sessions / {value}. Results were truncated; narrow the time range.", { scannedSessions: result.scannedSessions, value: formatBytes(result.scannedBytes) })}
         </div>
       )}
       {result !== null && result.unreadableSessions > 0 && (
@@ -174,7 +175,7 @@ export function HostOutputSearch({ assetId }: { assetId: string }) {
         return (
           <HostSection
             key={session.transcript.id}
-            title={formatTranscriptTime(session.transcript.startedAt)}
+            title={formatTime(session.transcript.startedAt)}
             icon={<IconHistory size={14} />}
             testId="output-search-session"
           >

@@ -93,7 +93,7 @@ describe("TranscriptCleanupCard", () => {
     chooseSelectOption(mounted.container, "Cleanup range", "All");
     clickButton(mounted.container, "Clean up…");
 
-    await waitFor(() => expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("5 session recordings (4.0 KB) will be deleted"), expect.anything()));
+    await waitFor(() => expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("5 session recordings (4.0 KiB) will be deleted"), expect.anything()));
     await waitFor(() => expect(mocks.purge).toHaveBeenCalledTimes(1));
     expect(mocks.purge.mock.calls[0]![0]).toBeGreaterThanOrEqual(Date.now() - 1000);
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith("success", "Cleaned up 5 session recordings"));

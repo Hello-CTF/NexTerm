@@ -25,6 +25,7 @@ import {
   type FleetHealthProjectSettings,
 } from "./healthSettings";
 import { t, translateMessage } from "../../i18n";
+import { formatClock, formatTimestamp } from "../../ui/format";
 
 const EMPTY_GROUPS: never[] = [];
 const MAX_TARGETS = 64;
@@ -255,7 +256,7 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
           />
         </label>
         <span className="nx-hint">{t("Refreshes automatically only while this page is open and stops when you switch to another page")}</span>
-        {lastRefreshed !== null && <span className="nx-hint">{t("Last refreshed {toLocaleTimeString}", { toLocaleTimeString: new Date(lastRefreshed).toLocaleTimeString() })}</span>}
+        {lastRefreshed !== null && <span className="nx-hint">{t("Last refreshed {toLocaleTimeString}", { toLocaleTimeString: formatClock(lastRefreshed) })}</span>}
       </div>
 
       <div className="nx-cards-wrap min-h-0 flex-1 overflow-auto p-3">
@@ -340,7 +341,7 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
                             {BATCH_STATUS_LABELS[result.lastBatch.status] ?? result.lastBatch.status}
                           </div>
                           <div className="text-[10px] text-neutral-500" title={result.lastBatch.batchId}>
-                            {new Date(result.lastBatch.startedAt).toLocaleString()}
+                            {formatTimestamp(result.lastBatch.startedAt)}
                           </div>
                         </>
                       ) : result ? t("None yet") : "—"}

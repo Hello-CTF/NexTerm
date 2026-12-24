@@ -308,7 +308,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
   const uploadConfig = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > MAX_CONFIG_TEXT_BYTES) {
-      setError(t("The file exceeds the 1 MB limit. Import it in batches."));
+      setError(t("The file exceeds the 1 MiB limit. Import it in batches."));
       return;
     }
     try {
@@ -621,7 +621,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                   />
                   {configTextTooLarge && (
                     <span className="mt-1.5 block text-[11.5px] text-red-300" role="alert">
-                      {t("The content exceeds the 1 MB limit. Import it in batches.")}
+                      {t("The content exceeds the 1 MiB limit. Import it in batches.")}
                     </span>
                   )}
                   <span className="nx-hint mt-1.5 block">

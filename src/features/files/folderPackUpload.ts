@@ -8,11 +8,11 @@ import {
   uploadChunked,
   type ChunkReadSource,
 } from "./chunkedUpload";
-import { formatSize } from "./fileTypes";
 import { joinPath } from "./pathUtils";
 import type { FolderFileEntry } from "./folderUpload";
 import { createTransferTaskId } from "./transferTaskId";
 import { t } from "../../i18n";
+import { formatBytes } from "../../ui/format";
 
 export type { FolderFileEntry };
 
@@ -225,7 +225,7 @@ export async function packUploadAndExtract(args: PackUploadArgs): Promise<string
   }
   const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
   if (totalBytes > MAX_PACK_BYTES) {
-    throw ownError(t("The total folder size of {value} exceeds the packed upload limit of {value2}. Use a regular upload to transfer files one by one.", { value: formatSize(totalBytes), value2: formatSize(MAX_PACK_BYTES) }),
+    throw ownError(t("The total folder size of {value} exceeds the packed upload limit of {value2}. Use a regular upload to transfer files one by one.", { value: formatBytes(totalBytes), value2: formatBytes(MAX_PACK_BYTES) }),
     );
   }
   // The two backends extract differently. ssh extracts into a directory derived from the
