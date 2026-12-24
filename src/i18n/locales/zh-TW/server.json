@@ -1260,6 +1260,7 @@
   "No terminal prompt was recognized, so it is unknown whether text already on the line would run with Enter; the keys sent this time were checked on their own": "未識別出終端機提示字元，無法確認目前行已有的文字是否會隨 Enter 一起執行；本次傳送的按鍵已單獨檢查",
   "No update staging directory is configured, so the update cannot be installed in the app": "未設定更新暫存目錄，無法在應用程式內安裝",
   "Nobody has connected to \"%s\" here with its present settings. Connect to it once by hand; after that NexTerm may connect to it on its own": "尚未有人在此處以目前的設定連線過「%s」。請先手動連線一次，之後 NexTerm 才可以自動連線",
+  "Nobody has connected to the cluster \"%s\" (%s) here with its present settings. Connect to it once by hand; after that the AI assistant may read it": "尚未有人在此處以目前的設定連線過叢集「%s」（%s）。請先手動連線一次，之後 AI 助理才可以讀取它",
   "Nobody has used the AI model profile \"%s\" here with its present address. Send a message with it or select it as the active profile; after that scheduled jobs may use it": "尚未有人在此處以目前的位址使用過 AI 模型設定檔「%s」。請用它傳送一則訊息，或將它選為使用中的設定檔，之後排程工作才可以使用它",
   "Nodes: %s": "節點：%s",
   "Non-GET network request": "非 GET 網路請求",
