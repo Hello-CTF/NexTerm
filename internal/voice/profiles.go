@@ -714,7 +714,8 @@ func (s *SettingsStore) DeleteProfile(ctx context.Context, owner, id string) (Co
 	if err != nil {
 		return Config{}, err
 	}
-	if _, ok := findProfile(config.Profiles, id); !ok {
+	removed, ok := findProfile(config.Profiles, id)
+	if !ok {
 		return Config{}, ipc.NewError(ipc.CodeNotFound, msg.T("The voice input profile does not exist; it may have been deleted"))
 	}
 	profiles := make([]Profile, 0, len(config.Profiles))
@@ -728,7 +729,7 @@ func (s *SettingsStore) DeleteProfile(ctx context.Context, owner, id string) (Co
 		return Config{}, err
 	}
 	if deleter, ok := s.settings.(profilesDeleter); ok {
-		err = deleter.VoiceProfilesDeleteTx(ctx, s.deleteUser(ctx), ProfilesKeyForUser(owner), encoded, id, SyncKindProfile, ids.NowMS())
+		err = deleter.VoiceProfilesDeleteTx(ctx, s.deleteUser(ctx), ProfilesKeyForUser(owner), encoded, id, SyncKindProfile, max(ids.NowMS(), removed.UpdatedAt+1))
 	} else {
 		err = s.settings.SettingSet(ctx, ProfilesKeyForUser(owner), encoded)
 	}

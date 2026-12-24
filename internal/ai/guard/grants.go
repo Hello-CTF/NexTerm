@@ -292,6 +292,10 @@ func (g *Grants) Grant(ctx context.Context, deviceID string, kinds []GrantKind) 
 		g.mu.Unlock()
 		return DeviceGrant{}, err
 	}
+	if grant.UpdatedAt, err = nextGrantTime(ctx, g.settings, AIGrantSyncDevicePrefix+deviceID, grant.UpdatedAt, entry.grants[deviceID].UpdatedAt); err != nil {
+		g.mu.Unlock()
+		return DeviceGrant{}, err
+	}
 	grant = grant.Renewed()
 	next := entry.grantSet().Clone()
 	next.Current[deviceID] = grant
@@ -326,7 +330,7 @@ func (g *Grants) Revoke(ctx context.Context, deviceID string) error {
 		g.mu.Unlock()
 		return err
 	}
-	_, current := entry.grants[deviceID]
+	previous, current := entry.grants[deviceID]
 	if !current {
 		g.mu.Unlock()
 		return nil
@@ -339,7 +343,7 @@ func (g *Grants) Revoke(ctx context.Context, deviceID string) error {
 	}
 	entry.grants = next.Current
 	g.mu.Unlock()
-	if err := recordAIGrantTombstone(ctx, g.settings, AIGrantSyncDevicePrefix+deviceID); err != nil {
+	if err := recordAIGrantTombstone(ctx, g.settings, AIGrantSyncDevicePrefix+deviceID, previous.UpdatedAt); err != nil {
 		return err
 	}
 	g.emitAudit(ctx, GrantAuditEvent{Action: "revoke", DeviceID: deviceID})
@@ -389,7 +393,7 @@ func (g *Grants) AddRule(ctx context.Context, deviceID, action, pattern string, 
 			continue
 		}
 		existing.ExpiresAt = expiresAtMS
-		existing.UpdatedAt = now
+		existing.UpdatedAt = max(now, existing.UpdatedAt+1)
 		existing = existing.Renewed()
 		next[index] = existing
 		if err := g.persistRulesLocked(ctx, entry, next); err != nil {
@@ -455,7 +459,7 @@ func (g *Grants) RevokeRule(ctx context.Context, ruleID string) error {
 	}
 	entry.rules = next.Current
 	g.mu.Unlock()
-	if err := recordAIGrantTombstone(ctx, g.settings, RuleSyncObjectID(previous)); err != nil {
+	if err := recordAIGrantTombstone(ctx, g.settings, RuleSyncObjectID(previous), previous.UpdatedAt); err != nil {
 		return err
 	}
 	g.emitAudit(ctx, GrantAuditEvent{Action: "rule_revoke", DeviceID: previous.DeviceID, Operation: previous.Action, RuleID: previous.ID, RulePath: previous.Path})
