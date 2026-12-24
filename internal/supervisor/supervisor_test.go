@@ -262,10 +262,13 @@ func TestKilledSessionReportsSignal(t *testing.T) {
 	}
 }
 
-// A power cut can leave the entry of a session without its content. The helper starts without that session and
+// A power cut can leave the entry of a session empty or partly written. The helper starts without that session and
 // keeps its recording.
-func TestRegistryStartsWithAnEmptiedEntry(t *testing.T) {
-	for name, content := range map[string]string{"empty": "", "zeros": strings.Repeat("\x00", 300)} {
+func TestRegistryStartsWithADamagedEntry(t *testing.T) {
+	for name, content := range map[string]string{
+		"empty": "", "zeros": strings.Repeat("\x00", 300), "half": `{"id":"01J9ZK3V7M8Q`, "zeros after it": "{}" + strings.Repeat("\x00", 300),
+		"list": "[]", "no fields": "{}", "another ID": `{"id":"` + ids.New() + `"}`,
+	} {
 		t.Run(name, func(t *testing.T) {
 			stateDir := filepath.Join(t.TempDir(), "state")
 			lost, kept := ids.New(), ids.New()
