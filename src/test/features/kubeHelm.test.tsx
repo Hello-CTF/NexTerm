@@ -211,26 +211,58 @@ describe("KubeHelm", () => {
     await flushUntil(() => text().includes("review it again"));
   });
 
-  it("stays open while the uninstall runs, and refreshes the list however it is closed afterwards", async () => {
+  const dialog = () => document.body.querySelector('[role="dialog"]');
+  const escape = () => act(() => { dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+
+  // Starts an uninstall whose outcome the test decides.
+  async function startUninstall() {
     let finish!: (result: unknown) => void;
-    mocks.helmUninstall.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    let fail!: (cause: unknown) => void;
+    mocks.helmUninstall.mockReturnValueOnce(new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
     mountHelm();
     await selectWeb();
     clickButton(mounted!.container, "Uninstall");
     await flushUntil(() => byTestId("kube-helm-plan-delete") !== null);
-    const dialog = () => document.body.querySelector('[role="dialog"]');
     clickButton(dialog()!, "Uninstall");
-    const escape = () => act(() => { dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
-    escape();
-    act(() => { expect(handleAndroidBack()).toBe(true); });
-    click(document.querySelector(".nx-overlay")!);
-    expect(dialog()).not.toBeNull();
     expect(dialog()!.textContent).toContain("The uninstall is running");
+    return { finish, fail };
+  }
+
+  it("refreshes the list however the dialog of a finished uninstall is closed", async () => {
+    const { finish } = await startUninstall();
     await act(async () => finish({ deleted: [], notOwned: ["ConfigMap other/shared"], storageDeleted: true }));
     await flushUntil(() => byTestId("kube-helm-not-owned") !== null);
     const listed = mocks.helmReleases.mock.calls.length;
     escape();
     await flushUntil(() => dialog() === null && mocks.helmReleases.mock.calls.length > listed);
+  });
+
+  it.each([
+    ["Escape", escape],
+    ["Android back", () => act(() => { expect(handleAndroidBack()).toBe(true); })],
+    ["the button", () => clickButton(dialog()!, "Close")],
+  ])("closes with %s while the uninstall runs, and reports what was left", async (_name, close) => {
+    const { finish } = await startUninstall();
+    close();
+    expect(dialog()).toBeNull();
+    const listed = mocks.helmReleases.mock.calls.length;
+    await act(async () => finish({ deleted: [], failed: ["Deployment apps/web: i/o timeout"], notOwned: ["ConfigMap other/shared"], storageDeleted: false }));
+    await flushUntil(() => mocks.helmReleases.mock.calls.length > listed);
+    expect(mocks.toast).toHaveBeenCalledTimes(1);
+    expect(mocks.toast.mock.calls[0]!.slice(0, 2)).toEqual(["error", "The uninstall of web did not delete everything. Left: Deployment apps/web, ConfigMap other/shared"]);
+  });
+
+  it("reports success and errors of an uninstall after the whole view is gone", async () => {
+    const first = await startUninstall();
+    mounted!.unmount();
+    mounted = undefined;
+    await act(async () => first.finish({ deleted: [], storageDeleted: true }));
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Uninstalled web");
+    const second = await startUninstall();
+    escape();
+    await act(async () => second.fail(new Error("cluster unreachable")));
+    await flushUntil(() => mocks.toast.mock.calls.length === 2);
+    expect(mocks.toast.mock.calls[1]!.slice(0, 2)).toEqual(["error", "Uninstalling web failed: cluster unreachable"]);
   });
 
   it("needs a separate confirmation for objects beyond the namespace and reports objects it left", async () => {

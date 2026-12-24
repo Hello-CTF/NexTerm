@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { forwardApi, type ForwardSpec } from "../../ipc/commands";
@@ -97,6 +97,14 @@ export function KubePortForward({
   const [listenHost, setListenHost] = useState(LOOPBACK);
   const typed = JSON.stringify([targetPort, listenPort, listenHost]);
   const [started, setStarted] = useState(typed);
+  // A start outlives a dialog that is closed meanwhile; its failure is a toast then.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["forwards"] });
@@ -129,6 +137,8 @@ export function KubePortForward({
           await start(true, confirmation);
           return;
         }
+      } else if (!open.current) {
+        pushToast("error", t("Starting the forward to {target} failed: {error}", { target: `${kind}/${name}:${target}`, error: describeError(cause) }));
       } else if (getKubeChallenge(cause)) {
         const challenge = getKubeChallenge(cause)!;
         onProductionChallenge(challenge, kubeForwardCommand(forwardTarget), (names) => void start(acknowledgeRisk, kubeConfirmation(challenge, names)));
@@ -141,10 +151,10 @@ export function KubePortForward({
   };
 
   const requestClose = async () => {
-    if (typed !== started && !(await ask(t("You have unsaved changes; closing the panel will discard them. Continue?"), { title: t("Discard unsaved changes"), kind: "warning" }))) return;
+    if (!busy && typed !== started && !(await ask(t("You have unsaved changes; closing the panel will discard them. Continue?"), { title: t("Discard unsaved changes"), kind: "warning" }))) return;
     onClose();
   };
-  const close = busy ? null : () => void requestClose();
+  const close = () => void requestClose();
 
   const mine = (forwards.data ?? []).filter((forward) => isKubeForward(forward) && forward.kube?.target.assetId === assetId);
   return createPortal(
@@ -152,7 +162,7 @@ export function KubePortForward({
       <div className="nx-modal-header">
         <span className="truncate">{kind === "service" ? t("Port forward to service {name}", { name: `${namespace}/${name}` }) : t("Port forward to pod {name}", { name: `${namespace}/${name}` })}</span>
         <div className="nx-spacer" />
-        <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} disabled={!close} onClick={close ?? undefined}>
+        <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} onClick={close}>
           ×
         </button>
       </div>
@@ -169,7 +179,7 @@ export function KubePortForward({
           {t("Local port 0 picks a free port. Connections go through the cluster's API server; a broken connection ends alone and the next one picks a ready pod again; the forward stops only when no pod is left, and can then be restarted.")}
         </div>
         {(target === null || local === null) && <div className="text-amber-300">{t("Ports are whole numbers up to 65535")}</div>}
-        {busy && <div role="status" className="text-neutral-400">{t("The forward is starting…")}</div>}
+        {busy && <div role="status" className="text-neutral-400">{t("The forward is starting. It goes on when you close this dialog, and a notification then shows the result.")}</div>}
         {error && <div role="alert" className="whitespace-pre-wrap text-red-300">{error}</div>}
         <div className="mt-1 font-medium">{t("Port forwards of this cluster")}</div>
         {mine.length === 0 ? (
@@ -183,7 +193,7 @@ export function KubePortForward({
         )}
       </div>
       <div className="nx-modal-footer flex justify-end gap-2">
-        <button type="button" className="nx-btn nx-btn-ghost" disabled={!close} onClick={close ?? undefined}>
+        <button type="button" className="nx-btn nx-btn-ghost" onClick={close}>
           {t("Close")}
         </button>
         <button type="button" className="nx-btn nx-btn-primary" disabled={busy || target === null || local === null || !listenHost.trim()} onClick={() => void start()}>

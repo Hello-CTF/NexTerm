@@ -134,7 +134,7 @@ describe("KubePortForward", () => {
     await flushUntil(() => mocks.close.mock.calls.length === 1);
   });
 
-  it("asks before typed values are lost and stays open while a forward starts", async () => {
+  it("asks before typed values are lost, but not once a forward uses them", async () => {
     const escape = () => act(() => {
       input("kube-forward-target").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     });
@@ -147,9 +147,6 @@ describe("KubePortForward", () => {
     let finish!: (spec: unknown) => void;
     mocks.createKube.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     clickButton(document.body, "Start forward");
-    escape();
-    expect(mocks.close).not.toHaveBeenCalled();
-    expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(body()).toContain("The forward is starting");
     await act(async () => finish(forward("f4", "k-1")));
     await flushUntil(() => mocks.toast.mock.calls.length === 1);
@@ -157,6 +154,23 @@ describe("KubePortForward", () => {
     escape();
     await flushUntil(() => mocks.close.mock.calls.length === 1);
     expect(mocks.ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes while a forward starts and reports a failure afterwards", async () => {
+    mountDialog();
+    setInputValue(input("kube-forward-local"), "18080");
+    let fail!: (cause: unknown) => void;
+    mocks.createKube.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    clickButton(document.body, "Start forward");
+    act(() => {
+      input("kube-forward-target").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+    expect(mocks.ask).not.toHaveBeenCalled();
+    mounted!.unmount();
+    mounted = undefined;
+    await act(async () => fail({ code: "not_found", message: "The service web-1 has no ready pod" }));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringMatching(/^Starting the forward to pod\/web-1:80 failed: .*no ready pod/));
   });
 
   it("restarts and stops a listed forward", async () => {
