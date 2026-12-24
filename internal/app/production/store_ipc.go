@@ -474,13 +474,21 @@ func registerStoreCommandsWithHostKeyMode(dispatcher *ipc.Dispatcher, database *
 					value := productionJSONText(input.Options, "{}")
 					patch.OptionsJSON = &value
 				}
-				row, err := database.AssetUpdate(ctx, input.ID, patch)
+				var row store.AssetRow
+				err := database.SavedByPerson(ctx, []string{input.ID}, func(tx *store.Store) (err error) {
+					row, err = tx.AssetUpdate(ctx, input.ID, patch)
+					return err
+				})
 				return assetFromRow(row), err
 			})
 		},
 		func() error {
 			return ipc.Register(dispatcher, "asset_move", func(ctx context.Context, _ *ipc.Call, input assetMoveRequest) (assetDTO, error) {
-				row, err := database.AssetMove(ctx, input.ID, input.GroupID, input.BeforeID)
+				var row store.AssetRow
+				err := database.SavedByPerson(ctx, []string{input.ID}, func(tx *store.Store) (err error) {
+					row, err = tx.AssetMove(ctx, input.ID, input.GroupID, input.BeforeID)
+					return err
+				})
 				return assetFromRow(row), err
 			})
 		},
@@ -550,7 +558,12 @@ func registerStoreCommandsWithHostKeyMode(dispatcher *ipc.Dispatcher, database *
 		},
 		func() error {
 			return ipc.Register(dispatcher, "group_update", func(ctx context.Context, _ *ipc.Call, input groupPatchRequest) (groupDTO, error) {
-				row, err := database.GroupUpdate(ctx, input.ID, store.GroupPatch{Name: input.Name, ParentID: input.ParentID.storeValue(), Sort: input.Sort, Defaults: input.Defaults.storeValue()})
+				patch := store.GroupPatch{Name: input.Name, ParentID: input.ParentID.storeValue(), Sort: input.Sort, Defaults: input.Defaults.storeValue()}
+				var row store.AssetGroupRow
+				err := database.SavedByPerson(ctx, []string{input.ID}, func(tx *store.Store) (err error) {
+					row, err = tx.GroupUpdate(ctx, input.ID, patch)
+					return err
+				})
 				return productionGroupDTO(row), err
 			})
 		},
