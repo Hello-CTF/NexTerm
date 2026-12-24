@@ -2674,6 +2674,7 @@
   "The server did not confirm the clear. Refresh the comparison.": "サーバー側でクリアが確認されませんでした。比較結果を更新してください",
   "The server did not confirm the repair. Refresh the comparison.": "サーバー側で修復が確認されませんでした。比較結果を更新してください",
   "The server did not provide a certificate": "サーバーが証明書を提供していません",
+  "The server does not accept the saved password of this account. Sign in again in the sync settings.": "サーバーがこのアカウントの保存済みパスワードを受け付けません。同期設定で再度ログインしてください。",
   "The server does not answer. Check the connection and try again.": "サーバーが応答しません。接続を確認して、もう一度お試しください。",
   "The server does not provide a session list": "サーバーがセッション一覧を提供していません",
   "The server does not support hosting device terminals": "サーバーはデバイスのターミナルのホストに対応していません",

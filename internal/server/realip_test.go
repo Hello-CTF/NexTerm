@@ -44,7 +44,7 @@ func (f *accountFixture) loginVia(t *testing.T, password, xff string) accountCal
 func (f *accountFixture) failUntilThrottled(t *testing.T, xff string) {
 	t.Helper()
 	for i := 0; i < 100; i++ {
-		call := f.loginVia(t, "wrong-password", xff)
+		call := f.loginVia(t, "wrong-password-"+strconv.Itoa(i), xff)
 		if call.status == http.StatusTooManyRequests {
 			return
 		}
