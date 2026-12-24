@@ -90,6 +90,7 @@ type InlineConnection struct {
 	Database   string      `json:"database,omitempty"`
 	TLS        *TLSOptions `json:"tls,omitempty"`
 	viaAssetID string
+	connected  func(context.Context)
 }
 
 type DialContextFunc func(context.Context, string, string) (net.Conn, error)
@@ -113,6 +114,8 @@ type Asset struct {
 	Username    *string
 	OptionsJSON string
 	Password    string
+	// Connected, when set, notes that a person's connection with these settings worked.
+	Connected func(context.Context)
 }
 
 type AssetResolver interface {

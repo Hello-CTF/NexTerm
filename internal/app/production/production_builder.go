@@ -152,6 +152,10 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	if err := dataUpgrade.migrate(ctx); err != nil {
 		return nil, err
 	}
+	// Before sync or an import can add a host: what is here now was used without the records.
+	if err := database.ConnectionTrustTakeOver(ctx, store.ConnectionTrustAsset, database.ConnectionTrustAssets); err != nil {
+		return nil, err
+	}
 	credentialVault := vault.Load(ctx, database)
 	if config.Desktop && !credentialVault.Status().Initialized {
 		if err := credentialVault.InitMaster(ctx, ""); err != nil {
@@ -257,6 +261,11 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		Emitter: session.EmitterFunc(func(ctx context.Context, event session.Event) error {
 			if event.Topic == session.TopicSessionStatus {
 				if status, ok := event.Payload.(session.StatusEvent); ok {
+					if status.Status == session.StatusConnected {
+						if connected, err := sessionManager.Session(status.SessionID); err == nil {
+							confirmConnectedAsset(ctx, database, connected.Asset(), config.Config.Logger)
+						}
+					}
 					if dockerService != nil && status.Status != session.StatusConnected && status.Status != session.StatusConnecting {
 						if err := dockerService.CloseSession(status.SessionID); err != nil {
 							config.Config.Logger.Warn("close docker session on status change failed", "session", status.SessionID, "error", err)

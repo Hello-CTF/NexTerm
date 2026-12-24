@@ -24,8 +24,11 @@ type ticket struct {
 	loginSession string
 	assetID      string
 	protocol     string
-	expires      time.Time
-	released     bool
+	// target is the fingerprint the ticket was issued for; byHand says that a person asked for the connection.
+	target   string
+	byHand   bool
+	expires  time.Time
+	released bool
 	// password is a typed password bound by SetPassword (promptPassword assets); it never leaves Go.
 	password string
 	// checkCtx carries the server-owned login session check for the live connection recheck.
@@ -54,14 +57,14 @@ func errTicketInvalid() error {
 	return ipc.NewError(ipc.CodeForbidden, msg.T("The remote desktop ticket is invalid or has expired. Reconnect."))
 }
 
-func (s *ticketStore) issue(checkCtx context.Context, userID, loginSession, assetID, protocol string) (*ticket, error) {
+func (s *ticketStore) issue(checkCtx context.Context, userID, loginSession, assetID, protocol, target string, byHand bool) (*ticket, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Failed to generate the remote desktop ticket"), err)
 	}
 	t := &ticket{
 		token: base64.RawURLEncoding.EncodeToString(raw), userID: userID, loginSession: loginSession,
-		assetID: assetID, protocol: protocol, expires: s.now().Add(s.ttl), checkCtx: checkCtx,
+		assetID: assetID, protocol: protocol, target: target, byHand: byHand, expires: s.now().Add(s.ttl), checkCtx: checkCtx,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

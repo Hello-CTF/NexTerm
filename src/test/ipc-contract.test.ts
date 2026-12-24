@@ -99,7 +99,7 @@ describe("session and terminal facade IPC contracts", () => {
     const channel = { toJSON: () => "pty-1" };
     const cases: Array<{ command: IPCCommandName; payload: unknown; invoke: () => Promise<unknown> }> = [
       { command: "session_connect_device", payload: { deviceId: "device-1", name: "Device" }, invoke: () => sessionApi.connectDevice("device-1", "Device") },
-      { command: "session_connect_local", payload: null, invoke: () => sessionApi.connectLocal() },
+      { command: "session_connect_local", payload: {}, invoke: () => sessionApi.connectLocal() },
       { command: "session_disconnect", payload: { sessionId: "session-1" }, invoke: () => sessionApi.disconnect("session-1") },
       { command: "session_list", payload: null, invoke: () => sessionApi.list() },
       { command: "session_open_line_tab", payload: { sessionId: "session-1", cols: 120, rows: 40 }, invoke: () => sessionApi.openLineTab("session-1", 120, 40, channel) },

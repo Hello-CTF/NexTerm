@@ -78,6 +78,22 @@ type dockerTabInfo struct {
 type sessionConnectRequest struct {
 	AssetID       string `json:"assetId"`
 	AcceptHostKey bool   `json:"acceptHostKey"`
+	// Automatic marks a connect nobody asked for; it needs a host a person connected to here with its present settings.
+	Automatic bool `json:"automatic,omitempty"`
+}
+
+type assetConnectionKnownRequest struct {
+	AssetID string `json:"assetId"`
+}
+
+type sessionConnectLocalRequest struct {
+	Automatic bool `json:"automatic,omitempty"`
+}
+
+type sessionReconnectRequest struct {
+	SessionID string `json:"sessionId"`
+	// Automatic marks a reconnect nobody asked for: it keeps the settings the session connected with.
+	Automatic bool `json:"automatic,omitempty"`
 }
 
 type sessionConnectDeviceRequest struct {
@@ -477,7 +493,7 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 				if err != nil {
 					return sessionInfoDTO{}, err
 				}
-				asset, err := productionSessionAsset(row, input.AcceptHostKey, ipc.OwnerID(ctx))
+				asset, err := connectableSessionAsset(ctx, s.database, row, input.AcceptHostKey, requestedConnectReason(input.Automatic), ipc.OwnerID(ctx))
 				if err != nil {
 					return sessionInfoDTO{}, err
 				}
@@ -555,9 +571,19 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 			})
 		},
 		func() error {
-			return ipc.Register(dispatcher, "session_connect_local", func(ctx context.Context, _ *ipc.Call, _ struct{}) (sessionInfoDTO, error) {
+			// asset_connection_known tells whether a person connected to the asset here with its present settings.
+			return ipc.Register(dispatcher, "asset_connection_known", func(ctx context.Context, _ *ipc.Call, input assetConnectionKnownRequest) (bool, error) {
+				err := s.database.ConnectionRequireTrustByID(ctx, input.AssetID)
+				if _, unconfirmed := store.ConnectionUnconfirmedOf(err); unconfirmed {
+					return false, nil
+				}
+				return err == nil, err
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "session_connect_local", func(ctx context.Context, _ *ipc.Call, input sessionConnectLocalRequest) (sessionInfoDTO, error) {
 				ctx = productionSessionRequestContext(ctx)
-				connected, err := s.connectLocal(ctx)
+				connected, err := s.connectLocal(ctx, requestedConnectReason(input.Automatic))
 				if err != nil {
 					return sessionInfoDTO{}, terminalIPCError(err)
 				}
@@ -590,19 +616,19 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 			})
 		},
 		func() error {
-			return ipc.Register(dispatcher, "session_reconnect", func(ctx context.Context, _ *ipc.Call, input sessionIDRequest) (bool, error) {
+			return ipc.Register(dispatcher, "session_reconnect", func(ctx context.Context, _ *ipc.Call, input sessionReconnectRequest) (bool, error) {
 				ctx = productionSessionRequestContext(ctx)
 				connected, err := s.sessions.SessionFor(ctx, input.SessionID)
 				if err != nil {
 					return false, terminalIPCError(err)
 				}
 				asset := connected.Asset()
-				if asset.StoreBacked {
+				if asset.StoreBacked && !input.Automatic {
 					row, loadErr := s.database.AssetGetLiveResolved(ctx, asset.ID)
 					if loadErr != nil {
 						return false, loadErr
 					}
-					asset, err = productionSessionAsset(row, false, ipc.OwnerID(ctx))
+					asset, err = connectableSessionAsset(ctx, s.database, row, false, connectByHand, ipc.OwnerID(ctx))
 					if err != nil {
 						return false, err
 					}
@@ -1474,12 +1500,12 @@ func (s *terminalCommandService) durableHostKind(kind string) bool {
 	return kind == session.KindSSH || kind == session.KindDevice || kind == session.KindLocal && s.localHelper != nil
 }
 
-func (s *terminalCommandService) connectLocal(ctx context.Context) (*session.Session, error) {
+func (s *terminalCommandService) connectLocal(ctx context.Context, reason connectReason) (*session.Session, error) {
 	row, err := s.database.AssetEnsureBuiltinLocal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	asset, err := productionSessionAsset(store.ResolvedAsset{AssetRow: row}, false)
+	asset, err := connectableSessionAsset(ctx, s.database, store.ResolvedAsset{AssetRow: row}, false, reason, "")
 	if err != nil {
 		return nil, err
 	}

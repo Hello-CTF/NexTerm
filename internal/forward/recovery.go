@@ -9,6 +9,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
 // MaxConcurrentRecoveryConnections caps how many devices startup recovery
@@ -29,7 +30,9 @@ type RecoveryOutcome struct {
 	SessionID string   // empty when the device was skipped or failed to connect
 	Started   []string // rule IDs confirmed active after recovery
 	Skipped   string   // non-empty when the device was deliberately skipped
-	Err       error    // set when connecting or starting a rule failed
+	// Unconfirmed names a skipped device a person has to connect to first; empty for any other reason.
+	Unconfirmed string
+	Err         error // set when connecting or starting a rule failed
 }
 
 // StartAutoStartRules starts every auto-start rule bound to the session's
@@ -144,6 +147,10 @@ func (s *Service) RecoverAutoStartRules(ctx context.Context, devices []RecoveryD
 				return
 			}
 			sessionID, err := connect(ctx)
+			if detail, unconfirmed := store.ConnectionUnconfirmedOf(err); unconfirmed {
+				outcomes[index] = RecoveryOutcome{AssetID: assetID, Skipped: err.Error(), Unconfirmed: detail.Name}
+				return
+			}
 			if err != nil {
 				outcomes[index] = RecoveryOutcome{AssetID: assetID, Err: msg.Errorf("Failed to connect the recovery device: %w", err)}
 				return

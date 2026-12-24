@@ -1205,7 +1205,7 @@ const helperOffline = terminalApi.helperOffline("session-1", "/tmp/helper", "a".
 void [sessions, attached, disconnected, prepared, written, resized, live, durable, helperOperation, helperOffline];
 
 void call("session_connect_device", { args: { deviceId: "device-1", name: "Device" } });
-void call("session_connect_local");
+void call("session_connect_local", {});
 void call("session_disconnect", { sessionId: "session-1" });
 void call("session_list");
 void call("session_open_line_tab", { sessionId: "session-1", cols: 120, rows: 40, channel: {} });

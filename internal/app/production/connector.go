@@ -213,6 +213,9 @@ func (c *productionConnector) Connect(ctx context.Context, asset session.Asset, 
 		}
 		transport = local.NewWithConfig(local.Config{Shell: options.Shell, ShellArgs: options.ShellArgs, CWD: options.CWD, Env: options.Env})
 	case session.KindSSH, session.KindDocker:
+		if ctx, err = c.pinRoute(ctx, asset, options.JumpAssetID); err != nil {
+			return nil, err
+		}
 		transport, err = c.connectSSH(ctx, asset.ID, options, generation)
 		err = annotateInheritedConnectError(options, err)
 	case session.KindWinRM:
@@ -382,7 +385,7 @@ func (c *productionConnector) jumpConfigHop(ctx context.Context, jumpAssetID str
 	if len(chain) >= maxJumpAssetHops {
 		return ssh.Config{}, ipc.BadParam(msg.Errorf("The SSH jump chain exceeds %d assets", maxJumpAssetHops))
 	}
-	row, err := c.database.AssetGetResolved(ctx, jumpAssetID)
+	row, err := c.jumpAsset(ctx, jumpAssetID)
 	if err != nil {
 		var appErr *ipc.Error
 		if errors.As(err, &appErr) && appErr.Code == ipc.CodeNotFound {

@@ -278,13 +278,13 @@ func (e cronConnectEvidence) ProductionConfirmed(ctx context.Context, _ cron.Tri
 // behavior.
 func cronConnectDial(services *ProductionServices) func(context.Context, cron.Trigger, string) (string, error) {
 	return func(ctx context.Context, trigger cron.Trigger, assetID string) (string, error) {
-		return dialAssetStrict(ctx, services, trigger.OwnerID, assetID)
+		return dialAssetStrict(ctx, services, trigger.OwnerID, assetID, connectUnattended)
 	}
 }
 
 // dialAssetStrict connects the asset with strict host-key verification on
-// every hop; the owner ID scopes the session asset conversion.
-func dialAssetStrict(ctx context.Context, services *ProductionServices, ownerID, assetID string) (string, error) {
+// every hop; the owner ID scopes the session asset conversion, and reason says whether somebody chose the host now.
+func dialAssetStrict(ctx context.Context, services *ProductionServices, ownerID, assetID string, reason connectReason) (string, error) {
 	if services.Store == nil || services.Sessions == nil {
 		return "", ipc.NewError(ipc.CodeUnsupported, msg.T("The terminal session service is not configured"))
 	}
@@ -292,7 +292,7 @@ func dialAssetStrict(ctx context.Context, services *ProductionServices, ownerID,
 	if err != nil {
 		return "", err
 	}
-	asset, err := productionSessionAsset(row, false, ownerID)
+	asset, err := connectableSessionAsset(ctx, services.Store, row, false, reason, ownerID)
 	if err != nil {
 		return "", err
 	}

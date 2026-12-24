@@ -239,7 +239,7 @@ export async function reconnectDroppedWorkspaces(): Promise<boolean> {
   autoReconnects.set(sessionId, { lastAt: now, failures: entry.failures });
   let ok = false;
   try {
-    ok = await reconnectWorkspaceConnection(workspace.id);
+    ok = await reconnectWorkspaceConnection(workspace.id, { automatic: true });
   } catch {
     ok = false;
   }

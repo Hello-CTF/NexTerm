@@ -36,6 +36,11 @@ func (s *terminalCommandService) connectQuick(ctx context.Context, input session
 	if err != nil {
 		return sessionInfoDTO{}, err
 	}
+	if jumpAssetID := strings.TrimSpace(input.JumpAssetID); jumpAssetID != "" && s.database != nil {
+		if asset.RouteFingerprint, _, err = s.database.ConnectionRoute(ctx, asset.ID, jumpAssetID); err != nil {
+			return sessionInfoDTO{}, err
+		}
+	}
 	connected, err := s.sessions.Connect(ctx, asset)
 	if err != nil {
 		return sessionInfoDTO{}, terminalIPCError(err)

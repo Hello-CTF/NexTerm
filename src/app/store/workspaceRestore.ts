@@ -156,7 +156,7 @@ async function connectRestoredWorkspace(
       if (!(await ensureVaultReadyFor(asset, epoch))) return { ok: false, canceled: true };
     }
     if (!stillPending()) return { ok: false, canceled: true };
-    const session = await reconnectDeadHost(workspace, { isCurrent: stillPending });
+    const session = await reconnectDeadHost(workspace, { isCurrent: stillPending, automatic: options?.automatic });
     if (!session) return { ok: false, canceled: true };
     if (!stillPending()) return discardStaleSession(session);
     useUi.setState((current) => ({
@@ -208,7 +208,7 @@ async function reconnectDeadRestoredWorkspace(
     if (!stillCurrent()) return { ok: false, canceled: true };
     if (existing) {
       let gone = false;
-      const fresh = await reconnectSessionAndWait(existing, { isCurrent: stillCurrent }).catch(async (error: unknown) => {
+      const fresh = await reconnectSessionAndWait(existing, { isCurrent: stillCurrent, automatic: options?.automatic }).catch(async (error: unknown) => {
         gone = await dropGoneSession(existing.id, error, stillCurrent);
         if (!gone) throw error;
         return null;
@@ -224,7 +224,7 @@ async function reconnectDeadRestoredWorkspace(
       }
     }
 
-    const session = await reconnectDeadHost(workspace, { isCurrent: stillCurrent });
+    const session = await reconnectDeadHost(workspace, { isCurrent: stillCurrent, automatic: options?.automatic });
     if (!session) return supersededOutcome(workspace, epoch);
     if (!stillCurrent()) {
       await discardStaleSession(session);

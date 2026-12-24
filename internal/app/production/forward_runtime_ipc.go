@@ -57,7 +57,9 @@ type forwardRecoverOutcomeDTO struct {
 	SessionID string   `json:"sessionId,omitempty"`
 	Started   []string `json:"started,omitempty"`
 	Skipped   string   `json:"skipped,omitempty"`
-	Error     string   `json:"error,omitempty"`
+	// Unconfirmed is the name of a skipped host that has to be connected by hand first.
+	Unconfirmed string `json:"unconfirmed,omitempty"`
+	Error       string `json:"error,omitempty"`
 }
 
 // forwardRecoverySettingsStore persists the startup recovery switch; the
@@ -174,7 +176,7 @@ func (r *forwardRuntime) registerCommands(dispatcher *ipc.Dispatcher) error {
 				for _, outcome := range outcomes {
 					dto := forwardRecoverOutcomeDTO{
 						AssetID: outcome.AssetID, SessionID: outcome.SessionID,
-						Started: outcome.Started, Skipped: outcome.Skipped,
+						Started: outcome.Started, Skipped: outcome.Skipped, Unconfirmed: outcome.Unconfirmed,
 					}
 					if outcome.Err != nil {
 						dto.Error = outcome.Err.Error()

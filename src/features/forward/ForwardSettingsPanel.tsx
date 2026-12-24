@@ -13,6 +13,8 @@ import {
 } from "./forwardSettingsApi";
 import { t, translateMessage } from "../../i18n";
 import { joinClauses, joinNames } from "../../ui/listText";
+import { useUi } from "../../app/store";
+import { connectSkippedHost } from "./ForwardStartupRecovery";
 
 const PORT_DISCOVERY_OPTIONS: { value: TerminalPortDiscovery; label: string }[] = [
   { value: "off", label: t("Close") },
@@ -68,6 +70,7 @@ interface BusyOp {
 // own operation, so a previous generation's late completion can never unlock
 // the current generation's in-flight write.
 export function ForwardSettingsPanel() {
+  const pushToast = useUi((state) => state.pushToast);
   const api = useForwardSettingsApi();
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [skipped, setSkipped] = useState<ForwardRecoverySkip[]>([]);
@@ -267,8 +270,18 @@ export function ForwardSettingsPanel() {
         <div role="status" className="text-[11px] text-amber-300">
           {t("Skipped {count}: {items}", {
             count: skipped.length,
-            items: joinClauses(skipped.map((skip) => `${skippedLabel(skip.assetId)} — ${translateMessage(skip.reason)}`)),
+            items: joinClauses(skipped.map((skip) => `${skip.unconfirmed ?? skippedLabel(skip.assetId)} — ${translateMessage(skip.reason)}`)),
           })}
+          {skipped.filter((skip) => skip.unconfirmed).map((skip) => (
+            <button
+              key={skip.assetId}
+              type="button"
+              className="nx-btn nx-btn-ghost nx-btn-xs mt-1 mr-1"
+              onClick={() => void connectSkippedHost(skip.assetId, pushToast)}
+            >
+              {t("Connect to {name}", { name: skip.unconfirmed ?? "" })}
+            </button>
+          ))}
         </div>
       )}
 

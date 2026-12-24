@@ -36,6 +36,9 @@ function textOf(input: EngineFailure): Pick<Failure, "title" | "message" | "deta
 
 export function classifyFailure(input: EngineFailure): Failure {
   const base = { message: input.message || ownText(t("Connection failed")), code: input.code };
+  if (input.code === "connection_unconfirmed") {
+    return { ...base, kind: "permission", title: ownText(t("Reconnect by hand")) };
+  }
   if (input.code === "needs_confirm") return { ...base, kind: "certificate" };
   if (input.code && PERMISSION_CODES.has(input.code)) return { ...base, kind: "permission" };
   if (input.code && input.stage !== "closed" && input.protocol && input.rdpKind === undefined) {

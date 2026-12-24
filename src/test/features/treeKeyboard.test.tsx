@@ -296,7 +296,7 @@ describe("AssetTree keyboard navigation", () => {
     const asset = itemByText(mounted!.container, "web-1");
     act(() => asset.focus());
     keyDown(asset, "Enter");
-    await waitFor(() => expect(mocks.connect).toHaveBeenCalledWith("a1"));
+    await waitFor(() => expect(mocks.connect).toHaveBeenCalledWith("a1", false));
 
     keyDown(asset, " ");
     await waitFor(() => expect(useUi.getState().activeWorkspaceId).not.toBeNull());

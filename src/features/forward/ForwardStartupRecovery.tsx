@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useAuth } from "../auth/store";
-import { useUi } from "../../app/store";
+import { connectAsset, useUi } from "../../app/store";
+import { assetApi } from "../../ipc/commands";
 import { WEB } from "../../ipc/env";
 import { describeError } from "../../ui/errorText";
 import type { ForwardRecoverySettings, ForwardRecoverySkip, ForwardSettingsApi } from "./forwardSettingsApi";
@@ -50,6 +51,17 @@ export function startForwardStartupRecovery(
   };
 }
 
+// More hosts than this share the summary notice, which still names them.
+const MAX_CONNECT_NOTICES = 3;
+
+export async function connectSkippedHost(assetId: string, pushToast: (kind: "error", text: string) => void): Promise<void> {
+  try {
+    await connectAsset(await assetApi.get(assetId));
+  } catch (error) {
+    pushToast("error", describeError(error));
+  }
+}
+
 const defaultApi = createForwardSettingsIpcApi();
 
 export function ForwardStartupRecovery({ api = defaultApi }: { api?: ForwardStartupRecoveryApi }) {
@@ -62,12 +74,24 @@ export function ForwardStartupRecovery({ api = defaultApi }: { api?: ForwardStar
     if (!ready) return;
     const run = startForwardStartupRecovery(api, (error) => {
       pushToast("error", t("Failed to restore on startup: {value}", { value: describeError(error) }));
-    }, (skips) => {
+    }, (all) => {
+      const waiting = all.filter((skip) => skip.unconfirmed).slice(0, MAX_CONNECT_NOTICES);
+      for (const skip of waiting) {
+        // Connecting starts the host's auto-start rules, so the notice needs nothing but the button.
+        pushToast(
+          "warning",
+          t("Forwarding rules of \"{name}\" did not start: connect to it once by hand, because its settings are new here or have changed", { name: skip.unconfirmed }),
+          { label: t("Connect"), onSelect: () => void connectSkippedHost(skip.assetId, pushToast) },
+          { persistent: true, group: `forward-unconfirmed:${skip.assetId}` },
+        );
+      }
+      const skips = all.filter((skip) => !waiting.includes(skip));
+      if (skips.length === 0) return;
       pushToast(
         "info",
         t("Skipped {count}: {items}", {
           count: skips.length,
-          items: joinClauses(skips.map((skip) => `${skip.assetId} — ${translateMessage(skip.reason)}`)),
+          items: joinClauses(skips.map((skip) => `${skip.unconfirmed ?? skip.assetId} — ${translateMessage(skip.reason)}`)),
         }),
       );
     });
