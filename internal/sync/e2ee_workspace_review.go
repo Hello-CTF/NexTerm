@@ -36,7 +36,7 @@ var workspacePlainOptions = map[string]bool{
 	"connectTimeout": true, "requestTimeoutMs": true, "auth": true, "domain": true, "kerberosRealm": true, "kerberosKdc": true,
 	"kerberosSpn": true, "promptPassword": true, "database": true,
 	// a stricter check, or what a check compares with
-	"strictHostKey": true, "tls": true, "serverName": true, "tlsServerName": true, "caCert": true, "caData": true, "caFile": true,
+	"strictHostKey": true, "tls": true,
 	// how it looks and behaves in the app
 	"icon": true, "encoding": true, "terminalMode": true, "localEcho": true, "sendCrlf": true, "width": true, "height": true, "h264": true,
 	"viewOnly": true, "commandAsCtrl": true, "clipboard": true, "clipboardAutoSync": true, "fileChannel": true, "backupBeforeOverwrite": true,
@@ -50,11 +50,12 @@ var workspaceTemplateFields = map[string]bool{
 	"keyOrigin": true, "vaultCredId": true,
 }
 
-// workspaceSwitches are known options that do nothing while they are off.
+// workspaceSwitches are known options that do nothing while they are off. With an own certificate authority or another
+// name to check, a proxy can pose as the host.
 var workspaceSwitches = map[string]bool{
 	"proxyCommand": true, "startupCommand": true, "initialCommand": true, "shell": true, "shellArgs": true, "env": true, "envText": true,
 	"agentSocket": true, "forwardAgent": true, "autoAcceptUnknownHost": true, "acceptInvalidCerts": true, "insecureSkipVerify": true,
-	"legacyTLS": true, "aiRead": true,
+	"legacyTLS": true, "aiRead": true, "caCert": true, "caData": true, "caFile": true, "serverName": true, "tlsServerName": true,
 }
 
 // workspaceFieldNames are the names that the interface knows, for the values it shows in one line.
@@ -109,9 +110,31 @@ func contentFields(kind string, payload []byte) (fields []contentField) {
 			delete(values, "optionsJson")
 		}
 	}
+	if kind == KindAsset {
+		options = withDefaults(values["kind"], options)
+	}
 	add("", values, false)
 	add("options.", options, true)
 	return fields
+}
+
+// withDefaults adds the options that matter for the decision and mean something else than off while they are absent.
+func withDefaults(kind json.RawMessage, options map[string]json.RawMessage) map[string]json.RawMessage {
+	var name string
+	_ = json.Unmarshal(kind, &name)
+	key, value := "", ""
+	switch name {
+	case "winrm":
+		key, value = "tls", "false"
+	case "rdp", "vnc":
+		key, value = "clipboard", "true"
+	}
+	if _, set := options[key]; key == "" || set {
+		return options
+	}
+	all := map[string]json.RawMessage{key: json.RawMessage(value)}
+	maps.Copy(all, options)
+	return all
 }
 
 // listEntry is the value of a preference, or the value of its entry when it is a list with one.
@@ -208,7 +231,7 @@ func checkedTLS(raw json.RawMessage) bool {
 	for key, value := range options {
 		var mode string
 		switch key {
-		case "insecureSkipVerify":
+		case "insecureSkipVerify", "serverName", "caFile":
 			if !switchedOff(value) {
 				return false
 			}
@@ -216,7 +239,6 @@ func checkedTLS(raw json.RawMessage) bool {
 			if json.Unmarshal(value, &mode) != nil || !slices.Contains([]string{"", "require", "required", "verify-full"}, strings.ToLower(strings.TrimSpace(mode))) {
 				return false
 			}
-		case "serverName", "caFile":
 		default:
 			return false
 		}
@@ -271,6 +293,8 @@ func reviewFields(object E2EEWorkspaceObject, known *workspaceKnown) (fields []E
 		switch {
 		case value.option, template:
 			acts = optionActs(name, value.value, template)
+			// A remote desktop shares the clipboard unless it is turned off.
+			target = target || name == "clipboard" && string(bytes.TrimSpace(value.value)) != "false"
 			target = target || used && slices.Contains([]string{"password", "certPath", "vaultCredId", "credId", "keyPath"}, name)
 		case object.Kind == KindAsset:
 			target = target || used && (value.key == "credId" || value.key == "keyPath" || value.key == "groupId" && known.groupHasDefaults(object.Payload))

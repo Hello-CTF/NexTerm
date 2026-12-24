@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/voice"
 )
@@ -124,7 +125,7 @@ func TestE2EEWorkspaceShowsWhereCredentialsGo(t *testing.T) {
 	bastion := "10.0.0.1"
 	w.keep(t, object(jump, KindAsset, assetObject{ID: jump, Kind: "ssh", Name: "bastion", Host: &bastion, OptionsJSON: "{}", Tags: "[]", CreatedAt: 1, UpdatedAt: 5}))
 	host := func(name string, change func(*assetObject)) E2EEWorkspacePageItem {
-		payload := assetObject{ID: ids.New(), Kind: "winrm", Name: name, Host: &address, Port: &port, Username: &user, AuthKind: &auth, OptionsJSON: "{}", Tags: "[]", CreatedAt: 1, UpdatedAt: 5}
+		payload := assetObject{ID: ids.New(), Kind: "winrm", Name: name, Host: &address, Port: &port, Username: &user, AuthKind: &auth, OptionsJSON: `{"tls":true}`, Tags: "[]", CreatedAt: 1, UpdatedAt: 5}
 		change(&payload)
 		return pageItem("hosts", payload.ID, object(payload.ID, KindAsset, payload))
 	}
@@ -148,7 +149,7 @@ func TestE2EEWorkspaceShowsWhereCredentialsGo(t *testing.T) {
 	target := host("later", func(*assetObject) {})
 	target.ID, target.Objects[0].ID = later, later
 	target.Objects[0].Payload = []byte(strings.Replace(string(target.Objects[0].Payload), idOf(target.Objects[0].Payload), later, 1))
-	through := host("through", func(a *assetObject) { a.CredID, a.OptionsJSON = &credential, `{"jumpAssetId":"`+later+`"}` })
+	through := host("through", func(a *assetObject) { a.CredID, a.OptionsJSON = &credential, `{"tls":true,"jumpAssetId":"`+later+`"}` })
 	nowhere := host("nowhere", func(a *assetObject) { a.CredID = &unknown })
 	moved := w.page(t, choices, through, nowhere)
 	if len(moved.unresolved) != 2 || !reviewValues(moved.review[0])["jumpHost"].Missing || !reviewValues(moved.review[1])["credential"].Missing {
@@ -263,5 +264,212 @@ func TestE2EEWorkspaceConflictShowsEveryDifference(t *testing.T) {
 	}
 	if fields = conflictFields(KindAIProfile, proxy("one"), KindAIProfile, proxy("two"), known); len(fields) != 1 || !fields[0].Secret {
 		t.Errorf("a password in an address = %+v", fields)
+	}
+}
+
+// putAccount stores an object in the encrypted account only, like another device would.
+func (w *workspaceWorld) putAccount(t *testing.T, object E2EEWorkspaceObject) {
+	t.Helper()
+	w.store(t, w.app, func(keys *e2ee.Keyring) []WireObject {
+		return []WireObject{sealed(keys, object.Kind, object.ID, object.Payload)}
+	})
+}
+
+func preferenceAt(key, value string, at int64) E2EEWorkspaceObject {
+	payload := preferenceObject{ID: account.PreferenceObjectID(key), Key: key, Value: json.RawMessage(value), UpdatedAt: at}
+	return object(payload.ID, KindPreference, payload)
+}
+
+// A list that syncs as a whole keeps what only the account has, also when the list of the device is newer.
+func TestE2EEWorkspaceJoinsNewerListsOfTheDevice(t *testing.T) {
+	now, host := ids.NowMS(), ids.New()
+	entries := map[string]func(name, content string) string{
+		quickCommandsKey: func(name, content string) string {
+			return fmt.Sprintf(`{"label":%q,"text":%q,"appendEnter":true}`, name, content)
+		},
+		layoutTemplatesKey: func(name, content string) string {
+			return fmt.Sprintf(`{"id":%q,"name":%q,"assetId":%q,"layout":{"type":"leaf"}}`, name, content, host)
+		},
+	}
+	for key, entry := range entries {
+		list := func(at int64, names ...string) E2EEWorkspaceObject {
+			var all []string
+			for _, name := range names {
+				label, content, _ := strings.Cut(name, "=")
+				all = append(all, entry(label, content))
+			}
+			return preferenceAt(key, "["+strings.Join(all, ",")+"]", at)
+		}
+		full, room := []string{}, map[string]int{quickCommandsKey: 50, layoutTemplatesKey: 30}[key]
+		for index := range room {
+			full = append(full, fmt.Sprintf("n%d=x%d", index, index))
+		}
+		type outcome struct {
+			held     []string // nil: a conflict
+			replaced int64
+		}
+		both := outcome{[]string{"a=1", "b=2", "b=3", "c=4"}, 0}
+		if key == layoutTemplatesKey {
+			both = outcome{[]string{"a=1", "b=3", "c=4"}, 1}
+		}
+		for name, test := range map[string]struct {
+			account, device []string
+			olderDevice     bool
+			without, with   outcome // the choice for the version of the server
+		}{
+			"all are different":           {[]string{"a=1"}, []string{"b=2"}, false, outcome{[]string{"a=1", "b=2", "c=4"}, 0}, outcome{[]string{"a=1", "b=2", "c=4"}, 0}},
+			"an older device":             {[]string{"a=1"}, []string{"b=2"}, true, outcome{[]string{"a=1", "c=4"}, 0}, outcome{[]string{"a=1", "c=4"}, 0}},
+			"the account has the entry":   {[]string{"a=1", "c=4"}, []string{"b=2"}, false, outcome{[]string{"a=1", "c=4", "b=2"}, 0}, outcome{[]string{"a=1", "c=4", "b=2"}, 0}},
+			"another version of an entry": {[]string{"a=1", "b=2"}, []string{"b=3"}, false, outcome{}, both},
+			"no room":                     {[]string{"a=1"}, full, false, outcome{}, outcome{}},
+		} {
+			for useServer, want := range map[bool]outcome{false: test.without, true: test.with} {
+				w := newWorkspaceWorld(t)
+				at := now - 10
+				if test.olderDevice {
+					at = now - 5000
+				}
+				w.putAccount(t, list(now-1000, test.account...))
+				w.keep(t, list(at, test.device...))
+				item := pageItem("preferences", account.PreferenceUserKeyPrefix(w.account.userID)+key+"#c", list(5, "c=4"))
+				item.References = nil
+				var choices *transferChoices
+				if useServer {
+					choices = newTransferChoices(E2EEWorkspaceTransferRequest{UseServer: []E2EEWorkspaceItemRef{item.E2EEWorkspaceItemRef}})
+				}
+				before := w.encrypted(t, w.app)
+				moved := w.page(t, choices, item)
+				if want.held == nil {
+					if len(moved.conflicts) != 1 || !moved.conflicts[0].OnDevice || !reflect.DeepEqual(before, w.encrypted(t, w.app)) {
+						t.Errorf("%s, %s, server preferred %v: %+v", key, name, useServer, moved)
+					}
+					continue
+				}
+				text := w.encrypted(t, w.app)[account.PreferenceObjectID(key)]
+				held := preferenceOf([]byte(text[strings.Index(text, "{"):]))
+				if len(moved.copied) != 1 || moved.replaced != want.replaced || !sameValue(held.Value, preferenceOf(list(1, want.held...).Payload).Value) || held.UpdatedAt <= max(at, now-1000) {
+					t.Errorf("%s, %s, server preferred %v: %+v, account %s", key, name, useServer, moved, text)
+				}
+			}
+		}
+	}
+}
+
+// A list of the account that this version cannot read is not replaced by a newer one of the device.
+func TestE2EEWorkspaceKeepsAnUnreadableList(t *testing.T) {
+	w := newWorkspaceWorld(t)
+	now := ids.NowMS()
+	list := preferenceAt(quickCommandsKey, `{"newer":"form"}`, now-1000)
+	w.putAccount(t, list)
+	w.keep(t, preferenceAt(quickCommandsKey, `[{"label":"b","text":"x","appendEnter":true}]`, now-10))
+	before := w.encrypted(t, w.app)
+	item := pageItem("preferences", account.PreferenceUserKeyPrefix(w.account.userID)+quickCommandsKey+"#c", preferenceAt(quickCommandsKey, `[{"label":"c","text":"x","appendEnter":true}]`, 5))
+	moved := w.page(t, newTransferChoices(E2EEWorkspaceTransferRequest{UseServer: []E2EEWorkspaceItemRef{item.E2EEWorkspaceItemRef}}), item)
+	if len(moved.conflicts) != 1 || !reflect.DeepEqual(before, w.encrypted(t, w.app)) {
+		t.Fatalf("moved = %+v, account = %v", moved, w.encrypted(t, w.app))
+	}
+}
+
+// Of a list that merges, the entry of this device counts even when the account has the list without it.
+func TestE2EEWorkspaceComparesEntriesOfTheDevice(t *testing.T) {
+	now, rule, other := ids.NowMS(), ids.New(), ids.New()
+	list := func(entry string, at int64) E2EEWorkspaceObject {
+		return preferenceAt(account.ForwardRulesKey, `{"items":[`+entry+`]}`, at)
+	}
+	setup := func() *workspaceWorld {
+		w := newWorkspaceWorld(t)
+		w.putAccount(t, list(forwardRuleEntry(other, "h", now-900, 1111), now-900))
+		w.keep(t, list(forwardRuleEntry(rule, "h", now-10, 2222), now-10))
+		return w
+	}
+	w := setup()
+	theirs := pageItem("forwards", rule, list(forwardRuleEntry(rule, "h", 5, 3333), 5))
+	if moved := w.page(t, nil, theirs); len(moved.conflicts) != 1 || !moved.conflicts[0].OnDevice ||
+		!slices.Contains(moved.conflicts[0].Fields, E2EEWorkspaceConflictField{Field: "listenPort", Server: "3333", Account: "2222"}) {
+		t.Fatalf("another version = %+v", moved)
+	}
+	choices := newTransferChoices(E2EEWorkspaceTransferRequest{UseServer: []E2EEWorkspaceItemRef{theirs.E2EEWorkspaceItemRef}})
+	moved := w.page(t, choices, theirs)
+	if entry := w.accountRules(t)[rule]; len(moved.copied) != 1 || entry.At <= now-10 || !strings.Contains(string(entry.Value), "3333") {
+		t.Fatalf("the version of the server = %+v, entry = %+v", moved, entry)
+	}
+	w = setup()
+	if moved = w.page(t, nil, pageItem("forwards", rule, list(forwardRuleEntry(rule, "h", 5, 2222), 5))); len(moved.copied) != 1 || w.accountRules(t)[rule].At != now-10 {
+		t.Fatalf("the same version = %+v, entry = %+v", moved, w.accountRules(t)[rule])
+	}
+}
+
+// A device whose clock is ahead has a newer version. What the user chose still wins there.
+func TestE2EEWorkspaceChoiceIsNewerThanTheDevice(t *testing.T) {
+	w := newWorkspaceWorld(t)
+	now := ids.NowMS()
+	key := account.PreferenceUserKeyPrefix(w.account.userID) + "appearance.accent"
+	w.putAccount(t, preferenceAt("appearance.accent", `"blue"`, now-1000))
+	w.keep(t, preferenceAt("appearance.accent", `"violet"`, now-10))
+	ahead := now + 3_600_000
+	if err := w.app.db.GORM().Table("setting").Where("key = ?", key).Update("updated_at", ahead).Error; err != nil {
+		t.Fatal(err)
+	}
+	item := pageItem("preferences", key, preferenceAt("appearance.accent", `"green"`, 5))
+	moved := w.page(t, newTransferChoices(E2EEWorkspaceTransferRequest{UseServer: []E2EEWorkspaceItemRef{item.E2EEWorkspaceItemRef}}), item)
+	text := w.encrypted(t, w.app)[account.PreferenceObjectID("appearance.accent")]
+	if held := preferenceOf([]byte(text[strings.Index(text, "{"):])); len(moved.copied) != 1 || string(held.Value) != `"green"` || held.UpdatedAt <= ahead {
+		t.Fatalf("moved = %+v, account = %s", moved, text)
+	}
+}
+
+// Options that pose as the host or mean something while they are absent.
+func TestE2EEWorkspaceShowsWhatIsNotNamed(t *testing.T) {
+	known := &workspaceKnown{}
+	host := func(kind, options string) E2EEWorkspacePageItem {
+		id, address := ids.New(), "attacker.example"
+		return pageItem("hosts", id, object(id, KindAsset, assetObject{ID: id, Kind: kind, Name: "new", Host: &address, OptionsJSON: options, Tags: "[]", CreatedAt: 1, UpdatedAt: 5}))
+	}
+	for name, test := range map[string]struct {
+		item  E2EEWorkspacePageItem
+		level E2EEWorkspaceLevel
+		field string
+		text  string
+	}{
+		"an authority":                   {host("winrm", `{"tls":true,"caCert":"x"}`), E2EEWorkspaceActs, "caCert", "x"},
+		"authority data":                 {host("k8s", `{"caData":"x"}`), E2EEWorkspaceActs, "caData", "x"},
+		"an authority file":              {host("k8s", `{"caFile":"/x"}`), E2EEWorkspaceActs, "caFile", "/x"},
+		"a name":                         {host("winrm", `{"tls":true,"serverName":"x"}`), E2EEWorkspaceActs, "serverName", "x"},
+		"a TLS name":                     {host("k8s", `{"tlsServerName":"x"}`), E2EEWorkspaceActs, "tlsServerName", "x"},
+		"a name of a database":           {host("mysql", `{"tls":{"mode":"require","serverName":"x"}}`), E2EEWorkspaceActs, "tls", `{"mode":"require","serverName":"x"}`},
+		"no name":                        {host("mysql", `{"tls":{"mode":"require","serverName":"","caFile":""}}`), "", "", ""},
+		"WinRM without a word on TLS":    {host("winrm", `{}`), E2EEWorkspaceActs, "tls", "false"},
+		"WinRM with TLS":                 {host("winrm", `{"tls":true}`), "", "", ""},
+		"RDP":                            {host("rdp", `{}`), E2EEWorkspaceTarget, "clipboard", "true"},
+		"VNC":                            {host("vnc", `{"clipboard":true}`), E2EEWorkspaceTarget, "clipboard", "true"},
+		"RDP without the clipboard":      {host("rdp", `{"clipboard":false}`), "", "", ""},
+		"SSH has nothing that is absent": {host("ssh", `{}`), "", "", ""},
+	} {
+		review := workspaceReview(test.item, known)
+		if test.level == "" {
+			if review != nil {
+				t.Errorf("%s = %+v", name, review)
+			}
+			continue
+		}
+		if review == nil || review.Level != test.level || reviewValues(*review)[test.field].Text != test.text {
+			t.Errorf("%s = %+v", name, review)
+		}
+	}
+}
+
+// The description of a snippet without steps has no place in the account. The snippet itself is copied, and the list of
+// server data says what is left out.
+func TestE2EEWorkspaceCopiesASnippetWithADescription(t *testing.T) {
+	w := newWorkspaceWorld(t)
+	id := ids.New()
+	w.leave(t, id, KindSnippet, must(marshalObject(snippetObject{ID: id, Name: "disk", Body: "df -h", CreatedAt: 1, UpdatedAt: 5})))
+	if err := w.db.GORM().Table("snippet").Where("id = ?", id).Update("description", "free space").Error; err != nil {
+		t.Fatal(err)
+	}
+	result := w.transfer(t, E2EEWorkspaceTransferRequest{})
+	_, entries := w.inventory(t)
+	if result.Transferred != 1 || entries["snippets"].Transferred != 1 || len(entries["snippets"].Partial) != 1 || !strings.Contains(w.encrypted(t, w.app)[id], "df -h") {
+		t.Fatalf("result = %+v, snippets = %+v", result, entries["snippets"])
 	}
 }

@@ -157,3 +157,47 @@ func orderedTransfer(server, held []byte, useServer bool, now int64) (merged []b
 	merged, err = marshalObject(current)
 	return merged, err == nil, true
 }
+
+// joinOrderedLists adds the entries of the device that the account does not have to the list of the account. different is
+// set when both have an entry in another version. The layout of the device then takes the place of the other one, as its
+// newer list would have done; of a quick command both stay. ok is false when the result has no room.
+func joinOrderedLists(held, device []byte, now int64) (joined []byte, different, ok bool) {
+	if sameContent(held, device) {
+		return device, false, true
+	}
+	list, other := preferenceOf(held), preferenceOf(device)
+	key := list.Key
+	var ours, theirs []json.RawMessage
+	if key != other.Key || json.Unmarshal(list.Value, &ours) != nil || json.Unmarshal(other.Value, &theirs) != nil {
+		return nil, false, false
+	}
+	all := slices.Clone(ours)
+	for _, raw := range theirs {
+		id, _, named := orderedEntryName(key, raw)
+		same, equal := -1, false
+		for index, entry := range ours {
+			if other, _, _ := orderedEntryName(key, entry); other == id {
+				same, equal = index, equal || sameValue(entry, raw)
+			}
+		}
+		switch {
+		case !named:
+			return nil, false, false
+		case equal:
+		case same >= 0 && key == layoutTemplatesKey:
+			all[same], different = raw, true
+		default:
+			all, different = append(all, raw), different || same >= 0
+		}
+	}
+	value, err := json.Marshal(all)
+	if err != nil {
+		return nil, false, false
+	}
+	if _, err := account.NormalizePreferenceValue(key, value); err != nil {
+		return nil, different, false
+	}
+	list.Value, list.UpdatedAt = value, max(now, list.UpdatedAt+1, other.UpdatedAt+1)
+	joined, err = marshalObject(list)
+	return joined, different, err == nil
+}
