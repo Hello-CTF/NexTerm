@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clickButton, flush, flushUntil, mountWithClient, setInputValue, type MountedView } from "../reactTestUtils";
 
@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => {
   const names = ["devices", "requests", "pairPoll", "enableCheck", "disableCheck", "switchStatus", "switchResume", "enableRetired"] as const;
   return {
     api: Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>,
-    status: vi.fn(), linkGet: vi.fn(), linkSet: vi.fn(), mfa: vi.fn(), toast: vi.fn(),
+    status: vi.fn(), linkGet: vi.fn(), linkSet: vi.fn(), mfa: vi.fn(), toast: vi.fn(), rounds: new Set<() => void>(),
   };
 });
 
@@ -22,7 +22,10 @@ vi.mock("../../../ipc/remoteApi", async (original) => {
   const actual = await original<typeof import("../../../ipc/remoteApi")>();
   return { ...actual, remoteLinkApi: { ...actual.remoteLinkApi, linkSet: mocks.linkSet, mfa: mocks.mfa } };
 });
-vi.mock("../../../ipc/events", async (original) => ({ ...(await original<typeof import("../../../ipc/events")>()), listenEvent: async () => () => undefined }));
+vi.mock("../../../ipc/events", async (original) => ({ ...(await original<typeof import("../../../ipc/events")>()), listenEvent: async (topic: string, handler: () => void) => {
+  if (topic === "sync://round-complete") mocks.rounds.add(handler);
+  return () => { mocks.rounds.delete(handler); };
+} }));
 vi.mock("../../../features/settings/AuthCard", () => ({ AuthCard: () => null }));
 vi.mock("../../../features/settings/AccountCard", () => ({ AccountCard: () => null }));
 vi.mock("../../../features/settings/DesktopAccountSummary", () => ({ DesktopAccountSummary: () => null }));
@@ -62,6 +65,7 @@ async function takeOffer(start: string): Promise<void> {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.rounds.clear();
   mocks.linkGet.mockResolvedValue(LINK);
   mocks.api.devices.mockResolvedValue({ members: [], unlinkedSessions: 0 });
   mocks.api.requests.mockResolvedValue({ requests: [] });
@@ -89,8 +93,8 @@ describe("a saved password that the server refused", () => {
 
   it.each([undefined, "active"])("says that sync stopped, and opens the form with the address and the name (%s)", async (encryption) => {
     await refused({ encryption });
-    expect(card().textContent).toContain("has stopped syncing until you sign in again");
-    expect(card().textContent).toContain("changes it has not sent yet are kept");
+    expect(card().textContent).toContain("does not sync until you sign in");
+    expect(card().textContent).toContain("any changes it has not sent yet are kept");
     expect(card().querySelector(".nx-alert-danger")).toBeNull();
     expect(password()).toBeNull();
     await press("Sign in again…", card());
@@ -189,13 +193,53 @@ describe("a step that needs another sign-in", () => {
 
   it("does not call a refused first sign-in saved", async () => {
     mocks.status.mockResolvedValue({ configured: true, loggedIn: false, seq: 0, verifiedAt: 0, lastError: "" });
-    mocks.linkSet.mockResolvedValue({ ...LINK, connect: "", lastError: "Wrong password" });
+    mocks.linkGet.mockResolvedValue({ ...LINK, url: "", username: "", hasPassword: false, verifiedAt: 0 });
+    mocks.linkSet.mockImplementation(async () => {
+      mocks.linkGet.mockResolvedValue({ ...LINK, verifiedAt: 0 });
+      mocks.status.mockResolvedValue({ configured: true, loggedIn: false, signInAgain: true, username: "alice", seq: 0, verifiedAt: 0, lastError: "Wrong password" });
+      return { ...LINK, connect: "", lastError: "Wrong password" };
+    });
+    view = mountWithClient(createElement(SyncCard));
+    await flushUntil(() => password() !== null);
+    setInputValue(card().querySelector<HTMLInputElement>("#sync-url")!, LINK.url);
+    setInputValue(card().querySelector<HTMLInputElement>("#sync-user")!, "alice");
+    setInputValue(password()!, "pw-123456");
+    await press("Sign in", card());
+    await flushUntil(() => card().textContent!.includes("Wrong password") && !card().textContent!.includes("Signing in…"));
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(password()).not.toBeNull();
+    expect(card().querySelector<HTMLInputElement>("#sync-url")!.value).toBe(LINK.url);
+    expect(card().querySelector<HTMLInputElement>("#sync-user")!.value).toBe("alice");
+    expect(card().textContent).toContain("This device does not sync until you sign in.");
+    expect(card().textContent).not.toContain("not sent yet");
+    expect(has(card(), "Sign in again…")).toBe(false);
+
+    mocks.linkSet.mockImplementation(async () => {
+      mocks.status.mockResolvedValue({ configured: true, loggedIn: true, username: "alice", userId: "u1", seq: 1, verifiedAt: 1, lastError: "" });
+      return { ...LINK, connect: "connected" };
+    });
+    setInputValue(password()!, "pw-right1");
+    await press("Sign in", card());
+    await flushUntil(() => mocks.toast.mock.calls.length > 0);
+    expect(mocks.toast.mock.calls).toEqual([["success", "Sign-in details saved. Automatic sync is on."]]);
+    await flushUntil(() => has(card(), "Sign out"));
+    expect(password()).toBeNull();
+  });
+
+  it("shows the account when a first sign-in that could not reach the server succeeds by itself", async () => {
+    const waiting = { configured: true, loggedIn: false, username: "alice", seq: 0, verifiedAt: 0, lastError: "Cannot reach the server" };
+    mocks.status.mockResolvedValue(waiting);
+    mocks.linkSet.mockResolvedValue({ ...LINK, connect: "", lastError: "Cannot reach the server" });
     view = mountWithClient(createElement(SyncCard));
     await flushUntil(() => password() !== null);
     setInputValue(password()!, "pw-123456");
     await press("Sign in", card());
-    await flushUntil(() => card().textContent!.includes("Wrong password"));
-    expect(mocks.toast).not.toHaveBeenCalled();
+    await flushUntil(() => card().textContent!.includes("Cannot reach the server") && !card().textContent!.includes("Signing in…"));
+    expect(password()).not.toBeNull();
+    mocks.status.mockResolvedValue({ ...waiting, loggedIn: true, userId: "u1", verifiedAt: 1, lastError: "" });
+    act(() => mocks.rounds.forEach((handler) => handler()));
+    await flushUntil(() => has(card(), "Sign out"));
+    expect(password()).toBeNull();
   });
 
   it("does not say that no device waits when the list could not be read", async () => {

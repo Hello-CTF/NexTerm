@@ -296,10 +296,10 @@ describe("status bar sync state", () => {
     });
     mounted = mountApp();
     await flushUntil(() => document.querySelector(".nx-statusbar-side[data-required]") !== null);
-    expect(document.querySelector(".nx-statusbar-side")!.textContent).toBe("Sync stopped · Sign in again");
+    expect(document.querySelector(".nx-statusbar-side")!.textContent).toBe("Not syncing · Sign in");
     expect(syncFailureControl()).toBeNull();
     // A phone in landscape has no status bar, but the rail.
-    const settings = document.querySelector('.nx-rail button[aria-label="Settings · Sync stopped · Sign in again"]')!;
+    const settings = document.querySelector('.nx-rail button[aria-label="Settings · Not syncing · Sign in"]')!;
     expect(settings.querySelector(".nx-rail-count.is-attention")).not.toBeNull();
   });
 

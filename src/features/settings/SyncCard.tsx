@@ -215,7 +215,7 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
     setLoadError(null);
     return Promise.all([syncApi.linkGet(), syncApi.status()])
       .then(([l, s]) => {
-        if (sequence !== loadSequence.current) return;
+        if (sequence !== loadSequence.current) return s;
         setLink(l);
         setStatus(s);
         setLoaded(true);
@@ -226,9 +226,11 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
           lastIdentity.current = identity;
           void qc.invalidateQueries({ queryKey: ["sync-link"] });
         }
+        return s;
       })
       .catch((e: unknown) => {
         if (sequence === loadSequence.current) setLoadError(describeError(e));
+        return null;
       });
   }, [qc]);
 
@@ -259,8 +261,10 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
   const repeating = again && !!status?.loggedIn;
   // Nothing signs in by itself any more, so the reason stands still and the form waits for the user.
   const refused = !!status?.signInAgain && !status.loggedIn;
-  /** The sign-in was asked for because sync had stopped, and not for a step that the user wants to repeat. */
-  const resuming = useRef(false);
+  // A link that was never verified has not synced yet: its first sign-in failed.
+  const syncedBefore = !!status?.verifiedAt;
+  /** What the form was opened for, which decides what a finished sign-in means. */
+  const purpose = useRef<"start" | "resume" | "repeat">("start");
   const formOpen = refused || !!status?.loggedIn ? again : true;
   const showForm = useCallback(() => {
     cardRef.current?.scrollIntoView?.({ block: "center" });
@@ -268,7 +272,7 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
   }, []);
   useEffect(() => {
     if (signInRequest === 0) return;
-    resuming.current = false;
+    purpose.current = "repeat";
     setError(null);
     setAgain(true);
     const frame = requestAnimationFrame(showForm);
@@ -276,15 +280,15 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
   }, [signInRequest, showForm]);
 
   const finishLogin = async () => {
-    const resumed = resuming.current;
-    resuming.current = false;
+    const finished = purpose.current;
+    purpose.current = "start";
     setAgain(false);
     setStep({ kind: "form" });
     setLoaded(false);
     void qc.invalidateQueries({ queryKey: ["sync-link"] });
     refreshDesktopSyncAccess();
     await load();
-    pushToast("success", resumed ? tr("Signed in again. This device syncs again.") : again ? tr("Signed in again. You can repeat the step now.") : tr("Sign-in details saved. Automatic sync is on."));
+    pushToast("success", finished === "resume" ? tr("Signed in again. This device syncs again.") : finished === "repeat" ? tr("Signed in again. You can repeat the step now.") : tr("Sign-in details saved. Automatic sync is on."));
   };
 
   const login = async () => {
@@ -316,7 +320,11 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
       if (r.connect !== "connected") {
         void qc.invalidateQueries({ queryKey: ["sync-link"] });
         refreshDesktopSyncAccess();
-        await load();
+        // A refused password turns a first sign-in into a stopped one, whose form is closed unless it was opened.
+        setAgain(true);
+        const next = await load();
+        // Any other failure is tried again by itself, and a form left open would then cover the signed-in account.
+        if (next && !next.loggedIn && !next.signInAgain) setAgain(false);
         setError(translateMessage(r.lastError) || tr("Sign-in did not work. Try again in a moment."));
         return;
       }
@@ -423,6 +431,7 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
       loadSequence.current += 1;
       const cleared = await remoteLinkApi.linkSet({ username: "", password: "" });
       if (!active.current) return;
+      purpose.current = "start";
       setAgain(false);
       setLink(cleared);
       setStatus(null);
@@ -459,7 +468,7 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
         ) : !loaded ? (
           <span className="nx-badge">{tr("Reading account…")}</span>
         ) : (
-          <span className={`nx-badge ${refused ? "nx-badge-amber" : ""}`}>{refused ? tr("Sign in again") : tr("Not signed in")}</span>
+          <span className={`nx-badge ${refused ? "nx-badge-amber" : ""}`}>{refused && syncedBefore ? tr("Sign in again") : tr("Not signed in")}</span>
         )}
       </div>
 
@@ -482,15 +491,16 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
 
       {refused && step.kind === "form" && (
         <div className="nx-alert mb-3 flex flex-col items-start gap-2" role="status" data-testid="sign-in-again">
-          <p>{tr("The server does not accept the saved password of \"{name}\". This device has stopped syncing until you sign in again. Its data and the changes it has not sent yet are kept.", { name: link?.username ?? "" })}</p>
+          <p>{tr("The server does not accept the password of \"{name}\". This device does not sync until you sign in.", { name: link?.username ?? "" })}</p>
+          {syncedBefore && <p>{tr("Its data and any changes it has not sent yet are kept.")}</p>}
           {!formOpen && (
             <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" onClick={() => {
-              resuming.current = true;
+              purpose.current = syncedBefore ? "resume" : "start";
               setError(null);
               setAgain(true);
               requestAnimationFrame(showForm);
             }}>
-              {tr("Sign in again…")}
+              {syncedBefore ? tr("Sign in again…") : tr("Sign in…")}
             </button>
           )}
           {!formOpen && (
@@ -707,7 +717,7 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
               {busy === "login" ? <IconRefresh size={12} className="animate-spin" /> : <IconLock size={12} />}
               {busy === "login" ? tr("Signing in…") : tr("Sign in")}
             </button>
-            {(repeating || refused) && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy !== null} onClick={() => { setAgain(false); setError(null); }}>{tr("Cancel")}</button>}
+            {(repeating || refused) && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy !== null} onClick={() => { purpose.current = "start"; setAgain(false); setError(null); }}>{tr("Cancel")}</button>}
             {status?.lastError && !syncPaused && !error && !refused && !stoppedByEncryption(status) && <span className="nx-hint text-amber-300">{tr("Last failure: {lastError}", { lastError: translateMessage(status.lastError) })}</span>}
           </div>
         </form>
