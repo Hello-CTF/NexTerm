@@ -63,7 +63,7 @@ func (s *Server) switchAuthority(r *http.Request, identity *account.Identity) *s
 		VerifyPassword: func(ctx context.Context, password string) (string, syncservice.E2EEReason, error) {
 			hash, refused, err := s.verifySwitchPassword(ctx, identity.UserID, password)
 			if err == nil && refused == "" {
-				s.accountThrottle.mfa.RecordSuccess(switchThrottleKey(identity.UserID))
+				s.accountThrottle.confirm.RecordSuccess(switchThrottleKey(identity.UserID))
 			}
 			return hash, refused, err
 		},
@@ -90,15 +90,15 @@ func switchThrottleKey(userID string) string { return "e2ee-switch|" + userID }
 
 func (s *Server) verifySwitchPassword(ctx context.Context, userID, password string) (string, syncservice.E2EEReason, error) {
 	key := switchThrottleKey(userID)
-	if !s.accountThrottle.mfa.Allow(key) {
-		return "", syncservice.E2EEReasonThrottled, nil
+	if !s.accountThrottle.confirm.Allow(key) {
+		return "", "", syncservice.SwitchThrottled(waitSeconds(s.accountThrottle.confirm.Wait(key)))
 	}
 	hash, ok, err := s.accounts.VerifyPassword(ctx, userID, password)
 	if err != nil {
 		return "", "", err
 	}
 	if !ok {
-		s.accountThrottle.mfa.RecordFailure(key)
+		s.accountThrottle.confirm.RecordFailure(key)
 		return "", syncservice.E2EEReasonWrongPassword, nil
 	}
 	return hash, "", nil
@@ -128,9 +128,9 @@ func (s *Server) verifySwitch(r *http.Request, userID, password, code string) (s
 		})
 		switch {
 		case locked:
-			return "", syncservice.E2EEReasonThrottled, nil
+			return "", "", syncservice.SwitchThrottled(waitSeconds(s.mfaLock.wait(userID)))
 		case isForbiddenError(err):
-			s.accountThrottle.mfa.RecordFailure(key)
+			s.accountThrottle.confirm.RecordFailure(key)
 			return "", syncservice.E2EEReasonWrongTwoFactorCode, nil
 		case err != nil:
 			return "", "", err
@@ -139,7 +139,7 @@ func (s *Server) verifySwitch(r *http.Request, userID, password, code string) (s
 			s.auditRecoveryCodeUse(r, userID, "e2ee_switch")
 		}
 	}
-	s.accountThrottle.mfa.RecordSuccess(key)
+	s.accountThrottle.confirm.RecordSuccess(key)
 	return hash, "", nil
 }
 

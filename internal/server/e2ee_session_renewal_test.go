@@ -83,7 +83,7 @@ func TestSessionsFromAnOlderServerAreRenewed(t *testing.T) {
 	app = w.restart(app)
 	app.sync(t)
 	old, seen = w.fromOldServer(t), w.watch(t)
-	w.server.accountThrottle.mfa.SetNowForTest(func() time.Time { return time.Now().Add(time.Hour) })
+	w.server.accountThrottle.confirm.SetNowForTest(func() time.Time { return time.Now().Add(time.Hour) })
 	prepared := need(app.E2EEDisablePrepare(ctx))
 	if prepared.Problem != nil {
 		t.Fatalf("prepare = %+v", prepared.Problem)

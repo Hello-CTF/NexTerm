@@ -65,6 +65,15 @@ var LoginUserThrottlePolicy = ThrottlePolicy{
 	FailureDecay: loginGuardIdleTTL,
 }
 
+// ConfirmThrottlePolicy bounds the password confirmations of one signed-in account, from all its sessions. A few typing
+// errors are free. The window only bounds a burst of parallel requests, whose failures are not counted yet when the next
+// one is admitted. The streak is kept for a day, so waiting it out is slower than the backoff.
+var ConfirmThrottlePolicy = ThrottlePolicy{
+	Window: time.Minute, WindowLimit: 10,
+	FreeFailures: 4, BackoffBase: loginBackoffBase, BackoffMax: loginBackoffMax,
+	FailureDecay: 24 * time.Hour,
+}
+
 type loginGuard struct {
 	key              string
 	windowStart      time.Time
@@ -131,6 +140,31 @@ func (t *LoginThrottle) Allow(key string) bool {
 // AllowOwn is Allow for a trusted client; see PeekOwn.
 func (t *LoginThrottle) AllowOwn(key string) bool {
 	return t.allow(key, true)
+}
+
+// Wait returns how long key is refused from now on, or 0 when it is admitted.
+func (t *LoginThrottle) Wait(key string) time.Duration {
+	return t.wait(key, false)
+}
+
+// WaitOwn is Wait for a trusted client; see PeekOwn.
+func (t *LoginThrottle) WaitOwn(key string) time.Duration {
+	return t.wait(key, true)
+}
+
+func (t *LoginThrottle) wait(key string, own bool) time.Duration {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := t.now()
+	guard, overflow := t.lookup(key, now)
+	if guard == nil || overflow && own || t.admits(guard, now) {
+		return 0
+	}
+	wait := guard.blockedUntil.Sub(now)
+	if t.policy.WindowLimit > 0 && guard.windowCount >= t.policy.WindowLimit {
+		wait = max(wait, guard.windowStart.Add(t.policy.Window).Sub(now))
+	}
+	return wait
 }
 
 func (t *LoginThrottle) peek(key string, own bool) bool {
