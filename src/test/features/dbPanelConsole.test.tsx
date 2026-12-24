@@ -523,11 +523,11 @@ describe("DbPanel MySQL copy-CSV feedback", () => {
     expect(mocks.toast).toHaveBeenCalledWith("success", "CSV copied");
   });
 
-  it("quotes column names, also equal ones, and disarms formulas", async () => {
+  it("quotes column names, also equal ones, and copies the exact values", async () => {
     const reactError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     mocks.query.mockResolvedValueOnce({
       columns: ["id", "id", "a,b", "=x"],
-      rows: [["1", null, "", "=1+1"]],
+      rows: [["1", null, "", "=1+1"], ["+49 170 123", "-01:00:00", "@bob", 'say "hi"']],
       rowsAffected: 0,
       durationMs: 3,
       truncated: false,
@@ -537,7 +537,9 @@ describe("DbPanel MySQL copy-CSV feedback", () => {
     expect(reactError.mock.calls.filter(([text]) => String(text).includes("same key"))).toEqual([]);
     clickButton(mounted!.container, "Copy CSV");
     await flushUntil(() => mocks.writeText.mock.calls.length > 0);
-    expect(mocks.writeText).toHaveBeenCalledWith('id,id,"a,b",\'=x\n"1",,"","\'=1+1"');
+    expect(mocks.writeText).toHaveBeenCalledWith(
+      ['id,id,"a,b",=x', '"1",,"","=1+1"', '"+49 170 123","-01:00:00","@bob","say ""hi"""'].join("\n"),
+    );
   });
 
   it("announces the size of a long result, not the rows that change while it scrolls", async () => {
