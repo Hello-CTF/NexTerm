@@ -35,6 +35,8 @@ export interface WorkspaceBodyProps {
   singlePane: boolean;
   // The rail and header are hidden (landscape phone): pages without a tab strip offer the drawer button themselves.
   landscapeFull?: boolean;
+  // Sync waits for a sign-in. The rail and the status bar say it, but a landscape phone hides both.
+  syncSignIn?: boolean;
   docks: OverlayDocks;
   onNewTerminal: () => void;
   onLocalTerminal: () => void;
@@ -57,6 +59,7 @@ export function WorkspaceBody({
   splitAllowed,
   singlePane,
   landscapeFull = false,
+  syncSignIn = false,
   docks,
   onNewTerminal,
   onLocalTerminal,
@@ -130,6 +133,7 @@ export function WorkspaceBody({
             <button type="button" aria-expanded={leftDockOpen} onClick={() => setLeftOpen(true)}>
               <IconList size={16} />
               {tr("Menu")}
+              {syncSignIn && <span className="text-amber-300">{tr("Not syncing · Sign in")}</span>}
             </button>
           </div>
         )}

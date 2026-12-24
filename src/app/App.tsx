@@ -207,6 +207,7 @@ function AppShell() {
       overlaySidebars,
       splitAllowed: viewport.splitAllowed,
       landscapeFull: layout.landscapeFull,
+      syncSignIn: sync.signInAgain,
       singlePane: singlePaneFor(layout.mode, viewport.compact, layout.phoneScreen),
       docks,
       onNewTerminal: () => void openNewTerminal(),
