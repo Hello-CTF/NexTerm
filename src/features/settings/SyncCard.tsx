@@ -113,6 +113,12 @@ type LinkStep =
 
 type DesktopSyncStatus = SyncStatus & { paused?: boolean; vaultLocked?: boolean };
 
+// On its own line, because the reason before it may already end with a full stop.
+const SYNC_RETRY = tr("Retrying next cycle.");
+
+/** The state of an encrypted account stops sync. Its card says why and what to do, so nothing else reports the consequences. */
+const stoppedByEncryption = (status: SyncStatus | null) => !!status?.encryption && status.encryption !== "active";
+
 type LinkDraft = {
   url: string;
   username: string;
@@ -657,7 +663,7 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
               {busy === "login" ? tr("Signing in…") : tr("Sign in")}
             </button>
             {repeating && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy !== null} onClick={() => { setAgain(false); setError(null); }}>{tr("Cancel")}</button>}
-            {status?.lastError && !syncPaused && !error && <span className="nx-hint text-amber-300">{tr("Last failure: {lastError}", { lastError: status.lastError })}</span>}
+            {status?.lastError && !syncPaused && !error && !stoppedByEncryption(status) && <span className="nx-hint text-amber-300">{tr("Last failure: {lastError}", { lastError: status.lastError })}</span>}
           </div>
         </form>
       )}
@@ -861,6 +867,7 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
   // A comparison pulls and decrypts everything, so it runs only while it can be seen; until then it is stale.
   const visibleRef = useRef(visible);
   const compareStaleRef = useRef(true);
+  const stopped = stoppedByEncryption(status);
 
   const load = useCallback(() => {
     return Promise.all([
@@ -903,6 +910,32 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
     visibleRef.current = visible;
     if (visible && compareStaleRef.current) void loadCompare();
   }, [visible, loadCompare]);
+
+  // What was compared before or while sync stood still says nothing about the account as it is now.
+  useEffect(() => {
+    if (!stopped) return;
+    return () => {
+      compareStaleRef.current = true;
+      setSyncResult(null);
+      if (aliveRef.current && visibleRef.current) void loadCompare();
+    };
+  }, [stopped, loadCompare]);
+
+  // An approval or a decision changes the state without a round of sync.
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listenEvent("sync://status", () => {
+      syncApi.status().then((next) => !disposed && setStatus(next), () => undefined); // The next round reads it again.
+    }).then((off) => {
+      if (disposed) off();
+      else unlisten = off;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -1032,6 +1065,25 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
     }
   };
 
+  if (stopped) {
+    return (
+      <section className="nx-card" data-testid="sync-stopped">
+        <div className="mb-1 flex flex-wrap items-center gap-2">
+          <IconServer size={15} className="text-neutral-400" />
+          <span className="nx-card-title">{SYNC_CONSOLE_TITLE}</span>
+          <span className="nx-badge nx-badge-amber">{tr("Paused")}</span>
+        </div>
+        {kindOptIn && <SyncOptInSection value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
+        {error && (
+          <div className="nx-alert nx-alert-danger mt-3 flex items-start gap-2">
+            <IconXCircle size={13} className="mt-0.5 shrink-0" />
+            <span className="min-w-0 flex-1 break-words">{error}</span>
+          </div>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -1083,9 +1135,7 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
       )}
 
       <p className="nx-hint mb-3">
-        {SYNC_MERGE_GUIDE}
-        {status?.lastSuccessAt && Date.parse(status.lastSuccessAt) > 0 &&
-          tr("Last sync: {value}.", { value: formatTime(Date.parse(status.lastSuccessAt)) })}
+        {joinSentences([SYNC_MERGE_GUIDE, ...(status?.lastSuccessAt && Date.parse(status.lastSuccessAt) > 0 ? [tr("Last sync: {value}.", { value: formatTime(Date.parse(status.lastSuccessAt)) })] : [])])}
       </p>
 
       {kindOptIn && <SyncOptInSection value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
@@ -1095,7 +1145,7 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
       {status?.lastError && !status.paused && !status.vaultLocked && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("Last sync failed: {lastError}. Retrying next cycle.", { lastError: status.lastError })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("Last sync failed: {lastError}", { lastError: status.lastError })}<span className="block">{SYNC_RETRY}</span></span>
         </div>
       )}
 
@@ -2294,9 +2344,11 @@ function CompareConsole() {
       </div>
 
       <p className="nx-hint mb-3">
-        {SYNC_MERGE_GUIDE}
-        {lastSuccessAt !== null && tr("Last sync: {value}.", { value: formatTime(lastSuccessAt) })}
-        {refreshBusy ? tr("Reading data from this device and the server…") : tr("{length} to apply, {pushCount} to push.", { length: applySet.length, pushCount })}
+        {joinSentences([
+          SYNC_MERGE_GUIDE,
+          ...(lastSuccessAt !== null ? [tr("Last sync: {value}.", { value: formatTime(lastSuccessAt) })] : []),
+          refreshBusy ? tr("Reading data from this device and the server…") : tr("{length} to apply, {pushCount} to push.", { length: applySet.length, pushCount }),
+        ])}
       </p>
 
       {kindOptIn && <SyncOptInSection value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
@@ -2306,7 +2358,7 @@ function CompareConsole() {
       {error && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("Sync failed: {error}. Retrying next cycle.", { error })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("Sync failed: {error}", { error })}<span className="block">{SYNC_RETRY}</span></span>
         </div>
       )}
 
