@@ -25,7 +25,7 @@ import {
   IconUpload,
   IconXCircle,
 } from "../../ui/icons";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { joinNames, labeled } from "../../ui/listText";
 import { rich } from "../../ui/richText";
 
@@ -494,7 +494,7 @@ export function SyncBundleCard() {
               {exportSummary.warnings.length > 0 && (
                 <ul className="mt-1 list-disc pl-4 text-[11.5px]">
                   {exportSummary.warnings.map((w, i) => (
-                    <li key={i}>{w}</li>
+                    <li key={i}>{translateMessage(w)}</li>
                   ))}
                 </ul>
               )}
