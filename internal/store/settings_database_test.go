@@ -168,3 +168,69 @@ func TestLayoutCASOwnerIsolationAndInvalidJSONDatabase(t *testing.T) {
 		}
 	}
 }
+
+// The second row is a mark: it keeps its time, and nothing changes either row between reading and writing.
+func TestDatabaseSettingUpdateMarked(t *testing.T) {
+	db := dbtest.NewFixture(t).OpenStore(t)
+	ctx := context.Background()
+	stored := func(key string) (string, int64) {
+		t.Helper()
+		value, _, err := db.SettingGet(ctx, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at, _, err := db.SettingUpdatedAt(ctx, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value, at
+	}
+	for _, key := range []string{"mark", "key"} {
+		if _, err := db.SettingInsertAt(ctx, key, "old", 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := make(chan error, 1)
+	if err := db.SettingUpdateMarked(ctx, "key", "mark", func(value, mark string, marked bool) (string, string, error) {
+		if value != "old" || mark != "old" || !marked {
+			t.Errorf("read %q, %q, %v", value, mark, marked)
+		}
+		go func() { other <- db.SettingSet(ctx, "key", "other") }()
+		select {
+		case err := <-other:
+			t.Errorf("another write came in between: %v", err)
+			other <- err
+		case <-time.After(100 * time.Millisecond):
+		}
+		return "new", "weaker", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-other; err != nil {
+		t.Fatal(err)
+	}
+	if value, _ := stored("key"); value != "other" {
+		t.Fatalf("the later write is lost: %q", value)
+	}
+	if mark, at := stored("mark"); mark != "weaker" || at != 1 {
+		t.Fatalf("mark %q at %d", mark, at)
+	}
+	broken := errors.New("broken")
+	if err := db.SettingUpdateMarked(ctx, "key", "mark", func(string, string, bool) (string, string, error) { return "x", "", broken }); !errors.Is(err, broken) {
+		t.Fatal(err)
+	}
+	if mark, _ := stored("mark"); mark != "weaker" {
+		t.Fatalf("a refused change wrote %q", mark)
+	}
+	for _, next := range []string{"", "never"} {
+		if err := db.SettingUpdateMarked(ctx, "key", "mark", func(string, string, bool) (string, string, error) { return "last", next, nil }); err != nil {
+			t.Fatal(err)
+		}
+		if _, found, err := db.SettingGet(ctx, "mark"); err != nil || found {
+			t.Fatalf("a mark after %q: %v, %v", next, found, err)
+		}
+	}
+	if value, _ := stored("key"); value != "last" {
+		t.Fatalf("key %q", value)
+	}
+}
