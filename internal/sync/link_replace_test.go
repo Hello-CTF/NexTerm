@@ -379,7 +379,7 @@ func TestStartWithARefusedPassword(t *testing.T) {
 	f.requireUsable(t)
 }
 
-// After the administrator reset the account every device waits for the user: the attempts belong to the owner.
+// After the administrator reset the account only the user can go on, so a device does not keep signing in.
 func TestDevicesWaitForThePasswordReset(t *testing.T) {
 	ctx := context.Background()
 	f := newLinkReplaceFixture(t)

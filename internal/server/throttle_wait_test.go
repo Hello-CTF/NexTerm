@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -328,10 +329,11 @@ func TestOutdatedPasswordIsTriedTwice(t *testing.T) {
 	need(app.db.SnippetCreate(ctx, "unsent", "true", nil, 0))
 
 	// After a 429 nothing is sent before the time the server names, or a minute.
-	limited, limit := 0, `{"error":{"code":"forbidden","message":"Too many sign-in attempts. Try again in 1 s.","detail":{"reason":"throttled","retry_after":1}}}`
+	var limited atomic.Int64 // counted by the handlers of the server
+	limit := `{"error":{"code":"forbidden","message":"Too many sign-in attempts. Try again in 1 s.","detail":{"reason":"throttled","retry_after":1}}}`
 	w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
 		if r.URL.Path == "/auth/login" {
-			limited++
+			limited.Add(1)
 			return refusal(http.StatusTooManyRequests, limit)
 		}
 		return next()
@@ -346,8 +348,8 @@ func TestOutdatedPasswordIsTriedTwice(t *testing.T) {
 				t.Fatal("listed devices")
 			}
 		}
-		if status := need(app.Status(ctx)); limited != want || status.SignInAgain {
-			t.Fatalf("%d attempts, want %d, status %+v", limited, want, status)
+		if status := need(app.Status(ctx)); limited.Load() != int64(want) || status.SignInAgain {
+			t.Fatalf("%d attempts, want %d, status %+v", limited.Load(), want, status)
 		}
 	}
 	try(1)
@@ -367,10 +369,10 @@ func TestOutdatedPasswordIsTriedTwice(t *testing.T) {
 			return refusal(http.StatusForbidden, `{"error":{"code":"forbidden","message":"The account is disabled"}}`)
 		},
 	} {
-		tried := 0
+		var tried atomic.Int64
 		w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
 			if r.URL.Path == "/auth/login" {
-				tried++
+				tried.Add(1)
 				return answer(r)
 			}
 			return next()
@@ -380,8 +382,8 @@ func TestOutdatedPasswordIsTriedTwice(t *testing.T) {
 				t.Fatalf("%s: synced", name)
 			}
 		}
-		if status := need(app.Status(ctx)); tried != 2 || status.SignInAgain {
-			t.Fatalf("%s: %d attempts, status %+v", name, tried, status)
+		if status := need(app.Status(ctx)); tried.Load() != 2 || status.SignInAgain {
+			t.Fatalf("%s: %d attempts, status %+v", name, tried.Load(), status)
 		}
 	}
 	w.honest()
@@ -485,11 +487,11 @@ func TestSavedPasswordRefusedByMistake(t *testing.T) {
 
 	// The session is one of a browser for the server, so the app has to renew it. It goes on syncing in the meantime.
 	w.fromOldServer(t)
-	tried := 0
+	var tried atomic.Int64
 	refuse := func() {
 		w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
 			if r.URL.Path == "/auth/login" {
-				tried++
+				tried.Add(1)
 				return refusal(http.StatusForbidden, wrong)
 			}
 			return next()
@@ -505,8 +507,8 @@ func TestSavedPasswordRefusedByMistake(t *testing.T) {
 		}
 		app.sync(t)
 	}
-	if status := need(app.Status(ctx)); tried != 1 || status.SignInAgain || !status.LoggedIn {
-		t.Fatalf("%d attempts, status %+v", tried, status)
+	if status := need(app.Status(ctx)); tried.Load() != 1 || status.SignInAgain || !status.LoggedIn {
+		t.Fatalf("%d attempts, status %+v", tried.Load(), status)
 	}
 	w.honest()
 	clock = clock.Add(10 * time.Minute)

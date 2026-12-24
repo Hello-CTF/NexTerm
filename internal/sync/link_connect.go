@@ -148,7 +148,7 @@ func (e *Engine) signInSaved(ctx context.Context, config RemoteConfig, client *r
 		e.savedPassword.later, e.savedPassword.until = err, e.savedPassword.now().Add(time.Duration(wait.seconds)*time.Second)
 	}
 	if err == nil && outcome.resetRequired {
-		// Only the user can go on. Every device of the account asking again would use up the attempts of its owner.
+		// Only the user can go on, so asking again every few seconds is of no use.
 		e.savedPassword.later, e.savedPassword.until = errReloginReset, e.savedPassword.now().Add(refusedPasswordWait)
 	}
 	e.noteSignIn(ctx, config, err)
