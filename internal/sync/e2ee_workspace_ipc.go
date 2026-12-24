@@ -263,14 +263,15 @@ type E2EEWorkspaceConflict struct {
 	// NameExists: the account or this device has yet another entry of this kind with the name.
 	NameExists      bool  `json:"nameExists,omitempty"`
 	ServerUpdatedAt int64 `json:"serverUpdatedAt"`
-	// AccountUpdatedAt is the time of the deletion when AccountDeleted is set.
+	// AccountUpdatedAt is the time of the deletion when AccountDeleted is set. A version that is deleted on the server is
+	// no conflict: the one of the account or of this device stays, and the item counts as account_kept.
 	AccountUpdatedAt int64 `json:"accountUpdatedAt"`
 	AccountDeleted   bool  `json:"accountDeleted"`
 	// OnDevice: the account has no version, and the one that is shown is this device's: it does not sync or was not sent
 	// yet. AccountUpdatedAt, AccountDeleted and the account side of Fields describe that one. KeepAccount leaves such an
 	// item alone; to stay with the version of the device the user gives the item up.
 	OnDevice bool `json:"onDevice,omitempty"`
-	// Fields are all values that differ. With AccountDeleted they are all values of the server's version, with an empty
+	// Fields are all values that differ, without times and the place in a list. With AccountDeleted they are all values of the server's version, with an empty
 	// account side. It is empty when the other version cannot be read.
 	Fields []E2EEWorkspaceConflictField `json:"fields"`
 }

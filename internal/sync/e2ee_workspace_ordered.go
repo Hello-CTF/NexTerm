@@ -200,10 +200,24 @@ func joinOrderedLists(held, device []byte, now int64) (joined []byte, full, ok b
 	}
 	list.Value, list.UpdatedAt = value, max(now, list.UpdatedAt+1, other.UpdatedAt+1)
 	if !validPreference(list) {
-		return nil, true, false
+		return nil, onlyTooLong(key, all), false
 	}
 	joined, err = marshalObject(list)
 	return joined, false, err == nil
+}
+
+// onlyTooLong reports whether nothing but its length is wrong with a list: every entry is valid, and no two layout
+// templates have one id.
+func onlyTooLong(key string, entries []json.RawMessage) bool {
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		id, _, _ := orderedEntryName(key, entry)
+		if key == layoutTemplatesKey && seen[id] || !validPreference(preferenceObject{Key: key, Value: slices.Concat([]byte("["), entry, []byte("]"))}) {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
 }
 
 func validPreference(preference preferenceObject) bool {
@@ -227,10 +241,10 @@ func copyOrderedEntry(key string, raw json.RawMessage, others []json.RawMessage)
 	if !ok || !named {
 		return nil, errors.New("the entry of a list cannot be read")
 	}
-	taken := map[string]bool{}
+	taken, usedIDs := map[string]bool{}, map[string]bool{}
 	for _, other := range others {
-		_, name, _ := orderedEntryName(key, other)
-		taken[sameName(name)] = true
+		id, name, _ := orderedEntryName(key, other)
+		taken[sameName(name)], usedIDs[id] = true, true
 	}
 	field, limit := orderedNameField(key)
 	for number := 2; ; number++ {
@@ -240,7 +254,11 @@ func copyOrderedEntry(key string, raw json.RawMessage, others []json.RawMessage)
 		}
 	}
 	if key == layoutTemplatesKey {
-		fields["id"] = orderedCopyID(raw)
+		number := 0 // the user can have changed what is there under the first one
+		for usedIDs[orderedCopyID(raw, number)] {
+			number++
+		}
+		fields["id"] = orderedCopyID(raw, number)
 	}
 	return json.Marshal(fields)
 }
@@ -251,9 +269,9 @@ func numberedName(name string, number, limit int) string {
 	return name + suffix
 }
 
-func orderedCopyID(raw json.RawMessage) string {
+func orderedCopyID(raw json.RawMessage, number int) string {
 	fields, _ := decodeFields(raw)
-	content, _ := json.Marshal(fields)
+	content, _ := json.Marshal([]any{fields, number})
 	return fmt.Sprintf("%x", sha256.Sum256(content))[:32]
 }
 
@@ -263,6 +281,10 @@ func holdsOrderedCopy(key string, list []json.RawMessage, raw json.RawMessage) b
 	want, ok := decodeFields(raw)
 	if !ok {
 		return false
+	}
+	copies := map[string]bool{}
+	for number := range len(list) {
+		copies[orderedCopyID(raw, number)] = true
 	}
 	id, name, _ := orderedEntryName(key, raw)
 	field, limit := orderedNameField(key)
@@ -274,7 +296,7 @@ func holdsOrderedCopy(key string, list []json.RawMessage, raw json.RawMessage) b
 		other, otherName, _ := orderedEntryName(key, entry)
 		if other != id {
 			if key == layoutTemplatesKey {
-				if other != orderedCopyID(raw) {
+				if !copies[other] {
 					return false
 				}
 				held["id"] = want["id"]

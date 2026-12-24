@@ -172,6 +172,23 @@ func (f workspaceFiles) RemoveHostKeys(userID string, content []byte) error {
 	return os.Remove(filepath.Join(f.blobs.dataDir, platform.HostKeyDir, platform.HostKeyFile(userID)))
 }
 
+// RemoveHostKeyLeftovers deletes what interrupted writes of the account's own file left, see atomicfile.
+func (f workspaceFiles) RemoveHostKeyLeftovers(userID string) error {
+	dir := filepath.Join(f.blobs.dataDir, platform.HostKeyDir)
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) || userID == "" {
+		return nil
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "."+platform.HostKeyFile(userID)+"-") && entry.Type().IsRegular() {
+			if removeErr := os.Remove(filepath.Join(dir, entry.Name())); !errors.Is(removeErr, os.ErrNotExist) {
+				err = errors.Join(err, removeErr)
+			}
+		}
+	}
+	return err
+}
+
 // Others looks for the account in everything but the kept files. A name that is not in the list of the server's own
 // entries is reported, so that data of another version is noticed. An entry that neither names the account nor is known
 // to NexTerm could be anybody's: it is only counted, without its name, because it can belong to somebody else.

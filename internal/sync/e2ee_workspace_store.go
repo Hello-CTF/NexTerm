@@ -46,6 +46,8 @@ type E2EEWorkspaceFiles interface {
 	// file while it still has this content.
 	HostKeys(userID string) ([]byte, error)
 	RemoveHostKeys(userID string, content []byte) error
+	// RemoveHostKeyLeftovers deletes the unfinished drafts of that file.
+	RemoveHostKeyLeftovers(userID string) error
 	// Others returns the other entries of the data directory that hold something of the account, as a count and a size
 	// per top level name, and under E2EEWorkspaceUnassigned what could belong to anybody.
 	Others(userID string) (map[string][2]int64, error)
@@ -619,11 +621,14 @@ func (o *workspaceStore) removeHostKeyCopy(ctx context.Context, userID string) e
 		return nil
 	}
 	content, err := o.files.HostKeys(userID)
-	if err != nil || content == nil {
+	if err != nil {
 		return err
 	}
 	return o.transaction(ctx, func(tx *gorm.DB) error {
 		if _, err := o.deleting(ctx, tx, userID); err != nil {
+			return err
+		}
+		if err := o.files.RemoveHostKeyLeftovers(userID); err != nil || content == nil {
 			return err
 		}
 		kind, q := workspaceKindNamed("known_hosts"), o.q.UserE2EEWorkspaceItem

@@ -29,6 +29,7 @@ type fakeWorkspaceFiles struct {
 	kept   map[string]map[string]string
 	others map[string]map[string][2]int64
 	keys   map[string]string
+	drafts map[string]bool // interrupted writes of keys
 }
 
 func (f *fakeWorkspaceFiles) HostKeys(userID string) ([]byte, error) {
@@ -38,6 +39,13 @@ func (f *fakeWorkspaceFiles) HostKeys(userID string) ([]byte, error) {
 		return []byte(content), nil
 	}
 	return nil, nil
+}
+
+func (f *fakeWorkspaceFiles) RemoveHostKeyLeftovers(userID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.drafts, userID)
+	return nil
 }
 
 func (f *fakeWorkspaceFiles) RemoveHostKeys(userID string, content []byte) error {
@@ -979,12 +987,18 @@ func TestDatabaseE2EEWorkspaceHostKeyCopy(t *testing.T) {
 	}
 	// A deletion that is not confirmed any more takes nothing.
 	f := newWorkspaceFixture(t)
-	f.files.keys[f.userID] = file()
+	f.files.keys[f.userID], f.files.drafts = file(), map[string]bool{f.userID: true, f.other: true}
 	f.begin(t)
 	if err := f.db.GORM().Model(&store.UserE2EE{}).Where("user_id = ?", f.userID).Update("mode", string(account.E2EEDisabling)).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.store.remove(ctx, f.userID); !errors.Is(err, errWorkspaceHalted) || f.files.keys[f.userID] == "" {
-		t.Fatalf("remove = %v, copy = %q", err, f.files.keys[f.userID])
+	if _, err := f.store.remove(ctx, f.userID); !errors.Is(err, errWorkspaceHalted) || f.files.keys[f.userID] == "" || len(f.files.drafts) != 2 {
+		t.Fatalf("remove = %v, copy = %q, drafts = %v", err, f.files.keys[f.userID], f.files.drafts)
+	}
+	f = newWorkspaceFixture(t)
+	f.files.drafts = map[string]bool{f.userID: true, f.other: true}
+	f.begin(t)
+	if _, err := f.store.remove(ctx, f.userID); err != nil || f.files.drafts[f.userID] || !f.files.drafts[f.other] {
+		t.Fatalf("remove = %v, drafts = %v", err, f.files.drafts)
 	}
 }

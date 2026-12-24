@@ -9,6 +9,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/platform"
+	"github.com/Hello-CTF/NexTerm/internal/remotedesktop"
 	"github.com/Hello-CTF/NexTerm/internal/transport/ssh"
 )
 
@@ -41,6 +42,13 @@ func TestServerDataEntriesAreKnown(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, platform.HostKeyDir, platform.HostKeyFile("alice"))); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the file is back: %v", err)
+	}
+	certificates := gatedCertificates{remotedesktop.NewStoreCertificates(production.Services.Store), production.Services.gate}
+	if err := certificates.Accept(ipc.WithUserID(t.Context(), "alice"), "late", 3389, "rdp-tls", "SHA256:y"); !errors.Is(err, account.ErrE2EEServerClosed) {
+		t.Errorf("a late certificate = %v", err)
+	}
+	if err := certificates.Accept(ipc.WithUserID(t.Context(), "bob"), "late", 3389, "rdp-tls", "SHA256:y"); err != nil {
+		t.Errorf("the certificate of another account = %v", err)
 	}
 	if rows, err := production.Services.Store.KnownHostList(ipc.WithUserID(t.Context(), "alice")); err != nil || len(rows) != 1 {
 		t.Errorf("rows = %v, %v", rows, err)

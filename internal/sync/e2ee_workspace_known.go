@@ -171,6 +171,9 @@ func (k *workspaceKnown) load(ctx context.Context, a *encryptedAccount) error {
 	k.named = map[entryName][]string{}
 	for _, known := range []map[string]knownObject{k.byID, k.device} {
 		for id, object := range known {
+			if compareDeleted(object.kind, object.plaintext) {
+				continue
+			}
 			for _, name := range object.names {
 				if !k.brought[id] {
 					space := entryName{space: name.space, name: sameName(name.name)}

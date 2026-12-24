@@ -313,7 +313,7 @@ func TestE2EEWorkspaceJoinsNewerListsOfTheDevice(t *testing.T) {
 			return fmt.Sprintf(`{"label":%q,"text":%q,"appendEnter":true}`, name, content)
 		},
 		layoutTemplatesKey: func(name, content string) string {
-			return fmt.Sprintf(`{"id":"id-%s","name":%q,"assetId":%q,"layout":{"type":"leaf"}}`, name, name, content)
+			return fmt.Sprintf(`{"id":"id-%s","name":%q,"assetId":%q,"layout":{"type":"leaf"}}`, strings.NewReplacer(" ", "", "(", "", ")", "").Replace(name), name, content)
 		},
 	}
 	const inAccount, onDevice, full = "the account's version", "the device's version", "full"
@@ -470,6 +470,44 @@ func TestE2EEWorkspaceCopiesReachTheDeviceOnce(t *testing.T) {
 	}
 	w.app.round(t)
 	check("after another transfer")
+}
+
+// A copy that the user changed keeps its id. The next copy of the same entry gets another one, and only a list that is
+// too long is full.
+func TestE2EEWorkspaceCopiesAroundAChangedOne(t *testing.T) {
+	entry := func(id, name, host string) json.RawMessage {
+		return json.RawMessage(fmt.Sprintf(`{"id":%q,"name":%q,"assetId":%q,"layout":{"type":"leaf"}}`, id, name, host))
+	}
+	list := func(at int64, entries ...json.RawMessage) []byte {
+		return preferenceAt(layoutTemplatesKey, string(must(json.Marshal(entries))), at).Payload
+	}
+	mine := entry("b", "b", "device")
+	device := list(20, mine)
+	ours := []json.RawMessage{entry("b", "b", "account"), entry(orderedCopyID(mine, 0), "b (2)", "changed")}
+	for range 2 { // the second time the copy is there
+		joined, full, ok := joinOrderedLists(list(10, ours...), device, 30)
+		if !ok || full {
+			t.Fatalf("joined = %s, full %v", joined, full)
+		}
+		ours = nil
+		if err := json.Unmarshal(preferenceOf(joined).Value, &ours); err != nil || len(ours) != 3 || !holdsOrderedCopy(layoutTemplatesKey, ours, mine) {
+			t.Fatalf("joined = %s, %v", joined, err)
+		}
+	}
+	if onlyTooLong(layoutTemplatesKey, []json.RawMessage{mine, mine}) || onlyTooLong(layoutTemplatesKey, []json.RawMessage{entry("not valid", "b", "h")}) {
+		t.Error("a list with another fault counts as full")
+	}
+}
+
+// A device refuses an object from the future, also when only the time of its deletion is there.
+func TestE2EEWorkspaceDeletionIsNotInTheFuture(t *testing.T) {
+	now, id := ids.NowMS(), ids.New()
+	later := now + 1<<40
+	host := object(id, KindAsset, assetObject{ID: id, Kind: "ssh", Name: "web", OptionsJSON: "{}", Tags: "[]", CreatedAt: 1, UpdatedAt: 5, DeletedAt: &later})
+	payload, err := withoutFuture(host, now)
+	if err != nil || localRevision(KindAsset, payload) != now || !compareDeleted(KindAsset, payload) {
+		t.Fatalf("payload = %s, %v", payload, err)
+	}
 }
 
 // The copy of an entry has a name that fits, also when the first one takes all the room.
@@ -654,5 +692,75 @@ func TestE2EEWorkspaceCopiesASnippetWithADescription(t *testing.T) {
 	_, entries := w.inventory(t)
 	if result.Transferred != 1 || entries["snippets"].Transferred != 1 || len(entries["snippets"].Partial) != 1 || !strings.Contains(w.encrypted(t, w.app)[id], "df -h") {
 		t.Fatalf("result = %+v, snippets = %+v", result, entries["snippets"])
+	}
+}
+
+// A deleted host keeps its row and its kind. It is shown as deleted on either side, and never offered as a live one.
+func TestE2EEWorkspaceDeletedHosts(t *testing.T) {
+	now := ids.NowMS()
+	host := func(id, address string, deleted bool, sort int64) E2EEWorkspaceObject {
+		payload := assetObject{ID: id, Kind: "ssh", Name: "web", Host: &address, OptionsJSON: "{}", Tags: "[]", Sort: sort, CreatedAt: 1 + sort, UpdatedAt: now - 1000}
+		if deleted {
+			at := now - 500
+			payload.DeletedAt = &at
+		}
+		return object(id, KindAsset, payload)
+	}
+	type want struct{ copied, conflicts, kept int }
+	for name, test := range map[string]struct {
+		server, account, device *bool // whether the version is deleted, nil: there is none
+		sameAddress             bool
+		want                    want
+	}{
+		"deleted in the account":            {server: new(false), account: new(true), sameAddress: true, want: want{conflicts: 1}},
+		"deleted on the device":             {server: new(false), device: new(true), sameAddress: true, want: want{conflicts: 1}},
+		"deleted on the server":             {server: new(true), account: new(false), want: want{kept: 1}},
+		"deleted on the server, on device":  {server: new(true), device: new(false), want: want{kept: 1}},
+		"deleted on both":                   {server: new(true), account: new(true), want: want{kept: 1}},
+		"deleted on the server, not known":  {server: new(true), want: want{copied: 1}},
+		"only the place in the list":        {server: new(false), account: new(false), sameAddress: true, want: want{copied: 1}},
+		"the place and the address differs": {server: new(false), account: new(false), want: want{conflicts: 1}},
+	} {
+		w := newWorkspaceWorld(t)
+		id, other := ids.New(), "other"
+		if test.sameAddress {
+			other = "server"
+		}
+		if test.account != nil {
+			w.putAccount(t, host(id, other, *test.account, 7))
+		}
+		if test.device != nil {
+			w.keep(t, host(id, other, *test.device, 7))
+		}
+		before := w.encrypted(t, w.app)
+		moved := w.page(t, nil, pageItem("hosts", id, host(id, "server", *test.server, 3)))
+		if got := (want{len(moved.copied), len(moved.conflicts), len(moved.kept)}); got != test.want || len(moved.review) != 0 {
+			t.Errorf("%s: %+v, want %+v, %+v", name, got, test.want, moved)
+			continue
+		}
+		after := w.encrypted(t, w.app)
+		if same := reflect.DeepEqual(before, after); same != (test.account != nil || test.want.copied == 0) {
+			t.Errorf("%s: the account is unchanged: %v", name, same)
+		}
+		if test.want.copied > 0 && *test.server && !strings.Contains(after[id], `"deletedAt"`) {
+			t.Errorf("%s: %s", name, after[id])
+		}
+		if test.want.conflicts == 0 {
+			continue
+		}
+		conflict := moved.conflicts[0]
+		fields := []string{}
+		for _, field := range conflict.Fields {
+			fields = append(fields, field.Field)
+			if field.Field == "address" && field.Server != "server" {
+				t.Errorf("%s: %+v", name, field)
+			}
+		}
+		deleted := test.account != nil && *test.account || test.device != nil && *test.device
+		if conflict.AccountDeleted != deleted || conflict.OnDevice != (test.device != nil) || deleted && conflict.AccountUpdatedAt != now-500 ||
+			!slices.Contains(fields, "address") || !deleted && len(fields) != 1 ||
+			slices.ContainsFunc(fields, func(field string) bool { return undecided(contentField{key: field}) }) {
+			t.Errorf("%s: %+v", name, conflict)
+		}
 	}
 }
