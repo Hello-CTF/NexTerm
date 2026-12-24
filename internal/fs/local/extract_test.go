@@ -145,7 +145,9 @@ func TestExtractRefusesEntriesThatEscape(t *testing.T) {
 		"absolute path":        {{name: "/tmp/escaped.txt", typeflag: tar.TypeReg, body: "x"}},
 		"link outside":         {{name: "out", typeflag: tar.TypeSymlink, link: "../.."}},
 		"absolute link":        {{name: "out", typeflag: tar.TypeSymlink, link: "/etc"}},
-		"hard link":            {{name: "hard", typeflag: tar.TypeLink, link: "/etc/passwd"}},
+		"hard link outside":    {{name: "hard", typeflag: tar.TypeLink, link: "/etc/passwd"}},
+		"hard link to parent":  {{name: "hard", typeflag: tar.TypeLink, link: "../evil.tar.gz"}},
+		"hard link by a link":  {{name: "a/f", typeflag: tar.TypeReg, body: "x"}, {name: "via", typeflag: tar.TypeSymlink, link: "a"}, {name: "hard", typeflag: tar.TypeLink, link: "via/f"}},
 		"write through a link": {{name: "inside", typeflag: tar.TypeDir}, {name: "via", typeflag: tar.TypeSymlink, link: "inside"}, {name: "via/file.txt", typeflag: tar.TypeReg, body: "x"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -263,19 +265,21 @@ func TestExtractUnpacksXZ(t *testing.T) {
 func TestExtractStopsAnXZThatUnpacksToTooMuch(t *testing.T) {
 	data := tarXZ(t, []tarEntry{{name: "zeros", typeflag: tar.TypeReg, body: strings.Repeat("\x00", 4<<20)}})
 	const limit = 1 << 20
+	if err := checkXZ(context.Background(), bytes.NewReader(data), limit); !errors.Is(err, ErrUnsafeArchive) || errors.Is(err, base.ErrUnsupported) {
+		t.Fatalf("check = %v, want it refused, and not handed to the tar of the host", err)
+	}
 	reader, err := newXZReader(bytes.NewReader(data), limit)
 	if err != nil {
 		t.Fatal(err)
 	}
 	target := filepath.Join(t.TempDir(), "bomb")
-	err = extractInto(target, func(root *os.Root) error { return extractTar(context.Background(), tar.NewReader(reader), root) })
-	if !errors.Is(err, ErrUnsafeArchive) || errors.Is(err, base.ErrUnsupported) {
-		t.Fatalf("extract = %v, want it refused, and not handed to the tar of the host", err)
+	if err := extractTar(context.Background(), tar.NewReader(reader), target); !errors.Is(err, ErrUnsafeArchive) {
+		t.Fatalf("extract = %v, want it refused", err)
 	}
 	if info, err := os.Stat(filepath.Join(target, "zeros")); err != nil || info.Size() > limit {
 		t.Fatalf("unpacked file = %v, %v; want at most %d bytes", info, err, limit)
 	}
-	for compressed, want := range map[int64]int64{0: 1 << 30, int64(len(data)): 1 << 30, 100 << 20: 100 << 20 * 1032} {
+	for compressed, want := range map[int64]int64{0: 1 << 30, int64(len(data)): 1 << 30, 100 << 20: 100 << 20 * 7000} {
 		if got := maxXZOutput(compressed); got != want {
 			t.Errorf("limit for %d compressed bytes = %d, want %d", compressed, got, want)
 		}
@@ -302,5 +306,91 @@ func TestExtractReportsFormatsItCannotRead(t *testing.T) {
 		if _, err := New().Extract(context.Background(), archive); !errors.Is(err, base.ErrUnsupported) {
 			t.Fatalf("%s: extract .tar.xz = %v, want unsupported so the caller can fall back", name, err)
 		}
+	}
+}
+
+func TestExtractCreatesHardLinks(t *testing.T) {
+	entries := []tarEntry{
+		{name: "./bin/gcc", typeflag: tar.TypeReg, body: "new"},
+		{name: "./bin/cc", typeflag: tar.TypeLink, link: "./bin/gcc"},
+		{name: "other", typeflag: tar.TypeReg, body: "other"},
+	}
+	for _, name := range []string{"tool.tar.gz", "tool.tar.xz"} {
+		dir := t.TempDir()
+		archive := filepath.Join(dir, name)
+		writeTarGz(t, archive, entries)
+		if strings.HasSuffix(name, ".xz") {
+			if err := os.WriteFile(archive, tarXZ(t, entries), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// An earlier run linked two names that are separate files now: writing one must not change the other.
+		target := filepath.Join(dir, "tool")
+		if err := os.MkdirAll(filepath.Join(target, "bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(target, "other"), []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Link(filepath.Join(target, "other"), filepath.Join(target, "bin", "gcc")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := New().Extract(context.Background(), archive); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		first, err := os.Stat(filepath.Join(target, "bin", "gcc"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := os.Stat(filepath.Join(target, "bin", "cc"))
+		if err != nil || !os.SameFile(first, second) {
+			t.Fatalf("%s: cc is not a link to gcc, %v", name, err)
+		}
+		if data, err := os.ReadFile(filepath.Join(target, "bin", "cc")); err != nil || string(data) != "new" {
+			t.Fatalf("%s: cc = %q, %v", name, data, err)
+		}
+	}
+}
+
+// The tar of a host can unpack what is refused here, but only when nothing was written before.
+func TestExtractWritesNothingOfARefusedXZ(t *testing.T) {
+	first := tarEntry{name: "first", typeflag: tar.TypeReg, body: "x"}
+	for name, entries := range map[string][]tarEntry{
+		"absolute link":        {first, {name: "etc/mtab", typeflag: tar.TypeSymlink, link: "/proc/self/mounts"}},
+		"write through a link": {first, {name: "usr/lib", typeflag: tar.TypeDir}, {name: "lib", typeflag: tar.TypeSymlink, link: "usr/lib"}, {name: "lib/a", typeflag: tar.TypeReg}},
+		"directory on a link":  {first, {name: "lib", typeflag: tar.TypeSymlink, link: "usr"}, {name: "lib", typeflag: tar.TypeDir}},
+		"missing hard link":    {first, {name: "hard", typeflag: tar.TypeLink, link: "nowhere"}},
+		"device":               {first, {name: "dev/null", typeflag: tar.TypeChar}},
+	} {
+		dir := t.TempDir()
+		archive := filepath.Join(dir, "rootfs.tar.xz")
+		if err := os.WriteFile(archive, tarXZ(t, entries), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := New().Extract(context.Background(), archive); !errors.Is(err, base.ErrUnsupported) || !errors.Is(err, ErrUnsafeArchive) {
+			t.Errorf("%s: extract = %v, want the fallback with the reason", name, err)
+		}
+		requireNoTarget(t, name, filepath.Join(dir, "rootfs"))
+	}
+}
+
+func requireNoTarget(t *testing.T, name, target string) {
+	t.Helper()
+	if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("%s: the target directory was made, %v", name, err)
+	}
+}
+
+func TestExtractLeavesNoDirectoryForABrokenArchive(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.zip", "b.tar", "c.tar.bz2", "d.tar.xz", "e.tar.gz"} {
+		archive := filepath.Join(dir, name)
+		if err := os.WriteFile(archive, bytes.Repeat([]byte("broken "), 200), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := New().Extract(context.Background(), archive); err == nil {
+			t.Errorf("%s was extracted", name)
+		}
+		requireNoTarget(t, name, filepath.Join(dir, name[:1]))
 	}
 }

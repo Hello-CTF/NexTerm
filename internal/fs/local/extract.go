@@ -24,16 +24,16 @@ import (
 )
 
 // ErrUnsafeArchive reports an archive entry that would land outside the
-// extraction directory or that extraction refuses, such as a hard link.
+// extraction directory or that extraction refuses, such as a device file.
 var ErrUnsafeArchive = errors.New("archive entry is unsafe to extract")
 
 // Extract unpacks an archive next to it, into a directory named after it
 // without the extension, like the remote tar and unzip commands do. Entries
-// never land outside that directory: absolute paths, ".." segments, hard links
-// and writes through a symbolic link are refused, and os.Root keeps every
-// write inside even when another program swaps a directory for a link
-// meanwhile. An .xz file the decoder cannot read, such as one with a filter
-// for programs, reports base.ErrUnsupported.
+// never land outside that directory: absolute paths, ".." segments, links that
+// lead out and writes through a symbolic link are refused, and os.Root keeps
+// every write inside even when another program swaps a directory for a link
+// meanwhile. A .tar.xz that is refused or that the decoder cannot read reports
+// base.ErrUnsupported before anything is written: see checkXZ.
 func (f *FileSystem) Extract(ctx context.Context, archivePath string) (string, error) {
 	source := real(archivePath)
 	name := filepath.Base(source)
@@ -48,7 +48,12 @@ func (f *FileSystem) Extract(ctx context.Context, archivePath string) (string, e
 	}
 	lower := strings.ToLower(name)
 	if strings.HasSuffix(lower, ".zip") {
-		return resultPath, extractInto(target, func(root *os.Root) error { return extractZip(ctx, source, root) })
+		archive, err := zip.OpenReader(source)
+		if err != nil {
+			return "", err
+		}
+		defer archive.Close()
+		return resultPath, extractInto(target, func(root *os.Root) error { return extractZip(ctx, &archive.Reader, root) })
 	}
 	file, err := os.Open(source)
 	if err != nil {
@@ -71,14 +76,21 @@ func (f *FileSystem) Extract(ctx context.Context, archivePath string) (string, e
 		if err != nil {
 			return "", err
 		}
-		if reader, err = newXZReader(file, maxXZOutput(info.Size())); err != nil {
+		limit := maxXZOutput(info.Size())
+		if err := checkXZ(ctx, file, limit); err != nil {
+			return "", err
+		}
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			return "", err
+		}
+		if reader, err = newXZReader(file, limit); err != nil {
 			return "", err
 		}
 	case strings.HasSuffix(lower, ".tar"):
 	default:
 		return "", fmt.Errorf("%w: %s", base.ErrUnsupported, name)
 	}
-	return resultPath, extractInto(target, func(root *os.Root) error { return extractTar(ctx, tar.NewReader(reader), root) })
+	return resultPath, extractTar(ctx, tar.NewReader(reader), target)
 }
 
 func extractInto(target string, extract func(*os.Root) error) error {
@@ -93,52 +105,70 @@ func extractInto(target string, extract func(*os.Root) error) error {
 	return extract(root)
 }
 
-func extractTar(ctx context.Context, archive *tar.Reader, root *os.Root) error {
-	for {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		header, err := archive.Next()
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		destination, err := extractionPath(header.Name)
-		if err != nil {
-			return err
-		}
-		if destination == "" {
-			continue
-		}
-		mode := fs.FileMode(header.Mode).Perm()
-		switch header.Typeflag {
-		case tar.TypeDir:
-			if err := mkdirInside(root, destination, mode|0o700); err != nil {
-				return err
-			}
-		case tar.TypeReg, tar.TypeRegA:
-			if err := writeInside(root, destination, mode, archive); err != nil {
-				return err
-			}
-		case tar.TypeSymlink:
-			if err := symlinkInside(root, destination, header.Linkname); err != nil {
-				return err
-			}
-		case tar.TypeXGlobalHeader, tar.TypeXHeader:
-		default:
-			return fmt.Errorf("%w: %s (type %c)", ErrUnsafeArchive, header.Name, header.Typeflag)
-		}
-	}
-}
-
-func extractZip(ctx context.Context, source string, root *os.Root) error {
-	archive, err := zip.OpenReader(source)
-	if err != nil {
+func extractTar(ctx context.Context, archive *tar.Reader, target string) error {
+	// The first entry is read before the target is made, so a broken archive leaves no empty directory.
+	header, err := archive.Next()
+	if err != nil && !errors.Is(err, io.EOF) {
 		return err
 	}
-	defer archive.Close()
+	return extractInto(target, func(root *os.Root) error {
+		for ; !errors.Is(err, io.EOF); header, err = archive.Next() {
+			if err != nil {
+				return err
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := extractTarEntry(archive, header, root); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func extractTarEntry(archive *tar.Reader, header *tar.Header, root *os.Root) error {
+	destination, source, err := tarEntryPaths(header)
+	if err != nil || destination == "" {
+		return err
+	}
+	mode := fs.FileMode(header.Mode).Perm()
+	switch header.Typeflag {
+	case tar.TypeDir:
+		return mkdirInside(root, destination, mode|0o700)
+	case tar.TypeReg, tar.TypeRegA:
+		return writeInside(root, destination, mode, archive)
+	case tar.TypeSymlink:
+		return symlinkInside(root, destination, header.Linkname)
+	case tar.TypeLink:
+		return hardLinkInside(root, destination, source)
+	}
+	return nil
+}
+
+// tarEntryPaths returns where an entry goes and, for a hard link, the file it
+// links to, whose name counts from the root of the archive. It refuses what can
+// be refused by the header alone.
+func tarEntryPaths(header *tar.Header) (destination, source string, err error) {
+	destination, err = extractionPath(header.Name)
+	if err != nil || destination == "" {
+		return "", "", err
+	}
+	switch header.Typeflag {
+	case tar.TypeDir, tar.TypeReg, tar.TypeRegA, tar.TypeXGlobalHeader, tar.TypeXHeader:
+	case tar.TypeSymlink:
+		err = checkLinkTarget(destination, header.Linkname)
+	case tar.TypeLink:
+		if source, err = extractionPath(header.Linkname); err == nil && source == "" {
+			err = fmt.Errorf("%w: %s is a hard link to a directory", ErrUnsafeArchive, destination)
+		}
+	default:
+		err = fmt.Errorf("%w: %s (type %c)", ErrUnsafeArchive, header.Name, header.Typeflag)
+	}
+	return destination, source, err
+}
+
+func extractZip(ctx context.Context, archive *zip.Reader, root *os.Root) error {
 	for _, entry := range archive.File {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -231,11 +261,6 @@ func checkParents(root *os.Root, destination string) error {
 	return nil
 }
 
-func isSymlink(root *os.Root, name string) bool {
-	info, err := root.Lstat(name)
-	return err == nil && info.Mode()&fs.ModeSymlink != 0
-}
-
 func mkdirInside(root *os.Root, destination string, mode fs.FileMode) error {
 	if destination == "." {
 		return nil
@@ -243,21 +268,32 @@ func mkdirInside(root *os.Root, destination string, mode fs.FileMode) error {
 	if err := checkParents(root, destination); err != nil {
 		return err
 	}
-	if isSymlink(root, destination) {
+	if info, err := root.Lstat(destination); err == nil && info.Mode()&fs.ModeSymlink != 0 {
 		return fmt.Errorf("%w: %s is a symbolic link", ErrUnsafeArchive, destination)
 	}
 	return root.MkdirAll(destination, mode)
+}
+
+// removeOld makes room for an entry, as tar does. Writing into the old file
+// instead would change what a symbolic link points to, or every other name of a
+// hard-linked file.
+func removeOld(root *os.Root, destination string) error {
+	info, err := root.Lstat(destination)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && info.IsDir() {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return root.Remove(destination)
 }
 
 func writeInside(root *os.Root, destination string, mode fs.FileMode, data io.Reader) error {
 	if err := mkdirInside(root, filepath.Dir(destination), 0o755); err != nil {
 		return err
 	}
-	if isSymlink(root, destination) {
-		// Replace the link itself, never the file it points to.
-		if err := root.Remove(destination); err != nil {
-			return err
-		}
+	if err := removeOld(root, destination); err != nil {
+		return err
 	}
 	file, err := root.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode|0o600)
 	if err != nil {
@@ -271,16 +307,22 @@ func writeInside(root *os.Root, destination string, mode fs.FileMode, data io.Re
 	return closeErr
 }
 
-// symlinkInside creates a link only when its target stays inside the
-// extraction directory: os.Root refuses to follow a link that leads out, but
-// lets it be created.
-func symlinkInside(root *os.Root, destination, link string) error {
-	if err := mkdirInside(root, filepath.Dir(destination), 0o755); err != nil {
-		return err
-	}
+// checkLinkTarget refuses a symbolic link that leads out of the extraction
+// directory: os.Root does not follow such a link, but lets it be created.
+func checkLinkTarget(destination, link string) error {
 	absolute := filepath.IsAbs(link) || filepath.VolumeName(link) != "" || link != "" && os.IsPathSeparator(link[0])
 	if absolute || !filepath.IsLocal(filepath.Join(filepath.Dir(destination), link)) {
 		return fmt.Errorf("%w: link %s points outside the target", ErrUnsafeArchive, destination)
+	}
+	return nil
+}
+
+func symlinkInside(root *os.Root, destination, link string) error {
+	if err := checkLinkTarget(destination, link); err != nil {
+		return err
+	}
+	if err := mkdirInside(root, filepath.Dir(destination), 0o755); err != nil {
+		return err
 	}
 	if _, err := root.Lstat(destination); err == nil {
 		if err := root.Remove(destination); err != nil {
@@ -290,42 +332,116 @@ func symlinkInside(root *os.Root, destination, link string) error {
 	return root.Symlink(link, destination)
 }
 
+func hardLinkInside(root *os.Root, destination, source string) error {
+	if destination == source {
+		return nil
+	}
+	if err := checkParents(root, source); err != nil {
+		return err
+	}
+	if _, err := root.Lstat(source); err != nil {
+		return err
+	}
+	if err := mkdirInside(root, filepath.Dir(destination), 0o755); err != nil {
+		return err
+	}
+	if err := removeOld(root, destination); err != nil {
+		return err
+	}
+	return root.Link(source, destination)
+}
+
 const (
 	// A small .xz file can unpack to thousands of times its size. An archive may always unpack to xzFreeOutput, and a
-	// larger one to xzMaxRatio times its size, the most that gzip can reach.
+	// larger one to xzMaxRatio times its size, which is more than the format can reach (about 6700).
 	xzFreeOutput = 1 << 30
-	xzMaxRatio   = 1032
+	xzMaxRatio   = 7000
 )
 
 func maxXZOutput(compressed int64) int64 {
 	return max(xzFreeOutput, min(compressed, math.MaxInt64/xzMaxRatio)*xzMaxRatio)
 }
 
+var errXZTooLarge = fmt.Errorf("%w: it unpacks to too much data", ErrUnsafeArchive)
+
 // xzReader limits what an .xz file unpacks to.
 type xzReader struct {
 	source *xz.Reader
-	limit  int64
-	read   int64
+	left   int64
 }
 
 func newXZReader(file io.Reader, limit int64) (io.Reader, error) {
 	// The decoder reads single bytes.
 	source, err := xz.NewReader(bufio.NewReaderSize(file, 64<<10))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", base.ErrUnsupported, err)
+		return nil, err
 	}
-	return &xzReader{source: source, limit: limit}, nil
+	return &xzReader{source: source, left: limit}, nil
 }
 
 func (r *xzReader) Read(p []byte) (int, error) {
 	count, err := r.source.Read(p)
-	if r.read == 0 && count == 0 && err != nil && !errors.Is(err, io.EOF) {
-		// Nothing was unpacked yet, so the caller can still use the tar of the host.
-		return 0, fmt.Errorf("%w: %w", base.ErrUnsupported, err)
-	}
-	r.read += int64(count)
-	if r.read > r.limit {
-		return 0, fmt.Errorf("%w: it unpacks to more than %d bytes", ErrUnsafeArchive, r.limit)
+	if r.left -= int64(count); r.left < 0 {
+		return 0, errXZTooLarge
 	}
 	return count, err
+}
+
+// checkXZ reads a whole .tar.xz before anything is written. The tar of a host
+// unpacks archives that are refused here, such as the image of a system with
+// absolute links, and callers use it on base.ErrUnsupported. It writes next to
+// the archive, so a partly filled target directory would stay behind.
+func checkXZ(ctx context.Context, file io.Reader, limit int64) error {
+	reader, err := newXZReader(file, limit)
+	if err == nil {
+		err = checkTar(ctx, tar.NewReader(reader))
+	}
+	if err == nil || ctx.Err() != nil || errors.Is(err, errXZTooLarge) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", base.ErrUnsupported, err)
+}
+
+// checkTar finds the entries that extraction into an empty directory refuses.
+func checkTar(ctx context.Context, archive *tar.Reader) error {
+	files, links := map[string]bool{}, map[string]bool{}
+	throughLink := func(name string) bool {
+		for name != "." && !links[name] {
+			name = filepath.Dir(name)
+		}
+		return name != "."
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		header, err := archive.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		destination, source, err := tarEntryPaths(header)
+		if err != nil {
+			return err
+		}
+		if destination == "" {
+			continue
+		}
+		if throughLink(filepath.Dir(destination)) || header.Typeflag == tar.TypeDir && links[destination] {
+			return fmt.Errorf("%w: %s goes through a symbolic link", ErrUnsafeArchive, destination)
+		}
+		switch header.Typeflag {
+		case tar.TypeReg, tar.TypeRegA:
+			files[destination], links[destination] = true, false
+		case tar.TypeSymlink:
+			files[destination], links[destination] = false, true
+		case tar.TypeLink:
+			if !files[source] && !links[source] || throughLink(filepath.Dir(source)) {
+				return fmt.Errorf("%w: %s is a hard link to %s, which is not a file of the archive", ErrUnsafeArchive, destination, source)
+			}
+			files[destination], links[destination] = files[source], links[source]
+		}
+	}
 }
