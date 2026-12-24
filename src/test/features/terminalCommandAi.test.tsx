@@ -58,7 +58,7 @@ function pressEnter(input: HTMLInputElement) {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.write.mockResolvedValue(undefined);
-  mocks.overview.mockResolvedValue({ profiles: [{ id: "p1" }] });
+  mocks.overview.mockResolvedValue({ profiles: [{ id: "p1" }], activeId: "p1" });
   mocks.ask.mockResolvedValue(true);
   useUi.setState({ toasts: [], aiPendingRefs: [], rightOpen: false, workspaces: [], activeWorkspaceId: null, sessions: [] });
 });
@@ -240,6 +240,15 @@ describe("AI command prompt", () => {
     mocks.overview.mockResolvedValue({ profiles: [] });
     const container = render(<AiCommandPrompt context={{}} target={target} onInsert={vi.fn()} onClose={vi.fn()} />);
     await waitFor(() => expect(container.textContent).toContain("No model is configured"));
+    expect(container.querySelector<HTMLInputElement>("input")!.disabled).toBe(true);
+  });
+
+  it("offers the models that wait for a choice on this device", async () => {
+    mocks.overview.mockResolvedValue({ profiles: [{ id: "p1", name: "Work", model: "m", baseUrl: "https://a.example" }], activeId: null });
+    const container = render(<AiCommandPrompt context={{}} target={target} onInsert={vi.fn()} onClose={vi.fn()} />);
+    await waitFor(() => expect(container.textContent).toContain("No model is chosen on this device yet."));
+    expect(container.textContent).toContain("https://a.example");
+    expect(container.textContent).not.toContain("No model is configured");
     expect(container.querySelector<HTMLInputElement>("input")!.disabled).toBe(true);
   });
 

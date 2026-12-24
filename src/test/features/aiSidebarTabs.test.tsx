@@ -198,6 +198,15 @@ describe("AiSidebar multiple tabs", () => {
     expect(textOf(view!)).toContain("Add model");
   });
 
+  it("offers the models that arrived by sync instead of saying that there is none", async () => {
+    mocks.overview.mockResolvedValue({ profiles: [{ id: "a", name: "Work", model: "m", baseUrl: "https://a.example" }], activeId: null });
+    act(() => useUi.getState().bumpModelProfilesRevision());
+    await flush();
+    expect(textOf(view!)).toContain("No model is chosen on this device yet.");
+    expect(textOf(view!)).not.toContain("No model is configured");
+    expect(view!.container.querySelectorAll('[data-testid="choose-model"]')).toHaveLength(1);
+  });
+
   it("allows two tabs to run in parallel without one busy tab blocking messages in the other", async () => {
     await flush();
     await send(view!, "Parallel one");

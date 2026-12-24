@@ -37,6 +37,7 @@ import {
   thinkingBudgetFromInput,
   timeoutSecondsFromInput,
 } from "./modelLifecycle";
+import { needsModelChoice } from "./ChooseModel";
 import { formatTokens } from "./UsageRing";
 import {
   IconCheck,
@@ -470,6 +471,7 @@ export function ModelManager({
                     </button>
                   </div>
                 )}
+                {needsModelChoice(view) && <p className="px-2 pb-1.5 pt-1 text-[11px] text-amber-300">{t("No model is chosen on this device yet. Open a profile, check its address and choose \"Set as default\".")}</p>}
                 {view.profiles.length > 0 ? (
                   view.profiles.map((p) => (
                     <button

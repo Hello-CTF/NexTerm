@@ -4,6 +4,7 @@ import { useUi } from "../../app/store";
 import { describeError } from "../../ui/errorText";
 import { IconCheck, IconChevronUp, IconPlus, IconSettings } from "../../ui/icons";
 import { t } from "../../i18n";
+import { needsModelChoice } from "./ChooseModel";
 import { setChatModelChoice, useChatModelChoice } from "./chatModelChoice";
 
 // ModelSelector picks the model of one AI chat tab. The default model stays as the model settings set it; a tab
@@ -73,6 +74,18 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
 
   const choose = (id: string, name: string) => {
     setOpen(false);
+    if (needsModelChoice(view)) {
+      // The first choice on this device sets the default, so that every other place has a model as well.
+      void modelApi.activate(id).then(
+        () => {
+          setChatModelChoice(tabKey, null);
+          useUi.getState().bumpModelProfilesRevision();
+          pushToast("info", t("Default model changed to \"{name}\"", { name }));
+        },
+        (cause: unknown) => pushToast("error", t("Failed to switch model: {value}", { value: describeError(cause) })),
+      );
+      return;
+    }
     const isDefault = id === view?.activeId;
     setChatModelChoice(tabKey, isDefault ? null : id);
     pushToast(
@@ -102,7 +115,7 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
           <IconPlus size={11} />
         )}
         <span className="min-w-0 truncate" data-model-trigger-name>
-          {active ? active.name || active.model : loadError ? t("Failed to read model profiles") : t("Add model")}
+          {active ? active.name || active.model : loadError ? t("Failed to read model profiles") : needsModelChoice(view) ? t("Choose a model") : t("Add model")}
         </span>
         <IconChevronUp size={10} className="shrink-0 opacity-60" />
       </button>
@@ -113,6 +126,7 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
           style={{ width: dropdownWidth }}
         >
           <div className="nx-menu-title">{t("Choose model profile")}</div>
+          {needsModelChoice(view) && <div className="nx-hint px-2 pb-1 text-[11px] text-amber-300">{t("None is chosen on this device yet. The first one you choose becomes the default here.")}</div>}
           {loadError ? (
             <div className="px-2 py-2 text-center">
               <div className="nx-hint text-red-300">{t("Could not read model profiles: {loadError}", { loadError })}</div>
@@ -148,6 +162,7 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
                       <span className="nx-menu-hint shrink-0 text-green-400/80">{t("Default")}</span>
                     )}
                   </span>
+                  {needsModelChoice(view) && p.baseUrl && <span className="nx-hint font-mono text-[10.5px] leading-snug [overflow-wrap:anywhere]">{p.baseUrl}</span>}
                   {p.model && (
                     <span
                       data-model-option-model

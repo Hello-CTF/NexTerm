@@ -43,7 +43,7 @@ vi.mock("../../../features/voice/VoiceTest", () => ({
 }));
 
 import { VoiceInputCard, voiceAudioDestination } from "../../../features/settings/VoiceInputCard";
-import { emptyVoiceProfile, VOICE_MASKED_KEY } from "../../../features/voice/voiceApi";
+import { emptyVoiceProfile, noVoiceProfileChosen, VOICE_MASKED_KEY } from "../../../features/voice/voiceApi";
 import { useUi } from "../../../app/store";
 import { SETTINGS_ITEMS } from "../../../features/settings/settingsIndex";
 import type { ModelProfile } from "../../../ipc/commands";
@@ -118,6 +118,25 @@ function openAdvanced() {
 }
 
 describe("voice input settings card", () => {
+  it("counts a profile chosen for one scene only for that scene", () => {
+    const none = { ...config(), device: { ...config().device, defaultProfileId: "", chatProfileId: "vp-1" } };
+    expect(noVoiceProfileChosen(none, "chat")).toBe(false);
+    expect(noVoiceProfileChosen(none, "terminal")).toBe(true);
+    expect(noVoiceProfileChosen(config(), "terminal")).toBe(false);
+    expect(noVoiceProfileChosen({ ...none, profiles: [] }, "terminal")).toBe(false);
+  });
+
+  it("says that a profile that arrived by sync has to be chosen on this device", async () => {
+    await open();
+    expect(mounted!.container.textContent).not.toContain("None of these profiles is used on this device yet");
+    mounted!.unmount();
+    mocks.get.mockResolvedValue({ ...config(), device: { ...config().device, defaultProfileId: "" } });
+    await open();
+    expect(mounted!.container.textContent).toContain("None of these profiles is used on this device yet");
+    // Tidying up has no model either (activeId is null).
+    expect(mounted!.container.textContent).toContain("No AI model is chosen on this device yet");
+  });
+
   it("lists the profiles and edits the default one, showing where the audio goes", async () => {
     await open();
     expect(profileRow("vp-1").textContent).toContain("Qwen");
