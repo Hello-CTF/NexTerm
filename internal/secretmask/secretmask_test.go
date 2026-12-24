@@ -3,6 +3,7 @@ package secretmask
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 const mask = "<masked>"
@@ -65,6 +66,38 @@ func TestTextMasksCredentials(t *testing.T) {
 	}
 }
 
+// Escapes and colour codes end in a letter or digit, which hides where a token starts.
+func TestTextMasksCredentialsBehindEscapes(t *testing.T) {
+	for name, secret := range credentials() {
+		for _, before := range []string{"\x1b[31m", "\x1b[1;32m", "\x1b[m", `\u001b[0m`, `\x1b[0m`, "%3D", "%22", `\u003d`, `\u0022`, `\x3d`, `\n`, `\\n`, "KEY_", "_"} {
+			if got := Text("a "+before+secret, mask); got != "a "+before+mask {
+				t.Errorf("%s behind %q: got %q", name, before, got)
+			}
+		}
+	}
+}
+
+func TestTextPasswordsInURLs(t *testing.T) {
+	for text, want := range map[string]string{
+		"postgres://u:p@ss@db/app":                         "postgres://u:<masked>@db/app",
+		"postgres://u:p/x@db/app":                          "postgres://u:<masked>@db/app",
+		"postgres://u:12345@db/app":                        "postgres://u:<masked>@db/app",
+		"https://u:pw@example.com/@scope/pkg@1.0":          "https://u:<masked>@example.com/@scope/pkg@1.0",
+		"a://u:pw@h,ann@example.com":                       "a://u:<masked>@h,ann@example.com",
+		"kafka://a:9092,kafka://u:pw@b":                    "kafka://a:9092,kafka://u:<masked>@b",
+		"http://h:80/?to=amqp://u:pw@b":                    "http://h:80/?to=amqp://u:<masked>@b",
+		"http://proxy:3128,admin@example.com":              "http://proxy:3128,admin@example.com",
+		"['http://proxy:3128','ann@example.com']":          "['http://proxy:3128','ann@example.com']",
+		"http://h:80?mail=ann@example.com":                 "http://h:80?mail=ann@example.com",
+		"http://h:4873/@scope/pkg@1.0 http://[::1]:80/a@b": "http://h:4873/@scope/pkg@1.0 http://[::1]:80/a@b",
+		"http://h:$PORT/a@b http://HOST:PORT/a@b":          "http://h:$PORT/a@b http://HOST:PORT/a@b",
+	} {
+		if got := Text(text, mask); got != want {
+			t.Errorf("Text(%q)\n got %q\nwant %q", text, got, want)
+		}
+	}
+}
+
 // An output limit cuts anywhere. What is left of a token must not show, unless too little is left to tell.
 func TestTextMasksCutTokens(t *testing.T) {
 	for name, secret := range credentials() {
@@ -81,13 +114,24 @@ func TestTextMasksCutTokens(t *testing.T) {
 func TestTextPrivateKeyWithoutEnd(t *testing.T) {
 	begin, body, end := fakeKey("")
 	for text, want := range map[string]string{
-		"a\n" + begin + "\n" + body[:100]:                                                          "a\n" + mask,
-		begin + "\n" + body + "\n\nThe next paragraph stays.":                                      mask + "\n\nThe next paragraph stays.",
-		begin + "\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00\n\n" + body + "\n$ ls":         mask + "\n$ ls",
-		"a.pem:1:" + begin + "\nb.pem:1:" + begin + "\nok":                                         "a.pem:1:" + begin + "\nb.pem:1:" + begin + "\nok",
-		"a.pem:1:" + begin + "\nb.pem:1:" + begin + "\n" + body + "\n" + end + "\nok":              "a.pem:1:" + begin + "\nb.pem:1:" + mask + "\nok",
-		"-----BEGIN PUBLIC KEY-----\n" + body + "\n-----END PUBLIC KEY-----":                       "-----BEGIN PUBLIC KEY-----\n" + body + "\n-----END PUBLIC KEY-----",
-		"-----BEGIN CERTIFICATE-----\n" + body + "\n-----END CERTIFICATE-----\n" + begin + "\nnot": "-----BEGIN CERTIFICATE-----\n" + body + "\n-----END CERTIFICATE-----\n" + begin + "\nnot",
+		// Nothing of a long key stays, with or without its end.
+		begin + "\n" + strings.Repeat(fake(64)+"\n", 2000) + end + "\nok": mask + "\nok",
+		begin + "\n" + strings.Repeat(fake(64)+"\n", 2000) + "ok":         mask + "\nok",
+		// Logs write something before every line, which may hold a time or a line number.
+		"web | " + begin + "\nweb | " + strings.ReplaceAll(body, "\n", "\nweb | ") + "\nweb | ready":                                  "web | " + mask + "\nweb | ready",
+		"07:59:59.9 " + begin + "\n08:00:00.123 " + strings.ReplaceAll(body, "\n", "\n08:00:01.5 ") + "\n08:00:02 commit " + fake(40): "07:59:59.9 " + mask + "\n08:00:02 commit " + fake(40),
+		"a.pem:9:" + begin + "\na.pem:10:" + fake(64) + "\nb.txt:1:" + fake(64):                                                       "a.pem:9:" + mask + "\nb.txt:1:" + fake(64),
+		`{"k":"` + strings.ReplaceAll(begin+"\n"+body, "\n", `\\n`) + `","n":1}`:                                                      `{"k":"` + mask + `","n":1}`,
+		begin + "\n" + fake(64) + "\nAb3" + "\nDone":                                                                                  mask + "\nDone",
+		begin + "\n" + fake(64) + "\nOK":                                                                                              mask + "\nOK",
+		begin + "\ncommit " + fake(40):                                                                                                begin + "\ncommit " + fake(40),
+		"a\n" + begin + "\n" + body[:100]:                                                                                             "a\n" + mask,
+		begin + "\n" + body + "\n\nThe next paragraph stays.":                                                                         mask + "\n\nThe next paragraph stays.",
+		begin + "\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00\n\n" + body + "\n$ ls":                                            mask + "\n$ ls",
+		"a.pem:1:" + begin + "\nb.pem:1:" + begin + "\nok":                                                                            "a.pem:1:" + begin + "\nb.pem:1:" + begin + "\nok",
+		"a.pem:1:" + begin + "\nb.pem:1:" + begin + "\n" + body + "\n" + end + "\nok":                                                 "a.pem:1:" + begin + "\nb.pem:1:" + mask + "\nok",
+		"-----BEGIN PUBLIC KEY-----\n" + body + "\n-----END PUBLIC KEY-----":                                                          "-----BEGIN PUBLIC KEY-----\n" + body + "\n-----END PUBLIC KEY-----",
+		"-----BEGIN CERTIFICATE-----\n" + body + "\n-----END CERTIFICATE-----\n" + begin + "\nnot":                                    "-----BEGIN CERTIFICATE-----\n" + body + "\n-----END CERTIFICATE-----\n" + begin + "\nnot",
 	} {
 		if got := Text(text, mask); got != want {
 			t.Errorf("Text(%q)\n got %q\nwant %q", text, got, want)
@@ -115,6 +159,7 @@ func TestTextLeavesOrdinaryOutputReadable(t *testing.T) {
 		"url: http://proxy:3128, mail: ann@example.com",
 		"-----BEGIN OPENSSH PRIVATE KEY----- marks the start of a key file",
 		"eyJhbGciOi.txt eyJ.a.b",
+		"NPM_npm_config_user_agent my_hf_hub_download_timeout_seconds test_sk-learn-model-server-deployment \x1b[31mnpm_config_user_agent_string",
 		"invalid \xff\xfe bytes, 中文日志：连接正常",
 	} {
 		if got := Text(text, mask); got != text {
@@ -142,5 +187,18 @@ func BenchmarkTextWithoutCredentials(b *testing.B) {
 	b.SetBytes(int64(len(text)))
 	for b.Loop() {
 		Text(text, mask)
+	}
+}
+
+// Neither many keys without an end nor many URLs may take more than linear time.
+func TestTextTakesLinearTime(t *testing.T) {
+	begin, _, _ := fakeKey("")
+	for _, unit := range []string{begin + "\n", begin + "\n" + fake(64) + "\n", "a://b:1,", "a://b:c/", "a://b:c@", "\\"} {
+		text := begin + "\n" + strings.Repeat(unit, (1<<20)/len(unit)) + "@"
+		started := time.Now()
+		Text(text, mask)
+		if elapsed := time.Since(started); elapsed > 10*time.Second {
+			t.Errorf("1 MiB of %q took %v", unit, elapsed)
+		}
 	}
 }
