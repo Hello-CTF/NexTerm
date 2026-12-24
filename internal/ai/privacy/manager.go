@@ -155,7 +155,7 @@ func (m *Manager) read(ctx context.Context, id string) (savedConfig, error) {
 		return state, err
 	}
 	if !found {
-		state.restricted, err = restricted.For(ctx, m.settings, restricted.Privacy, id)
+		_, state.restricted, err = restricted.For(ctx, m.settings, restricted.Privacy, id)
 		state.Enabled = state.restricted
 		return state, err
 	}

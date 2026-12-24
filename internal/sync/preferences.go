@@ -13,6 +13,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
+	"github.com/Hello-CTF/NexTerm/internal/ai/restricted"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -303,7 +304,7 @@ func (e *Engine) applyAIPermissionObject(ctx context.Context, plaintext []byte, 
 	if err != nil {
 		return false, false
 	}
-	if err := e.settingPut(ctx, guard.PermissionSettingKeyForUser(ctx), string(encoded), payload.UpdatedAt); err != nil {
+	if err := e.putAIPermission(ctx, string(encoded), len(config.DangerRules) > 0, payload.UpdatedAt); err != nil {
 		report.warnf(msg.T("Failed to apply the AI permission configuration: %v"), err)
 		return false, false
 	}
@@ -312,6 +313,27 @@ func (e *Engine) applyAIPermissionObject(ctx context.Context, plaintext []byte, 
 		return false, false
 	}
 	return true, false
+}
+
+// putAIPermission stores the settings of an app and ends the restriction of an account whose settings were deleted from
+// the server, see package restricted. Lost block rules are replaced by rules only.
+func (e *Engine) putAIPermission(ctx context.Context, value string, rules bool, updatedAt int64) error {
+	key := guard.PermissionSettingKeyForUser(ctx)
+	mark, marked, err := restricted.In(ctx, e.store, restricted.Permission)
+	if err != nil {
+		return err
+	}
+	if !marked || !rules && mark != restricted.Mark {
+		return e.settingPut(ctx, key, value, updatedAt)
+	}
+	userID, _ := ipc.UserIDFromContext(ctx)
+	return e.store.GORM().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{workspaceColumn("key")}, DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"})}).
+			Create(&store.Setting{Key: key, Value: value, UpdatedAt: updatedAt}).Error; err != nil {
+			return err
+		}
+		return tx.Where(clause.Eq{Column: workspaceColumn("key"), Value: restricted.Key(restricted.Permission, userID)}).Delete(&store.Setting{}).Error
+	})
 }
 
 func (e *Engine) applyAIGrantObject(ctx context.Context, objectID string, plaintext []byte, report *SyncReport) (bool, bool) {

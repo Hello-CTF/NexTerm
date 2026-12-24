@@ -3692,5 +3692,6 @@
   "xargs invokes recursive deletion on uncontrolled input": "xargs 以不受控的輸入呼叫遞迴刪除",
   "xxd reverse conversion writes an output file": "xxd 反向轉換會寫入輸出檔案",
   "xxd specifies an output file": "xxd 指定了輸出檔案",
+  "your AI block rules were deleted from this server, so nothing runs that one of them could have stopped. Add a block rule or change the global AI permission mode": "你的 AI 攔截規則已從此伺服器刪除，因此可能被其中某條規則攔下的操作都不會執行。請新增一條攔截規則，或變更 AI 權限的全域模式",
   "— %s (topic %s, version %d%s)\n%s\n": "— %s（主題 %s，版本 %d%s）\n%s\n"
 }

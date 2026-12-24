@@ -191,6 +191,18 @@ func first(values []string) string {
 type Config struct {
 	Mode        Mode     `json:"mode"`
 	DangerRules []string `json:"dangerRules"`
+	// rulesLost: the user's own rules were deleted from this server, see package restricted. It is no setting: it is
+	// neither stored nor sent.
+	rulesLost bool
+}
+
+// WithoutLostRules refuses a call that one of the lost rules could have matched. Every ruling on a call that the rules
+// are compared with goes through here, and a refusal comes before all that allows a call, see Decide and Grants.
+func (c Config) WithoutLostRules(ruling Ruling) Ruling {
+	if !c.rulesLost || ruling.Risk == Forbidden {
+		return ruling
+	}
+	return Deny(msg.T("your AI block rules were deleted from this server, so nothing runs that one of them could have stopped. Add a block rule or change the global AI permission mode"))
 }
 
 func (c Config) Normalized() Config {

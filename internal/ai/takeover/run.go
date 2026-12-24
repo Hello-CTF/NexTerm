@@ -715,7 +715,7 @@ func (e *actionExecution) sendKeys(ctx context.Context, input takeoverSendKeysAr
 		return tools.Fail(err), nil
 	}
 	terminalInput, cursor := tools.TerminalInputCursor(screen)
-	ruling := guard.ClassifySendKeysWithCursor(input.Keys, terminalInput, cursor, input.Enter, e.runtime.permission.DangerRules)
+	ruling := e.runtime.permission.WithoutLostRules(guard.ClassifySendKeysWithCursor(input.Keys, terminalInput, cursor, input.Enter, e.runtime.permission.DangerRules))
 	decision := e.decide(ctx, ruling)
 	if decision.Action == guard.ActionDeny {
 		return tools.Fail(errors.New(msg.Sprintf("Denied by permission policy: %s", ruling.Reason))), nil

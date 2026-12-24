@@ -3692,5 +3692,6 @@
   "xargs invokes recursive deletion on uncontrolled input": "xargs가 통제되지 않은 입력으로 재귀 삭제를 호출합니다",
   "xxd reverse conversion writes an output file": "xxd 역변환이 출력 파일에 씁니다",
   "xxd specifies an output file": "xxd에 출력 파일이 지정되었습니다",
+  "your AI block rules were deleted from this server, so nothing runs that one of them could have stopped. Add a block rule or change the global AI permission mode": "AI 차단 규칙이 이 서버에서 삭제되어, 그 규칙 중 하나가 막았을 수 있는 작업은 실행되지 않습니다. 차단 규칙을 추가하거나 AI 권한의 전역 모드를 변경하세요",
   "— %s (topic %s, version %d%s)\n%s\n": "— %s(주제 %s, 버전 %d%s)\n%s\n"
 }

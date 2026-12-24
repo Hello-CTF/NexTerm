@@ -3692,5 +3692,6 @@
   "xargs invokes recursive deletion on uncontrolled input": "xargs appelle une suppression récursive avec une entrée non maîtrisée",
   "xxd reverse conversion writes an output file": "La conversion inverse de xxd écrit dans un fichier de sortie",
   "xxd specifies an output file": "xxd a un fichier de sortie spécifié",
+  "your AI block rules were deleted from this server, so nothing runs that one of them could have stopped. Add a block rule or change the global AI permission mode": "vos règles de blocage IA ont été supprimées de ce serveur ; rien de ce que l'une d'elles aurait pu bloquer n'est donc exécuté. Ajoutez une règle de blocage ou changez le mode global des permissions IA",
   "— %s (topic %s, version %d%s)\n%s\n": "— %s (sujet %s, version %d%s)\n%s\n"
 }

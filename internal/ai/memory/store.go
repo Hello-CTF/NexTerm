@@ -236,7 +236,7 @@ func loadSettings(ctx context.Context, db *gorm.DB, scope Scope) (Settings, bool
 		if scope.Tenant == "user" {
 			// The settings of the account were deleted from the server while memory was off.
 			var marks int64
-			if err := db.WithContext(ctx).Table("setting").Where(map[string]any{"key": restricted.Key(restricted.Memory, scope.Subject), "value": restricted.Mark}).Count(&marks).Error; err != nil {
+			if err := db.WithContext(ctx).Table("setting").Where(map[string]any{"key": restricted.Key(restricted.Memory, scope.Subject)}).Count(&marks).Error; err != nil {
 				return Settings{}, false, fmt.Errorf("read semantic memory settings: %w", err)
 			}
 			if marks > 0 {

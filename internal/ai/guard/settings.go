@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 
@@ -118,7 +119,8 @@ func NewManager(ctx context.Context, settings Settings, opts ...Option) (*Manage
 }
 
 // GeneralConfig is what applies to hosts without a mode of their own. An account whose settings were deleted from the
-// server starts with read-only when they were stricter than the default, see package restricted.
+// server starts with read-only when they were stricter than the default, see package restricted. If it had rules of its
+// own, what they could have matched is refused, also after settings without any rule arrived from an app.
 func GeneralConfig(ctx context.Context, settings interface {
 	SettingGet(context.Context, string) (string, bool, error)
 }) (Config, error) {
@@ -133,43 +135,50 @@ func GeneralConfig(ctx context.Context, settings interface {
 				return Config{}, err
 			}
 		}
-		return config.Normalized(), nil
+		config = config.Normalized()
 	}
-	strict, err := restricted.In(ctx, settings, restricted.Permission)
+	mark, marked, err := restricted.In(ctx, settings, restricted.Permission)
 	if err != nil {
 		return Config{}, err
 	}
-	if strict {
-		config.Mode = ReadOnly
+	if marked {
+		config.rulesLost = mark != restricted.Mark
+		if !found {
+			config.Mode = ReadOnly
+		}
 	}
 	return config, nil
 }
 
-// StricterThanDefault reports whether the stored general setting or the stored modes of the hosts let the assistant do
-// less than an account without any settings. What cannot be read counts as stricter.
-func StricterThanDefault(general, modes string) bool {
+// Restriction returns the mark that has to replace the stored general setting and the stored modes of the hosts, or ""
+// if they let the assistant do at least what it may without any settings. What cannot be read counts as the strictest.
+func Restriction(general, modes string) string {
+	mark := ""
 	if general != "" {
 		var config Config
 		if json.Unmarshal([]byte(general), &config) != nil {
-			return true
+			return restricted.RulesLost
 		}
-		if config = config.Normalized(); ReadWrite.LooserThan(config.Mode) || len(config.DangerRules) > 0 {
-			return true
+		if config = config.Normalized(); len(config.DangerRules) > 0 {
+			return restricted.RulesLost
+		}
+		if ReadWrite.LooserThan(config.Mode) {
+			mark = restricted.Mark
 		}
 	}
 	if modes == "" {
-		return false
+		return mark
 	}
 	var hosts map[string]Mode
 	if json.Unmarshal([]byte(modes), &hosts) != nil {
-		return true
+		return restricted.Mark
 	}
 	for _, mode := range hosts {
 		if ReadWrite.LooserThan(mode) {
-			return true
+			return restricted.Mark
 		}
 	}
-	return false
+	return mark
 }
 
 func loadPermission(ctx context.Context, settings Settings) (permissionState, error) {
@@ -253,6 +262,7 @@ func (m *Manager) Set(ctx context.Context, config Config) error {
 		return err
 	}
 	config = config.Normalized()
+	config.rulesLost = false
 	encoded, err := json.Marshal(config)
 	if err != nil {
 		return err
@@ -263,11 +273,31 @@ func (m *Manager) Set(ctx context.Context, config Config) error {
 	if err != nil {
 		return err
 	}
-	if err := m.settings.SettingSet(ctx, PermissionSettingKeyForUser(ctx), string(encoded)); err != nil {
+	if err := m.saveGeneral(ctx, string(encoded)); err != nil {
 		return err
 	}
 	entry.config = config
 	return nil
+}
+
+// saveGeneral stores the general setting, and with it ends the restriction of an account whose settings were deleted.
+func (m *Manager) saveGeneral(ctx context.Context, value string) error {
+	key := PermissionSettingKeyForUser(ctx)
+	_, marked, err := restricted.In(ctx, m.settings, restricted.Permission)
+	if err != nil {
+		return err
+	}
+	if !marked {
+		return m.settings.SettingSet(ctx, key, value)
+	}
+	batch, ok := m.settings.(interface {
+		SettingSetManyDelete(context.Context, map[string]string, ...string) error
+	})
+	if !ok {
+		return errors.New("the settings store cannot end a restriction")
+	}
+	userID, _ := ipc.UserIDFromContext(ctx)
+	return batch.SettingSetManyDelete(ctx, map[string]string{key: value}, restricted.Key(restricted.Permission, userID))
 }
 
 // Valid reports whether the mode is one this build understands.

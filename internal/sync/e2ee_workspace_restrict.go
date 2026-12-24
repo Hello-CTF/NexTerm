@@ -20,7 +20,7 @@ import (
 func keepRestriction(ctx context.Context, tx *gorm.DB, userID string, item *workspaceItem) error {
 	var area restricted.Area
 	// ruled: the item held the setting that counts instead of a mark, so an earlier mark has no say any more.
-	ruled, strict := false, false
+	ruled, strict, mark := false, false, restricted.Mark
 	values := map[string]string{}
 	if len(item.settings) > 0 {
 		var rows []store.Setting
@@ -37,7 +37,14 @@ func keepRestriction(ctx context.Context, tx *gorm.DB, userID string, item *work
 		of := ipc.WithUserID(ctx, userID)
 		var general string
 		general, ruled = values[guard.PermissionSettingKeyForUser(of)]
-		strict = guard.StricterThanDefault(general, values[guard.DevicePermissionSettingKeyForUser(of)])
+		mark = guard.Restriction(general, values[guard.DevicePermissionSettingKeyForUser(of)])
+		strict = mark != ""
+		// A mark for lost rules stands next to a setting without rules from an app. Only the user or rules end it, not
+		// another deletion.
+		earlier, marked, err := restricted.For(ctx, settingsOf{tx}, area, userID)
+		if err != nil || marked && earlier != restricted.Mark {
+			return err
+		}
 	case "ai_privacy_settings":
 		area, ruled = restricted.Privacy, true
 		for _, value := range values {
@@ -71,12 +78,24 @@ func keepRestriction(ctx context.Context, tx *gorm.DB, userID string, item *work
 	if strict {
 		// A fixed time, which is not one of the user. GORM would replace 0 by now.
 		return tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{workspaceColumn("key")}, DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"})}).
-			Create(&store.Setting{Key: key, Value: restricted.Mark, UpdatedAt: 1}).Error
+			Create(&store.Setting{Key: key, Value: mark, UpdatedAt: 1}).Error
 	}
 	if ruled {
 		return tx.WithContext(ctx).Where(clause.Eq{Column: workspaceColumn("key"), Value: key}).Delete(&store.Setting{}).Error
 	}
 	return nil
+}
+
+// settingsOf reads single settings inside a transaction.
+type settingsOf struct{ tx *gorm.DB }
+
+func (s settingsOf) SettingGet(ctx context.Context, key string) (string, bool, error) {
+	var rows []store.Setting
+	err := s.tx.WithContext(ctx).Where(clause.Eq{Column: workspaceColumn("key"), Value: key}).Find(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return "", false, err
+	}
+	return rows[0].Value, true, nil
 }
 
 func anyValues(texts []string) []any {

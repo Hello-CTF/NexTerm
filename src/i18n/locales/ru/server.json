@@ -3692,5 +3692,6 @@
   "xargs invokes recursive deletion on uncontrolled input": "xargs вызывает рекурсивное удаление с неконтролируемым вводом",
   "xxd reverse conversion writes an output file": "Обратное преобразование xxd записывает выходной файл",
   "xxd specifies an output file": "Для xxd указан выходной файл",
+  "your AI block rules were deleted from this server, so nothing runs that one of them could have stopped. Add a block rule or change the global AI permission mode": "ваши правила блокировки ИИ были удалены с этого сервера, поэтому не выполняется ничего, что одно из них могло бы остановить. Добавьте правило блокировки или измените глобальный режим разрешений ИИ",
   "— %s (topic %s, version %d%s)\n%s\n": "— %s (тема %s, версия %d%s)\n%s\n"
 }

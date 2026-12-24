@@ -42,10 +42,14 @@ func (f *workspaceFixture) marks(t *testing.T) (areas string) {
 			t.Fatal(err)
 		}
 		for _, row := range rows {
-			if row.Value != "1" || row.UpdatedAt != 1 {
+			if row.Value != restricted.Mark && (area != restricted.Permission || row.Value != restricted.RulesLost) || row.UpdatedAt != 1 {
 				t.Errorf("the mark says %+v", row)
 			}
-			areas += string(area) + " "
+			areas += string(area)
+			if row.Value == restricted.RulesLost {
+				areas += "-rules"
+			}
+			areas += " "
 		}
 	}
 	return strings.TrimSpace(areas)
@@ -96,9 +100,10 @@ func TestDatabaseE2EEWorkspaceRestrictions(t *testing.T) {
 		"grants alone":         {map[string]string{"ai.grant_rules.user.<id>": `[{"host":"prod"}]`}, true, true, ""},
 		"read-only":            {map[string]string{general: `{"mode":"read_only"}`}, true, true, "permission"},
 		"unattended":           {map[string]string{general: `{"mode":"unattended"}`}, true, true, "permission"},
-		"an own rule":          {map[string]string{general: `{"mode":"silent","dangerRules":["drop"]}`}, true, true, "permission"},
+		"an own rule":          {map[string]string{general: `{"mode":"silent","dangerRules":["drop"]}`}, true, true, "permission-rules"},
+		"a rule and a host":    {map[string]string{general: `{"mode":"read_only","dangerRules":["drop"]}`, modes: `{"h":"read_only"}`}, true, true, "permission-rules"},
 		"one host":             {map[string]string{general: `{"mode":"silent"}`, modes: `{"a":"silent","h":"read_only"}`}, true, true, "permission"},
-		"unreadable":           {map[string]string{general: `{`, modes: "[]", privacy: "{"}, true, true, "permission privacy"},
+		"unreadable":           {map[string]string{general: `{`, modes: "[]", privacy: "{"}, true, true, "permission-rules privacy"},
 		"unreadable modes":     {map[string]string{modes: "[]"}, true, true, "permission"},
 		"filter":               {map[string]string{privacy: `{"enabled":true,"precision":"fp32","revision":"r","seed":"s"}`}, true, true, "privacy"},
 		"memory not used":      {nil, false, true, "memory"},
@@ -167,19 +172,123 @@ func TestDatabaseE2EEWorkspaceRestrictionsApply(t *testing.T) {
 	if got := mode(ctx); got != guard.Silent {
 		t.Fatalf("mode after a change = %s", got)
 	}
-	// With looser settings of its own the account loses the mark at the next deletion, and an own setting for a host
-	// alone does not take it away.
-	f.put(t, map[string]string{"ai.permission.user.<id>": ""})
-	f.put(t, map[string]string{"ai.device_permission.user.<id>": `{"h":"silent"}`})
+	if got := f.marks(t); got != "memory" {
+		t.Fatalf("marks after both have settings = %q", got)
+	}
 	f.memory(t, true, true)
 	f.again(t)
-	if got := f.marks(t); got != "permission" {
-		t.Fatalf("marks = %q", got)
-	}
-	f.put(t, map[string]string{"ai.permission.user.<id>": `{"mode":"read_write"}`})
-	f.again(t)
 	if got := f.marks(t); got != "" {
-		t.Fatalf("marks = %q", got)
+		t.Fatalf("marks after a deletion of looser settings = %q", got)
+	}
+}
+
+// Another deletion never weakens what an earlier one left, unless the user had a general setting in between.
+func TestDatabaseE2EEWorkspaceRestrictionIsNotWeakened(t *testing.T) {
+	general, modes, mark := "ai.permission.user.<id>", "ai.device_permission.user.<id>", "ai.restricted.permission.user.<id>"
+	for name, test := range map[string]struct {
+		mark     string
+		settings map[string]string
+		want     string
+	}{
+		"a looser host":                    {"1", map[string]string{modes: `{"h":"silent"}`}, "permission"},
+		"a looser general setting":         {"1", map[string]string{general: `{"mode":"silent"}`}, ""},
+		"lost rules, a stricter host":      {"2", map[string]string{modes: `{"h":"read_only"}`}, "permission-rules"},
+		"lost rules, an app without rules": {"2", map[string]string{general: `{"mode":"read_write","dangerRules":[]}`}, "permission-rules"},
+		"read-only, then an own rule":      {"1", map[string]string{general: `{"mode":"read_write","dangerRules":["drop"]}`}, "permission-rules"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newWorkspaceFixture(t)
+			f.plain(t)
+			f.put(t, test.settings)
+			f.put(t, map[string]string{mark: test.mark})
+			if err := f.db.GORM().Model(&store.Setting{}).Where(clause.Eq{Column: workspaceColumn("key"), Value: restricted.Key(restricted.Permission, f.userID)}).
+				Update("updated_at", 1).Error; err != nil {
+				t.Fatal(err)
+			}
+			if done := f.delete(t); done.Remaining != 0 {
+				t.Fatalf("%d items are left", done.Remaining)
+			}
+			if got := f.marks(t); got != test.want {
+				t.Fatalf("marks = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+// Lost block rules: every way they end, and what does not end them, as the running server sees it.
+func TestDatabaseE2EEWorkspaceLostRules(t *testing.T) {
+	f := newWorkspaceFixture(t)
+	f.plain(t)
+	ctx := ipc.WithUserID(context.Background(), f.userID)
+	manager := must(guard.NewManager(ctx, f.db))
+	service := New(f.db, nil, WithPermissionsReload(manager.Reload))
+	on := true
+	if _, err := service.KindOptInSet(ctx, KindOptInPatch{AIPermission: &on}); err != nil {
+		t.Fatal(err)
+	}
+	lose := func() {
+		t.Helper()
+		f.put(t, map[string]string{"ai.permission.user.<id>": `{"mode":"read_write","dangerRules":["payroll"]}`})
+		f.delete(t)
+		if err := manager.Reload(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() guard.Action {
+		t.Helper()
+		config := must(manager.Snapshot(ctx))
+		return guard.Decide(config, guard.ClassifyTool("exec_commands", []byte(`{"commands":["cat /srv/payroll.csv"]}`), config), nil).Action
+	}
+	arrive := func(rules ...string) {
+		t.Helper()
+		plaintext := must(marshalObject(aiPermissionObject{ID: "global", Mode: "read_write", DangerRules: rules, UpdatedAt: 2000}))
+		result, err := service.ApplyObjects(ctx, ApplyObjectsRequest{Objects: []ApplyObject{{ID: "global", Kind: KindAIPermission, Payload: plaintext}}})
+		if err != nil || result.Applied != 1 {
+			t.Fatalf("applied = %+v, %v", result, err)
+		}
+	}
+	lose()
+	if got := read(); got != guard.ActionDeny {
+		t.Fatalf("reading what a lost rule stopped = %s", got)
+	}
+	// Settings without any rule end nothing, and the inventory lists the mark beside them.
+	arrive()
+	if got, mode := read(), must(manager.Snapshot(ctx)).Mode; got != guard.ActionDeny || mode != guard.ReadWrite || f.marks(t) != "permission-rules" {
+		t.Fatalf("after settings without rules = %s, %s, %q", got, mode, f.marks(t))
+	}
+	// A mode for one host is no general setting.
+	if err := manager.SetDeviceMode(ctx, "h", guard.FullAccess); err != nil {
+		t.Fatal(err)
+	}
+	if config := must(manager.WithDeviceMode(ctx, must(manager.Snapshot(ctx)), "h")); config.Mode != guard.FullAccess ||
+		guard.ClassifyTool("read_file", []byte(`{"path":"/a"}`), config).Risk != guard.Forbidden {
+		t.Fatalf("a host with a mode of its own is not refused: %+v", config)
+	}
+	f.put(t, map[string]string{"ai.permission.user.<id>": "", "ai.device_permission.user.<id>": ""})
+	arrive("payroll")
+	if got := read(); got != guard.ActionAsk || f.marks(t) != "" {
+		t.Fatalf("after the rules of an app = %s, %q", got, f.marks(t))
+	}
+	lose()
+	if err := manager.Set(ctx, guard.Config{Mode: guard.ReadOnly}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got != guard.ActionAllow || f.marks(t) != "" {
+		t.Fatalf("after the user saved = %s, %q", got, f.marks(t))
+	}
+	if err := manager.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got != guard.ActionAllow {
+		t.Fatalf("after a restart = %s", got)
+	}
+	// A value of a later version is as strict.
+	f.put(t, map[string]string{"ai.permission.user.<id>": "", "ai.restricted.permission.user.<id>": "9"})
+	if err := manager.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got != guard.ActionDeny {
+		t.Fatalf("an unknown value = %s", got)
 	}
 }
 
@@ -307,7 +416,11 @@ func TestE2EEWorkspaceRestrictionsStayOnTheServer(t *testing.T) {
 			enableAllKinds(t, a, userID)
 			// What a deletion left on the server.
 			for _, area := range []restricted.Area{restricted.Permission, restricted.Privacy, restricted.Memory} {
-				if err := w.db.GORM().Create(&store.Setting{Key: restricted.Key(area, userID), Value: restricted.Mark, UpdatedAt: 1}).Error; err != nil {
+				value := restricted.Mark
+				if area == restricted.Permission {
+					value = restricted.RulesLost
+				}
+				if err := w.db.GORM().Create(&store.Setting{Key: restricted.Key(area, userID), Value: value, UpdatedAt: 1}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -342,6 +455,16 @@ func TestE2EEWorkspaceRestrictionsStayOnTheServer(t *testing.T) {
 				t.Fatalf("the app has %s", got)
 			}
 
+			// The round of the app ended nothing.
+			refused := func() bool {
+				t.Helper()
+				config := must(guard.GeneralConfig(own, w.db))
+				return guard.ClassifyTool("read_file", []byte(`{"path":"/a"}`), config).Risk == guard.Forbidden
+			}
+			if got := must(guard.GeneralConfig(own, w.db)).Mode; got != guard.ReadOnly || !refused() {
+				t.Fatalf("the server has %s, refused %v", got, refused())
+			}
+
 			// An old and looser rule of an app counts at once: the mark has no date to beat it.
 			again := true
 			if _, err := a.service.KindOptInSet(ctx, KindOptInPatch{AIPermission: &again}); err != nil {
@@ -358,11 +481,81 @@ func TestE2EEWorkspaceRestrictionsStayOnTheServer(t *testing.T) {
 				t.Fatal("the rules of the app were not applied")
 			}
 			config := must(guard.GeneralConfig(own, w.db))
-			if config.Mode != guard.Silent || !slices.Equal(config.DangerRules, []string{"drop"}) {
+			if refused() || config.Mode != guard.Silent || !slices.Equal(config.DangerRules, []string{"drop"}) {
 				t.Fatalf("the server has %+v", config)
 			}
 			if w.mode(t) != account.E2EEOrdinary {
 				t.Fatal("still encrypted")
+			}
+		})
+	}
+}
+
+// An app holds a key under an id that another device's deletion replaced. After encryption was turned off the browser
+// sends what the server knows: with the mark the app keeps its key, and no app ever sees the mark.
+func TestE2EEWorkspaceReplacedHostKeyLeavesTheKeyOfAnApp(t *testing.T) {
+	for name, marked := range map[string]bool{"marked": true, "without the mark": false} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			w, a := newEncryptedSwitchWorld(t)
+			own := ipc.WithUserID(ctx, w.account.userID)
+			enableAllKinds(t, a, w.account.userID)
+			on := true
+			browser := New(w.db, nil)
+			if _, err := browser.KindOptInSet(own, KindOptInPatch{KnownHost: &on}); err != nil {
+				t.Fatal(err)
+			}
+			id := ids.New()
+			putDeviceKnownHost(t, a.testDevice, id, "new.example", 22, "ssh-ed25519", "SHA256:new", 100)
+			key := knownHostTombstoneMetaKeyForUser(own, id)
+			if err := w.db.GORM().Transaction(func(tx *gorm.DB) error {
+				if err := browser.engine.knownHostTombstoneRecordTx(own, tx, id, 200, &knownHostTombstoneMeta{Host: "old.example", Port: 22, KeyType: "ssh-ed25519"}); err != nil {
+					return err
+				}
+				if marked {
+					item := &workspaceItem{kind: workspaceKindNamed("replaced_host_keys"), settings: []string{key}}
+					if err := keepRestriction(ctx, tx, w.account.userID, item); err != nil {
+						return err
+					}
+				}
+				return tx.Where(clause.Eq{Column: workspaceColumn("key"), Value: key}).Delete(&store.Setting{}).Error
+			}); err != nil {
+				t.Fatal(err)
+			}
+			requireDone(t, a.startDisable(t, a.prepareDisable(t).ID))
+			a.round(t)
+			w.ordinaryAgain(t)
+
+			optIn := must(browser.engine.loadKindOptIn(own, w.account.userID))
+			for objectID, object := range must(browser.engine.collectLocalObjects(own, &SyncReport{}, optIn, w.account.userID)) {
+				if strings.Contains(string(object.plaintext), "kh_silent") {
+					t.Errorf("collected %s %s", objectID, object.plaintext)
+				}
+				w.putOrdinary(t, WireObject{ID: objectID, Blob: must(sealObject(w.dek, object.plaintext, objectID, object.kind))})
+			}
+			a.round(t)
+			row, found, err := a.engine.knownHostByID(ctx, id)
+			if err != nil || found != marked || found && row.Fingerprint != "SHA256:new" {
+				t.Fatalf("the app has %+v, %v, %v", row, found, err)
+			}
+			if marks := must(a.db.SettingListPrefix(ctx, knownHostSilentPrefix)); len(marks) != 0 {
+				t.Fatalf("the app has marks: %v", marks)
+			}
+			raw := w.ordinary(t)[id]
+			if live := strings.HasPrefix(raw, KindKnownHost+" "); live != marked {
+				t.Fatalf("the account holds %q", raw)
+			}
+			if !marked {
+				return
+			}
+			// The server itself: its older deletion still wins there, so it asks for this host again.
+			payload := strings.TrimPrefix(raw, KindKnownHost+" ")
+			must(browser.ApplyObjects(own, ApplyObjectsRequest{Objects: []ApplyObject{{ID: id, Kind: KindKnownHost, Payload: []byte(payload)}}}))
+			if _, found, err := browser.engine.knownHostByID(own, id); err != nil || found {
+				t.Fatalf("the server has the key: %v, %v", found, err)
+			}
+			if marks := must(w.db.SettingListPrefix(ctx, knownHostSilentPrefix)); len(marks) != 1 {
+				t.Fatalf("marks on the server = %v", marks)
 			}
 		})
 	}

@@ -818,7 +818,7 @@ func (e *Execution) initial(ctx context.Context, call Call) (Output, error) {
 		if err := e.Registry.shellHistoryScopeError(ctx, e.Scope); err != nil {
 			return Fail(err), nil
 		}
-		ruling = guard.Confirm(shellHistoryKind, msg.T("Read the local shell history file (history often contains sensitive commands, so confirmation is required)"))
+		ruling = e.Permission.WithoutLostRules(guard.Confirm(shellHistoryKind, msg.T("Read the local shell history file (history often contains sensitive commands, so confirmation is required)")))
 	}
 	if call.Name == "terminal_create" {
 		var input TerminalCreateArgs

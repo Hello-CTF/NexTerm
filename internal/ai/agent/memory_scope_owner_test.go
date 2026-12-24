@@ -25,22 +25,30 @@ func memoryTestOwnerScope(ctx context.Context) (memory.Scope, error) {
 	return memory.Scope{Tenant: "user", Subject: ownerID}, nil
 }
 
-func newOwnerMemoryRunner(t *testing.T, chat model.BaseChatModel, memoryStore *memory.Store) (*Runner, *store.Store) {
+// openOwnerMemory opens the memory of a server, which is in the same database as all else.
+func openOwnerMemory(t *testing.T) (*memory.Store, *store.Store) {
 	t.Helper()
 	storage, err := store.OpenInMemory(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = storage.Close() })
+	memoryStore, err := memory.NewStore(storage.GORM())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return memoryStore, storage
+}
+
+func newOwnerMemoryRunner(t *testing.T, chat model.BaseChatModel, memoryStore *memory.Store, storage *store.Store) *Runner {
+	t.Helper()
 	runner := NewRunner(Config{
 		Model: func(context.Context) (model.BaseChatModel, uint64, error) { return chat, 32768, nil },
 		Tools: tools.NewRegistry(tools.Dependencies{}), Store: storage,
 		Memory: memoryStore, MemoryScopeFor: memoryTestOwnerScope, ServerMode: true,
 	})
-	t.Cleanup(func() {
-		_ = runner.Close()
-		_ = storage.Close()
-	})
-	return runner, storage
+	t.Cleanup(func() { _ = runner.Close() })
+	return runner
 }
 
 func TestMemoryPromptInjectionUsesConversationOwner(t *testing.T) {
@@ -48,7 +56,7 @@ func TestMemoryPromptInjectionUsesConversationOwner(t *testing.T) {
 	ctxB := ipc.WithUserID(context.Background(), "owner-b")
 	scopeA, _ := memoryTestOwnerScope(ctxA)
 	scopeB, _ := memoryTestOwnerScope(ctxB)
-	memoryStore := openRunnerMemory(t)
+	memoryStore, storage := openOwnerMemory(t)
 	if _, err := memoryStore.Create(context.Background(), scopeA, memory.CreateInput{Topic: "ops", Content: "alpha-only-memory"}); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +64,7 @@ func TestMemoryPromptInjectionUsesConversationOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	chat := &captureModel{fakeModel: sequenceModel(schema.AssistantMessage("ok", nil))}
-	runner, _ := newOwnerMemoryRunner(t, chat, memoryStore)
+	runner := newOwnerMemoryRunner(t, chat, memoryStore, storage)
 
 	for _, test := range []struct {
 		ctx       context.Context
@@ -111,12 +119,12 @@ func TestMemoryToolsWriteOnlyToExecutionOwner(t *testing.T) {
 	ctxA := ipc.WithUserID(context.Background(), "owner-a")
 	scopeA, _ := memoryTestOwnerScope(ctxA)
 	scopeB := memory.Scope{Tenant: "user", Subject: "owner-b"}
-	memoryStore := openRunnerMemory(t)
+	memoryStore, storage := openOwnerMemory(t)
 	chat := &captureModel{fakeModel: sequenceModel(
 		toolCallMessage(namedToolCall("call-owner-memory", memorySaveTool, `{"topic":"ops","content":"owner-a-tool-write"}`)),
 		schema.AssistantMessage("saved", nil),
 	)}
-	runner, _ := newOwnerMemoryRunner(t, chat, memoryStore)
+	runner := newOwnerMemoryRunner(t, chat, memoryStore, storage)
 	stream := &SliceStream{}
 	if _, err := runner.Start(ctxA, ChatArgs{Message: "remember"}, StaticStream(stream)); err != nil {
 		t.Fatal(err)
@@ -140,9 +148,9 @@ func TestMemoryToolsWriteOnlyToExecutionOwner(t *testing.T) {
 }
 
 func TestMemoryExecutionWithoutAccountFailsClosed(t *testing.T) {
-	memoryStore := openRunnerMemory(t)
+	memoryStore, storage := openOwnerMemory(t)
 	chat := &captureModel{fakeModel: sequenceModel(schema.AssistantMessage("ok", nil))}
-	runner, _ := newOwnerMemoryRunner(t, chat, memoryStore)
+	runner := newOwnerMemoryRunner(t, chat, memoryStore, storage)
 	if _, err := runner.Start(context.Background(), ChatArgs{Message: "no owner"}, StaticStream(&SliceStream{})); err == nil || ipc.NormalizeError(err).Code != ipc.CodeForbidden {
 		t.Fatalf("ownerless account run error = %v", err)
 	}

@@ -14,8 +14,12 @@ import (
 // grow fields that could carry guard patterns or screen.json content into
 // these shapes.
 func TestGuardShapesCarryNoInstructionFields(t *testing.T) {
-	allowed := map[string]bool{"Mode": true, "DangerRules": true}
+	allowed := map[string]bool{"Mode": true, "DangerRules": true, "rulesLost": true}
 	typeOf := reflect.TypeOf(Config{})
+	// A yes or no that carries no text.
+	if field, _ := typeOf.FieldByName("rulesLost"); field.Type.Kind() != reflect.Bool {
+		t.Fatalf("rulesLost is a %s", field.Type)
+	}
 	for index := 0; index < typeOf.NumField(); index++ {
 		if !allowed[typeOf.Field(index).Name] {
 			t.Fatalf("Config grew unexpected field %q", typeOf.Field(index).Name)

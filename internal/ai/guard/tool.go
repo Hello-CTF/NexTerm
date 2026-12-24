@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -14,9 +15,45 @@ func ClassifyTool(name string, args json.RawMessage, config Config) Ruling {
 		return ruling
 	}
 	if matchDangerArgs(args, config.DangerRules) {
-		return Worst(ruling, CustomRuleHit(msg.T("The tool arguments match a custom dangerous rule")))
+		ruling = Worst(ruling, CustomRuleHit(msg.T("The tool arguments match a custom dangerous rule")))
+	}
+	// For send_keys the rules are compared with what is on the screen as well.
+	if name == "send_keys" || ruleCouldMatch(args) {
+		ruling = config.WithoutLostRules(ruling)
 	}
 	return ruling
+}
+
+// ruleCouldMatch reports whether the arguments hold anything that matchDangerArgs compares with a rule.
+func ruleCouldMatch(args json.RawMessage) bool {
+	if len(args) == 0 {
+		return false
+	}
+	var value any
+	if err := json.Unmarshal(args, &value); err != nil {
+		return true
+	}
+	return holdsValue(value)
+}
+
+func holdsValue(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return false
+	case string:
+		return strings.TrimSpace(typed) != ""
+	case []any:
+		return slices.ContainsFunc(typed, holdsValue)
+	case map[string]any:
+		for _, item := range typed {
+			if holdsValue(item) {
+				return true
+			}
+		}
+		return false
+	default:
+		return true
+	}
 }
 
 func matchDangerArgs(args json.RawMessage, rules []string) bool {
