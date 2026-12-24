@@ -637,17 +637,20 @@ describe("the readable data on the server", () => {
     const pair = (field: string, server: string, account: string) => ({ field, server, account });
     mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ conflicts: [
       conflict("s", { kind: "snippets", fields: [pair("body", "ls", "id"), pair("description", "one", '""')] }),
+      conflict("j", { kind: "scheduled_jobs", fields: [pair("timeoutMs", "60000", "90500"), pair("sessionId", "01MAK", "01MAL")] }),
       conflict("r", { kind: "recognition_rules", fields: [pair("enabled", "true", "false"), pair("region", "bottom", "title"), pair("scope", "global", "host"), pair("state", "needs_me", "future_state"), pair("lines", "5", "8")] }),
       conflict("h", { fields: [pair("authKind", "agent", "keyboard-interactive"), pair("newField", "bottom", "true")] }),
       conflict("k", { kind: "ai_skills", fields: [pair("body", "ls", "id")] }),
     ] }));
     await open();
     await press("Copy now (4)");
-    const [snippet, rule, host, skill] = [...dialog().querySelectorAll("fieldset")].map((item) => item.textContent!);
+    const [snippet, job, rule, host, skill] = [...dialog().querySelectorAll("fieldset")].map((item) => item.textContent!);
     for (const part of ["Content", "Description", "Not set"]) expect(snippet).toContain(part);
     expect(snippet).not.toContain("NexTerm");
     for (const part of ["Enabled", "On", "Off", "Match area", "Bottom of screen", "Window title", "All hosts", "This host only", "Needs attention", "future_state", "Bottom lines"]) expect(rule).toContain(part);
     expect(rule).not.toContain("needs_me");
+    for (const part of ["Time limit", "60 s", "90.5 s", "Internal reference"]) expect(job).toContain(part);
+    for (const name of ["timeoutMs", "sessionId"]) expect(job).not.toContain(name);
     for (const part of ["Authentication method", "SSH Agent", "Keyboard-interactive (password)", "newField", "bottom", "true"]) expect(host).toContain(part);
     expect(skill).toContain("Instructions");
   });

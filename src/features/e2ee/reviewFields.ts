@@ -132,6 +132,8 @@ const PLAIN: Record<string, string> = {
   prompt: t("Prompt"),
   schedule: t("Scheduled time"),
   timezone: t("Time zone"),
+  timeoutMs: t("Time limit"),
+  sessionId: t("Internal reference"),
   deviceId: t("Device"),
   deviceName: t("Device name"),
   modelProfileId: t("Model"),
@@ -187,6 +189,7 @@ const RULE_VALUES: Record<string, Record<string, string>> = {
 
 /** A value in words, for the fixed ones that NexTerm itself writes, or "" for every other one, which is shown exactly. */
 export function plainValue(field: string, text: string, kind: string): string {
+  if (field === "timeoutMs" && /^\d{1,12}$/.test(text)) return `${Number(text) / 1000} s`;
   if (SWITCHES.has(field) && (text === "true" || text === "false")) {
     if (field === "disabled") return text === "true" ? t("Yes") : t("No");
     return text === "true" ? t("On") : t("Off");
