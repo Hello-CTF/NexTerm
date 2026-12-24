@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -73,5 +76,51 @@ func TestFileSystemExtractExpandsHome(t *testing.T) {
 		if commands[len(commands)-1] != testCase.command {
 			t.Errorf("Extract(%q) command = %q, want %q", testCase.path, commands[len(commands)-1], testCase.command)
 		}
+	}
+}
+
+// A device refuses an absolute link itself; the tar of the host unpacks the archive, as it did before the device read xz.
+func TestDeviceExtractsARefusedXZWithTheTarOfTheHost(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows devices have no fallback")
+	}
+	for _, tool := range []string{"tar", "xz"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is not installed", tool)
+		}
+	}
+	dir := t.TempDir()
+	source := filepath.Join(dir, "source")
+	if err := os.MkdirAll(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(source, "a"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/proc/self/mounts", filepath.Join(source, "mtab")); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(dir, "rootfs.tar.xz")
+	if output, err := exec.Command("tar", "-cJf", archive, "-C", source, "a", "mtab").CombinedOutput(); err != nil {
+		t.Fatalf("tar: %v, %s", err, output)
+	}
+	filesystem := muxFileSystem(t, func(conn net.Conn) { _ = NewServer().ServeConn(t.Context(), conn) })
+	filesystem.exec = func(ctx context.Context, command string, _ base.ExecOptions) (base.ExecResult, error) {
+		output, err := exec.CommandContext(ctx, "sh", "-c", command).CombinedOutput()
+		code := 0
+		if err != nil {
+			code = 1
+		}
+		return base.ExecResult{ExitCode: &code, Stderr: string(output)}, nil
+	}
+	unpacked, err := filesystem.Extract(t.Context(), archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if link, err := os.Readlink(filepath.Join(unpacked, "mtab")); err != nil || link != "/proc/self/mounts" {
+		t.Fatalf("link = %q, %v", link, err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "rootfs")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the refused attempt left a directory behind, %v", err)
 	}
 }
