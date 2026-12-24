@@ -36,6 +36,11 @@ export enum Code {
      */
     CodeMFAEnrollmentRequired = "mfa_enrollment_required",
     CodeNeedsConfirm = "needs_confirm",
+
+    /**
+     * CodeConnectionUnconfirmed keeps work nobody asked for from a target no person has used here with its present settings.
+     */
+    CodeConnectionUnconfirmed = "connection_unconfirmed",
     CodeTimeout = "timeout",
     CodeCrypto = "crypto",
     CodeInternal = "internal",

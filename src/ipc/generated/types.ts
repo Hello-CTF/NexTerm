@@ -1537,6 +1537,7 @@ export type ForwardRecoverOutcomeDTO = {
   sessionId?: string;
   started?: string[];
   skipped?: string;
+  unconfirmed?: string;
   error?: string;
 };
 
@@ -2161,6 +2162,7 @@ export type KubeClusterSummary = {
   warningEvents?: number | null;
   warningEventsMore?: boolean;
   error?: string;
+  unconfirmed?: boolean;
   problems?: string[];
 };
 
@@ -2277,6 +2279,12 @@ export type KubeHelmUninstallRequest = {
   productionConfirmation?: unknown;
 };
 
+export type KubeInfoRequest = {
+  assetId: string;
+  refresh?: boolean;
+  connect?: boolean;
+};
+
 export type KubeKubeconfigParseRequest = {
   kubeconfig: string;
 };
@@ -2360,6 +2368,7 @@ export type KubeSearchCluster = {
   matches: number;
   truncated?: boolean;
   error?: string;
+  unconfirmed?: boolean;
 };
 
 export type KubeSearchMatch = {
@@ -3273,6 +3282,7 @@ export type RemoteDesktopConnectionInfo = {
 
 export type RemoteDesktopPrepareRequest = {
   assetId: string;
+  automatic?: boolean;
 };
 
 export type RemoteDesktopPrepareResult = {
@@ -3683,6 +3693,10 @@ export type SessionConnectDeviceRequest = {
   name: string;
 };
 
+export type SessionConnectLocalRequest = {
+  automatic?: boolean;
+};
+
 export type SessionIDRequest = {
   sessionId: string;
 };
@@ -3706,6 +3720,11 @@ export type SessionInfoDTO = {
 export type SessionProgress = {
   state: string;
   value?: number | null;
+};
+
+export type SessionReconnectRequest = {
+  sessionId: string;
+  automatic?: boolean;
 };
 
 export type SessionReleaseRequest = {

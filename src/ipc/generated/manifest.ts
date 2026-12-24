@@ -480,6 +480,11 @@ export const ipcContractManifest = {
       input: { go: "struct{}", ts: "Record<string, never>" },
       output: { go: "uint32", ts: "number" },
     },
+    "asset_connection_known": {
+      nested: false,
+      channel: false,
+      stream: "none",
+    },
     "asset_create": {
       scope: "asset",
       nested: true,
@@ -1795,7 +1800,7 @@ export const ipcContractManifest = {
       nested: false,
       channel: false,
       stream: "none",
-      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeAssetRequest", ts: "KubeAssetRequest" },
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeInfoRequest", ts: "KubeInfoRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.KubeClusterInfo", ts: "KubeClusterInfo" },
     },
     "kube_kubeconfig_parse": {
@@ -2726,7 +2731,7 @@ export const ipcContractManifest = {
       nested: false,
       channel: false,
       stream: "none",
-      input: { go: "struct{}", ts: "Record<string, never>" },
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.sessionConnectLocalRequest", ts: "SessionConnectLocalRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.sessionInfoDTO", ts: "SessionInfoDTO" },
     },
     "session_connect_quick": {
@@ -2811,7 +2816,7 @@ export const ipcContractManifest = {
       nested: false,
       channel: false,
       stream: "none",
-      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.sessionIDRequest", ts: "SessionIDRequest" },
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.sessionReconnectRequest", ts: "SessionReconnectRequest" },
       output: { go: "bool", ts: "boolean" },
     },
     "session_reconnect_now": {
@@ -3888,6 +3893,7 @@ export const ipcContractManifest = {
     "ai_test_provider",
     "ai_usage_summary",
     "app_info",
+    "asset_connection_known",
     "memory_create",
     "memory_delete",
     "memory_edit",
@@ -4870,7 +4876,7 @@ export interface IPCCommandTypeMap {
     output: contractTypes.HelmUninstallPlan;
   };
   "kube_info": {
-    input: contractTypes.KubeAssetRequest;
+    input: contractTypes.KubeInfoRequest;
     output: contractTypes.KubeClusterInfo;
   };
   "kube_kubeconfig_parse": {
@@ -5314,7 +5320,7 @@ export interface IPCCommandTypeMap {
     output: contractTypes.SessionInfoDTO;
   };
   "session_connect_local": {
-    input: Record<string, never>;
+    input: contractTypes.SessionConnectLocalRequest;
     output: contractTypes.SessionInfoDTO;
   };
   "session_disconnect": {
@@ -5346,7 +5352,7 @@ export interface IPCCommandTypeMap {
     output: string;
   };
   "session_reconnect": {
-    input: contractTypes.SessionIDRequest;
+    input: contractTypes.SessionReconnectRequest;
     output: boolean;
   };
   "session_reconnect_now": {
