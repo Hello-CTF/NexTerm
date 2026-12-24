@@ -52,6 +52,7 @@ type Manager struct {
 	egress        *netguard.Egress
 	settings      Settings
 	protector     store.SecretProtector
+	trust         Trust
 	shared        bool
 	mu            sync.RWMutex
 	states        map[string]*ownerState
@@ -61,6 +62,7 @@ type options struct {
 	shared        bool
 	clientOptions []provider.Option
 	egress        *netguard.Egress
+	trust         Trust
 }
 
 type Option func(*options)
@@ -116,7 +118,7 @@ func NewManager(ctx context.Context, settings Settings, opts ...Option) (*Manage
 	if source, ok := settings.(protectorSource); ok {
 		protector = source.SecretProtector()
 	}
-	manager := &Manager{settings: settings, protector: protector, shared: configuration.shared, states: map[string]*ownerState{}, clientOptions: configuration.clientOptions, egress: configuration.egress}
+	manager := &Manager{settings: settings, protector: protector, shared: configuration.shared, states: map[string]*ownerState{}, clientOptions: configuration.clientOptions, egress: configuration.egress, trust: configuration.trust}
 	if _, err := owner.ID(ctx, manager.shared); err == nil {
 		if err := manager.Reload(ctx); err != nil {
 			return nil, err
@@ -230,6 +232,9 @@ func (m *Manager) ActiveClient(ctx context.Context, options ...provider.Option) 
 	m.mu.RUnlock()
 	if !ok {
 		return nil, ErrNoActiveProfile
+	}
+	if err := m.requireTrust(ctx, ownerID, profile); err != nil {
+		return nil, err
 	}
 	config := profile.ProviderConfig()
 	key, err := m.resolveAPIKey(profile)
@@ -352,6 +357,9 @@ func (m *Manager) ClientFor(ctx context.Context, id string, options ...provider.
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrProfileNotFound, id)
 	}
+	if err := m.requireTrust(ctx, ownerID, profile); err != nil {
+		return nil, err
+	}
 	config := profile.ProviderConfig()
 	key, err := m.resolveAPIKey(profile)
 	if err != nil {
@@ -416,6 +424,7 @@ func (m *Manager) Save(ctx context.Context, profile Profile) (Overview, error) {
 		return entry.state.overview(), err
 	}
 	entry.state = saved
+	m.recordTrust(ctx, ownerID, profile)
 	return entry.state.overview(), nil
 }
 
@@ -487,6 +496,9 @@ func (m *Manager) Activate(ctx context.Context, id string) (Overview, error) {
 		return entry.state.overview(), err
 	}
 	entry.state = saved
+	if profile, ok := saved.find(id); ok {
+		m.recordTrust(ctx, ownerID, profile)
+	}
 	return entry.state.overview(), nil
 }
 
