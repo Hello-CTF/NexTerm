@@ -350,7 +350,7 @@ describe("BackgroundSessions host-scoped view", () => {
         actionButton(view, "Connect and find").click();
         await flush();
       });
-      await waitForRendered(() => expect(mocks.reconnectSession).toHaveBeenCalledWith("s1"));
+      await waitForRendered(() => expect(mocks.reconnectSession).toHaveBeenCalledWith("s1", false));
       await waitForRendered(() => expect(mocks.listDurable).toHaveBeenCalledWith("s1"));
       await waitForRendered(() => expect(view.container.textContent).toContain("远端构建"));
       expect(mocks.listDurable).not.toHaveBeenCalledWith("s2");
@@ -648,7 +648,7 @@ describe("BackgroundSessions host-scoped view", () => {
         actionButton(view, "Connect and find").click();
         await flush();
       });
-      await waitForRendered(() => expect(mocks.connectSession).toHaveBeenCalledWith("asset-host-one"));
+      await waitForRendered(() => expect(mocks.connectSession).toHaveBeenCalledWith("asset-host-one", false));
       await waitForRendered(() => expect(mocks.listDurable).toHaveBeenCalledWith("fresh-s1"));
       expect(useUi.getState().workspaces.find((workspace) => workspace.id === "ws-host")?.sessionId).toBe("fresh-s1");
       expect(mocks.listDurable).not.toHaveBeenCalledWith("s1");
@@ -715,7 +715,7 @@ describe("BackgroundSessions host-scoped view", () => {
         await flush();
       });
       expect(mocks.reconnectSession).not.toHaveBeenCalled();
-      expect(mocks.connectSession).toHaveBeenCalledWith("asset-host-one");
+      expect(mocks.connectSession).toHaveBeenCalledWith("asset-host-one", false);
       await waitForRendered(() => expect(mocks.listDurable).toHaveBeenCalledWith("fresh-s1"));
       expect(view.container.textContent).toContain("本主机任务");
     } finally {
