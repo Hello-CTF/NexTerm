@@ -213,6 +213,9 @@ func New(db *store.Store, credentialVault *vault.Vault, options ...Option) *Serv
 	s.engine.deviceInstall = s.deviceInstall
 	s.changes.delay, s.resumeGrace = localChangeDelay, defaultResumeGrace
 	if db != nil {
+		if s.desktop {
+			db.SetLinkedUser(s.SyncUserID)
+		}
 		s.watchLocalChanges()
 	}
 	if credentialVault != nil {

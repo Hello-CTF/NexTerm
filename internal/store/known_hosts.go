@@ -233,9 +233,10 @@ func (s *Store) KnownHostListAllOwners(ctx context.Context) ([]KnownHostRow, err
 }
 
 func (s *Store) KnownHostRemove(ctx context.Context, id string) error {
+	userID, linked := s.SyncUser(ctx)
 	err := inBusyRetry(func() error {
 		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			optIn, err := s.knownHostSyncOptInTx(ctx, tx)
+			optIn, err := s.knownHostSyncOptInTx(ctx, tx, userID, linked)
 			if err != nil {
 				return err
 			}
@@ -258,9 +259,8 @@ func (s *Store) KnownHostRemove(ctx context.Context, id string) error {
 	return nil
 }
 
-func (s *Store) knownHostSyncOptInTx(ctx context.Context, tx *gorm.DB) (bool, error) {
-	userID, hasIdentity := SyncOptInUserID(ctx)
-	if !hasIdentity {
+func (s *Store) knownHostSyncOptInTx(ctx context.Context, tx *gorm.DB, userID string, linked bool) (bool, error) {
+	if !linked {
 		return false, nil
 	}
 	setting := s.q.Setting
@@ -314,6 +314,7 @@ func (s *Store) KnownHostCompensateAccept(ctx context.Context, host string, port
 func (s *Store) KnownHostRemoveForMirror(ctx context.Context, id string) (KnownHostRow, bool, error) {
 	var removed KnownHostRow
 	found := false
+	userID, linked := s.SyncUser(ctx)
 	err := inBusyRetry(func() error {
 		// Each retry is a new transaction: the returned snapshot may only come from the transaction
 		// that actually committed, never from a rolled-back one.
@@ -344,7 +345,7 @@ func (s *Store) KnownHostRemoveForMirror(ctx context.Context, id string) (KnownH
 				Delete(); err != nil {
 				return err
 			}
-			optIn, err := s.knownHostSyncOptInTx(ctx, tx)
+			optIn, err := s.knownHostSyncOptInTx(ctx, tx, userID, linked)
 			if err != nil {
 				return err
 			}
