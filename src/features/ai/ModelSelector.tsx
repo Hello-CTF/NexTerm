@@ -126,7 +126,7 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
           style={{ width: dropdownWidth }}
         >
           <div className="nx-menu-title">{t("Choose model profile")}</div>
-          {needsModelChoice(view) && <div className="nx-hint px-2 pb-1 text-[11px] text-amber-300">{t("None is chosen on this device yet. The first one you choose becomes the default here.")}</div>}
+          {needsModelChoice(view) && <div className="nx-hint px-2 pb-1 text-[11px] text-amber-300">{t("A model has to be chosen on this device: the ones here came from your encrypted account. The first one you choose becomes the default here.")}</div>}
           {loadError ? (
             <div className="px-2 py-2 text-center">
               <div className="nx-hint text-red-300">{t("Could not read model profiles: {loadError}", { loadError })}</div>

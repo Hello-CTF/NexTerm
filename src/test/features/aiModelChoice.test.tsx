@@ -83,7 +83,7 @@ describe("choosing a model in the AI panel", () => {
     const revision = useUi.getState().modelProfilesRevision;
     const view = mount(createElement(ChooseModel, { profiles: [profile("a", "Work"), profile("b", "Fast")] as unknown as ModelProfile[] }));
     views.push(view);
-    expect(view.container.textContent).toContain("No model is chosen on this device yet.");
+    expect(view.container.textContent).toContain("A model has to be chosen on this device");
     expect(view.container.textContent).toContain("https://a.example/v1");
     click([...view.container.querySelectorAll("button")].find((item) => item.textContent?.includes("Fast"))!);
     await flush();

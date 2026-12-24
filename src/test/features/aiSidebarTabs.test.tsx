@@ -202,7 +202,7 @@ describe("AiSidebar multiple tabs", () => {
     mocks.overview.mockResolvedValue({ profiles: [{ id: "a", name: "Work", model: "m", baseUrl: "https://a.example" }], activeId: null });
     act(() => useUi.getState().bumpModelProfilesRevision());
     await flush();
-    expect(textOf(view!)).toContain("No model is chosen on this device yet.");
+    expect(textOf(view!)).toContain("A model has to be chosen on this device");
     expect(textOf(view!)).not.toContain("No model is configured");
     expect(view!.container.querySelectorAll('[data-testid="choose-model"]')).toHaveLength(1);
   });

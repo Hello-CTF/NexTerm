@@ -815,7 +815,7 @@ export function VoiceInputCard() {
                 disabled={options.preferences.cleanup === "off"}
                 onChange={(cleanupProfileId) => updatePreferences({ cleanupProfileId })}
               />
-              {chooseModel && options.preferences.cleanup !== "off" && !options.preferences.cleanupProfileId && <p className="nx-hint mt-1 text-amber-300">{t("No AI model is chosen on this device yet, so nothing can be tidied. Choose one here, or a default in the AI model settings.")}</p>}
+              {chooseModel && options.preferences.cleanup !== "off" && !options.preferences.cleanupProfileId && <p className="nx-hint mt-1 text-amber-300">{t("A model has to be chosen on this device: the ones here came from your encrypted account. Until then nothing can be tidied. Choose one here, or a default in the AI model settings.")}</p>}
             </Row>
             <Row label={t("Cleanup mode for the AI input box")} setting="voice-chat-style">
               <Select ariaLabel={t("Cleanup mode for the AI input box")} value={options.preferences.chatStyle} options={chatStyleOptions} onChange={(chatStyle) => updatePreferences({ chatStyle })} />

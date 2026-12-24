@@ -134,7 +134,7 @@ describe("voice input settings card", () => {
     await open();
     expect(mounted!.container.textContent).toContain("None of these profiles is used on this device yet");
     // Tidying up has no model either (activeId is null).
-    expect(mounted!.container.textContent).toContain("No AI model is chosen on this device yet");
+    expect(mounted!.container.textContent).toContain("A model has to be chosen on this device");
   });
 
   it("lists the profiles and edits the default one, showing where the audio goes", async () => {

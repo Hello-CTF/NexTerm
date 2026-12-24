@@ -3,6 +3,7 @@
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { visibleParts } from "../../../features/e2ee/exactText";
+import { reviewFieldText } from "../../../features/e2ee/reviewFields";
 import { VisibleText } from "../../../features/e2ee/VisibleText";
 import { mount } from "../reactTestUtils";
 
@@ -28,5 +29,18 @@ describe("a text that must not hide anything", () => {
     expect(view.container.textContent).toContain("xU+202Ey");
     expect(view.container.textContent).toContain("normally invisible");
     view.unmount();
+  });
+});
+
+describe("what a field can do", () => {
+  // The names of internal/sync/e2ee_workspace_review.go that this version explains.
+  it.each(["proxyCommand", "startupCommand", "initialCommand", "shell", "shellArgs", "env", "envText", "agentSocket", "forwardAgent", "autoAcceptUnknownHost",
+    "acceptInvalidCerts", "tls.insecureSkipVerify", "tls.mode", "legacyTLS", "aiRead", "pattern", "state", "keys", "description", "body", "disabled"])("explains %s", (field) => {
+    expect(reviewFieldText(field)!.label).not.toBe(field);
+    expect(reviewFieldText(field)!.effect).not.toBe("");
+  });
+
+  it("claims nothing about a name it does not know", () => {
+    for (const field of ["future", "constructor", "tls.future"]) expect(reviewFieldText(field)).toBeNull();
   });
 });

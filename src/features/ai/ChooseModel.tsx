@@ -2,6 +2,7 @@ import { useState } from "react";
 import { modelApi, type ModelProfile, type ModelProfilesView } from "../../ipc/commands";
 import { useUi } from "../../app/store";
 import { describeError } from "../../ui/errorText";
+import { showSettingsSection } from "../settings/settingsNavigation";
 import { t } from "../../i18n";
 
 /**
@@ -30,7 +31,7 @@ export function ChooseModel({ profiles }: { profiles: readonly ModelProfile[] })
   };
   return (
     <div className="flex w-full min-w-0 flex-col gap-1.5 text-left" data-testid="choose-model">
-      <p className="text-xs text-amber-300">{t("No model is chosen on this device yet. NexTerm does not use a model that arrived by sync before you choose it here. The service at its address reads what you send to the AI.")}</p>
+      <p className="text-xs text-amber-300">{t("A model has to be chosen on this device: the ones here came from your encrypted account. The service at its address reads what you send to the AI.")}</p>
       <ul className="flex flex-col gap-1">
         {profiles.map((profile) => (
           <li key={profile.id}>
@@ -41,6 +42,7 @@ export function ChooseModel({ profiles }: { profiles: readonly ModelProfile[] })
           </li>
         ))}
       </ul>
+      <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm self-start pointer-coarse:min-h-11" onClick={() => showSettingsSection("settings-ai-model")}>{t("Model settings")}</button>
     </div>
   );
 }
