@@ -84,14 +84,17 @@ func (b *CommandBackend) diskDetails(ctx context.Context, summary string) (DiskU
 	if err != nil {
 		return DiskUsage{}, nil, err
 	}
-	if output, err := b.run(ctx, []string{"system", "df", "-v", "--format", "{{json .}}"}); err == nil {
-		if containers, ok := parseDFJSON(output, &usage); ok {
+	verbose, err := b.run(ctx, []string{"system", "df", "-v", "--format", "{{json .}}"})
+	if err == nil {
+		if containers, ok := parseDFJSON(verbose, &usage); ok {
 			return usage, containers, nil
 		}
 	}
-	verbose, err := b.run(ctx, []string{"system", "df", "-v"})
-	if err != nil {
-		return DiskUsage{}, nil, err
+	// Podman 3 has printed the table already; measuring everything a second time can take long.
+	if err != nil || !strings.Contains(verbose, "Images space usage:") {
+		if verbose, err = b.run(ctx, []string{"system", "df", "-v"}); err != nil {
+			return DiskUsage{}, nil, err
+		}
 	}
 	usage, err = parseDockerDF(summary + "\n" + verbose)
 	if err != nil {
