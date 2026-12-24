@@ -106,7 +106,11 @@ describe("Markdown code is what was written", () => {
     ["a deep fence after a task", "- [ ] Clean:\n      ```\n      a\n      b\n      ```", ["a\nb"]],
     ["a deep fence after a paragraph", "Clean:\n    ```\n    a\n    b\n    ```\nend", ["a\nb"]],
     ["a deep fence that ends the list", "-    Clean:\n    ```\n    a\n    b\n    ```", ["a\nb"]],
-    ["indented code outside of a list", "text\n\n    ```\n    a\n    ```", ["```\na\n```"]],
+    ["a deep fence after a blank line", "Run:\n\n      ```bash\n      a\n        b\n      ```\nend", ["a\n  b"]],
+    ["a fence inside of indented code", "text\n\n    a\n    ```\n    b", ["a\n```\nb"]],
+    ["an end that is indented too deep in a list", "- x\n      ```\n      a\n        ```\n- c\n\n1. y\n   ```\n   b\n          ```\n2. z", ["a", "b"]],
+    ["a deep fence that the code shows", "- x\n  ```\n  cat <<EOF\n        ```sh\n        a\n        ```\n  EOF\n  ```", ["cat <<EOF\n      ```sh\n      a\n      ```\nEOF"]],
+    ["a deep fence in code outside of a list", "```\na\n    ```\nb\n```", ["a\n    ```\nb"]],
     ["tabs in a list", "- x\n  ```\n  cat <<-E\n\ta\n\tE\n  ```", ["cat <<-E\n\ta\n\tE"]],
     ["a fence that is indented by a tab", "1. x\n\t```\n\tif a\n\t\tb\n    fi\n\t```", ["if a\n\tb\nfi"]],
     ["a tab in a quote", "> ```\n>\tcmd\n> \tb\n> ```", ["\tcmd\n\tb"]],
@@ -254,6 +258,7 @@ describe("Markdown while it streams", () => {
     "para\n# h\npara\n- l\npara\n\n## h2\n\n\n\n",
     "- ```\n  a\n b\n\n> ```\n> c\nd\n",
     "1. x\n   ```\n   a <<E\nb\nE\n   ```\n2. y\n      ```\n      c\n      ```\n",
+    "Run:\n      ```bash\n      cd /tmp/x\n      ls\n      ```\nEnd\n\n      ```\n      a\n",
   ];
 
   it("draws the same as the whole text at once, after every piece", () => {
