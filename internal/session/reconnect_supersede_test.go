@@ -5,14 +5,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
 // A person who asks for a reconnect during an automatic one gets a dial with the settings of now; the automatic attempt
 // ends and publishes nothing.
 func TestReconnectByHandReplacesAnAutomaticOne(t *testing.T) {
+	t.Run("changed settings", func(t *testing.T) { testReconnectByHandReplaces(t, "new") })
+	t.Run("same settings", func(t *testing.T) { testReconnectByHandReplaces(t, "old") })
+}
+
+func testReconnectByHandReplaces(t *testing.T, target string) {
 	type dial struct {
 		asset   Asset
+		owner   string
 		aborted <-chan struct{}
 	}
 	dials := make(chan dial, 8)
@@ -21,8 +28,8 @@ func TestReconnectByHandReplacesAnAutomaticOne(t *testing.T) {
 		if call == 1 {
 			return newFakeTransport(asset.Kind, 1001), nil
 		}
-		dials <- dial{asset, ctx.Done()}
-		if asset.TargetFingerprint == "old" {
+		dials <- dial{asset, ipc.OwnerID(ctx), ctx.Done()}
+		if !asset.ByHand {
 			<-ctx.Done()
 			return nil, ctx.Err()
 		}
@@ -39,22 +46,26 @@ func TestReconnectByHandReplacesAnAutomaticOne(t *testing.T) {
 		}),
 	})
 	t.Cleanup(func() { _ = manager.Close() })
-	connected, err := manager.Connect(context.Background(), Asset{ID: "asset", Kind: KindSSH, TargetFingerprint: "old", ByHand: true})
+	owner := ipc.WithUserID(context.Background(), "owner-a")
+	connected, err := manager.Connect(owner, Asset{ID: "asset", Kind: KindSSH, TargetFingerprint: "old", ByHand: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.StartReconnectFor(context.Background(), connected.ID); err != nil {
+	if err := manager.StartReconnectFor(owner, connected.ID); err != nil {
 		t.Fatal(err)
 	}
 	automatic := receive(t, dials)
+	if automatic.owner != "owner-a" {
+		t.Errorf("the automatic reconnect dials for owner %q", automatic.owner)
+	}
 	if automatic.asset.ByHand {
 		t.Error("an automatic reconnect claims to be asked for by a person")
 	}
-	present := Asset{ID: "asset", Kind: KindSSH, TargetFingerprint: "new", ByHand: true}
-	if err := manager.StartReconnectWithAssetFor(context.Background(), connected.ID, present); err != nil {
+	present := Asset{ID: "asset", Kind: KindSSH, TargetFingerprint: target, ByHand: true}
+	if err := manager.StartReconnectWithAssetFor(owner, connected.ID, present); err != nil {
 		t.Fatal(err)
 	}
-	if byHand := receive(t, dials); byHand.asset.TargetFingerprint != "new" || !byHand.asset.ByHand {
+	if byHand := receive(t, dials); byHand.asset.TargetFingerprint != target || !byHand.asset.ByHand {
 		t.Errorf("the reconnect by hand dialed %+v", byHand.asset)
 	}
 	receive(t, automatic.aborted)
@@ -63,7 +74,7 @@ func TestReconnectByHandReplacesAnAutomaticOne(t *testing.T) {
 		if status.Status == StatusFailed || status.Status == StatusDisconnected {
 			t.Fatalf("the replaced attempt published %+v", status)
 		}
-		if status.Status == StatusConnected && status.SessionID == connected.ID && connected.Asset().TargetFingerprint == "new" {
+		if status.Status == StatusConnected && status.SessionID == connected.ID && connected.Asset().ByHand {
 			break
 		}
 	}
