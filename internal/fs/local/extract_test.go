@@ -6,11 +6,18 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
+	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+
+	"github.com/ulikunitz/xz"
 
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
@@ -26,7 +33,32 @@ func writeTarGz(t *testing.T, path string, entries []tarEntry) {
 	t.Helper()
 	var buffer bytes.Buffer
 	compressed := gzip.NewWriter(&buffer)
-	writer := tar.NewWriter(compressed)
+	writeTar(t, compressed, entries)
+	if err := compressed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, buffer.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func tarXZ(t *testing.T, entries []tarEntry) []byte {
+	t.Helper()
+	var buffer bytes.Buffer
+	compressed, err := xz.NewWriter(&buffer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTar(t, compressed, entries)
+	if err := compressed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buffer.Bytes()
+}
+
+func writeTar(t *testing.T, destination io.Writer, entries []tarEntry) {
+	t.Helper()
+	writer := tar.NewWriter(destination)
 	for _, entry := range entries {
 		header := &tar.Header{Name: entry.name, Typeflag: entry.typeflag, Mode: 0o644, Size: int64(len(entry.body)), Linkname: entry.link}
 		if entry.typeflag == tar.TypeDir {
@@ -45,12 +77,6 @@ func writeTarGz(t *testing.T, path string, entries []tarEntry) {
 		}
 	}
 	if err := writer.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := compressed.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, buffer.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -137,13 +163,144 @@ func TestExtractRefusesEntriesThatEscape(t *testing.T) {
 	}
 }
 
-func TestExtractReportsFormatsItCannotRead(t *testing.T) {
+// Another program swaps a directory of the target for a link that leads out while the archive is unpacked. The check of the
+// parents cannot see a swap that comes right after it, so the write itself must stay inside.
+func TestExtractStaysInsideWhileADirectoryIsSwappedForALink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symbolic links need privileges on Windows")
+	}
 	dir := t.TempDir()
-	archive := filepath.Join(dir, "data.tar.xz")
-	if err := os.WriteFile(archive, []byte("xz"), 0o600); err != nil {
+	outside := t.TempDir()
+	conf := filepath.Join(dir, "site", "conf")
+	if err := os.MkdirAll(conf, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New().Extract(context.Background(), archive); !errors.Is(err, base.ErrUnsupported) {
-		t.Fatalf("extract .tar.xz = %v, want unsupported so the caller can fall back", err)
+	entries := make([]tarEntry, 500)
+	for i := range entries {
+		entries[i] = tarEntry{name: fmt.Sprintf("conf/file-%d", i), typeflag: tar.TypeReg, body: "x"}
+	}
+	archive := filepath.Join(dir, "site.tar.gz")
+	writeTarGz(t, archive, entries)
+
+	stop := make(chan struct{})
+	swapped := make(chan struct{})
+	go func() {
+		defer close(swapped)
+		aside := filepath.Join(dir, "aside")
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if os.Rename(conf, aside) == nil {
+				_ = os.Symlink(outside, conf)
+				_ = os.Remove(conf)
+				_ = os.Rename(aside, conf)
+			}
+		}
+	}()
+	for range 200 {
+		// A swap makes the extraction fail; only where the files land matters here.
+		_, _ = New().Extract(context.Background(), archive)
+	}
+	close(stop)
+	<-swapped
+	if escaped, err := os.ReadDir(outside); err != nil || len(escaped) != 0 {
+		t.Fatalf("%d entries landed outside the extraction directory, %v", len(escaped), err)
+	}
+}
+
+func TestExtractReplacesFilesAndLinksOfAnEarlierRun(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symbolic links need privileges on Windows")
+	}
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "site.tar.gz")
+	victim := filepath.Join(dir, "victim")
+	for path, data := range map[string]string{victim: "keep", filepath.Join(dir, "site", "plain"): "a longer old text"} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(victim, filepath.Join(dir, "site", "link")); err != nil {
+		t.Fatal(err)
+	}
+	writeTarGz(t, archive, []tarEntry{
+		{name: "plain", typeflag: tar.TypeReg, body: "new"},
+		{name: "link", typeflag: tar.TypeReg, body: "new"},
+	})
+	if _, err := New().Extract(context.Background(), archive); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{victim: "keep", filepath.Join(dir, "site", "plain"): "new", filepath.Join(dir, "site", "link"): "new"} {
+		if data, err := os.ReadFile(path); err != nil || string(data) != want {
+			t.Fatalf("%s = %q, %v; want %q", path, data, err, want)
+		}
+	}
+}
+
+func TestExtractUnpacksXZ(t *testing.T) {
+	data := tarXZ(t, []tarEntry{{name: "conf/app.yml", typeflag: tar.TypeReg, body: "port: 80"}})
+	for _, name := range []string{"site.tar.xz", "site.TXZ"} {
+		dir := t.TempDir()
+		archive := filepath.Join(dir, name)
+		if err := os.WriteFile(archive, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := New().Extract(context.Background(), archive); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if data, err := os.ReadFile(filepath.Join(dir, "site", "conf", "app.yml")); err != nil || string(data) != "port: 80" {
+			t.Fatalf("%s: content = %q, %v", name, data, err)
+		}
+	}
+}
+
+func TestExtractStopsAnXZThatUnpacksToTooMuch(t *testing.T) {
+	data := tarXZ(t, []tarEntry{{name: "zeros", typeflag: tar.TypeReg, body: strings.Repeat("\x00", 4<<20)}})
+	const limit = 1 << 20
+	reader, err := newXZReader(bytes.NewReader(data), limit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "bomb")
+	err = extractInto(target, func(root *os.Root) error { return extractTar(context.Background(), tar.NewReader(reader), root) })
+	if !errors.Is(err, ErrUnsafeArchive) || errors.Is(err, base.ErrUnsupported) {
+		t.Fatalf("extract = %v, want it refused, and not handed to the tar of the host", err)
+	}
+	if info, err := os.Stat(filepath.Join(target, "zeros")); err != nil || info.Size() > limit {
+		t.Fatalf("unpacked file = %v, %v; want at most %d bytes", info, err, limit)
+	}
+	for compressed, want := range map[int64]int64{0: 1 << 30, int64(len(data)): 1 << 30, 100 << 20: 100 << 20 * 1032} {
+		if got := maxXZOutput(compressed); got != want {
+			t.Errorf("limit for %d compressed bytes = %d, want %d", compressed, got, want)
+		}
+	}
+	if got := maxXZOutput(math.MaxInt64); got <= 0 {
+		t.Errorf("limit for the largest size = %d", got)
+	}
+}
+
+// Made with xz --x86 --lzma2: the decoder has no filters for programs, the tar of the host does.
+const tarXZWithFilter = "/Td6WFoAAATm1rRGBMFhgFAEACEBFgAAAAAAALAKOWXgJ/8AWV0AMIuKh8QO8pek+HVAurlsr9ZvCzRhN9SEv8XqUTD+saqeLm4G78HCKq5Hfv1znk9hPPXfJlVrJSPnMLkYB7RBeyw/VPagCKnzLnDUM6Cl9H+maupO4AvIPgAAAAAAKMb0084kNxoAAX2AUAAAAPJ1Ag6xxGf7AgAAAAAEWVo="
+
+func TestExtractReportsFormatsItCannotRead(t *testing.T) {
+	dir := t.TempDir()
+	filtered, err := base64.StdEncoding.DecodeString(tarXZWithFilter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"no xz": []byte("xz"), "filter": filtered} {
+		archive := filepath.Join(dir, "data.tar.xz")
+		if err := os.WriteFile(archive, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := New().Extract(context.Background(), archive); !errors.Is(err, base.ErrUnsupported) {
+			t.Fatalf("%s: extract .tar.xz = %v, want unsupported so the caller can fall back", name, err)
+		}
 	}
 }
