@@ -109,7 +109,9 @@ type Service struct {
 	cancel      context.CancelFunc
 	done        chan struct{}
 	wakeCh      chan struct{}
-	stopping    bool
+	// userRound is set when the user asked for the next round.
+	userRound atomic.Bool
+	stopping  bool
 
 	// changes, stopWatching and background follow local writes and the app's lifecycle; round and remoteWait are
 	// the requests a resume can end (resume.go).
@@ -209,7 +211,7 @@ func New(db *store.Store, credentialVault *vault.Vault, options ...Option) *Serv
 		option(s)
 	}
 	s.engine = NewEngine(db, credentialVault, s.logger)
-	s.engine.savedPassword = savedPassword{refused: s.passwordRefused, refuse: s.refusePassword, now: time.Now}
+	s.engine.savedPassword = savedPassword{held: s.savedPasswordHeld, note: s.noteSavedPassword, now: time.Now}
 	s.engine.aiShared, s.engine.native = s.desktop, s.desktop
 	s.engine.deviceInstall = s.deviceInstall
 	s.changes.delay, s.resumeGrace = localChangeDelay, defaultResumeGrace
@@ -312,6 +314,9 @@ func (s *Service) watchRemote(ctx context.Context) {
 
 func (s *Service) syncBackground(ctx context.Context) {
 	ctx = vault.WithBackground(ctx)
+	if s.userRound.Swap(false) {
+		ctx = context.WithValue(ctx, userRoundKey{}, true)
+	}
 	link, err := s.LinkGet(ctx)
 	if err != nil {
 		var appErr *ipc.Error
@@ -438,8 +443,8 @@ func (s *Service) probeSavedLinkLocked(ctx context.Context) bool {
 		s.recordProbe(ctx, secret, barred)
 		return true
 	}
-	if secret.Refused {
-		s.recordProbe(ctx, secret, savedPasswordRefused(errWrongPassword))
+	if held := s.engine.savedPasswordHeld(ctx, remoteConfigFromSecret(secret)); held != nil {
+		s.recordProbe(ctx, secret, held)
 		return true
 	}
 	connect, err := s.engine.connectLocked(ctx, remoteConfigFromSecret(secret), nil, nil)
@@ -580,8 +585,10 @@ type linkSecret struct {
 	Proxy      netproxy.Manual `json:"proxy,omitzero"`
 	VerifiedAt int64           `json:"verifiedAt"`
 	LastError  string          `json:"lastError"`
-	// Refused is set once the server refused exactly this password. Nothing signs in by itself then.
-	Refused bool `json:"refused,omitempty"`
+	// RefusedAt is when the server first refused exactly this password since it last accepted it, in milliseconds. Refused
+	// is set by a second refusal at least refusedPasswordWait later. Nothing signs in by itself then.
+	RefusedAt int64 `json:"refusedAt,omitempty"`
+	Refused   bool  `json:"refused,omitempty"`
 }
 
 // linkURLWithScheme completes an address typed without a scheme as HTTPS; plain HTTP has to be chosen explicitly.
@@ -731,6 +738,7 @@ func (s *Service) saveLinkChange(ctx context.Context, patch LinkPatch) error {
 
 // apply returns secret with the fields of the patch. The user saves the link, so its password may be tried again.
 func (patch LinkPatch) apply(secret linkSecret) (linkSecret, error) {
+	previous := secret
 	secret.Refused = false
 	if patch.URL != nil {
 		secret.URL = linkURLWithScheme(*patch.URL)
@@ -758,6 +766,11 @@ func (patch LinkPatch) apply(secret linkSecret) (linkSecret, error) {
 			return linkSecret{}, ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
 		}
 		secret.Proxy = normalized
+	}
+	if secret.URL != previous.URL || secret.Username != previous.Username {
+		secret.VerifiedAt, secret.RefusedAt = 0, 0 // nothing is known about this account
+	} else if secret.Password != previous.Password {
+		secret.RefusedAt = 0
 	}
 	return secret, nil
 }
@@ -963,24 +976,57 @@ func (s *Service) recordSignIn(ctx context.Context, target linkSecret) {
 	s.recordProbe(ctx, target, state)
 }
 
-func (s *Service) passwordRefused(ctx context.Context, config RemoteConfig) bool {
-	secret, err := s.readLinkSecret(ctx)
-	return err == nil && secret.Refused && secret.names(config)
+// SetSignInClockForTest replaces the clock of the automatic sign-in. It exists for tests only.
+func (s *Service) SetSignInClockForTest(now func() time.Time) {
+	s.engine.opMu.Lock()
+	defer s.engine.opMu.Unlock()
+	s.engine.savedPassword.now = now
 }
 
-func (s *Service) refusePassword(ctx context.Context, config RemoteConfig) {
+// savedPasswordHeld is savedPassword.held; the caller holds opMu.
+func (s *Service) savedPasswordHeld(ctx context.Context, config RemoteConfig) error {
+	secret, err := s.readLinkSecret(ctx)
+	switch {
+	case err != nil || !secret.names(config):
+		return nil // nothing is known about this password
+	case secret.Refused:
+		return savedPasswordRefused(errWrongPassword)
+	case secret.RefusedAt != 0 && !s.refusedLongAgo(secret) && !askedByUser(ctx):
+		return savedPasswordDoubted()
+	}
+	return nil
+}
+
+func (s *Service) refusedLongAgo(secret linkSecret) bool {
+	passed := s.engine.savedPassword.now().Sub(time.UnixMilli(secret.RefusedAt))
+	return passed < 0 || passed >= refusedPasswordWait // a clock that was set back does not hold anything up
+}
+
+// noteSavedPassword is savedPassword.note; the caller holds opMu.
+func (s *Service) noteSavedPassword(ctx context.Context, config RemoteConfig, accepted bool) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	secret, err := s.linkSecret(ctx)
-	if err == nil && (secret.Refused || !secret.names(config)) {
-		return
-	}
 	if err == nil {
-		secret.Refused = true
+		refused, at := secret.Refused, secret.RefusedAt
+		now := s.engine.savedPassword.now().UnixMilli()
+		switch {
+		case !secret.names(config):
+			return
+		case accepted:
+			secret.Refused, secret.RefusedAt = false, 0
+		case secret.RefusedAt == 0 || now < secret.RefusedAt:
+			secret.RefusedAt = now
+		case s.refusedLongAgo(secret):
+			secret.Refused = true
+		}
+		if secret.Refused == refused && secret.RefusedAt == at {
+			return
+		}
 		err = s.saveLinkSecretNotify(ctx, secret, false)
 	}
 	if err != nil {
-		s.engine.logger.Warn("refused password not recorded", "error", err)
+		s.engine.logger.Warn("answer about the saved password not recorded", "error", err)
 	}
 }
 

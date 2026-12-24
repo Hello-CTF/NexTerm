@@ -133,18 +133,13 @@ func TestRepeatedWrongPasswordCountsOnce(t *testing.T) {
 	login := func(password string) int {
 		return fixture.call(t, http.MethodPost, "/auth/login", map[string]any{"username": "root", "password": password}, nil, "", nil).status
 	}
-	if login("outdated") != http.StatusForbidden || login("password-a1") != http.StatusTooManyRequests {
-		t.Fatal("the first wrong password starts no wait")
+	if status := login("outdated"); status != http.StatusForbidden {
+		t.Fatalf("the first wrong password = %d", status)
 	}
-	checked := 0
 	for second := 5; second <= 600; second += 5 {
 		*now = now.Add(5 * time.Second)
 		for range 2 {
-			switch status := login("outdated"); status {
-			case http.StatusForbidden:
-				checked++
-			case http.StatusTooManyRequests:
-			default:
+			if status := login("outdated"); status != http.StatusForbidden && status != http.StatusTooManyRequests {
 				t.Fatalf("repeated = %d", status)
 			}
 		}
@@ -156,10 +151,6 @@ func TestRepeatedWrongPasswordCountsOnce(t *testing.T) {
 			t.Fatalf("the owner after %d s = %d", second, status)
 		}
 	}
-	if checked > 30 {
-		t.Fatalf("the repeated password was checked %d times in 10 minutes", checked)
-	}
-
 	*now = now.Add(time.Hour)
 	if status := login("password-a1"); status != http.StatusOK {
 		t.Fatalf("the owner = %d", status)
@@ -174,6 +165,123 @@ func TestRepeatedWrongPasswordCountsOnce(t *testing.T) {
 			t.Fatalf("before the end of the wait after guess %d = %d", i+1, status)
 		}
 		*now = now.Add(time.Second)
+	}
+}
+
+// signIn returns the status and the seconds a refusal names.
+func (f *accountFixture) signIn(t *testing.T, user, password string) (int, any) {
+	t.Helper()
+	call := f.call(t, http.MethodPost, "/auth/login", map[string]any{"username": user, "password": password}, nil, "", nil)
+	failure, _ := call.body["error"].(map[string]any)
+	detail, _ := failure["detail"].(map[string]any)
+	return call.status, detail["retry_after"]
+}
+
+// Somebody at the address of the owner cannot find out which password the owner's app tried.
+func TestRefusalsDoNotTellAKnownPassword(t *testing.T) {
+	fixture := newAccountFixture(t, AuthOn)
+	fixture.createUser(t, "root", "password-a1")
+	now := clocks(fixture.server)
+	check := func(password string, status int, wait any) {
+		t.Helper()
+		if got, seconds := fixture.signIn(t, "root", password); got != status || seconds != wait {
+			t.Fatalf("%s = %d, wait %v, want %d, %v", password, got, seconds, status, wait)
+		}
+	}
+	check("outdated", http.StatusForbidden, nil)
+	*now = now.Add(5 * time.Second)
+	for i := range 40 {
+		check("guess-"+strconv.Itoa(i), http.StatusTooManyRequests, 25.0)
+	}
+	check("outdated", http.StatusTooManyRequests, 25.0)
+	check("probe", http.StatusTooManyRequests, 25.0) // the outdated one in the list changes nothing
+	check("password-a1", http.StatusTooManyRequests, 25.0)
+	*now = now.Add(25 * time.Second)
+	check("outdated", http.StatusForbidden, nil)
+	check("password-a1", http.StatusOK, nil)
+
+	// The user name waits longer, because of guesses from other addresses.
+	check("outdated", http.StatusForbidden, nil)
+	for range 14 {
+		fixture.server.accountThrottle.loginUser.RecordFailure(loginUserThrottleKey("root"))
+	}
+	*now = now.Add(5 * time.Second)
+	for _, password := range []string{"outdated", "guess", "outdated", "guess"} {
+		check(password, http.StatusTooManyRequests, 295.0)
+	}
+}
+
+// A burst gets one password checked besides the repeated one.
+func TestOneOtherPasswordIsCheckedInAWait(t *testing.T) {
+	fixture := newAccountFixture(t, AuthOn)
+	fixture.createUser(t, "root", "password-a1")
+	clocks(fixture.server)
+	login, key := fixture.server.accountThrottle.login, "a key"
+	login.RecordWrongPassword(key, "outdated")
+	admitted := 0
+	for i := range 5 { // none of the admitted ones has an answer yet
+		if !login.WaitsAgain(key, "outdated") || login.WaitsAgain(key, "guess-"+strconv.Itoa(i)) {
+			t.Fatal("one of the two is taken for the other")
+		}
+		if login.Allow(key) {
+			admitted++
+		}
+	}
+	if admitted != 1 {
+		t.Fatalf("%d other passwords are checked", admitted)
+	}
+}
+
+// Every hash of a password counts for the address, also of a password that is known as wrong.
+func TestRepeatedWrongPasswordsUseUpTheAddress(t *testing.T) {
+	fixture := newAccountFixture(t, AuthOn)
+	now := clocks(fixture.server)
+	for i := range 40 {
+		if i%25 == 0 {
+			*now = now.Add(11 * time.Minute)
+		}
+		if status, _ := fixture.signIn(t, "nobody"+strconv.Itoa(i), "x"); status != http.StatusForbidden {
+			t.Fatalf("first %d = %d", i, status)
+		}
+	}
+	*now = now.Add(11 * time.Minute)
+	checked := 0
+	for range 2 {
+		for i := range 40 {
+			if status, _ := fixture.signIn(t, "nobody"+strconv.Itoa(i), "x"); status == http.StatusForbidden {
+				checked++
+			}
+		}
+		*now = now.Add(20 * time.Second)
+	}
+	if checked != account.LoginIPThrottlePolicy.WindowLimit {
+		t.Fatalf("%d passwords of one address were checked in a minute", checked)
+	}
+}
+
+// A failure of the database says nothing about the password.
+func TestSignInWhileTheDatabaseFails(t *testing.T) {
+	fixture := newAccountFixture(t, AuthOn)
+	fixture.createUser(t, "root", "password-a1")
+	clocks(fixture.server)
+	rename := func(from, to string) {
+		t.Helper()
+		if _, err := fixture.db.Exec("ALTER TABLE " + from + " RENAME TO " + to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rename("app_user", "app_user_away")
+	for range 3 {
+		if status, _ := fixture.signIn(t, "root", "password-a1"); status != http.StatusInternalServerError {
+			t.Fatalf("during the failure = %d", status)
+		}
+	}
+	rename("app_user_away", "app_user")
+	if status, _ := fixture.signIn(t, "root", "password-a1"); status != http.StatusOK {
+		t.Fatalf("after the failure = %d", status)
+	}
+	if status, _ := fixture.signIn(t, "nobody", "password-a1"); status != http.StatusForbidden {
+		t.Fatalf("unknown user = %d", status)
 	}
 }
 
@@ -203,13 +311,18 @@ func TestRepeatingDoesNotHelpAGuesser(t *testing.T) {
 	}
 }
 
-// The password was changed on another device. The app tries the saved one once, not in every round, also after a restart.
-func TestOutdatedPasswordIsTriedOnce(t *testing.T) {
+// The password was changed on another device. The app tries the saved one twice, not in every round, also after a restart.
+func TestOutdatedPasswordIsTriedTwice(t *testing.T) {
 	ctx := context.Background()
 	w := newApprovalWorld(t)
 	app, other := w.app(t, "alice"), w.app(t, "alice")
 	app.sync(t)
-	now := clocks(w.server)
+	now, clock := clocks(w.server), time.Now()
+	restart := func() {
+		app = w.restart(app)
+		app.SetSignInClockForTest(func() time.Time { return clock })
+	}
+	app.SetSignInClockForTest(func() time.Time { return clock })
 	const changed = "password-changed-1"
 	need(other.Remote().ChangeMyPassword(ctx, e2eePassword, changed))
 	need(app.db.SnippetCreate(ctx, "unsent", "true", nil, 0))
@@ -238,10 +351,10 @@ func TestOutdatedPasswordIsTriedOnce(t *testing.T) {
 		}
 	}
 	try(1)
-	time.Sleep(1100 * time.Millisecond)
+	clock = clock.Add(time.Second)
 	limit = `{"error":{"code":"forbidden","message":"Too many sign-in attempts. Try again later."}}`
 	try(2)
-	app = w.restart(app) // forgets the minute
+	restart() // forgets the minute
 
 	// Answers that say nothing about the password do not stop anything.
 	for name, answer := range map[string]func(r *http.Request) *httptest.ResponseRecorder{
@@ -274,6 +387,34 @@ func TestOutdatedPasswordIsTriedOnce(t *testing.T) {
 	w.honest()
 
 	seen := w.watch(t)
+	attempts := func(want int) {
+		t.Helper()
+		if tried := seen.count("POST /auth/login"); tried != want {
+			t.Fatalf("%d automatic sign-ins with the outdated password, want %d", tried, want)
+		}
+	}
+	// Servers up to 2.0.1 also say so when their database fails, so the first answer is not final.
+	doubted := func() {
+		t.Helper()
+		for range 3 {
+			if _, err := app.Sync(ctx); err == nil || !strings.Contains(err.Error(), "Incorrect username or password") {
+				t.Fatalf("round = %v", err)
+			}
+			if _, err := app.Remote().ListDevices(ctx); err == nil {
+				t.Fatal("listed devices")
+			}
+		}
+		if status := need(app.Status(ctx)); status.SignInAgain || status.LoggedIn {
+			t.Fatalf("status = %+v", status)
+		}
+	}
+	doubted()
+	restart()
+	clock = clock.Add(10*time.Minute - time.Second)
+	doubted()
+	attempts(1)
+	clock = clock.Add(time.Second)
+	*now = now.Add(10 * time.Minute)
 	automatic := func(app *nativeApp) {
 		t.Helper()
 		for range 3 {
@@ -296,11 +437,11 @@ func TestOutdatedPasswordIsTriedOnce(t *testing.T) {
 		}
 	}
 	automatic(app)
-	app = w.restart(app)
+	restart()
 	automatic(app)
-	if tried := seen.count("POST /auth/login"); tried != 1 {
-		t.Fatalf("%d automatic sign-ins with the outdated password", tried)
-	}
+	clock = clock.Add(time.Hour)
+	automatic(app)
+	attempts(2)
 	if browser := w.call(t, http.MethodPost, "/auth/login", map[string]any{"username": "alice", "password": changed}, nil, "", nil); browser.status != http.StatusOK {
 		t.Fatalf("the owner = %d %v", browser.status, browser.body)
 	}
@@ -329,6 +470,50 @@ func TestOutdatedPasswordIsTriedOnce(t *testing.T) {
 	}
 	if report := need(app.Sync(ctx)); report.Pushed == 0 {
 		t.Fatalf("the unsent change was not sent: %+v", report)
+	}
+}
+
+// A server of an earlier version gives the answer of a wrong password when its database fails.
+func TestSavedPasswordRefusedByMistake(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	app := w.app(t, "alice")
+	clock, wrong := time.Now(), `{"error":{"code":"forbidden","message":"Incorrect username or password"}}`
+	app.SetSignInClockForTest(func() time.Time { return clock })
+	app.sync(t)
+	w.prepareEnable(t, app)
+
+	// The session is one of a browser for the server, so the app has to renew it. It goes on syncing in the meantime.
+	w.fromOldServer(t)
+	tried := 0
+	refuse := func() {
+		w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+			if r.URL.Path == "/auth/login" {
+				tried++
+				return refusal(http.StatusForbidden, wrong)
+			}
+			return next()
+		})
+	}
+	refuse()
+	start := func() (syncservice.E2EESwitchResult, error) {
+		return app.E2EEEnableStart(ctx, syncservice.E2EEEnableStartRequest{Password: e2eePassword})
+	}
+	for range 3 {
+		if result, err := start(); result.Done || reasonOf(result.Problem) == syncservice.E2EEReasonSignInAgain || err == nil && result.Problem == nil {
+			t.Fatalf("start = %+v, %v", result, err)
+		}
+		app.sync(t)
+	}
+	if status := need(app.Status(ctx)); tried != 1 || status.SignInAgain || !status.LoggedIn {
+		t.Fatalf("%d attempts, status %+v", tried, status)
+	}
+	w.honest()
+	clock = clock.Add(10 * time.Minute)
+	app = w.restart(app)
+	app.SetSignInClockForTest(func() time.Time { return clock })
+	if result, err := start(); err != nil || !result.Done {
+		t.Fatalf("after the failure = %+v, %v", result, err)
 	}
 }
 

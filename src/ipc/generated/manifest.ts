@@ -3571,7 +3571,7 @@ export const ipcContractManifest = {
       nested: false,
       channel: false,
       stream: "none",
-      input: { go: "struct{}", ts: "Record<string, never>" },
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.WakeRequest", ts: "WakeRequest" },
       output: { go: "struct{}", ts: "Record<string, never>" },
     },
     "system_insets": {
@@ -6104,7 +6104,7 @@ export interface IPCCommandTypeMap {
     output: contractTypes.Status;
   };
   "sync_wake": {
-    input: Record<string, never>;
+    input: contractTypes.WakeRequest;
     output: Record<string, never>;
   };
   "system_insets": {

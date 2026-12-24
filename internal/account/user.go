@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -217,7 +218,7 @@ func (a *Accounts) GetUserByUsername(ctx context.Context, username string) (*Use
 	appUser := a.q.AppUser
 	row, err := appUser.WithContext(ctx).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()
 	if err != nil {
-		if err == gorm.ErrRecordNotFound {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 		}
 		return nil, dbError(err)
@@ -233,6 +234,9 @@ func (a *Accounts) Authenticate(ctx context.Context, username, password string) 
 	user, err := a.GetUserByUsername(ctx, username)
 	if err != nil {
 		verifyPassword(dummyPasswordHash(), password)
+		if ipc.NormalizeError(err).Code != ipc.CodeNotFound {
+			return nil, err
+		}
 		return nil, ErrWrongCredentials
 	}
 	if !verifyPassword(user.passwordHash, password) {

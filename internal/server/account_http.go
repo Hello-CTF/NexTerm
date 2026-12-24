@@ -476,11 +476,7 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	key := loginThrottleKey(r, request.Username)
 	ipKey := ipThrottleKey(r, "login-ip")
 	userKey := loginUserThrottleKey(request.Username)
-	if wait := s.accountThrottle.login.KnownWrong(key, request.Password); wait > 0 {
-		s.metrics.login(loginStepPassword, loginThrottled)
-		writeThrottled(w, waitSeconds(wait), signInThrottledText(waitSeconds(wait)))
-		return
-	}
+	repeated := s.accountThrottle.login.WaitsAgain(key, request.Password)
 	// Every bucket is checked before any spends an attempt, so a request one
 	// bucket refuses costs the others nothing. A client holding a login device
 	// token for this account is exempt from the per-username backoff, which
@@ -489,13 +485,14 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	var admitted bool
 	known := s.loginDeviceKnown(r, request.Username)
 	if known {
-		admitted = s.accountThrottle.loginIP.PeekOwn(ipKey) && s.accountThrottle.login.PeekOwn(key) &&
+		admitted = !repeated && s.accountThrottle.loginIP.PeekOwn(ipKey) && s.accountThrottle.login.PeekOwn(key) &&
 			s.accountThrottle.loginIP.AllowOwn(ipKey) && s.accountThrottle.login.AllowOwn(key)
 	} else {
-		admitted = s.accountThrottle.loginIP.Peek(ipKey) && s.accountThrottle.login.Peek(key) && s.accountThrottle.loginUser.Peek(userKey) &&
+		admitted = !repeated && s.accountThrottle.loginIP.Peek(ipKey) && s.accountThrottle.login.Peek(key) && s.accountThrottle.loginUser.Peek(userKey) &&
 			s.accountThrottle.loginIP.Allow(ipKey) && s.accountThrottle.login.Allow(key)
 	}
 	if !admitted {
+		s.accountThrottle.login.RefusedPassword(key, request.Password)
 		s.metrics.login(loginStepPassword, loginThrottled)
 		wait := max(s.accountThrottle.loginIP.WaitOwn(ipKey), s.accountThrottle.login.WaitOwn(key))
 		if !known {
@@ -511,12 +508,13 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	// that lands after the epoch capture fails the issuance epoch check.
 	authenticated, err := s.accounts.Authenticate(r.Context(), request.Username, request.Password)
 	if err != nil {
-		if s.accountThrottle.login.RecordWrongPassword(key, request.Password) {
+		if ipc.NormalizeError(err).Code != ipc.CodeForbidden {
+			s.accountThrottle.login.Refund(key) // the server failed, which says nothing about the password
+		} else if s.accountThrottle.login.RecordWrongPassword(key, request.Password) {
 			s.accountThrottle.loginIP.RecordFailure(ipKey)
 			s.accountThrottle.loginUser.RecordFailure(userKey)
 		} else {
-			s.accountThrottle.login.Refund(key)
-			s.accountThrottle.loginIP.Refund(ipKey)
+			s.accountThrottle.login.Refund(key) // the address still pays for the hash
 		}
 		s.metrics.login(loginStepPassword, passwordLoginResult(err))
 		writeAccountFailure(w, err)
