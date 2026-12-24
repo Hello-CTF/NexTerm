@@ -293,6 +293,15 @@ func TestDatabaseE2EEWorkspaceLostRules(t *testing.T) {
 	if got, mode := read(), must(manager.Snapshot(ctx)).Mode; got != guard.ActionDeny || mode != guard.ReadOnly {
 		t.Fatalf("an unknown value = %s in %s", got, mode)
 	}
+	unchanged := func(after string) {
+		t.Helper()
+		if mark, _, err := f.db.SettingGet(ctx, restricted.Key(restricted.Permission, f.userID)); err != nil || mark != "9" {
+			t.Fatalf("after %s the unknown value is %q, %v", after, mark, err)
+		}
+	}
+	unchanged("rules of an app")
+	f.again(t)
+	unchanged("another deletion")
 }
 
 // One host was stricter than the others. Apps send the general setting without the modes of hosts, or that mode later,
