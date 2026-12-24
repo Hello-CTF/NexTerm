@@ -7440,6 +7440,7 @@
   "There is no text on the screen. Enter the match pattern manually.": "No hay texto en la pantalla. Rellena el patrón de coincidencia manualmente.",
   "There is no way to copy or save this. The deletion removes it for good.": "Esto no se puede copiar ni guardar. La eliminación lo borra definitivamente.",
   "There is not enough SHA-256 or protocol information to confirm trust.": "No hay suficiente información de SHA-256 o del protocolo para confirmar la confianza.",
+  "There is not enough free memory to process the password ({size} MiB needed). Close other tabs or apps and try again.": "No hay suficiente memoria libre para procesar la contraseña (se necesitan {size} MiB). Cierre otras pestañas o aplicaciones e inténtelo de nuevo.",
   "There is nothing left that can be deleted here.": "Aquí no queda nada que se pueda eliminar.",
   "There is nothing of this kind to take back.": "No hay nada de este tipo que recuperar.",
   "These are the devices of your account now:": "Estos son ahora los dispositivos de tu cuenta:",
