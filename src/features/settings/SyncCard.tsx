@@ -42,6 +42,7 @@ import { describeError } from "../../ui/errorText";
 import { SecretInput } from "../../ui/SecretInput";
 import { Select } from "../../ui/Select";
 import { formatTime } from "../../ui/format";
+import { ACCOUNT_CHANGED, reportAccountChanged } from "./accountChanged";
 import { AuthCard } from "./AuthCard";
 import { DesktopAccountSummary } from "./DesktopAccountSummary";
 import { AccountCard } from "./AccountCard";
@@ -164,6 +165,11 @@ function proxyPatch(draft: LinkDraft): AccountLinkProxyPatch {
   };
 }
 
+interface LinkedAccount { url: string; username: string; userId?: string }
+const linkedAccount = (link: AccountLink | null, status: DesktopSyncStatus | null): LinkedAccount => ({ url: link?.url ?? "", username: link?.username ?? "", userId: status?.userId });
+/** A lost session has no user id. It is still the same account, and signing out of it must work. */
+const sameAccount = (a: LinkedAccount, b: LinkedAccount) => a.url === b.url && a.username === b.username && (!a.userId || !b.userId || a.userId === b.userId);
+
 function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Rises when the user wants to sign in again while signed in. */ signInRequest: number }) {
   const pushToast = useUi((s) => s.pushToast);
   const qc = useQueryClient();
@@ -180,8 +186,8 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
   const active = useRef(true);
   const loadSequence = useRef(0);
   const logoutPending = useRef(false);
-  const currentAccount = useRef("");
-  currentAccount.current = JSON.stringify([link?.url, status?.userId, status?.username, status?.loggedIn]);
+  const currentAccount = useRef<LinkedAccount>({ url: "", username: "" });
+  currentAccount.current = linkedAccount(link, status);
   const lastIdentity = useRef("");
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -232,18 +238,21 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
     void load();
     // When background auto-sync establishes the session or records a probe failure, it broadcasts via sync://status and the card auto-refreshes.
     let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void listenEvent("sync://status", () => {
-      if (!disposed) void load();
-    }).then((off) => {
-      if (disposed) off();
-      else unlisten = off;
-    });
+    const offs: (() => void)[] = [];
+    // A background round that loses the session reports only its end.
+    for (const topic of ["sync://status", "sync://round-complete"]) {
+      void listenEvent(topic, () => {
+        if (!disposed) void load();
+      }).then((off) => {
+        if (disposed) off();
+        else offs.push(off);
+      });
+    }
     return () => {
       disposed = true;
       active.current = false;
       loadSequence.current += 1;
-      unlisten?.();
+      offs.forEach((off) => off());
     };
   }, [load]);
 
@@ -388,10 +397,15 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
   };
 
   const logout = async () => {
-    if (logoutPending.current || busy !== null || !status?.loggedIn) return;
+    if (logoutPending.current || busy !== null || (!status?.loggedIn && !refused)) return;
     const account = currentAccount.current;
     logoutPending.current = true;
     setError(null);
+    const changed = async () => {
+      if (!active.current) return reportAccountChanged();
+      await load();
+      setError(ACCOUNT_CHANGED);
+    };
     try {
       let exposing = false;
       try {
@@ -402,10 +416,11 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
       const exposureNote = exposing ? tr("Exposing this machine's terminals stops while you are signed out.") : "";
       if (!(await ask(tr("Sign out? This device will stop signing in and syncing automatically. Data on this device and on the server is kept. {exposureNote}", { exposureNote: joinSentences([exposureNote, await cronKeepsRunningNote()].filter(Boolean)) }), {
         title: tr("Sign out"), kind: "warning",
-      })) || !active.current || currentAccount.current !== account) return;
+      }))) return;
+      if (!active.current || !sameAccount(currentAccount.current, account)) return await changed();
       setBusy("logout");
       const [latestLink, latestStatus] = await Promise.all([syncApi.linkGet(), syncApi.status()]);
-      if (!active.current || JSON.stringify([latestLink.url, latestStatus.userId, latestStatus.username, latestStatus.loggedIn]) !== account) return;
+      if (!active.current || !sameAccount(linkedAccount(latestLink, latestStatus), account)) return await changed();
       loadSequence.current += 1;
       const cleared = await remoteLinkApi.linkSet({ username: "", password: "" });
       if (!active.current) return;
@@ -477,6 +492,11 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
               requestAnimationFrame(showForm);
             }}>
               {tr("Sign in again…")}
+            </button>
+          )}
+          {!formOpen && (
+            <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy !== null} onClick={() => void logout()}>
+              {busy === "logout" ? tr("Signing out…") : tr("Sign out")}
             </button>
           )}
         </div>
@@ -2261,7 +2281,7 @@ function CompareConsole() {
         if (!(await ask(tr("Overwrite the undecryptable data on the server with the local \"{name}\"? This replaces the existing ciphertext on the server.", { name: row.name }), {
           title: tr("Repair server data with this device's copy"), kind: "warning",
         }))) return;
-        if (!stillCurrent()) return;
+        if (!stillCurrent()) return reportAccountChanged();
         const localNow = await loadLocalEntities(view, dek);
         const replacement = localNow.entities.find((entity) => entity.id === id);
         if (!replacement) throw new Error(tr("The local copy with the same ID no longer exists. Try reading again."));
@@ -2271,9 +2291,9 @@ function CompareConsole() {
           throw new Error(tr("The local copy changed after the comparison. Refresh the comparison."));
         }
         const cloud = await currentUndecryptableObject(row.undecryptableEntry, dek);
-        if (!stillCurrent()) return;
+        if (!stillCurrent()) return reportAccountChanged();
         const objects = await sealAll(dek, [replacement]);
-        if (!stillCurrent()) return;
+        if (!stillCurrent()) return reportAccountChanged();
         if (!(await optInMatches(view, stillCurrent))) throw new Error(tr("The content type settings have changed; refresh the comparison"));
         const response = await syncV2Api.push(cloud.head, objects);
         if (response.applied !== 1) throw new Error(tr("The server did not confirm the repair. Try reading the comparison again."));
@@ -2286,7 +2306,7 @@ function CompareConsole() {
       if (!(await ask(tr("No usable local data {id} in this comparison. Clear this undecryptable server copy of unknown type? If another device still holds an old local copy, a later sync may upload it again.", { id }), {
         title: tr("Clear the server copy that cannot be decrypted"), kind: "warning",
       }))) return;
-      if (!stillCurrent()) return;
+      if (!stillCurrent()) return reportAccountChanged();
       const localNow = await loadLocalEntities(allKindOptIn(), dek);
       if (localNow.warnings.length > 0) {
         throw new Error(tr("Local content was not read completely. Unlock the credential vault or fix the read errors, then refresh the comparison."));
@@ -2298,7 +2318,7 @@ function CompareConsole() {
         throw new Error(tr("This device now has a session record with the same ID. Check that record's sync settings first."));
       }
       const cloud = await currentUndecryptableObject(row.undecryptableEntry, dek);
-      if (!stillCurrent()) return;
+      if (!stillCurrent()) return reportAccountChanged();
       if (!(await optInMatches(view, stillCurrent))) throw new Error(tr("The content type settings have changed; refresh the comparison"));
       const response = await syncV2Api.deleteObject(cloud.head, id, cloud.blobHash);
       if (!response.deleted) throw new Error(tr("The server did not confirm the clear. Try reading the comparison again."));

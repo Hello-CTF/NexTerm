@@ -6602,6 +6602,7 @@
   "The account layout was updated on another device. Review it again before restoring.": "계정 레이아웃이 다른 장치에서 업데이트되었습니다. 다시 확인한 후 복원하세요",
   "The account may be restricted from signing in, for example blank passwords are not allowed or it is outside permitted sign-in hours. Contact an administrator or check the account policy.": "계정의 로그인이 제한되었을 수 있습니다. 예를 들어 빈 암호가 허용되지 않거나 허용된 로그인 시간이 아닐 수 있습니다. 관리자에게 문의하거나 계정 정책을 확인하세요.",
   "The account may not have remote desktop sign-in permission. Add the user to the \"Remote Desktop Users\" group, or contact an administrator.": "계정에 원격 데스크톱 로그인 권한이 없을 수 있습니다. 사용자를 \"Remote Desktop Users\" 그룹에 추가하거나 관리자에게 문의하세요.",
+  "The account or its sign-in changed in the meantime, so nothing was done. Check what is shown now, and repeat the step if you still want it.": "그사이 계정 또는 로그인 상태가 바뀌어 아무 작업도 하지 않았습니다. 지금 표시된 내용을 확인하고, 여전히 필요하면 다시 시도하세요.",
   "The account stays end-to-end encrypted. A recovery key saved for this attempt is not used; delete your copies of it.": "계정은 종단 간 암호화된 상태로 유지됩니다. 이 시도를 위해 저장한 복구 키는 사용되지 않으니 사본을 삭제하세요.",
   "The account was switched and the old connection was canceled": "계정이 전환되어 이전 연결이 취소되었습니다",
   "The account was switched and the old request was canceled": "계정이 전환되어 이전 요청이 취소되었습니다",

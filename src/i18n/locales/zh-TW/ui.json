@@ -6600,6 +6600,7 @@
   "The account layout was updated on another device. Review it again before restoring.": "帳號版面配置已在其他裝置更新，請重新核對後再復原",
   "The account may be restricted from signing in, for example blank passwords are not allowed or it is outside permitted sign-in hours. Contact an administrator or check the account policy.": "帳戶可能被限制登入，例如不允許空白密碼或不在允許的登入時間內。請聯絡管理員或檢查帳戶原則。",
   "The account may not have remote desktop sign-in permission. Add the user to the \"Remote Desktop Users\" group, or contact an administrator.": "帳戶可能沒有遠端桌面登入權限。請把使用者加入“Remote Desktop Users”群組，或聯絡管理員。",
+  "The account or its sign-in changed in the meantime, so nothing was done. Check what is shown now, and repeat the step if you still want it.": "帳號或登入狀態在此期間發生了變化，因此沒有執行任何操作。請查看目前顯示的內容，如果仍需要，請重複這一步。",
   "The account stays end-to-end encrypted. A recovery key saved for this attempt is not used; delete your copies of it.": "帳號仍保持端對端加密。為這次嘗試儲存的復原金鑰不會使用，請刪除它的副本。",
   "The account was switched and the old connection was canceled": "帳號已切換，舊連線已取消",
   "The account was switched and the old request was canceled": "帳號已切換，舊請求已取消",
