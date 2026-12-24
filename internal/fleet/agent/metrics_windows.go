@@ -37,6 +37,8 @@ func newPlatformCollector(dataDir string, now func() time.Time) Collector {
 	})
 }
 
+// readSystemTimes covers all processors up to 64. With more, GetSystemTimes sums only the processor group of the calling
+// thread, so the use of such a device is that of one group.
 func readSystemTimes() (systemTimes, error) {
 	var idle, kernel, user windows.Filetime
 	result, _, err := procGetSystemTimes.Call(
