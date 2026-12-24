@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { forwardApi, type ForwardSpec } from "../../ipc/commands";
 import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
+import { Modal } from "../../ui/Modal";
 import { describeError } from "../../ui/errorText";
 import { t, translateMessage } from "../../i18n";
 import { LOOPBACK, isExposureRisk, isKubeForward, kubeForwardCommand, kubeForwardEndpoint, kubeForwardTarget } from "./kubeForward";
@@ -138,50 +139,48 @@ export function KubePortForward({
 
   const mine = (forwards.data ?? []).filter((forward) => isKubeForward(forward) && forward.kube?.target.assetId === assetId);
   return createPortal(
-    <div className="nx-overlay">
-      <div className="nx-modal nx-modal-md" role="dialog" aria-modal="true" aria-label={t("Port forward")}>
-        <div className="nx-modal-header">
-          <span className="truncate">{kind === "service" ? t("Port forward to service {name}", { name: `${namespace}/${name}` }) : t("Port forward to pod {name}", { name: `${namespace}/${name}` })}</span>
-          <div className="nx-spacer" />
-          <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} onClick={onClose}>
-            ×
-          </button>
-        </div>
-        <div className="nx-modal-body flex flex-col gap-2 text-xs">
-          <div className="grid grid-cols-[auto_1fr] items-center gap-2">
-            <label htmlFor="kube-forward-target">{kind === "service" ? t("Service port") : t("Pod port")}</label>
-            <input id="kube-forward-target" className="nx-input" inputMode="numeric" value={targetPort} onChange={(event) => setTargetPort(event.target.value)} />
-            <label htmlFor="kube-forward-local">{t("Local port")}</label>
-            <input id="kube-forward-local" className="nx-input" inputMode="numeric" value={listenPort} onChange={(event) => setListenPort(event.target.value)} />
-            <label htmlFor="kube-forward-host">{t("Bind address")}</label>
-            <input id="kube-forward-host" className="nx-input font-mono" value={listenHost} onChange={(event) => setListenHost(event.target.value)} />
-          </div>
-          <div className="text-neutral-400">
-            {t("Local port 0 picks a free port. Connections go through the cluster's API server; a broken connection ends alone and the next one picks a ready pod again; the forward stops only when no pod is left, and can then be restarted.")}
-          </div>
-          {(target === null || local === null) && <div className="text-amber-300">{t("Ports are whole numbers up to 65535")}</div>}
-          {error && <div role="alert" className="whitespace-pre-wrap text-red-300">{error}</div>}
-          <div className="mt-1 font-medium">{t("Port forwards of this cluster")}</div>
-          {mine.length === 0 ? (
-            <div className="text-neutral-500">{t("No port forwards")}</div>
-          ) : (
-            <ul data-testid="kube-forwards">
-              {mine.map((forward) => (
-                <ForwardRow key={forward.id} forward={forward} onChanged={refresh} onProductionChallenge={onProductionChallenge} />
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="nx-modal-footer flex justify-end gap-2">
-          <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>
-            {t("Close")}
-          </button>
-          <button type="button" className="nx-btn nx-btn-primary" disabled={busy || target === null || local === null || !listenHost.trim()} onClick={() => void start()}>
-            {t("Start forward")}
-          </button>
-        </div>
+    <Modal className="nx-modal-md" aria-label={t("Port forward")} closeOnBackdrop={false} onClose={onClose}>
+      <div className="nx-modal-header">
+        <span className="truncate">{kind === "service" ? t("Port forward to service {name}", { name: `${namespace}/${name}` }) : t("Port forward to pod {name}", { name: `${namespace}/${name}` })}</span>
+        <div className="nx-spacer" />
+        <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} onClick={onClose}>
+          ×
+        </button>
       </div>
-    </div>,
+      <div className="nx-modal-body flex flex-col gap-2 text-xs">
+        <div className="grid grid-cols-[auto_1fr] items-center gap-2">
+          <label htmlFor="kube-forward-target">{kind === "service" ? t("Service port") : t("Pod port")}</label>
+          <input id="kube-forward-target" className="nx-input" inputMode="numeric" value={targetPort} onChange={(event) => setTargetPort(event.target.value)} />
+          <label htmlFor="kube-forward-local">{t("Local port")}</label>
+          <input id="kube-forward-local" className="nx-input" inputMode="numeric" value={listenPort} onChange={(event) => setListenPort(event.target.value)} />
+          <label htmlFor="kube-forward-host">{t("Bind address")}</label>
+          <input id="kube-forward-host" className="nx-input font-mono" value={listenHost} onChange={(event) => setListenHost(event.target.value)} />
+        </div>
+        <div className="text-neutral-400">
+          {t("Local port 0 picks a free port. Connections go through the cluster's API server; a broken connection ends alone and the next one picks a ready pod again; the forward stops only when no pod is left, and can then be restarted.")}
+        </div>
+        {(target === null || local === null) && <div className="text-amber-300">{t("Ports are whole numbers up to 65535")}</div>}
+        {error && <div role="alert" className="whitespace-pre-wrap text-red-300">{error}</div>}
+        <div className="mt-1 font-medium">{t("Port forwards of this cluster")}</div>
+        {mine.length === 0 ? (
+          <div className="text-neutral-500">{t("No port forwards")}</div>
+        ) : (
+          <ul data-testid="kube-forwards">
+            {mine.map((forward) => (
+              <ForwardRow key={forward.id} forward={forward} onChanged={refresh} onProductionChallenge={onProductionChallenge} />
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="nx-modal-footer flex justify-end gap-2">
+        <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>
+          {t("Close")}
+        </button>
+        <button type="button" className="nx-btn nx-btn-primary" disabled={busy || target === null || local === null || !listenHost.trim()} onClick={() => void start()}>
+          {t("Start forward")}
+        </button>
+      </div>
+    </Modal>,
     document.body,
   );
 }

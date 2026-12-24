@@ -30,6 +30,7 @@ vi.mock("../../features/kube/KubeYamlEditor", () => ({
 
 import { KubeCreateDialog, KubeEditDialog } from "../../features/kube/KubeYamlDialogs";
 import { useUi } from "../../app/store";
+import { handleAndroidBack } from "../../app/androidBack";
 
 const DEPLOYMENTS = { group: "apps", version: "v1", resource: "deployments" };
 const CHALLENGE = {
@@ -86,6 +87,52 @@ function mountEdit() {
 function editor(): HTMLTextAreaElement {
   return document.body.querySelector("textarea") as HTMLTextAreaElement;
 }
+
+function pressEscape(target: EventTarget = document.activeElement ?? document.body): void {
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+}
+
+describe("closing the YAML dialogs", () => {
+  it("takes the focus and closes on Escape and Android back while nothing was edited", async () => {
+    mountEdit();
+    await flushUntil(() => editor() !== null);
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    pressEscape();
+    await flushUntil(() => mocks.close.mock.calls.length === 1);
+    act(() => { expect(handleAndroidBack()).toBe(true); });
+    await flushUntil(() => mocks.close.mock.calls.length === 2);
+    expect(mocks.ask).not.toHaveBeenCalled();
+  });
+
+  it("asks before edited YAML is lost, whichever way the dialog closes", async () => {
+    mountEdit();
+    await flushUntil(() => editor() !== null);
+    act(() => setInputValue(editor(), "kind: Deployment\nspec:\n  replicas: 5\n"));
+    mocks.ask.mockResolvedValue(false);
+    pressEscape(editor());
+    await flushUntil(() => mocks.ask.mock.calls.length === 1);
+    clickButton(document.body, "Cancel");
+    await flushUntil(() => mocks.ask.mock.calls.length === 2);
+    act(() => { handleAndroidBack(); });
+    await flushUntil(() => mocks.ask.mock.calls.length === 3);
+    expect(mocks.close).not.toHaveBeenCalled();
+    mocks.ask.mockResolvedValue(true);
+    pressEscape(editor());
+    await flushUntil(() => mocks.close.mock.calls.length === 1);
+  });
+
+  it("guards the text of a new object the same way", async () => {
+    mounted = mount(createElement(KubeCreateDialog, { assetId: "k-1", namespace: "apps", onClose: mocks.close, onProductionChallenge: mocks.challenge }));
+    act(() => setInputValue(editor(), "kind: ConfigMap\n"));
+    mocks.ask.mockResolvedValue(false);
+    pressEscape(editor());
+    await flushUntil(() => mocks.ask.mock.calls.length === 1);
+    expect(mocks.close).not.toHaveBeenCalled();
+  });
+});
 
 describe("KubeEditDialog", () => {
   it("applies only after a dry run of the current text", async () => {

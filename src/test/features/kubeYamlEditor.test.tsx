@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { act, createElement } from "react";
+import { openSearchPanel, searchPanelOpen } from "@codemirror/search";
 import { EditorView } from "@codemirror/view";
 import { flush, mount, type MountedView } from "./reactTestUtils";
 
@@ -9,6 +10,7 @@ const language = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock("../../features/files/fileLanguages", () => ({ loadFileLanguageExtension: language.load }));
 
 import { KubeYamlEditor } from "../../features/kube/KubeYamlEditor";
+import { YamlModal } from "../../features/kube/KubeYamlDialogs";
 import { CREATE_TEMPLATE, getApplyConflicts, parseChange } from "../../features/kube/kubeYaml";
 
 let mounted: MountedView | undefined;
@@ -49,6 +51,27 @@ describe("KubeYamlEditor", () => {
     mounted = undefined;
     resolve([]);
     await flush();
+  });
+});
+
+describe("KubeYamlEditor in its dialog", () => {
+  it("closes the editor's search panel on the first Escape and the dialog on the next", async () => {
+    language.load.mockResolvedValue([]);
+    const onClose = vi.fn();
+    mounted = mount(createElement(YamlModal, { title: "Edit web", onClose, footer: null, children: createElement(KubeYamlEditor, { initial: "a: 1\n", label: "YAML", onChange: vi.fn() }) }));
+    await flush();
+    const content = document.body.querySelector('[aria-label="YAML"]') as HTMLElement;
+    const view = EditorView.findFromDOM(content)!;
+    const escape = () => act(() => {
+      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+    });
+    act(() => { view.focus(); openSearchPanel(view); });
+    expect(searchPanelOpen(view.state)).toBe(true);
+    escape();
+    expect(searchPanelOpen(view.state)).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    escape();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
