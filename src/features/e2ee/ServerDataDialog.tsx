@@ -18,7 +18,6 @@ import { NameNotes, ReviewFields, ReviewItems } from "./ReviewItems";
 import { approval, isCut, reviewKey, reviewOf, withEarlierMarks } from "./reviewFields";
 import { dataKindLabel, dataKindWhat, deletionBlocked, fullListName, isWholeList, itemKey, itemName, itemPlace, itemRef, LIST_ALONG, recordsOf, referenceText, takesListAlong, unavailableText, viewOf, type DataView } from "./serverData";
 import { SignInAgain } from "./switchParts";
-import { VisibleText } from "./VisibleText";
 import { FieldName, FieldNotes, isEmptyValue, ItemTitle, PlainValue } from "./FieldValue";
 
 type Step = "look" | "run" | "conflicts" | "review" | "items" | "export" | "confirm" | "deleting" | "ended" | "unknown" | "done";

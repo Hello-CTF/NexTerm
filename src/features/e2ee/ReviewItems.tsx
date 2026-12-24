@@ -171,7 +171,7 @@ export function ReviewItems({ frame, top, items, onLater, onApprove }: {
                   </label>
                   <details className="pl-6">
                     <summary className="nx-hint cursor-pointer">{t("All values ({n})", { n: item.fields.length })}</summary>
-                    <PlainFields fields={item.fields} />
+                    <PlainFields fields={item.fields} kind={item.kind} />
                   </details>
                 </li>
               );

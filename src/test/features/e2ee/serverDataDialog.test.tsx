@@ -208,7 +208,7 @@ describe("the readable data on the server", () => {
     await press("Server for all in the list (6)");
     await tick("Version of the encrypted account", dialog().querySelectorAll("fieldset")[2]);
     mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 1, changed: 0, missing: 0 });
-    mocks.api.workspaceTransfer.mockResolvedValue({ transferred: 5, unavailable: 0, review: [], conflicts: [], waiting: [], replaced: 4 });
+    mocks.api.workspaceTransfer.mockResolvedValue({ transferred: 5, unavailable: 0, review: [], conflicts: [], full: [], waiting: [], replaced: 4 });
     await press("Apply (6)");
     await press("Replace in the encrypted account (5)");
     expect(mocks.api.workspaceGiveUp.mock.calls[0][0].map((item: { id: string }) => item.id)).toEqual(["r1"]);
@@ -252,14 +252,14 @@ describe("the readable data on the server", () => {
 
   it("says what a copied item waits for, and copies everything again after a decision", async () => {
     const waiting = [{ kind: "hosts", id: "w", hash: "hash-w", name: "web", missing: [{ kind: "groups", id: "g", name: "Prod", state: "open" }] }];
-    mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 1, unavailable: 0, review: [], waiting, replaced: 0, conflicts: [conflict("g", { kind: "groups", name: "Prod" })] });
+    mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 1, unavailable: 0, review: [], full: [], waiting, replaced: 0, conflicts: [conflict("g", { kind: "groups", name: "Prod" })] });
     mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 1, changed: 0, missing: 0 });
     await open();
     await press("Copy now (4)");
     expect(text()).toContain("something they refer to is missing in the encrypted account: 1");
     expect(text()).toContain("Missing: Groups: Prod (no decision yet)");
     await tick("Version of the encrypted account");
-    mocks.api.workspaceTransfer.mockResolvedValue({ transferred: 1, unavailable: 0, review: [], conflicts: [], waiting: [], replaced: 0 });
+    mocks.api.workspaceTransfer.mockResolvedValue({ transferred: 1, unavailable: 0, review: [], conflicts: [], full: [], waiting: [], replaced: 0 });
     await press("Apply (1)");
     expect(mocks.api.workspaceTransfer).toHaveBeenLastCalledWith({ useServer: [] });
     expect(text()).not.toContain("something they refer to");
@@ -267,7 +267,7 @@ describe("the readable data on the server", () => {
 
   it("settles copies without what they refer to for the account, not as lost", async () => {
     const waiting = [{ kind: "hosts", id: "w", hash: "hash-w", name: "web", missing: [{ kind: "groups", id: "g", name: "Prod", state: "open" }] }];
-    mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 1, unavailable: 0, review: [], waiting, replaced: 0, conflicts: [conflict("a")] });
+    mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 1, unavailable: 0, review: [], full: [], waiting, replaced: 0, conflicts: [conflict("a")] });
     mocks.api.workspaceGiveUp.mockResolvedValueOnce({ givenUp: 0, changed: 0, missing: 0, problem: problem("offline", "No connection.") }).mockResolvedValue({ givenUp: 1, changed: 0, missing: 0 });
     await open();
     await press("Copy now (4)");
@@ -280,7 +280,7 @@ describe("the readable data on the server", () => {
     expect(text()).toContain("host a");
   });
 
-  it.each([["a problem", { transferred: 0, unavailable: 0, review: [], conflicts: [], waiting: [], replaced: 0, problem: problem("offline", "No connection.") }], ["an error", null]])("warns that versions may be replaced after %s", async (_, answer) => {
+  it.each([["a problem", { transferred: 0, unavailable: 0, review: [], conflicts: [], full: [], waiting: [], replaced: 0, problem: problem("offline", "No connection.") }], ["an error", null]])("warns that versions may be replaced after %s", async (_, answer) => {
     mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 0, unavailable: 0, review: [], full: [], waiting: [], replaced: 0, conflicts: [conflict("a")] });
     await open();
     await press("Copy now (4)");
@@ -294,7 +294,7 @@ describe("the readable data on the server", () => {
 
   it("does not speak of replaced versions when only deleted items were to come back", async () => {
     mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 0, unavailable: 0, review: [], full: [], waiting: [], replaced: 0, conflicts: [conflict("a", { accountDeleted: true })] })
-      .mockResolvedValue({ transferred: 0, unavailable: 0, review: [], conflicts: [], waiting: [], replaced: 0, problem: problem("offline", "No connection.") });
+      .mockResolvedValue({ transferred: 0, unavailable: 0, review: [], conflicts: [], full: [], waiting: [], replaced: 0, problem: problem("offline", "No connection.") });
     await open();
     await press("Copy now (4)");
     await tick("Bring back the version of the server");
