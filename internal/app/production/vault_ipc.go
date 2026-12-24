@@ -143,7 +143,7 @@ func registerVaultCommands(dispatcher *ipc.Dispatcher, credentialVault *vault.Va
 						return nil, ipc.BadParam(msg.Errorf("Unknown credential source %q", source))
 					}
 				}
-				id, err := savePersonCredential(ctx, credentialVault, database, input.ID, input.Name, input.Kind, plaintext, true)
+				id, err := savePersonCredential(ctx, credentialVault, database, input.ID, input.Name, input.Kind, plaintext, nil)
 				return map[string]string{"id": id}, err
 			})
 		},
@@ -265,7 +265,11 @@ func registerVaultCommands(dispatcher *ipc.Dispatcher, credentialVault *vault.Va
 				} else if input.Secret != nil {
 					plaintext = *input.Secret
 				}
-				_, err = savePersonCredential(ctx, credentialVault, database, row.ID, name, row.Kind, plaintext, input.Secret != nil)
+				kept := &row
+				if input.Secret != nil {
+					kept = nil
+				}
+				_, err = savePersonCredential(ctx, credentialVault, database, row.ID, name, row.Kind, plaintext, kept)
 				return nil, err
 			})
 		},
@@ -289,14 +293,14 @@ func putProductionCredential(ctx context.Context, credentialVault *vault.Vault, 
 }
 
 // savePersonCredential is putProductionCredential for a credential a person saves in the interface.
-func savePersonCredential(ctx context.Context, credentialVault *vault.Vault, database *store.Store, id, name, kind, plaintext string, entered bool) (string, error) {
+func savePersonCredential(ctx context.Context, credentialVault *vault.Vault, database *store.Store, id, name, kind, plaintext string, kept *store.CredentialRow) (string, error) {
 	nonce, blob, err := credentialVault.EncryptCredential(ctx, plaintext)
 	if err != nil {
 		return "", err
 	}
 	return database.CredentialPutByPerson(ctx, store.CredentialInput{
 		ID: id, Name: name, Kind: kind, Nonce: nonce, Blob: blob, KEKHint: credentialVault.KEKHint(),
-	}, entered)
+	}, kept)
 }
 
 func createProductionCredentialTx(ctx context.Context, credentialVault *vault.Vault, database *store.Store, tx *gorm.DB, name, kind, plaintext string) (string, error) {

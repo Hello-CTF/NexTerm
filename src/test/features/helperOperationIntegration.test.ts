@@ -95,7 +95,7 @@ function current(tabId = "tab-view-1") {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.helperOperation.mockResolvedValue({ accepted: true });
-  mocks.assetGet.mockResolvedValue({ id: "asset-1", options: { encoding: "gbk" } });
+  mocks.assetGet.mockResolvedValue({ id: "asset-1", options: { encoding: "gbk" }, revision: "r1" });
   mocks.assetUpdate.mockImplementation(async (args) => args);
   seed();
 });
@@ -168,6 +168,7 @@ describe("real helper progress integration", () => {
     expect(mocks.assetUpdate).toHaveBeenCalledExactlyOnceWith({
       id: "asset-1",
       options: { encoding: "gbk", terminalMode: "regular" },
+      openedRevision: "r1",
     });
     expect(current()).toMatchObject({ status: "failed", choice: "ordinary", ordinary: "existing", existingDurable: "preserved" });
     expect(useUi.getState().helperOperations.regularByAsset["asset-1"]).toEqual({

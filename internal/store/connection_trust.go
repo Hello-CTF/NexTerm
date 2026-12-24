@@ -47,16 +47,18 @@ type ConnectionUnconfirmedDetail struct {
 var displayOptions = map[string]bool{
 	"icon": true, "encoding": true, "localEcho": true, "commandAsCtrl": true, "h264": true, "width": true, "height": true,
 	"wakeMac": true, "wakeBroadcast": true, "wakePort": true, "connectTimeout": true, "requestTimeoutMs": true,
-	// Both only place files on the same host. The terminal mode and the file channel are not here: they decide whether
-	// the persistent terminal component is installed and started on the host.
-	AssetOptionPasteUploadDir: true, AssetOptionBackupBeforeOverwrite: true,
+	// It only places files on the same host. The terminal mode and the file channel are not here: they decide whether
+	// the persistent terminal component is installed and started on the host. Nor is the backup before an overwrite:
+	// without it files are lost.
+	AssetOptionPasteUploadDir: true,
 }
 
 // hopDisplayOptions are the further options that a host does not use while it only serves as a jump host: they belong
 // to its own terminals and files. Every other option counts there too, a new one included.
 var hopDisplayOptions = map[string]bool{
 	"terminalMode": true, AssetOptionFileChannel: true, AssetOptionPasteTerminalDir: true, AssetOptionPasteNoRandomDir: true,
-	"startupCommand": true, "initialCommand": true, "shell": true, "shellArgs": true, "cwd": true,
+	AssetOptionBackupBeforeOverwrite: true,
+	"startupCommand":                 true, "initialCommand": true, "shell": true, "shellArgs": true, "cwd": true,
 }
 
 // secretOptions hold a secret as their whole value; only their presence counts, so a rotation changes nothing.

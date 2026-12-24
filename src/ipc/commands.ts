@@ -963,6 +963,8 @@ export interface Asset {
   sort: number;
   createdAt: number;
   updatedAt: number;
+  // Names the connection settings this copy shows; an edit sends it back as openedRevision.
+  revision?: string;
   deletedAt: number | null;
   builtin: boolean;
 }
@@ -974,6 +976,8 @@ export interface AssetGroup {
   sort: number;
   createdAt: number;
   updatedAt: number;
+  // Names the connection settings this copy shows; an edit sends it back as openedRevision.
+  revision?: string;
   // Connection defaults the group's assets inherit (references only, never a secret).
   defaultUsername?: string | null;
   defaultAuthKind?: string | null;
@@ -1045,8 +1049,8 @@ export const assetApi = {
   groupList: () => call("group_list") as Promise<AssetGroup[]>,
   groupCreate: (name: string, parentId?: string, defaults?: GroupDefaults) =>
     assetWrite(() => call("group_create", defaults ? { name, parentId, defaults } : { name, parentId }) as Promise<AssetGroup>),
-  groupUpdate: (id: string, name?: string, parentId?: string | null, defaults?: GroupDefaults) =>
-    assetWrite(() => call("group_update", defaults ? { id, name, parentId, defaults } : { id, name, parentId }) as Promise<AssetGroup>),
+  groupUpdate: (id: string, name?: string, parentId?: string | null, defaults?: GroupDefaults, openedRevision?: string) =>
+    assetWrite(() => call("group_update", defaults ? { id, name, parentId, defaults, openedRevision } : { id, name, parentId }) as Promise<AssetGroup>),
   // Whether connecting uses a vault credential once group defaults are applied (the backend resolves it).
   credentialRequired: async (id: string) => ((await call("asset_credential_required", { id })) as { required: boolean }).required,
   // What the empty connection fields of an asset (saved or being edited) would inherit from its group, resolved by the backend.

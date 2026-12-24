@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"slices"
 
@@ -34,7 +37,11 @@ type confirmedConnection struct {
 // also under a form that was opened earlier. Nor does the save confirm what it newly pulls in from other stored rows, see
 // pullsInUnconfirmed. Sync, imports, AI tools and MCP must not call this. save uses the given store only, and may run
 // again after a conflict.
-func (s *Store) SavedByPerson(ctx context.Context, changed []string, save func(*Store) error) error {
+//
+// opened reports whether the stored row still is the one the saved values were read from, see AssetOpenedAt. Without
+// that the save is done and renews nothing: it may write back a change that sync has undone since. It is nil for a save
+// that writes only what the person chose.
+func (s *Store) SavedByPerson(ctx context.Context, changed []string, opened func(*Store) (bool, error), save func(*Store) error) error {
 	var err error
 	for attempt := 0; attempt < maxWriteRetries; attempt++ {
 		// One snapshot for the check, the save and the renewal: a write that lands in between is either refused as a
@@ -43,9 +50,19 @@ func (s *Store) SavedByPerson(ctx context.Context, changed []string, save func(*
 			if err := s.lockSaved(ctx, tx, changed); err != nil {
 				return err
 			}
-			before, err := s.onTx(tx).confirmedConnections(ctx, changed)
-			if err != nil {
-				return err
+			current := true
+			if opened != nil {
+				var err error
+				if current, err = opened(s.onTx(tx)); err != nil {
+					return err
+				}
+			}
+			var before map[string]confirmedConnection
+			if current {
+				var err error
+				if before, err = s.onTx(tx).confirmedConnections(ctx, changed); err != nil {
+					return err
+				}
 			}
 			if err := save(s.onTx(tx)); err != nil {
 				return err
@@ -59,26 +76,65 @@ func (s *Store) SavedByPerson(ctx context.Context, changed []string, save func(*
 	return err
 }
 
-// CredentialPutByPerson is CredentialPut for a credential a person saves here. entered is false when they left its
-// secret as it was, for example to rename it: the content may then still be what sync brought.
-func (s *Store) CredentialPutByPerson(ctx context.Context, input CredentialInput, entered bool) (string, error) {
+// AssetRevision and GroupRevision digest the settings of a row that decide its connections. A form sends back the
+// revision it was opened with. The write time would not do: sync keeps the time the sender gave.
+func AssetRevision(row AssetRow) string {
+	return revisionOf(row.Kind, row.GroupID, row.Host, row.Port, row.Username, row.AuthKind, row.KeyPath, row.CredID, row.OptionsJSON)
+}
+
+func GroupRevision(row AssetGroupRow) string {
+	return revisionOf(row.ParentID, row.DefaultUsername, row.DefaultAuthKind, row.DefaultKeyPath, row.DefaultCredID, row.DefaultJumpAssetID)
+}
+
+func revisionOf(values ...any) string {
+	raw, _ := json.Marshal(values)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// AssetOpenedAt and GroupOpenedAt tell SavedByPerson whether a form still shows the stored row. A form that does not
+// name its revision counts as outdated.
+func AssetOpenedAt(ctx context.Context, id, revision string) func(*Store) (bool, error) {
+	return func(tx *Store) (bool, error) {
+		row, err := tx.AssetGetLive(ctx, id)
+		return err == nil && AssetRevision(row) == revision, err
+	}
+}
+
+func GroupOpenedAt(ctx context.Context, id, revision string) func(*Store) (bool, error) {
+	return func(tx *Store) (bool, error) {
+		row, err := tx.GroupGet(ctx, id)
+		return err == nil && GroupRevision(row) == revision, err
+	}
+}
+
+// CredentialPutByPerson is CredentialPut for a credential a person saves here. kept is the row whose secret is written
+// back when they left it as it was, for example to rename it: the content may then still be what sync brought. It is nil
+// when they entered the secret.
+func (s *Store) CredentialPutByPerson(ctx context.Context, input CredentialInput, kept *CredentialRow) (string, error) {
 	var changed []string
 	if input.ID != "" {
 		changed = []string{input.ID}
 	}
-	var id string
-	err := s.SavedByPerson(ctx, changed, func(tx *Store) error {
-		var err error
-		known := entered
-		if !entered && input.ID != "" {
-			former, err := tx.CredentialGetRow(ctx, input.ID)
+	var opened func(*Store) (bool, error)
+	known := kept == nil
+	if kept != nil {
+		opened = func(tx *Store) (bool, error) {
+			stored, err := tx.CredentialGetRow(ctx, input.ID)
 			if err != nil {
-				return err
+				return false, err
 			}
-			if known, err = tx.ConnectionTrusted(ctx, former.OwnerID, ConnectionTrustCredential, former.ID, CredentialDigest(former)); err != nil {
-				return err
+			current := CredentialDigest(stored) == CredentialDigest(*kept)
+			known = false
+			if current {
+				known, err = tx.ConnectionTrusted(ctx, stored.OwnerID, ConnectionTrustCredential, stored.ID, CredentialDigest(stored))
 			}
+			return current, err
 		}
+	}
+	var id string
+	err := s.SavedByPerson(ctx, changed, opened, func(tx *Store) error {
+		var err error
 		if id, err = tx.CredentialPut(ctx, input); err != nil || !known || input.Kind != credentialKindKubeconfig {
 			return err
 		}

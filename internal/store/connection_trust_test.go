@@ -92,7 +92,7 @@ func TestConnectionFingerprintOptions(t *testing.T) {
 		}
 	}
 	for _, key := range []string{"proxyCommand", "proxy", "startupCommand", "initialCommand", "env", "shell", "insecureSkipVerify", "caData",
-		"acceptInvalidCerts", "tls", "tlsServerName", "forwardAgent", "agentSocket", "certPath", "autoAcceptUnknownHost", "aiRead", "clipboardAutoSync", "terminalMode", "fileChannel", "anOptionAddedLater"} {
+		"acceptInvalidCerts", "tls", "tlsServerName", "forwardAgent", "agentSocket", "certPath", "autoAcceptUnknownHost", "aiRead", "clipboardAutoSync", "terminalMode", "fileChannel", "backupBeforeOverwrite", "anOptionAddedLater"} {
 		if with(map[string]any{key: "x"}) == empty {
 			t.Errorf("option %s does not change the fingerprint", key)
 		}
