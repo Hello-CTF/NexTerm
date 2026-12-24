@@ -3074,7 +3074,7 @@
   "If both new password fields are left empty, this will remove the password.": "两个新密码都留空，将移除密码。",
   "If both new password fields are left empty, this will turn off password protection.": "两个新密码都留空，将关闭密码保护。",
   "If nexterm-agent is already installed on the device, run these two commands in order:": "设备已安装 nexterm-agent 时，依次执行以下两条命令：",
-  "If one host had a stricter AI permission mode than the others, AI on the server only reads until you choose the global mode in the browser. Settings synced from an app do not end this. After that, hosts that had a mode of their own follow the global mode too.": "如果某台主机的 AI 权限模式比其他主机更严格，服务器上的 AI 只能读取，直到你在浏览器中选择全局模式。App 同步过来的设置不会解除这一限制。之后，原来单独设置了模式的主机也会跟随全局模式。",
+  "If one host had a stricter AI permission mode than the others, AI on the server only reads until you choose the global mode in the browser. Settings synced from an app do not end this. Once you have chosen it, hosts that had a mode of their own follow it too, until an app syncs a mode for them.": "如果某台主机的 AI 权限模式比其他主机更严格，服务器上的 AI 只能读取，直到你在浏览器中选择全局模式。App 同步过来的设置不会解除这一限制。选择全局模式后，单独设过模式的主机也会跟随它，直到 App 再次同步这些主机的模式。",
   "If several servers share the database, the others keep the deleted AI settings in memory until they restart.": "如果多个服务器共用同一个数据库，其他服务器会在内存中保留已删除的 AI 设置，直到重新启动。",
   "If someone could open the device, also replace the passwords and keys of your hosts.": "如果有人可能打开过此设备，还要更换各主机的密码和密钥。",
   "If something is wrong here, cancel. Someone else may have access, or the server shows an old state.": "如果有任何不对，请取消。可能有其他人拥有访问权限，或者服务器显示的是旧状态。",
