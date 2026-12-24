@@ -15,6 +15,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"golang.org/x/mod/semver"
 )
 
 // A verified package waits in the stage directory until the restart that applies it:
@@ -132,8 +133,8 @@ func (m *Manager) stagedProblem(ctx context.Context, staged stagedPackage) strin
 // releaseVersionForm accepts a stable version or a release candidate in the rc.N form, the only prereleases
 // the release check offers.
 func releaseVersionForm(version string) bool {
-	parsed, ok := parseVersion(version)
-	return ok && (!parsed.hasPre || isRCPrerelease(parsed.pre))
+	pre := prerelease(version)
+	return semver.IsValid(tagVersion(version)) && (pre == "" || isRCPrerelease(pre))
 }
 
 // offChannel reports a release candidate while the stable channel is known to be selected and the running build

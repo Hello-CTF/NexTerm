@@ -307,16 +307,7 @@ func candidateReleases(releases []Release, current string, channel ReleaseChanne
 		}
 	}
 	sort.SliceStable(candidates, func(left, right int) bool {
-		return compareMustParse(candidates[left].version(), candidates[right].version()) > 0
+		return compareVersions(candidates[left].version(), candidates[right].version()) > 0
 	})
 	return candidates
-}
-
-func compareMustParse(left, right string) int {
-	leftVersion, leftOK := parseVersion(left)
-	rightVersion, rightOK := parseVersion(right)
-	if !leftOK || !rightOK {
-		return 0
-	}
-	return compareVersions(leftVersion, rightVersion)
 }
