@@ -2443,6 +2443,7 @@
   "The operator of this server does not allow turning on end-to-end encryption.": "此服务器的运营者不允许开启端到端加密。",
   "The options cannot be empty": "选项不能为空",
   "The optionsJson of asset %s is not valid JSON and was treated as empty": "资产 %s 的 optionsJson 不是合法 JSON，已按空处理",
+  "The description of a snippet without steps": "没有步骤的命令片段的说明",
   "The order of the rules": "规则的顺序",
   "The original file was backed up as .nexterm-bak": "已备份原文件为 .nexterm-bak",
   "The original file was not backed up (backup before overwrite is not enabled for the asset)": "未备份原文件（资产未开启覆盖前备份）",

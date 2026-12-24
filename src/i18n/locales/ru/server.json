@@ -2443,6 +2443,7 @@
   "The operator of this server does not allow turning on end-to-end encryption.": "Оператор этого сервера не разрешает включать сквозное шифрование.",
   "The options cannot be empty": "Параметры не могут быть пустыми",
   "The optionsJson of asset %s is not valid JSON and was treated as empty": "optionsJson ресурса %s не является допустимым JSON, обработано как пустое",
+  "The description of a snippet without steps": "Описание сниппета без шагов",
   "The order of the rules": "Порядок правил",
   "The original file was backed up as .nexterm-bak": "Исходный файл сохранён как .nexterm-bak",
   "The original file was not backed up (backup before overwrite is not enabled for the asset)": "Резервная копия исходного файла не создана (для ресурса не включено резервирование перед перезаписью)",

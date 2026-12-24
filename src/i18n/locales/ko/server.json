@@ -2443,6 +2443,7 @@
   "The operator of this server does not allow turning on end-to-end encryption.": "이 서버의 운영자가 종단 간 암호화를 켜는 것을 허용하지 않습니다.",
   "The options cannot be empty": "옵션은 비워 둘 수 없습니다",
   "The optionsJson of asset %s is not valid JSON and was treated as empty": "자산 %s의 optionsJson이 올바른 JSON이 아니어서 비어 있는 것으로 처리했습니다",
+  "The description of a snippet without steps": "단계가 없는 스니펫의 설명",
   "The order of the rules": "규칙의 순서",
   "The original file was backed up as .nexterm-bak": "원본 파일을 .nexterm-bak으로 백업했습니다",
   "The original file was not backed up (backup before overwrite is not enabled for the asset)": "원본 파일이 백업되지 않았습니다(자산에서 덮어쓰기 전 백업이 켜져 있지 않음)",
