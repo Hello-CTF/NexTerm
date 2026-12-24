@@ -818,7 +818,7 @@ async function runConnectDevice(
 // original open. Quick connections retain their non-secret target and request fresh credentials.
 export async function reconnectDeadHost(
   ws: Pick<Workspace, "assetId" | "assetKind" | "title" | "quickTarget" | "deletedTarget">,
-  options?: { isCurrent?: () => boolean; automatic?: boolean },
+  options?: { isCurrent?: () => boolean; automatic?: boolean; superseded?: () => boolean },
 ): Promise<SessionInfo | null> {
   const automatic = options?.automatic ?? false;
   const epoch = useUi.getState().workspaceRuntimeEpoch;
@@ -831,7 +831,8 @@ export async function reconnectDeadHost(
         if (session) settleWorkspaceConnectionOutcome(context, ws, { ok: true });
         return session;
       }
-      if (session) await discardStaleSession(session);
+      // The attempt that replaced this one gets the same session from the backend.
+      if (session && !options?.superseded?.()) await discardStaleSession(session);
       return null;
     } catch (error) {
       if (!isCurrent()) return null;

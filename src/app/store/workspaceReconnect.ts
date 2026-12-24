@@ -1,6 +1,6 @@
 import type { SessionInfo } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
-import { isSessionReconnectPending, reconnectWorkspaceSession } from "./reconnect";
+import { isAutomaticReconnectPending, isSessionReconnectPending, reconnectWorkspaceSession } from "./reconnect";
 import { reconnectRestoredWorkspace, workspaceSessionIsDead } from "./workspaceRestore";
 import type { SessionRuntimeInfo, Workspace } from "./types";
 import { useUi } from "./useUi";
@@ -23,7 +23,7 @@ export async function reconnectLiveSession(
   const state = useUi.getState();
   const session = state.sessions.find((item) => item.id === sessionId);
   if (!session) return { kind: "missing" };
-  if (isSessionReconnectPending(sessionId)) return { kind: "pending" };
+  if (isSessionReconnectPending(sessionId) && (options?.automatic || !isAutomaticReconnectPending(sessionId))) return { kind: "pending" };
   const workspace = workspaceId
     ? state.workspaces.find((item) => item.id === workspaceId)
     : state.workspaces.find((item) => item.sessionId === sessionId);
@@ -86,6 +86,7 @@ export async function reconnectWorkspaceConnection(workspaceId: string, options?
     if (state.sessions.some((item) => item.id === workspace.sessionId)) {
       const result = await reconnectLiveSession(workspace.sessionId, workspaceId, options);
       if (result.kind === "pending") return false;
+      if (result.kind === "canceled" && options?.automatic) return false;
       if (result.kind === "canceled") {
         pushToast("info", t("Reconnect canceled"));
         return false;
@@ -95,6 +96,7 @@ export async function reconnectWorkspaceConnection(workspaceId: string, options?
     if (!workspaceSessionIsDead(workspace, useUi.getState().sessions)) return false;
     const outcome = await reconnectRestoredWorkspace(workspaceId, { preserveUserFocus: true, ...options });
     if (outcome.ok) return true;
+    if (outcome.canceled && options?.automatic) return false;
     pushToast(
       outcome.canceled ? "info" : "error",
       outcome.canceled ? t("Reconnect canceled") : t("Reconnect failed: {value}", { value: outcome.error ?? t("Unknown error") }),

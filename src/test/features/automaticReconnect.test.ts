@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   reconnect: vi.fn(),
   connect: vi.fn(),
   connectQuick: vi.fn(),
+  disconnect: vi.fn(),
   probeHostKey: vi.fn(),
   assetGet: vi.fn(),
 }));
@@ -22,6 +23,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
       reconnect: mocks.reconnect,
       connect: mocks.connect,
       connectQuick: mocks.connectQuick,
+      disconnect: mocks.disconnect,
       probeHostKey: mocks.probeHostKey,
     },
   };
@@ -46,6 +48,7 @@ beforeEach(() => {
   mocks.probeHostKey.mockResolvedValue({ state: "known" });
   mocks.assetGet.mockResolvedValue({ id: "a1", kind: "ssh", name: "h" });
   mocks.list.mockResolvedValue([]);
+  mocks.disconnect.mockResolvedValue(undefined);
   // The backend no longer has the session, so the reconnect becomes a new connection.
   mocks.reconnect.mockRejectedValue({ code: "not_found", message: "gone" });
   mocks.connect.mockResolvedValue({ ...dropped, id: "new", status: "connected", error: null });
@@ -65,6 +68,54 @@ describe("reconnecting a dropped session when the app returns", () => {
     await reconnectDroppedWorkspaces();
     expect(mocks.connectQuick).not.toHaveBeenCalled();
     expect(useUi.getState().toasts.some((toast) => toast.text.includes("by hand"))).toBe(true);
+  });
+
+  it("starts a reconnect of its own when the user asks for one during an automatic attempt", async () => {
+    start();
+    let answer!: (started: boolean) => void;
+    mocks.reconnect.mockImplementation((_id: string, automatic: boolean) =>
+      automatic ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve(true));
+    const automatic = reconnectDroppedWorkspaces();
+    await vi.waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("old", true));
+    mocks.list.mockResolvedValue([{ ...dropped, status: "connected", error: null }]);
+    expect(await reconnectWorkspaceConnection("w1")).toBe(true);
+    expect(mocks.reconnect).toHaveBeenCalledWith("old", false);
+    answer(true);
+    await automatic;
+    expect(useUi.getState().toasts).toEqual([]);
+  });
+
+  it("connects by hand when the user asks while the automatic attempt already dials anew", async () => {
+    start();
+    let refuse!: (error: unknown) => void;
+    mocks.connect.mockImplementation((_id: string, automatic: boolean) =>
+      automatic ? new Promise((_resolve, reject) => { refuse = reject; }) : Promise.resolve({ ...dropped, id: "new", status: "connected", error: null }));
+    const automatic = reconnectDroppedWorkspaces();
+    await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledWith("a1", true));
+    expect(await reconnectWorkspaceConnection("w1")).toBe(true);
+    expect(mocks.connect).toHaveBeenCalledWith("a1", false);
+    refuse({ code: "connection_unconfirmed", message: "Nobody has connected" });
+    await automatic;
+    expect(useUi.getState().toasts.filter((toast) => toast.kind === "error")).toEqual([]);
+    expect(useUi.getState().workspaces[0].sessionId).toBe("new");
+  });
+
+  it("leaves the session alone that a replaced automatic attempt shares with the user's one", async () => {
+    start();
+    const shared = { ...dropped, id: "new", status: "connected", error: null };
+    let connected!: (session: unknown) => void;
+    let connectedByHand!: (session: unknown) => void;
+    mocks.connect.mockImplementation((_id: string, automatic: boolean) =>
+      new Promise((resolve) => { if (automatic) connected = resolve; else connectedByHand = resolve; }));
+    const automatic = reconnectDroppedWorkspaces();
+    await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledWith("a1", true));
+    const byHand = reconnectWorkspaceConnection("w1");
+    await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledWith("a1", false));
+    connected(shared);
+    await automatic;
+    connectedByHand(shared);
+    expect(await byHand).toBe(true);
+    expect(mocks.disconnect).not.toHaveBeenCalled();
   });
 
   it("uses the stored settings when the user reconnects", async () => {
