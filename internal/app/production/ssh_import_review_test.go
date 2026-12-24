@@ -170,6 +170,8 @@ func TestSSHImportPastedTextOnMultiUserServer(t *testing.T) {
 		raw, _ := json.Marshal(map[string]any{"args": body})
 		if response := dispatchStoreTest(dispatcher, "ssh_import_preview", string(raw)); response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
 			t.Fatalf("preview %v = %+v, want bad param", body["source"], response)
+		} else if body["source"] == "ssh-config" && !strings.Contains(response.Error.Message, "size limit of 1 MiB") {
+			t.Fatalf("message = %q, want the limit in the unit of the dialog", response.Error.Message)
 		}
 	}
 

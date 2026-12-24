@@ -2480,7 +2480,7 @@
   "The paste content contains a carriage return (\\r); remove it and submit with enter=true to avoid the pasted content running early": "Содержимое paste содержит символ возврата каретки (\\r); удалите его и используйте enter=true для отправки, чтобы вставленное содержимое не выполнилось преждевременно",
   "The paste content contains a control character (U+%04X); set allow_control=true if you confirm it must be sent as is": "Содержимое paste содержит управляющий символ (U+%04X); если его нужно отправить как есть, задайте allow_control=true",
   "The paste upload directory is invalid: %w": "Недопустимый каталог для загрузки при вставке: %w",
-  "The pasted SSH config exceeds the size limit of %d KB. Import it in batches.": "Вставленная конфигурация SSH превышает предел размера %d КБ, импортируйте её по частям",
+  "The pasted SSH config exceeds the size limit of %d MiB. Import it in batches.": "Вставленная конфигурация SSH превышает предел размера %d МиБ, импортируйте её по частям",
   "The path %s is not inside the selected download folder": "Путь %s находится вне выбранной папки загрузки",
   "The path cannot contain .. segments": "Путь не может содержать сегмент ..",
   "The path cannot contain control characters": "Путь не может содержать управляющие символы",

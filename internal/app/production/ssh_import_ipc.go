@@ -310,7 +310,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Only OpenSSH configs support importing pasted content"))
 		}
 		if len(text) > maxImportTextBytes {
-			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The pasted SSH config exceeds the size limit of %d KB. Import it in batches.", maxImportTextBytes>>10))
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The pasted SSH config exceeds the size limit of %d MiB. Import it in batches.", maxImportTextBytes>>20))
 		}
 		existing, err := p.loadExisting(ctx)
 		if err != nil {

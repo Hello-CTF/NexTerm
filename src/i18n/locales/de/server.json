@@ -2480,7 +2480,7 @@
   "The paste content contains a carriage return (\\r); remove it and submit with enter=true to avoid the pasted content running early": "Der paste-Inhalt enthält einen Wagenrücklauf (\\r); bitte entfernen und mit enter=true absenden, damit eingefügter Inhalt nicht vorzeitig ausgeführt wird",
   "The paste content contains a control character (U+%04X); set allow_control=true if you confirm it must be sent as is": "Der paste-Inhalt enthält ein Steuerzeichen (U+%04X); wenn er unverändert gesendet werden soll, bitte allow_control=true setzen",
   "The paste upload directory is invalid: %w": "Ungültiges Upload-Verzeichnis für Einfügen: %w",
-  "The pasted SSH config exceeds the size limit of %d KB. Import it in batches.": "Die eingefügte SSH-Konfiguration überschreitet das Größenlimit von %d KB, bitte in mehreren Teilen importieren",
+  "The pasted SSH config exceeds the size limit of %d MiB. Import it in batches.": "Die eingefügte SSH-Konfiguration überschreitet das Größenlimit von %d MiB, bitte in mehreren Teilen importieren",
   "The path %s is not inside the selected download folder": "Der Pfad %s liegt nicht im gewählten Download-Ordner",
   "The path cannot contain .. segments": "Der Pfad darf keine .. -Segmente enthalten.",
   "The path cannot contain control characters": "Der Pfad darf keine Steuerzeichen enthalten.",

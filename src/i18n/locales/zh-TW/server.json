@@ -2480,7 +2480,7 @@
   "The paste content contains a carriage return (\\r); remove it and submit with enter=true to avoid the pasted content running early": "paste 內容包含歸位字元（\\r）；請移除並使用 enter=true 提交，避免貼上內容提前執行",
   "The paste content contains a control character (U+%04X); set allow_control=true if you confirm it must be sent as is": "paste 內容包含控制字元（U+%04X）；確認需要原樣送出時，請設定 allow_control=true",
   "The paste upload directory is invalid: %w": "貼上上傳目錄無效：%w",
-  "The pasted SSH config exceeds the size limit of %d KB. Import it in batches.": "貼上的 SSH 設定超過大小上限 %d KB，請分批匯入",
+  "The pasted SSH config exceeds the size limit of %d MiB. Import it in batches.": "貼上的 SSH 設定超過大小上限 %d MiB，請分批匯入",
   "The path %s is not inside the selected download folder": "路徑 %s 不在所選下載資料夾內",
   "The path cannot contain .. segments": "路徑不能包含 .. 段",
   "The path cannot contain control characters": "路徑不能包含控制字元",
