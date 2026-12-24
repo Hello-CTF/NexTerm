@@ -7625,6 +7625,7 @@
   "This terminal type does not support pasting to upload files. Upload them in the file panel": "Dieser Terminaltyp unterstützt das Hochladen von Dateien per Einfügen nicht. Laden Sie sie im Dateibereich hoch.",
   "This terminal's process has ended on the host": "Der Prozess dieses Terminals wurde auf dem Host beendet",
   "This text contains characters that are normally invisible. They are shown as framed marks.": "Dieser Text enthält Zeichen, die normalerweise unsichtbar sind. Sie werden als umrahmte Markierungen gezeigt.",
+  "This text is too long to format, so it is shown as plain text.": "Dieser Text ist zu lang zum Formatieren und wird deshalb als einfacher Text angezeigt.",
   "This transfer exceeded {size}; receiving stopped": "Diese Übertragung überschritt {size}; Empfang gestoppt",
   "This type is allowed for this conversation": "Diese Art ist in dieser Unterhaltung erlaubt",
   "This type is shown in the inventory only and cannot open a terminal yet. Connection details follow the sync source.": "Dieser Typ dient nur der Bestandsanzeige, ein Terminal kann derzeit nicht geöffnet werden. Die Verbindungsinformationen werden von der Synchronisierungsquelle aktualisiert.",

@@ -9,7 +9,7 @@ vi.mock("../../app/store", () => ({
     selector({ pushToast: () => undefined, workspaces: [], activeWorkspaceId: null }),
 }));
 
-import { Markdown, parseBlocks } from "../../features/ai/Markdown";
+import { Markdown } from "../../features/ai/Markdown";
 import {
   highlightSpans,
   normalizeFenceLang,
@@ -57,11 +57,11 @@ describe("M152 AI markdown code highlight", () => {
     expect(spanClasses("string-2")).toBe("nx-tok-string-2");
   });
 
-  it("parses an unclosed fence as a code block while streaming", () => {
-    expect(parseBlocks("前言\n\n```js\nconst a = 1")).toEqual([
-      { kind: "p", text: "前言" },
-      { kind: "code", lang: "js", code: "const a = 1" },
-    ]);
+  it("shows an unclosed fence as a code block", () => {
+    view = mount(createElement(Markdown, { text: "前言\n\n```someunknown\nconst a = 1" }));
+    expect(view.container.querySelector(".nx-md-p")!.textContent).toBe("前言");
+    expect(view.container.querySelector(".nx-md-pre-lang")!.textContent).toBe("someunknown");
+    expect(view.container.querySelector(".nx-md-pre-body")!.textContent).toBe("const a = 1");
   });
 
   it("renders plain text first, then upgrades to spans without changing the text", async () => {

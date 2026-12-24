@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { StreamParser } from "@codemirror/language";
 import { IconCopy, IconTerminal } from "../../ui/icons";
 import { copyText } from "../../ui/clipboard";
@@ -11,207 +11,14 @@ import {
   peekParser,
   spanClasses,
 } from "./codeHighlight";
+import { MAX_DEPTH, markdownParser, type MarkdownNode } from "./markdownParser";
 import { ensureHighlightTheme } from "./highlightTheme";
 import { activeTerminalInsertTarget, insertCommandAtPrompt, selectHasActiveTerminal } from "../terminal/insertCommand";
 import { t as tr } from "../../i18n";
 
-type Block =
-  | { kind: "code"; lang: string; code: string }
-  | { kind: "heading"; level: number; text: string }
-  | { kind: "ul"; items: string[] }
-  | { kind: "ol"; items: string[] }
-  | { kind: "quote"; text: string }
-  | { kind: "hr" }
-  | { kind: "table"; header: string[]; rows: string[][] }
-  | { kind: "p"; text: string };
-
-const FENCE = /^\s*```\s*([\w+-]*)\s*$/;
-const HEADING = /^(#{1,6})\s+(.*)$/;
-const UL = /^\s*[-*+]\s+(.*)$/;
-const OL = /^\s*\d+[.)]\s+(.*)$/;
-const HR = /^\s*([-*_])\1{2,}\s*$/;
-
-function isTableSep(line: string): boolean {
-  const t = line.trim();
-  return t.includes("-") && t.includes("|") && /^\|?[\s:|-]+\|?$/.test(t);
-}
-
-function splitRow(line: string): string[] {
-  let t = line.trim();
-  if (t.startsWith("|")) t = t.slice(1);
-  if (t.endsWith("|")) t = t.slice(0, -1);
-  return t.split("|").map((c) => c.trim());
-}
-
-function isTableStart(lines: string[], i: number): boolean {
-  return i + 1 < lines.length && lines[i].includes("|") && isTableSep(lines[i + 1]);
-}
-
-export function parseBlocks(text: string): Block[] {
-  const out: Block[] = [];
-  const lines = text.split("\n");
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-
-    const fence = FENCE.exec(line);
-    if (fence) {
-      const lang = fence[1] ?? "";
-      const body: string[] = [];
-      i++;
-      while (i < lines.length && !FENCE.test(lines[i])) {
-        body.push(lines[i]);
-        i++;
-      }
-      i++;
-      out.push({ kind: "code", lang, code: body.join("\n").replace(/\s+$/, "") });
-      continue;
-    }
-
-    if (!line.trim()) {
-      i++;
-      continue;
-    }
-    if (HR.test(line)) {
-      out.push({ kind: "hr" });
-      i++;
-      continue;
-    }
-
-    if (isTableStart(lines, i)) {
-      const header = splitRow(lines[i]);
-      i += 2;
-      const rows: string[][] = [];
-      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
-        rows.push(splitRow(lines[i]));
-        i++;
-      }
-      out.push({ kind: "table", header, rows });
-      continue;
-    }
-
-    const h = HEADING.exec(line);
-    if (h) {
-      out.push({ kind: "heading", level: h[1].length, text: h[2].trim() });
-      i++;
-      continue;
-    }
-
-    if (UL.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && UL.test(lines[i])) {
-        items.push(UL.exec(lines[i])![1]);
-        i++;
-      }
-      out.push({ kind: "ul", items });
-      continue;
-    }
-
-    if (OL.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && OL.test(lines[i])) {
-        items.push(OL.exec(lines[i])![1]);
-        i++;
-      }
-      out.push({ kind: "ol", items });
-      continue;
-    }
-
-    if (line.startsWith(">")) {
-      const quote: string[] = [];
-      while (i < lines.length && lines[i].startsWith(">")) {
-        quote.push(lines[i].replace(/^>\s?/, ""));
-        i++;
-      }
-      out.push({ kind: "quote", text: quote.join("\n") });
-      continue;
-    }
-
-    const para: string[] = [];
-    while (
-      i < lines.length &&
-      lines[i].trim() &&
-      !FENCE.test(lines[i]) &&
-      !HEADING.test(lines[i]) &&
-      !UL.test(lines[i]) &&
-      !OL.test(lines[i]) &&
-      !HR.test(lines[i]) &&
-      !isTableStart(lines, i) &&
-      !lines[i].startsWith(">")
-    ) {
-      para.push(lines[i]);
-      i++;
-    }
-    if (!para.length) {
-      para.push(lines[i++]);
-    }
-    out.push({ kind: "p", text: para.join("\n") });
-  }
-  return out;
-}
-
-function renderInline(text: string, keyBase: string): ReactNode[] {
-  const out: ReactNode[] = [];
-  let rest = text;
-  let n = 0;
-
-  while (rest.length) {
-    const m = /`([^`]+)`/.exec(rest);
-    if (!m) {
-      out.push(...renderEmphasis(rest, `${keyBase}e${n}`));
-      break;
-    }
-    if (m.index > 0) out.push(...renderEmphasis(rest.slice(0, m.index), `${keyBase}e${n}`));
-    out.push(
-      <code key={`${keyBase}c${n++}`} className="nx-md-code">
-        {m[1]}
-      </code>,
-    );
-    rest = rest.slice(m.index + m[0].length);
-  }
-  return out;
-}
-
-function renderEmphasis(text: string, keyBase: string): ReactNode[] {
-  const out: ReactNode[] = [];
-  const re = /\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\[([^\]\n]+)\]\(([^)\s]+)\)/g;
-  let last = 0;
-  let n = 0;
-  let m: RegExpExecArray | null;
-
-  while ((m = re.exec(text))) {
-    if (m.index > last) out.push(text.slice(last, m.index));
-    const key = `${keyBase}m${n++}`;
-    if (m[1] !== undefined) {
-      out.push(
-        <strong key={key} className="nx-md-bold">
-          {m[1]}
-        </strong>,
-      );
-    } else if (m[2] !== undefined) {
-      out.push(
-        <em key={key} className="nx-md-em">
-          {m[2]}
-        </em>,
-      );
-    } else {
-      const href = safeWebUrl(m[4]);
-      if (href) {
-        out.push(
-          <a key={key} className="nx-md-link" href={href} target="_blank" rel="noreferrer">
-            {m[3]}
-          </a>,
-        );
-      } else {
-        out.push(m[0]);
-      }
-    }
-    last = m.index + m[0].length;
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return out;
-}
+// Longer text is shown without formatting: parsing and drawing it would freeze the page, longest on a phone.
+const MAX_FORMATTED = 200_000;
+const PLAIN_CHUNK = 10_000;
 
 function CodeBody({ lang, code }: { lang: string; code: string }) {
   const canonical = normalizeFenceLang(lang);
@@ -311,38 +118,333 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   );
 }
 
-const HEAD_CLASS: Record<number, string> = {
-  1: "nx-md-h1",
-  2: "nx-md-h2",
-  3: "nx-md-h3",
-  4: "nx-md-h4",
-  5: "nx-md-h4",
-  6: "nx-md-h4",
-};
+const HEAD_CLASS = ["nx-md-h1", "nx-md-h2", "nx-md-h3", "nx-md-h4", "nx-md-h4", "nx-md-h4"];
 
-function Table({ header, rows }: { header: string[]; rows: string[][] }) {
-  const cols = Math.max(header.length, ...rows.map((r) => r.length), 1);
+interface Place {
+  src: string;
+  depth: number;
+  // Lines inside a list or a quote are indented by it, which is no part of their text.
+  nested?: boolean;
+  inLink?: boolean;
+  inCell?: boolean;
+}
+
+const deeper = (at: Place): Place => ({ ...at, depth: at.depth + 1 });
+
+function childrenOf(node: MarkdownNode): MarkdownNode[] {
+  const out: MarkdownNode[] = [];
+  for (let child = node.firstChild; child; child = child.nextSibling) out.push(child);
+  return out;
+}
+
+let entityDecoder: HTMLTextAreaElement | null = null;
+
+// A textarea holds text only, so nothing in it is loaded or run.
+function decodeEntity(entity: string): string {
+  entityDecoder ??= document.createElement("textarea");
+  entityDecoder.innerHTML = entity;
+  return entityDecoder.value;
+}
+
+function linkTarget(raw: string): string | null {
+  const url = raw
+    .replace(/^<(.*)>$/s, "$1")
+    .replace(/\\([!-/:-@[-`{-~])|&(?:#\d+|#x[a-f\d]+|\w+);/gi, (match, escaped?: string) => escaped ?? decodeEntity(match));
+  return safeWebUrl(url);
+}
+
+function anchor(key: number, href: string, label: ReactNode): ReactNode {
+  return (
+    <a key={key} className="nx-md-link" href={href} target="_blank" rel="noreferrer">
+      {label}
+    </a>
+  );
+}
+
+function plainText(text: string, at: Place): string {
+  const unquoted = at.nested ? text.replace(/\n[ \t]*(?:>[ \t]?)*[ \t]*/g, "\n") : text;
+  return at.inCell ? unquoted.replaceAll("\\|", "|") : unquoted;
+}
+
+function inlineCode(node: MarkdownNode, at: Place): string {
+  const marks = node.getChildren("CodeMark");
+  const code = plainText(at.src.slice(marks[0].to, marks[marks.length - 1].from), at).replaceAll("\n", " ");
+  return code.startsWith(" ") && code.endsWith(" ") && code.trim() ? code.slice(1, -1) : code;
+}
+
+// Without a target that is safe to open, a link or an image stays as it was written.
+function renderLink(node: MarkdownNode, key: number, at: Place): ReactNode {
+  const [open, close] = node.getChildren("LinkMark");
+  const url = close && node.getChildren("URL").find((child) => child.from >= close.to);
+  const href = url ? linkTarget(at.src.slice(url.from, url.to)) : null;
+  if (!href || at.inLink) {
+    if (href && node.name === "Image") return renderInline(node, open.to, close.from, deeper(at));
+    return renderInline(node, node.from, node.to, deeper(at), close?.to);
+  }
+  const label = renderInline(node, open.to, close.from, { ...deeper(at), inLink: true });
+  return node.name === "Image" ? ["!", anchor(key, href, label)] : anchor(key, href, label);
+}
+
+// renderInline shows the text of node between from and to. An address from target on is that of a link which stays as
+// it was written.
+function renderInline(node: MarkdownNode, from: number, to: number, at: Place, target = Infinity): ReactNode[] {
+  if (at.depth > MAX_DEPTH) return [plainText(at.src.slice(from, to), at)];
+  const out: ReactNode[] = [];
+  let text = "";
+  let pos = from;
+  const push = (piece: ReactNode) => {
+    if (text) out.push(plainText(text, at));
+    text = "";
+    out.push(piece);
+  };
+  for (const child of childrenOf(node)) {
+    if (child.from < from) continue;
+    if (child.to > to) break;
+    // The marks of a quote stay in the text, because only plainText knows the start of a line.
+    if (child.name === "QuoteMark") continue;
+    text += at.src.slice(pos, child.from);
+    pos = child.to;
+    const source = at.src.slice(child.from, child.to);
+    const inside = () => renderInline(child, child.from, child.to, deeper(at));
+    switch (child.name) {
+      case "EmphasisMark":
+      case "StrikethroughMark":
+        break;
+      case "StrongEmphasis":
+        push(<strong key={out.length} className="nx-md-bold">{inside()}</strong>);
+        break;
+      case "Emphasis":
+        push(<em key={out.length} className="nx-md-em">{inside()}</em>);
+        break;
+      case "Strikethrough":
+        push(<del key={out.length}>{inside()}</del>);
+        break;
+      case "InlineCode":
+        push(<code key={out.length} className="nx-md-code">{inlineCode(child, at)}</code>);
+        break;
+      case "Escape":
+        push(source.slice(1));
+        break;
+      case "Entity":
+        push(decodeEntity(source));
+        break;
+      case "HardBreak":
+        // The line break is the last character, and what is left of the next line follows it.
+        text += "\n";
+        break;
+      case "Link":
+      case "Image":
+        push(renderLink(child, out.length, at));
+        break;
+      case "Autolink":
+      case "URL": {
+        const address = child.name === "URL" ? source : source.slice(1, -1);
+        const href = at.inLink || child.from >= target ? null : linkTarget(address.startsWith("www.") ? `http://${address}` : address);
+        if (href) push(anchor(out.length, href, address));
+        else text += source;
+        break;
+      }
+      default:
+        // Raw HTML, and the marks of a link that stays literal.
+        text += source;
+    }
+  }
+  text += at.src.slice(pos, to);
+  if (text) out.push(plainText(text, at));
+  return out;
+}
+
+// The code of a block without the indent of a list and without that of its fence.
+function codeText(node: MarkdownNode, src: string): string {
+  const parts = node.getChildren("CodeText");
+  const code = parts.map((part) => src.slice(part.from, part.to)).join("").replace(/\s+$/, "");
+  if (node.name !== "FencedCode") return code;
+  const column = (pos: number) => pos - (src.lastIndexOf("\n", pos - 1) + 1);
+  const first = parts.find((part) => /[^\n]/.test(src.slice(part.from, part.to)));
+  if (!first) return code;
+  const blank = /^\n*/.exec(src.slice(first.from, first.to))![0].length;
+  const indent = column(node.from) - column(first.from + blank);
+  return indent > 0 && indent < 4 ? code.replace(new RegExp(`^ {1,${indent}}`, "gm"), "") : code;
+}
+
+function renderTable(node: MarkdownNode, at: Place): ReactNode {
+  const row = (line: MarkdownNode): (MarkdownNode | null)[] => {
+    // An empty cell has no node, only the delimiters around it.
+    const cells: (MarkdownNode | null)[] = [];
+    let cell: MarkdownNode | null = null;
+    let leading = true;
+    for (const child of childrenOf(line)) {
+      if (child.name === "TableCell") {
+        cell = child;
+      } else if (child.name === "TableDelimiter") {
+        if (cell || !leading) cells.push(cell);
+        cell = null;
+      }
+      leading = false;
+    }
+    if (cell) cells.push(cell);
+    return cells;
+  };
+  const header = row(node.getChild("TableHeader")!);
+  const rows = node.getChildren("TableRow").map(row);
+  const width = rows.reduce((most, cells) => Math.max(most, cells.length), header.length);
+  const cols = Array.from({ length: width }, (_, c) => c);
+  const content = (cell: MarkdownNode | null | undefined) =>
+    cell ? renderInline(cell, cell.from, cell.to, { ...deeper(at), inCell: true }) : null;
   return (
     <div className="nx-md-table-wrap">
       <table className="nx-md-table">
         <thead>
           <tr>
-            {Array.from({ length: cols }, (_, c) => (
-              <th key={c}>{renderInline(header[c] ?? "", `th${c}`)}</th>
+            {cols.map((c) => (
+              <th key={c}>{content(header[c])}</th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => (
+          {rows.map((cells, i) => (
             <tr key={i}>
-              {Array.from({ length: cols }, (_, c) => (
-                <td key={c}>{renderInline(r[c] ?? "", `td${i}-${c}`)}</td>
+              {cols.map((c) => (
+                <td key={c}>{content(cells[c])}</td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+function renderBlocks(node: MarkdownNode, at: Place): ReactNode[] {
+  return childrenOf(node).map((child, i) => <Fragment key={i}>{renderBlock(child, at)}</Fragment>);
+}
+
+function renderBlock(node: MarkdownNode, at: Place): ReactNode {
+  const inner = { ...deeper(at), nested: true };
+  const heading = /^(?:ATX|Setext)Heading(\d)$/.exec(node.name);
+  if (heading) {
+    const marks = node.getChildren("HeaderMark");
+    const from = node.name.startsWith("ATX") ? marks.shift()!.to : node.from;
+    const source = at.src.slice(from, marks[0]?.from ?? node.to);
+    const start = from + source.length - source.trimStart().length;
+    return (
+      <div className={HEAD_CLASS[Number(heading[1]) - 1]}>
+        {renderInline(node, start, Math.max(start, from + source.trimEnd().length), at)}
+      </div>
+    );
+  }
+  switch (node.name) {
+    case "QuoteMark":
+    case "ListMark":
+      return null;
+    case "FencedCode": {
+      const info = node.getChild("CodeInfo");
+      const lang = info ? /^[^\s{,]*/.exec(at.src.slice(info.from, info.to))![0] : "";
+      return <CodeBlock lang={lang} code={codeText(node, at.src)} />;
+    }
+    case "CodeBlock":
+      return <CodeBlock lang="" code={codeText(node, at.src)} />;
+    case "HorizontalRule":
+      return <hr className="nx-md-hr" />;
+    case "Blockquote":
+      return (
+        <blockquote className="nx-md-quote">
+          {renderBlocks(node, inner)}
+        </blockquote>
+      );
+    case "BulletList":
+      return (
+        <ul className="nx-md-ul">
+          {renderBlocks(node, inner)}
+        </ul>
+      );
+    case "OrderedList": {
+      const mark = node.firstChild!.getChild("ListMark")!;
+      return (
+        <ol className="nx-md-ol" start={parseInt(at.src.slice(mark.from, mark.to), 10)}>
+          {renderBlocks(node, inner)}
+        </ol>
+      );
+    }
+    case "ListItem":
+      return (
+        <li className={node.getChild("Task") ? "nx-md-task" : undefined}>
+          {renderBlocks(node, inner)}
+        </li>
+      );
+    case "Task": {
+      const mark = node.getChild("TaskMarker")!;
+      const done = at.src[mark.from + 1] !== " ";
+      return (
+        <p className="nx-md-p">
+          {done ? "\u2611" : "\u2610"}
+          {renderInline(node, mark.to, node.to, at)}
+        </p>
+      );
+    }
+    case "Table":
+      return renderTable(node, at);
+    case "Paragraph":
+      return (
+        <p className="nx-md-p">
+          {renderInline(node, node.from, node.to, at)}
+        </p>
+      );
+    default:
+      // The definition of a link target.
+      return (
+        <p className="nx-md-p">
+          {plainText(at.src.slice(node.from, node.to), at)}
+        </p>
+      );
+  }
+}
+
+// createRenderer returns a function that renders a text and remembers its blocks. While an answer only grows by whole
+// lines, everything before the last block is final, so just the rest is read and drawn again.
+function createRenderer(): (text: string) => ReactNode[] {
+  let known = "";
+  let blocks: { from: number; element: ReactNode }[] = [];
+  return (text) => {
+    if (text === known) return blocks.map((block) => block.element);
+    const last = known.endsWith("\n") && text.startsWith(known) ? blocks.pop() : undefined;
+    if (!last) blocks = [];
+    const start = last ? last.from : 0;
+    const src = text.slice(start);
+    for (const node of childrenOf(markdownParser.parse(src).topNode)) {
+      const from = start + src.lastIndexOf("\n", node.from - 1) + 1;
+      blocks.push({ from, element: <Fragment key={from}>{renderBlock(node, { src, depth: 0 })}</Fragment> });
+    }
+    known = text;
+    return blocks.map((block) => block.element);
+  };
+}
+
+// PlainText shows a text of any length. The browser lays out only the pieces in view.
+function PlainText({ text }: { text: string }) {
+  const pieces = useMemo(() => {
+    const out: string[] = [];
+    for (let from = 0; from < text.length; ) {
+      const end = text.indexOf("\n", from + PLAIN_CHUNK);
+      const to = end < 0 || end > from + 2 * PLAIN_CHUNK ? Math.min(text.length, from + 2 * PLAIN_CHUNK) : end;
+      out.push(text.slice(from, to));
+      from = text[to] === "\n" ? to + 1 : to;
+    }
+    return out;
+  }, [text]);
+  return (
+    <>
+      <p className="nx-hint" role="note">
+        {tr("This text is too long to format, so it is shown as plain text.")}
+      </p>
+      <div>
+        {pieces.map((piece, i) => (
+          <div key={i} className="nx-md-plain">
+            {piece}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -355,61 +457,22 @@ export const Markdown = memo(function Markdown({
   className?: string;
   streaming?: boolean;
 }) {
-  const [stable, tail] = useMemo<[string, string]>(() => {
-    if (!streaming) return [text, ""];
-    const cut = text.lastIndexOf("\n");
-    if (cut < 0) return ["", text];
-    return [text.slice(0, cut + 1), text.slice(cut + 1)];
-  }, [text, streaming]);
-  const blocks = useMemo(() => parseBlocks(stable), [stable]);
+  const [render] = useState(createRenderer);
+  const cut = streaming ? text.lastIndexOf("\n") + 1 : text.length;
+  const stable = text.slice(0, cut);
+  const tail = text.slice(cut);
+  const plain = text.length > MAX_FORMATTED;
+  const blocks = useMemo(() => (plain ? null : render(stable)), [plain, render, stable]);
   return (
     <div className={`nx-md ${className}`}>
-      {blocks.map((b, i) => {
-        const k = `b${i}`;
-        switch (b.kind) {
-          case "code":
-            return <CodeBlock key={k} lang={b.lang} code={b.code} />;
-          case "heading":
-            return (
-              <div key={k} className={HEAD_CLASS[b.level] ?? "nx-md-h4"}>
-                {renderInline(b.text, k)}
-              </div>
-            );
-          case "hr":
-            return <hr key={k} className="nx-md-hr" />;
-          case "quote":
-            return (
-              <blockquote key={k} className="nx-md-quote">
-                {renderInline(b.text, k)}
-              </blockquote>
-            );
-          case "ul":
-            return (
-              <ul key={k} className="nx-md-ul">
-                {b.items.map((it, j) => (
-                  <li key={j}>{renderInline(it, `${k}-${j}`)}</li>
-                ))}
-              </ul>
-            );
-          case "ol":
-            return (
-              <ol key={k} className="nx-md-ol">
-                {b.items.map((it, j) => (
-                  <li key={j}>{renderInline(it, `${k}-${j}`)}</li>
-                ))}
-              </ol>
-            );
-          case "table":
-            return <Table key={k} header={b.header} rows={b.rows} />;
-          default:
-            return (
-              <p key={k} className="nx-md-p">
-                {renderInline(b.text, k)}
-              </p>
-            );
-        }
-      })}
-      {tail ? <p className="nx-md-p">{tail}</p> : null}
+      {blocks ? (
+        <>
+          {blocks}
+          {tail ? <p className="nx-md-p">{tail}</p> : null}
+        </>
+      ) : (
+        <PlainText text={text} />
+      )}
     </div>
   );
 });

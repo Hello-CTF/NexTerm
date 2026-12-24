@@ -7544,6 +7544,7 @@
   "This terminal type does not support pasting to upload files. Upload them in the file panel": "目前的終端類型不支援貼上上傳檔案，請在檔案面板中上傳",
   "This terminal's process has ended on the host": "該終端的程序已在主機上結束",
   "This text contains characters that are normally invisible. They are shown as framed marks.": "這段文字包含通常不可見的字元，它們顯示為帶外框的標記。",
+  "This text is too long to format, so it is shown as plain text.": "文字過長，無法顯示格式，已改為顯示純文字。",
   "This transfer exceeded {size}; receiving stopped": "本次傳輸超過 {size}，已停止接收",
   "This type is allowed for this conversation": "本對話已允許此類",
   "This type is shown in the inventory only and cannot open a terminal yet. Connection details follow the sync source.": "此類型僅供清單展示，暫時無法開啟終端；連線資訊隨同步來源更新。",

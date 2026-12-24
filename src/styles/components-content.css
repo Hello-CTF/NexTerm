@@ -135,12 +135,26 @@
   .nx-md-ol li::marker {
     color: var(--nx-fg-tertiary);
   }
+  .nx-md li > * + * {
+    margin-top: 3px;
+  }
+  .nx-md-ul > .nx-md-task {
+    list-style: none;
+  }
+  .nx-md-plain {
+    white-space: pre-wrap;
+    word-break: break-word;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 3000px;
+  }
   .nx-md-quote {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
     margin: 0;
     padding-left: 8px;
     border-left: 2px solid var(--nx-border-strong);
     color: var(--nx-fg-soft);
-    white-space: pre-wrap;
   }
   .nx-md-hr {
     margin: 2px 0;

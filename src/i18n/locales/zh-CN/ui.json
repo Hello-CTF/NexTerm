@@ -7544,6 +7544,7 @@
   "This terminal type does not support pasting to upload files. Upload them in the file panel": "当前终端类型不支持粘贴上传文件，请在文件面板中上传",
   "This terminal's process has ended on the host": "该终端的进程已在主机上结束",
   "This text contains characters that are normally invisible. They are shown as framed marks.": "这段文字包含通常不可见的字符，它们显示为带边框的标记。",
+  "This text is too long to format, so it is shown as plain text.": "文本过长，无法显示格式，已改为显示纯文本。",
   "This transfer exceeded {size}; receiving stopped": "本次传输超过 {size}，已停止接收",
   "This type is allowed for this conversation": "本对话已允许此类",
   "This type is shown in the inventory only and cannot open a terminal yet. Connection details follow the sync source.": "此类型仅作清单展示，暂不能打开终端；连接信息随同步来源更新。",
