@@ -7326,6 +7326,7 @@
   "There is no text on the screen. Enter the match pattern manually.": "画面に文字がありません。一致パターンを手動で入力してください。",
   "There is no way to copy or save this. The deletion removes it for good.": "これらはコピーも保存もできません。削除すると完全に失われます。",
   "There is not enough SHA-256 or protocol information to confirm trust.": "SHA-256 またはプロトコル情報が不足しているため、信頼を確認できません。",
+  "There is not enough free memory to process the password ({size} MiB needed). Close other tabs or apps and try again.": "空きメモリが不足しているため、パスワードを処理できません（{size} MiB 必要）。ほかのタブやアプリを閉じてから、もう一度お試しください。",
   "There is nothing left that can be deleted here.": "ここで削除できるものはもうありません。",
   "There is nothing of this kind to take back.": "この種類には取り消せるものがありません。",
   "These are the devices of your account now:": "現在、アカウントには次のデバイスがあります:",

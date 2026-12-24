@@ -3,7 +3,7 @@ import { ownText } from "../../ui/errorText";
 // Account DEK envelope and sync object encryption/decryption, interoperating with internal/vault (userdek.go) and internal/sync (object.go).
 // DEK plaintext exists only in caller memory: never persisted, never uploaded; the server stores only envelopes and ciphertext.
 
-export { bytesToBase64 } from "../../ui/base64";
+export { bytesToBase64, decodeBase64 as base64ToBytes } from "../../ui/base64";
 
 const DEK_LENGTH = 32;
 const NONCE_LENGTH = 12;
@@ -49,13 +49,6 @@ function requireSubtle(): SubtleCrypto {
 export function randomBytes(length: number): Uint8Array {
   const out = new Uint8Array(length);
   crypto.getRandomValues(out);
-  return out;
-}
-
-export function base64ToBytes(text: string): Uint8Array {
-  const binary = atob(text);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
   return out;
 }
 
@@ -124,24 +117,42 @@ export function parseKdfParams(raw: string): KdfParams {
     throw new CryptoError("bad_param", t("Argument error: invalid key derivation parameter format"));
   }
   const params = parsed as Partial<KdfParams>;
+  const integer = (value: unknown): value is number => Number.isInteger(value);
   if (
-    typeof params.t !== "number" || typeof params.m !== "number" || typeof params.p !== "number" ||
-    params.t === 0 || params.t > KDF_LIMITS.maxTime ||
+    !integer(params.t) || !integer(params.m) || !integer(params.p) ||
+    params.t < 1 || params.t > KDF_LIMITS.maxTime ||
     params.m < KDF_LIMITS.minMemoryKiB || params.m > KDF_LIMITS.maxMemoryKiB ||
-    params.p === 0 || params.p > KDF_LIMITS.maxThreads
+    params.p < 1 || params.p > KDF_LIMITS.maxThreads
   ) {
     throw new CryptoError("bad_param", t("Argument error: key derivation parameters are out of the allowed range"));
   }
   return { t: params.t, m: params.m, p: params.p };
 }
 
-async function deriveUserKEK(password: string, salt: Uint8Array, params: KdfParams): Promise<Uint8Array> {
+// deriveUserKEK is Argon2id in plain JavaScript, so it also works where WebAssembly is switched off (iOS Lockdown Mode,
+// hardened browsers). It gives control back every few milliseconds; the page keeps painting and taking input meanwhile.
+export async function deriveUserKEK(password: string, salt: Uint8Array, params: KdfParams): Promise<Uint8Array> {
   if (salt.length < 16) {
     throw new CryptoError("crypto", t("Encryption failed: salt is too short"));
   }
-  // The Argon2 implementation is only needed when a password is actually derived, so it stays out of the entry chunk.
-  const { argon2idKey } = await import("./argon2");
-  return argon2idKey(utf8Bytes(password), salt, params.t, params.m, params.p, DEK_LENGTH);
+  // Only needed when a password is actually derived, so it stays out of the entry chunk.
+  const { argon2idAsync } = await import("@noble/hashes/argon2.js");
+  try {
+    return await argon2idAsync(utf8Bytes(password), salt, {
+      t: params.t,
+      m: params.m,
+      p: params.p,
+      dkLen: DEK_LENGTH,
+      // The library's own limit is below KDF_LIMITS.maxMemoryKiB, which parseKdfParams has already checked.
+      maxmem: params.m * 1024,
+    });
+  } catch (error) {
+    // Every engine refuses a buffer it has no memory for with a RangeError.
+    if (error instanceof RangeError) {
+      throw new CryptoError("crypto", t("There is not enough free memory to process the password ({size} MiB needed). Close other tabs or apps and try again.", { size: Math.ceil(params.m / 1024) }));
+    }
+    throw error;
+  }
 }
 
 // ---- DEK envelope (counterpart of Go vault.WrapUserDEK/UnwrapUserDEK) ----

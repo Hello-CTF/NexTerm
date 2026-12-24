@@ -7324,6 +7324,7 @@
   "There is no text on the screen. Enter the match pattern manually.": "屏幕上没有文字，请手动填写匹配模式。",
   "There is no way to copy or save this. The deletion removes it for good.": "这些内容无法复制或保存。删除会将其永久移除。",
   "There is not enough SHA-256 or protocol information to confirm trust.": "SHA-256 或协议信息不足，不能确认信任。",
+  "There is not enough free memory to process the password ({size} MiB needed). Close other tabs or apps and try again.": "可用内存不足，无法处理密码（需要 {size} MiB）。请关闭其他标签页或应用后重试。",
   "There is nothing left that can be deleted here.": "这里已没有可以删除的内容。",
   "There is nothing of this kind to take back.": "此类别中没有可以收回的内容。",
   "These are the devices of your account now:": "你的账号现在有这些设备：",

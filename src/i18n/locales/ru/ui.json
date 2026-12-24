@@ -7469,6 +7469,7 @@
   "There is no text on the screen. Enter the match pattern manually.": "На экране нет текста, укажите шаблон сопоставления вручную.",
   "There is no way to copy or save this. The deletion removes it for good.": "Это нельзя ни скопировать, ни сохранить. Удаление стирает это навсегда.",
   "There is not enough SHA-256 or protocol information to confirm trust.": "Недостаточно сведений о SHA-256 или протоколе, чтобы подтвердить доверие.",
+  "There is not enough free memory to process the password ({size} MiB needed). Close other tabs or apps and try again.": "Недостаточно свободной памяти для обработки пароля (требуется {size} МиБ). Закройте другие вкладки или приложения и повторите попытку.",
   "There is nothing left that can be deleted here.": "Здесь больше нечего удалять.",
   "There is nothing of this kind to take back.": "Здесь нечего отменять.",
   "These are the devices of your account now:": "Сейчас в вашей учётной записи такие устройства:",

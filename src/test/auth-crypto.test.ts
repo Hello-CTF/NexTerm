@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { argon2idKey, blake2b } from "../features/auth/argon2";
-import { tryOpenSyncObject } from "../features/auth/crypto";
+import { deriveUserKEK, parseKdfParams, tryOpenSyncObject } from "../features/auth/crypto";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -46,39 +45,81 @@ const GO_ARGON2ID_VECTORS: {
     threads: 2,
     key: "1476eb21231d63b2c932a8ef4981d361977c34f5e555deb79abf675ab54df21d",
   },
+  {
+    // Memory that is no multiple of 4p, and the highest parallelism the parameters allow.
+    password: "пароль 🔑",
+    salt: "0123456789abcdef",
+    time: 4,
+    memory: 9001,
+    threads: 16,
+    key: "5e4e1a225b98f4f722ae6b2002a4b11d043ce03843d275dcdc86af322c1527fb",
+  },
+  {
+    password: "",
+    salt: "0123456789abcdef",
+    time: 1,
+    memory: 8192,
+    threads: 4,
+    key: "d619af0c78d07787069a422ee4853341040bc06838e02a312bedb4ded1b11228",
+  },
 ];
 
 describe("argon2id interoperability with Go x/crypto", () => {
-  it("matches the small-parameter vectors", () => {
+  it("matches the small-parameter vectors", async () => {
     for (const v of GO_ARGON2ID_VECTORS) {
-      const got = argon2idKey(bytes(v.password), bytes(v.salt), v.time, v.memory, v.threads, 32);
+      const got = await deriveUserKEK(v.password, bytes(v.salt), { t: v.time, m: v.memory, p: v.threads });
       expect(hex(got)).toBe(v.key);
     }
   });
 
-  it("matches the production-parameter vector (t=3, m=64MiB, p=4)", () => {
-    const got = argon2idKey(bytes("password"), bytes("somesalt12345678"), 3, 65536, 4, 32);
+  it("matches the production-parameter vector (t=3, m=64MiB, p=4)", async () => {
+    const got = await deriveUserKEK("password", bytes("somesalt12345678"), { t: 3, m: 65536, p: 4 });
     expect(hex(got)).toBe("64d388aeb007b664336c2357dfdd47c496340c12d8ee87dd33f05ae923aa5718");
   }, 60_000);
-});
 
-describe("blake2b basic vectors", () => {
-  it("hashes empty input with BLAKE2b-512", () => {
-    expect(hex(blake2b(new Uint8Array(0), 64))).toBe(
-      "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce",
-    );
+  it("derives the key without WebAssembly", async () => {
+    vi.stubGlobal("WebAssembly", undefined);
+    const v = GO_ARGON2ID_VECTORS[0];
+    const got = await deriveUserKEK(v.password, bytes(v.salt), { t: v.time, m: v.memory, p: v.threads });
+    expect(hex(got)).toBe(v.key);
   });
 
-  it("hashes abc with BLAKE2b-512", () => {
-    expect(hex(blake2b(bytes("abc"), 64))).toBe(
-      "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923",
-    );
+  it("lets other work run while it derives", async () => {
+    let done = false;
+    let turns = 0;
+    const tick = () => {
+      turns += 1;
+      if (!done) setTimeout(tick, 0);
+    };
+    setTimeout(tick, 0);
+    await deriveUserKEK("password", bytes("somesalt12345678"), { t: 2, m: 32768, p: 1 });
+    done = true;
+    expect(turns).toBeGreaterThan(1);
+  }, 60_000);
+
+  it("says that memory is short when the buffer cannot be allocated", async () => {
+    const real = Int32Array;
+    // The largest memory the parameters allow has to reach the allocation, not a limit of the library.
+    const params = parseKdfParams(JSON.stringify({ t: 1, m: 2 * 1024 * 1024, p: 1 }));
+    let requested = 0;
+    vi.stubGlobal("Int32Array", new Proxy(real, {
+      construct(target, args) {
+        if (typeof args[0] === "number" && args[0] > 1 << 20) {
+          requested = args[0] * 4;
+          throw new RangeError("Array buffer allocation failed");
+        }
+        return Reflect.construct(target, args) as object;
+      },
+    }));
+    await expect(deriveUserKEK("password", bytes("somesalt12345678"), params))
+      .rejects.toMatchObject({ code: "crypto", message: expect.stringContaining("2048 MiB") });
+    expect(requested).toBe(2 ** 31);
   });
 
-  it("hashes abc with parameterized BLAKE2b-32 output length", () => {
-    expect(hex(blake2b(bytes("abc"), 32))).toBe(
-      "bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319",
-    );
+  it("refuses parameters that are not whole positive numbers", () => {
+    for (const raw of ['{"t":1.5,"m":65536,"p":4}', '{"t":-1,"m":65536,"p":4}', '{"t":3,"m":65536.5,"p":4}', '{"t":3,"m":65536,"p":0}']) {
+      expect(() => parseKdfParams(raw)).toThrow(expect.objectContaining({ code: "bad_param" }));
+    }
   });
 });
 
