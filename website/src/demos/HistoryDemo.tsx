@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatReplayClock, REPLAY_SPEEDS, REPLAY_TICK_MS, TranscriptReplay } from "../../../src/features/terminal/transcriptReplay";
-import { formatTranscriptBytes, formatTranscriptTime, stripAnsi } from "../../../src/features/terminal/transcriptText";
+import { stripAnsi } from "../../../src/features/terminal/transcriptText";
+import { formatBytes } from "../../../src/ui/format";
 import { IconArrowLeft, IconHistory, IconPlay, IconSearch } from "../../../src/ui/icons";
 import { pick, type DemoProps, type Language } from "./common";
 import { chunksOf, sinkOf, useReplayTerminal } from "./replayTerminal";
@@ -60,6 +61,10 @@ const recordings: Recording[] = [
 ];
 
 const encoder = new TextEncoder();
+
+function startText(language: Language, at: number): string {
+  return new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(at);
+}
 
 function durationText(language: Language, ms: number): string {
   const seconds = Math.round(ms / 1000);
@@ -180,8 +185,8 @@ export default function HistoryDemo({ language }: DemoProps) {
           <tbody>
             {recordings.map((r) => <tr key={r.id} className={r.id === selected.id ? "is-selected" : undefined} onClick={() => select(r.id)}>
               <td>
-                <button type="button" className="demo-row-button" aria-current={r.id === selected.id ? "true" : undefined} onClick={(event) => { event.stopPropagation(); select(r.id); }}>{formatTranscriptTime(r.startedAt)}</button>
-                <div className="demo-subtle">{r.durationMs === null ? t.badges.active : durationText(language, r.durationMs)} · {formatTranscriptBytes(bytesOf(r))}</div>
+                <button type="button" className="demo-row-button" aria-current={r.id === selected.id ? "true" : undefined} onClick={(event) => { event.stopPropagation(); select(r.id); }}>{startText(language, r.startedAt)}</button>
+                <div className="demo-subtle">{r.durationMs === null ? t.badges.active : durationText(language, r.durationMs)} · {formatBytes(bytesOf(r))}</div>
               </td>
               <td className="nx-right"><span className={`nx-badge ${r.status === "active" ? "nx-badge-green" : r.status === "aborted" ? "nx-badge-amber" : "nx-badge-blue"}`}><span className="nx-dot" />{t.badges[r.status]}</span></td>
             </tr>)}
@@ -191,7 +196,7 @@ export default function HistoryDemo({ language }: DemoProps) {
       <div className="demo-history-detail">
         <div className="demo-history-mobile-bar">
           <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => setMobileList(true)}><IconArrowLeft size={13} />{t.back}</button>
-          <span className="nx-hint">{formatTranscriptTime(selected.startedAt)}</span>
+          <span className="nx-hint">{startText(language, selected.startedAt)}</span>
         </div>
         <div className="demo-history-tools">
           {mode === "text" ? <>
