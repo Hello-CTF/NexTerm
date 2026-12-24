@@ -45,7 +45,7 @@ function ClusterRow({ row, onOpen }: { row: KubeClusterSummary; onOpen: () => vo
         </div>
       </td>
       <td className="whitespace-nowrap px-2 py-1">
-        {row.reachable ? <span className="text-green-300">{t("Reachable")}</span> : <span className="text-red-300">{t("Unreachable")}</span>}
+        {row.reachable ? <span className="text-green-300">{t("Reachable")}</span> : row.unconfirmed ? <span className="text-amber-300">{t("Not read")}</span> : <span className="text-red-300">{t("Unreachable")}</span>}
       </td>
       <td className="whitespace-nowrap px-2 py-1 text-neutral-400">{row.version ?? ""}</td>
       <td className={`whitespace-nowrap px-2 py-1 ${nodesBad ? "text-amber-300" : ""}`}>
@@ -54,7 +54,8 @@ function ClusterRow({ row, onOpen }: { row: KubeClusterSummary; onOpen: () => vo
       <td className={`whitespace-nowrap px-2 py-1 ${row.podsNotRunning ? "text-amber-300" : ""}`}>{count(row.podsNotRunning, row.podsMore)}</td>
       <td className={`whitespace-nowrap px-2 py-1 ${row.warningEvents ? "text-amber-300" : ""}`}>{count(row.warningEvents, row.warningEventsMore)}</td>
       <td className="px-2 py-1 text-xs">
-        {row.error && <div className="whitespace-pre-wrap break-words text-red-300">{translateMessage(row.error)}</div>}
+        {row.error && <div className={`whitespace-pre-wrap break-words ${row.unconfirmed ? "text-amber-300" : "text-red-300"}`}>{translateMessage(row.error)}</div>}
+        {row.unconfirmed && <button type="button" className="nx-btn nx-btn-outline nx-btn-xs mt-1" onClick={onOpen}>{t("Connect")}</button>}
         {(row.problems ?? []).map((problem) => (
           <div key={problem} className="text-amber-300">{problem}</div>
         ))}
@@ -160,7 +161,10 @@ function KubeSearch({ onOpen }: { onOpen: (assetId: string, target?: KubeFocusTa
         <>
           {result.truncated && <div className="text-xs text-amber-300">{t("Only the first matches are shown; narrow the name or the namespace")}</div>}
           {failed.map((cluster) => (
-            <div key={cluster.assetId} className="text-xs text-red-300">{`${cluster.name || cluster.assetId}: ${translateMessage(cluster.error ?? "")}`}</div>
+            <div key={cluster.assetId} className={`flex flex-wrap items-center gap-2 text-xs ${cluster.unconfirmed ? "text-amber-300" : "text-red-300"}`}>
+              {`${cluster.name || cluster.assetId}: ${translateMessage(cluster.error ?? "")}`}
+              {cluster.unconfirmed && <button type="button" className="nx-btn nx-btn-outline nx-btn-xs" onClick={() => onOpen(cluster.assetId)}>{t("Connect")}</button>}
+            </div>
           ))}
           {result.matches.length === 0 ? (
             <div className="text-xs text-neutral-500">{t("No matches")}</div>

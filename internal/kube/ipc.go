@@ -24,6 +24,13 @@ type kubeAssetRequest struct {
 	Refresh bool   `json:"refresh,omitempty"`
 }
 
+type kubeInfoRequest struct {
+	AssetID string `json:"assetId"`
+	Refresh bool   `json:"refresh,omitempty"`
+	// Connect says that a person opened the cluster now.
+	Connect bool `json:"connect,omitempty"`
+}
+
 type kubeListRequest struct {
 	AssetID       string          `json:"assetId"`
 	Resource      KubeResourceRef `json:"resource"`
@@ -213,7 +220,10 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 			})
 		},
 		func() error {
-			return ipc.Register(dispatcher, "kube_info", func(ctx context.Context, _ *ipc.Call, input kubeAssetRequest) (KubeClusterInfo, error) {
+			return ipc.Register(dispatcher, "kube_info", func(ctx context.Context, _ *ipc.Call, input kubeInfoRequest) (KubeClusterInfo, error) {
+				if input.Connect {
+					return s.Connect(ctx, input.AssetID, input.Refresh)
+				}
 				return s.Info(ctx, input.AssetID, input.Refresh)
 			})
 		},

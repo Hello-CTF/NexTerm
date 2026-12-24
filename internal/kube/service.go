@@ -190,8 +190,20 @@ func (item *stream) stop() {
 	<-item.done
 }
 
-// connect resolves an asset for the caller and returns a client for its current version.
+func (s *Service) connectionGate() ConnectionGate {
+	if gated, ok := s.resolver.(GatedResolver); ok {
+		return gated.ConnectionGate()
+	}
+	return nil
+}
+
+// connect resolves an asset for the caller and returns a client for its current version. Every call that reaches a
+// cluster comes through here, so nothing is sent to a cluster nobody has connected to here with its present settings.
 func (s *Service) connect(ctx context.Context, assetID string) (Asset, *client, error) {
+	return s.connectAs(ctx, assetID, false)
+}
+
+func (s *Service) connectAs(ctx context.Context, assetID string, byHand bool) (Asset, *client, error) {
 	if s.resolver == nil {
 		return Asset{}, nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Kubernetes clusters are not available here"))
 	}
@@ -201,6 +213,13 @@ func (s *Service) connect(ctx context.Context, assetID string) (Asset, *client, 
 	}
 	if asset.Kind != AssetKind {
 		return Asset{}, nil, ipc.NewError(ipc.CodeBadParam, msg.T("The asset is not a Kubernetes cluster"))
+	}
+	if gate := s.connectionGate(); gate != nil {
+		if byHand {
+			gate.Choose(asset.OwnerID, asset.ID, asset.Target)
+		} else if err := gate.Require(ctx, asset.OwnerID, asset.ID, asset.Name, asset.Target); err != nil {
+			return Asset{}, nil, err
+		}
 	}
 	key := ipc.OwnerID(ctx) + "\x00" + asset.ID
 	s.mu.Lock()
@@ -277,13 +296,25 @@ func (s *Service) resource(ctx context.Context, assetID string, ref KubeResource
 }
 
 func (s *Service) Info(ctx context.Context, assetID string, refresh bool) (KubeClusterInfo, error) {
-	asset, c, err := s.connect(ctx, assetID)
+	return s.info(ctx, assetID, refresh, false)
+}
+
+// Connect is Info for a cluster a person opens now; from then on the other calls may use it.
+func (s *Service) Connect(ctx context.Context, assetID string, refresh bool) (KubeClusterInfo, error) {
+	return s.info(ctx, assetID, refresh, true)
+}
+
+func (s *Service) info(ctx context.Context, assetID string, refresh, byHand bool) (KubeClusterInfo, error) {
+	asset, c, err := s.connectAs(ctx, assetID, byHand)
 	if err != nil {
 		return KubeClusterInfo{}, err
 	}
 	info, err := c.discover(ctx, refresh)
 	if err != nil {
 		return KubeClusterInfo{}, IPCError(err)
+	}
+	if gate := s.connectionGate(); gate != nil && byHand {
+		gate.Confirm(ctx, asset.OwnerID, asset.ID, asset.Target)
 	}
 	info.DefaultNamespace = asset.Options.Namespace
 	if info.DefaultNamespace == "" {

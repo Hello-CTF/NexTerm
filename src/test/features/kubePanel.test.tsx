@@ -65,7 +65,7 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
 vi.mock("../../features/production/productionSettings", () => ({ useAssetProductionClassification: () => null }));
 
 import { KubePanel } from "../../features/kube/KubePanel";
-import { requestKubeFocus, useKubeFocus } from "../../features/kube/kubeFocus";
+import { requestKubeConnect, requestKubeFocus, useKubeConnect, useKubeFocus } from "../../features/kube/kubeFocus";
 import { useUi } from "../../app/store";
 
 const PODS = { group: "", version: "v1", resource: "pods", kind: "Pod", namespaced: true, verbs: ["list", "watch", "delete"], shortNames: ["po"] };
@@ -99,6 +99,7 @@ beforeEach(() => {
   mocks.ask.mockResolvedValue(true);
   useUi.setState({ pushToast: mocks.toast });
   useKubeFocus.setState({ requests: {} });
+  useKubeConnect.setState({ requests: {} });
 });
 afterEach(() => {
   mounted?.unmount();
@@ -120,7 +121,43 @@ function selectRow(name: string) {
   click(target);
 }
 
+const UNCONFIRMED = { code: "connection_unconfirmed", message: "Nobody has connected to \"k\" here with its present settings. Connect to it once by hand; after that NexTerm may connect to it on its own", detail: { assetId: "k-1", name: "k" } };
+
 describe("KubePanel", () => {
+  it("connects by hand when the user opened the cluster, and not when the tab only came back", async () => {
+    requestKubeConnect("k-1");
+    mountPanel();
+    await flushUntil(() => tableText().includes("web-1"));
+    expect(mocks.info.mock.calls).toEqual([["k-1", false, true]]);
+    mounted!.unmount();
+
+    mocks.info.mockClear();
+    mountPanel();
+    await flushUntil(() => tableText().includes("web-1"));
+    expect(mocks.info.mock.calls).toEqual([["k-1", false, false]]);
+  });
+
+  it("waits with a Connect button on a cluster nobody opened here, and connects when it is pressed", async () => {
+    mocks.info.mockImplementation(async (_id: string, _refresh: boolean, connect: boolean) => {
+      if (!connect) throw UNCONFIRMED;
+      return { server: "https://k:6443", version: "v1.31.0", defaultNamespace: "apps", resources: [PODS], partialErrors: [] };
+    });
+    mountPanel();
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Nobody has connected"));
+    expect(mocks.list).not.toHaveBeenCalled();
+    clickButton(mounted!.container, "Connect");
+    await flushUntil(() => tableText().includes("web-1"));
+  });
+
+  it("shows the same button when the cluster changes under an open tab, and lists again after connecting", async () => {
+    mocks.list.mockRejectedValueOnce(UNCONFIRMED);
+    mountPanel();
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Nobody has connected"));
+    clickButton(mounted!.container, "Connect");
+    await flushUntil(() => tableText().includes("web-1"));
+    expect(mocks.info.mock.lastCall).toEqual(["k-1", false, true]);
+  });
+
   it("renders the server-side table columns and follows the watch", async () => {
     mountPanel();
     await flushUntil(() => tableText().includes("web-1"));

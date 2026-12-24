@@ -14,6 +14,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
 const (
@@ -51,19 +52,21 @@ type AssetLister interface {
 // KubeClusterSummary is one row of the multi-cluster overview. A count is nil when it could not be read; Problems
 // says why. The More flags mark a count that stopped at its read limit.
 type KubeClusterSummary struct {
-	AssetID           string   `json:"assetId"`
-	Name              string   `json:"name"`
-	Reachable         bool     `json:"reachable"`
-	Version           string   `json:"version,omitempty"`
-	NodesReady        *int     `json:"nodesReady,omitempty"`
-	NodesTotal        *int     `json:"nodesTotal,omitempty"`
-	NodesMore         bool     `json:"nodesMore,omitempty"`
-	PodsNotRunning    *int     `json:"podsNotRunning,omitempty"`
-	PodsMore          bool     `json:"podsMore,omitempty"`
-	WarningEvents     *int     `json:"warningEvents,omitempty"`
-	WarningEventsMore bool     `json:"warningEventsMore,omitempty"`
-	Error             string   `json:"error,omitempty"`
-	Problems          []string `json:"problems,omitempty"`
+	AssetID           string `json:"assetId"`
+	Name              string `json:"name"`
+	Reachable         bool   `json:"reachable"`
+	Version           string `json:"version,omitempty"`
+	NodesReady        *int   `json:"nodesReady,omitempty"`
+	NodesTotal        *int   `json:"nodesTotal,omitempty"`
+	NodesMore         bool   `json:"nodesMore,omitempty"`
+	PodsNotRunning    *int   `json:"podsNotRunning,omitempty"`
+	PodsMore          bool   `json:"podsMore,omitempty"`
+	WarningEvents     *int   `json:"warningEvents,omitempty"`
+	WarningEventsMore bool   `json:"warningEventsMore,omitempty"`
+	Error             string `json:"error,omitempty"`
+	// Unconfirmed marks a cluster that was left out because nobody has connected to it here with its present settings.
+	Unconfirmed bool     `json:"unconfirmed,omitempty"`
+	Problems    []string `json:"problems,omitempty"`
 }
 
 // KubeSearchMatch is one object a cross-cluster search found.
@@ -83,6 +86,8 @@ type KubeSearchCluster struct {
 	Matches   int    `json:"matches"`
 	Truncated bool   `json:"truncated,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// Unconfirmed marks a cluster that was left out, as in KubeClusterSummary.
+	Unconfirmed bool `json:"unconfirmed,omitempty"`
 }
 
 type KubeSearchResult struct {
@@ -180,6 +185,7 @@ func (s *Service) summarize(ctx context.Context, target KubeAssetSummary) KubeCl
 	asset, c, err := s.connect(ctx, target.ID)
 	if err != nil {
 		row.Error = errorText(err)
+		_, row.Unconfirmed = store.ConnectionUnconfirmedOf(err)
 		return row
 	}
 	row.Name = asset.Name
@@ -346,6 +352,7 @@ func (s *Service) searchCluster(ctx context.Context, target KubeAssetSummary, ki
 	asset, c, err := s.connect(ctx, target.ID)
 	if err != nil {
 		report.Error = errorText(err)
+		_, report.Unconfirmed = store.ConnectionUnconfirmedOf(err)
 		return report, nil
 	}
 	report.Name = asset.Name

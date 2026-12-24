@@ -20,6 +20,7 @@ type CredentialDecryptor interface {
 type StoreResolver struct {
 	store     *store.Store
 	decryptor CredentialDecryptor
+	gate      *store.ConnectionGate
 }
 
 // CredentialKind is the vault credential kind that holds the secret of an authentication method.
@@ -28,8 +29,10 @@ func CredentialKind(authKind string) string {
 }
 
 func NewStoreResolver(database *store.Store, decryptor CredentialDecryptor) *StoreResolver {
-	return &StoreResolver{store: database, decryptor: decryptor}
+	return &StoreResolver{store: database, decryptor: decryptor, gate: store.NewConnectionGate(database)}
 }
+
+func (r *StoreResolver) ConnectionGate() ConnectionGate { return r.gate }
 
 func (r *StoreResolver) ResolveKubeAsset(ctx context.Context, id string) (Asset, error) {
 	if r == nil || r.store == nil {
@@ -39,7 +42,15 @@ func (r *StoreResolver) ResolveKubeAsset(ctx context.Context, id string) (Asset,
 	if err != nil {
 		return Asset{}, err
 	}
-	asset := Asset{ID: row.ID, Name: row.Name, Kind: row.Kind, Tags: row.Tags}
+	resolved, err := r.store.ResolveAsset(ctx, row)
+	if err != nil {
+		return Asset{}, err
+	}
+	target, err := r.store.ConnectionTargetOf(ctx, resolved)
+	if err != nil {
+		return Asset{}, err
+	}
+	asset := Asset{ID: row.ID, Name: row.Name, Kind: row.Kind, Tags: row.Tags, OwnerID: row.OwnerID, Target: target.Fingerprint}
 	if row.Host != nil {
 		asset.Host = strings.TrimSpace(*row.Host)
 	}
@@ -62,6 +73,10 @@ func (r *StoreResolver) ResolveKubeAsset(ctx context.Context, id string) (Asset,
 		credential, err := r.store.CredentialGetRow(ctx, *row.CredID)
 		if err != nil {
 			return Asset{}, err
+		}
+		// The kubeconfig names the server: it has to be the one the fingerprint covers.
+		if target.CredentialVersion != 0 && credential.UpdatedAt != target.CredentialVersion {
+			return Asset{}, ipc.NewError(ipc.CodeDisconnected, msg.T("The configuration of this cluster is changing. Try again."))
 		}
 		// A credential saved for another purpose (an SSH password or key) must never reach the cluster as a token.
 		if credential.Kind != CredentialKind(asset.AuthKind) {
