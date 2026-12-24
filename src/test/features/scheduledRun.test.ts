@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { reloadWindowStart, scheduledRunAction, scheduledRunLabel, scheduledRunSkippedText } from "../../features/ai/scheduledRun";
 import { appendNotice, historyToItems, createConversation } from "../../features/ai/conversation";
+import { applyLocale } from "../../i18n";
 
 describe("scheduledRunAction", () => {
   it("reloads an idle panel when a run starts or finishes in its conversation", () => {
@@ -27,6 +28,15 @@ describe("scheduled run markers", () => {
   it("names the job in the label and the skip note", () => {
     expect(scheduledRunLabel("盯窗口", undefined)).toContain("盯窗口");
     expect(scheduledRunSkippedText("盯窗口", undefined)).toContain("盯窗口");
+  });
+
+  it("writes the time in the interface language", () => {
+    const at = new Date(2026, 2, 5, 14, 30).getTime();
+    applyLocale("de", {}, {});
+    const german = scheduledRunLabel("x", at);
+    applyLocale("en", {}, {});
+    expect(german).toContain("05.03.2026, 14:30:00");
+    expect(scheduledRunLabel("x", at)).toContain("Mar 5, 2026");
   });
 
   it("marks a saved cron prompt as scheduled with the job name and time", () => {

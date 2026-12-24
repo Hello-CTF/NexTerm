@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { formatDateTime } from "../../i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import {
@@ -1036,7 +1037,7 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
     expect(mounted.container.textContent).toContain(
-      `Next run ${new Date("2032-04-05T06:00:00Z").toLocaleString()}`,
+      `Next run ${formatDateTime(Date.parse("2032-04-05T06:00:00Z"), { dateStyle: "medium", timeStyle: "medium" })}`,
     );
     expect(mounted.container.textContent).toContain("Enabling, disabling and deleting affect only the selected task.");
     expect(mounted.container.textContent).toContain("Deleting a conversation also deletes its scheduled tasks.");

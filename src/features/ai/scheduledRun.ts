@@ -1,5 +1,5 @@
 import type { AIConversationRunEvent } from "../../ipc/events";
-import { t } from "../../i18n";
+import { formatDateTime, t } from "../../i18n";
 
 export type ScheduledRunAction = "reload" | "skipped" | "ignore";
 
@@ -25,7 +25,7 @@ export function reloadWindowStart(defaultStart: number, loadedStart: number, kee
 }
 
 function timeText(at: number | undefined): string {
-  return at && at > 0 ? new Date(at).toLocaleString() : "";
+  return at && at > 0 ? formatDateTime(at, { dateStyle: "medium", timeStyle: "medium" }) : "";
 }
 
 export function scheduledRunLabel(name: string | undefined, at: number | undefined): string {
