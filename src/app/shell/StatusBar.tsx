@@ -68,7 +68,7 @@ export function StatusBar({ vaultStatus, sync, onOpenVaultProtection, onOpenSync
         {sync.signInAgain && (
           <button type="button" className={ITEM} title={sync.title} onClick={onOpenSyncSettings}>
             <IconNetwork size={11} />
-            {t("Sync stopped · Sign in again")}
+            {t("Not syncing · Sign in")}
           </button>
         )}
         {sync.failed ? (

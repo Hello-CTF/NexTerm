@@ -247,7 +247,7 @@ export function AppRail({
     { key: "devices", label: t("Devices"), hint: t("Enrolled devices and remote terminals"), icon: IconMonitor, onClick: actions.openDevices },
     { key: "audit", label: t("Audit log"), hint: t("Records of user and AI actions"), icon: IconShieldCheck, onClick: actions.openAudit },
     { key: "settings", label: t("Settings"), hint: t("Appearance, shortcuts, AI, vault, sync"), icon: IconSettings, onClick: actions.openSettings,
-      ...(syncSignIn ? { hint: t("Sync stopped · Sign in again"), badge: "!" as const, attention: true, aria: { "aria-label": `${t("Settings")} · ${t("Sync stopped · Sign in again")}` }, onClick: actions.openSyncSettings } : {}) },
+      ...(syncSignIn ? { hint: t("Not syncing · Sign in"), badge: "!" as const, attention: true, aria: { "aria-label": `${t("Settings")} · ${t("Not syncing · Sign in")}` }, onClick: actions.openSyncSettings } : {}) },
   ];
 
   const headerItems: RailItem[] = headerActions

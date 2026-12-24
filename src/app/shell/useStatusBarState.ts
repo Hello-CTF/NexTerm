@@ -206,7 +206,7 @@ export function useSyncStatusSummary(vaultLocked: boolean): SyncStatusSummary {
     : pauseReason && syncConfigured
       ? t("Sync paused: {value}", { value: pauseReason === "locked" ? t("Credential vault locked") : t("Credential vault not initialized") })
       : signInAgain
-        ? t("Sync stopped · Sign in again")
+        ? t("Not syncing · Sign in")
       : syncFailed
         ? t("Sync failed")
         : syncLink.isError && !syncStatus.data
