@@ -7546,6 +7546,7 @@
   "This terminal type does not support pasting to upload files. Upload them in the file panel": "現在のターミナルの種類は貼り付けによるファイルのアップロードに対応していません。ファイルパネルからアップロードしてください",
   "This terminal's process has ended on the host": "このターミナルのプロセスはホスト上で終了しました",
   "This text contains characters that are normally invisible. They are shown as framed marks.": "この文字列には通常は見えない文字が含まれています。枠付きの記号として表示されます。",
+  "This text is too long to format, so it is shown as plain text.": "このテキストは長すぎて書式を適用できないため、プレーンテキストで表示しています。",
   "This transfer exceeded {size}; receiving stopped": "この転送が {size} を超えたため、受信を停止しました",
   "This type is allowed for this conversation": "この会話では同種の操作を許可済み",
   "This type is shown in the inventory only and cannot open a terminal yet. Connection details follow the sync source.": "この種類は一覧表示のみで、ターミナルを開くことはできません。接続情報は同期元に合わせて更新されます。",

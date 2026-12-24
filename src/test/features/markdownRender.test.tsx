@@ -1,0 +1,261 @@
+/** @vitest-environment jsdom */
+
+import { afterEach, describe, expect, it } from "vitest";
+import { act, createElement } from "react";
+import { GFM, parser } from "@lezer/markdown";
+import { mount, type MountedView } from "./reactTestUtils";
+import { Markdown } from "../../features/ai/Markdown";
+import { MAX_DEPTH, markdownParser } from "../../features/ai/markdownParser";
+
+let view: MountedView | null = null;
+
+function render(text: string, streaming = false): HTMLElement {
+  view?.unmount();
+  view = mount(createElement(Markdown, { text, streaming }));
+  return view.container.querySelector<HTMLElement>(".nx-md")!;
+}
+
+// html is what was drawn, without the attributes that only style it.
+function html(text: string): string {
+  return render(text).innerHTML.replace(/ (?:class|target|rel)="[^"]*"/g, "");
+}
+
+const codes = (root: Element) => [...root.querySelectorAll(".nx-md-pre-body")].map((code) => code.textContent);
+const langs = (root: Element) => [...root.querySelectorAll(".nx-md-pre-lang")].map((lang) => lang.textContent);
+
+afterEach(() => {
+  view?.unmount();
+  view = null;
+});
+
+describe("Markdown blocks", () => {
+  it("counts numbered steps on around code blocks", () => {
+    const flat = render("1. First\n\n```bash\nls\n```\n\n2. Second\n");
+    expect([...flat.querySelectorAll("ol")].map((list) => list.start)).toEqual([1, 2]);
+    const inside = render("1. First\n\n   ```bash\n   if a; then\n     b\n   fi\n   ```\n\n2. Second\n");
+    expect(inside.querySelectorAll("ol > li")).toHaveLength(2);
+    expect(codes(inside)).toEqual(["if a; then\n  b\nfi"]);
+  });
+
+  it("nests lists and keeps continuation lines in their item", () => {
+    expect(html("- a\n  more\n  - b\n    1. c\n- d")).toBe(
+      "<ul><li><p>a\nmore</p><ul><li><p>b</p><ol start=\"1\"><li><p>c</p></li></ol></li></ul></li><li><p>d</p></li></ul>",
+    );
+  });
+
+  it("draws tight and loose lists alike, so a late blank line moves nothing", () => {
+    expect(html("- a\n- b\n")).toBe(html("- a\n\n- b\n"));
+  });
+
+  it("reads every kind of fence", () => {
+    const root = render("```bash title=x\na\n```\n\ntext\n\n~~~\n# no heading\n~~~\n\n````md\n```js\nb\n```\n````\n\n```c++ {1}\nc\n```");
+    expect(codes(root)).toEqual(["a", "# no heading", "```js\nb\n```", "c"]);
+    expect(langs(root)).toEqual(["bash", "text", "md", "c++"]);
+    expect(root.querySelector(".nx-md-p")!.textContent).toBe("text");
+  });
+
+  it("copies code without the indent of its fence, its list or its quote", () => {
+    expect(codes(render("  ```\n  a\n    b\n\n  c\n  ```"))).toEqual(["a\n  b\n\nc"]);
+    expect(codes(render("> ```\n> a\n>   b\n>\n> c\n> ```"))).toEqual(["a\n  b\n\nc"]);
+    expect(codes(render("- x\n\n   ```\n\n   a\n   ```"))).toEqual(["\na"]);
+    expect(codes(render("    indented\n      more"))).toEqual(["indented\n  more"]);
+  });
+
+  it("keeps the columns of a table with escaped pipes and empty cells", () => {
+    const root = render("| a | b | c |\n|---|:-:|---|\n| x \\| y | `p \\| q` | |\n| | 2 | 3 | 4 |\nplain | **b**");
+    const rows = [...root.querySelectorAll("tr")].map((row) => [...row.children].map((cell) => cell.textContent));
+    expect(rows).toEqual([
+      ["a", "b", "c", ""],
+      ["x | y", "p | q", "", ""],
+      ["", "2", "3", "4"],
+      ["plain", "b", "", ""],
+    ]);
+    expect(root.querySelector("td strong")?.textContent).toBe("b");
+  });
+
+  it("shows task lists with their state", () => {
+    const root = render("- [x] done\n- [ ] open\n- plain");
+    expect([...root.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["\u2611 done", "\u2610 open", "plain"]);
+    expect(root.querySelectorAll(".nx-md-task")).toHaveLength(2);
+  });
+
+  it("reads headings and quotes", () => {
+    expect(html("# A `b` #\n\nC\n===\n\n#")).toBe("<div>A <code>b</code></div><div>C</div><div></div>");
+    expect(html("> a\n> **b**\n>\n> - c\n> lazy")).toBe("<blockquote><p>a\n<strong>b</strong></p><ul><li><p>c\nlazy</p></li></ul></blockquote>");
+  });
+
+  it("keeps line breaks and the indent of plain lines", () => {
+    expect(render("project\n  src\n  docs").textContent).toBe("project\n  src\n  docs");
+    expect(render("a  \nb\\\nc").textContent).toBe("a\nb\nc");
+  });
+});
+
+describe("Markdown text", () => {
+  it.each([
+    ["**bold `code` x** *em* _em_ __b__ ~~old~~", "<strong>bold <code>code</code> x</strong> <em>em</em> <em>em</em> <strong>b</strong> <del>old</del>"],
+    ["\\*a\\* &amp; &lt;b&gt; &#65; &unknown;", "*a* &amp; &lt;b&gt; A &amp;unknown;"],
+    ["snake_case_name 2 * 3 * 4 C:\\Users", "snake_case_name 2 * 3 * 4 C:\\Users"],
+    ["``a ` b`` ` c `", "<code>a ` b</code> <code>c</code>"],
+    ["a[i] [x][y] [ ] [**b**]", "a[i] [x][y] [ ] [<strong>b</strong>]"],
+    ["[ref]: https://example.com/a", "[ref]: https://example.com/a"],
+  ])("%s", (text, expected) => {
+    expect(html(text)).toBe(`<p>${expected}</p>`);
+  });
+
+  it("shows raw HTML as text and goes on with the Markdown in it", () => {
+    const text = "<img src=x onerror=alert(1)>\n<details>\n**b** <br> <!-- c --> <?php ?>\n</details>\n\n<script>\nalert(1)\n</script>";
+    const root = render(text);
+    expect(root.querySelector("img, details, script, br")).toBeNull();
+    expect(root.querySelector("strong")?.textContent).toBe("b");
+    expect(root.textContent!.replaceAll("\n", "")).toBe(text.replaceAll("**", "").replaceAll("\n", ""));
+  });
+
+  it("links only to web addresses", () => {
+    const links = (text: string) => [...render(text).querySelectorAll("a")].map((link) => [link.getAttribute("href"), link.textContent]);
+    expect(links("[a **b**](https://example.com/x_(y)?a=1&amp;b=2 \"t\") [c](<https://example.com/a\\_b>)")).toEqual([
+      ["https://example.com/x_(y)?a=1&b=2", "a b"],
+      ["https://example.com/a_b", "c"],
+    ]);
+    expect(links("https://example.com/a. (www.example.com) <https://example.com/b> [https://example.com/c](https://example.com/d)")).toEqual([
+      ["https://example.com/a", "https://example.com/a"],
+      ["http://www.example.com/", "www.example.com"],
+      ["https://example.com/b", "https://example.com/b"],
+      ["https://example.com/d", "https://example.com/c"],
+    ]);
+    for (const text of ["[x](javascript:alert(1))", "[x](java&#115;cript:alert(1))", "[x](/etc/passwd)", "<javascript:alert(1)>", "me@example.com", "![x](data:image/png;base64,AA)"]) {
+      expect(links(text)).toEqual([]);
+      expect(view!.container.textContent).toBe(text);
+    }
+  });
+
+  it("offers an image as a link and never loads it", () => {
+    expect(html("![logo](https://example.com/a.png)")).toBe('<p>!<a href="https://example.com/a.png">logo</a></p>');
+    expect(html("[![logo](https://example.com/a.png)](https://example.com/)")).toBe('<p><a href="https://example.com/">logo</a></p>');
+  });
+
+  it("ends a bare address before Chinese punctuation", () => {
+    const root = render("**见 https://example.com/a**，或者 https://example.com/文档。然后");
+    expect([...root.querySelectorAll("a")].map((link) => link.textContent)).toEqual(["https://example.com/a", "https://example.com/文档"]);
+    expect(root.querySelector("strong")?.textContent).toBe("见 https://example.com/a");
+    expect(root.textContent).toBe("见 https://example.com/a，或者 https://example.com/文档。然后");
+  });
+});
+
+describe("bold beside Chinese, Japanese and Korean text", () => {
+  // "[" and "]" stand for the marks that become bold.
+  it.each([
+    "[注意：]请重启服务",
+    "[“稳定版”]是默认通道",
+    "路径[/etc/nginx/]下",
+    "请运行[`df -h`]查看",
+    "使用[nginx]服务",
+    "先[甲]再[乙：]后",
+    "[注意：]nginx 已停止",
+    "设置[（可选）]，然后[重启]。",
+    "[1. 备份：]先备份",
+    "执行[systemctl restart nginx.service]即可",
+    "[注意：]これを実行します",
+    "[「設定」]を開く",
+    "[カタカナ！]テスト",
+    "[주의:]다시 시작하세요",
+    "파일[(선택)]을 여세요",
+    "- [端口：]默认 22\n- [用户：]root",
+    "| 项 | 值 |\n|---|---|\n| [端口：]默认 | 22 |",
+    "𠮷[(a)]𠮷",
+  ])("%s", (marked) => {
+    const bold = [...marked.matchAll(/\[(.*?)\]/g)].map((match) => match[1].replaceAll("`", ""));
+    const root = render(marked.replace(/[[\]]/g, "**"));
+    expect([...root.querySelectorAll("strong")].map((strong) => strong.textContent)).toEqual(bold);
+    expect(root.textContent).not.toContain("**");
+  });
+
+  it("combines with emphasis", () => {
+    expect(html("请***注意：***重启")).toBe("<p>请<em><strong>注意：</strong></em>重启</p>");
+  });
+
+  it.each(["注意 ** 空格 ** 后", "删除*.log、*.txt文件", "价格 2 * 3，4 * 5", "没有**结束", "**没有结束：", "用`**：**`表示"])("leaves %s", (text) => {
+    expect(render(text).querySelector("strong, em")).toBeNull();
+    expect(view!.container.textContent).toBe(text.replaceAll("`", ""));
+  });
+
+  // Every short text, with the parser as it comes and with ours.
+  it.each([["ordinary text", "*_a ."], ["Chinese letters without punctuation", "*中 "]])("changes nothing in %s", (_, alphabet) => {
+    const plain = parser.configure(GFM);
+    const different: string[] = [];
+    let texts = [""];
+    for (let length = 1; length <= 7; length++) {
+      texts = texts.flatMap((text) => [...alphabet].map((char) => text + char));
+      if (length > 6 && alphabet.length > 3) break;
+      for (const text of texts) {
+        if (plain.parse(text).toString() !== markdownParser.parse(text).toString()) different.push(text);
+      }
+    }
+    expect(different).toEqual([]);
+  });
+});
+
+describe("Markdown while it streams", () => {
+  const pieces = [
+    "Intro\n\n1. **One:**\n\n   ```sh\n   a\n\n   b\n   ```\n\n2. Two\n   - x\n     y\n\n   - z\n\nEnd\n",
+    "a | b\n--|--\n1 | 2\n3 | 4\nafter\n\n| c |\n|---|\n",
+    "Text\n---\nText\n===\n***\n> q\nlazy\n\n> r\n",
+    "- a\n\n\n  b\n- c\n* d\n1) e\n2. f\n",
+    "    code\n\n\n    more\ntext\n    lazy\n",
+    "[a]: https://example.com\n\"title\"\n[b]: x\ntext\n",
+    "```js\nx\n~~~\n```\n~~~\n```\n~~~\n<div>\n\n**b**\n</div>\n",
+    "para\n# h\npara\n- l\npara\n\n## h2\n\n\n\n",
+    "- ```\n  a\n b\n\n> ```\n> c\nd\n",
+  ];
+
+  it("draws the same as the whole text at once, after every piece", () => {
+    // Neighbours in every order, because the start of one continues or ends the other.
+    for (const first of pieces) {
+      for (const second of pieces) {
+        const text = first + second;
+        const grown = mount(createElement(Markdown, { text: "", streaming: true }));
+        for (let end = text.indexOf("\n") + 1; end > 0; end = text.indexOf("\n", end) + 1) {
+          const now = text.slice(0, end);
+          act(() => grown.root.render(createElement(Markdown, { text: now, streaming: true })));
+          expect(grown.container.innerHTML, JSON.stringify(now)).toBe(render(now, true).outerHTML);
+        }
+        grown.unmount();
+      }
+    }
+  });
+
+  it("draws finished blocks once", () => {
+    const text = "# Title\n\nFirst\n\n";
+    const grown = mount(createElement(Markdown, { text, streaming: true }));
+    const paragraph = grown.container.querySelector(".nx-md-p")!;
+    paragraph.setAttribute("data-kept", "");
+    act(() => grown.root.render(createElement(Markdown, { text: `${text}Second\n\nThird`, streaming: true })));
+    expect(grown.container.querySelector("[data-kept]")).toBe(paragraph);
+    act(() => grown.root.render(createElement(Markdown, { text: "Another answer" })));
+    expect(grown.container.textContent).toBe("Another answer");
+    grown.unmount();
+  });
+});
+
+describe("Markdown limits", () => {
+  it("shows a long text plainly, says so and loses nothing", () => {
+    const text = `# Title\n${"line **x**\n".repeat(20_000)}${"y".repeat(50_000)}`;
+    const root = render(text);
+    expect(root.querySelector("[role='note']")?.textContent).toBe("This text is too long to format, so it is shown as plain text.");
+    expect(root.querySelector("strong")).toBeNull();
+    const shown = [...root.querySelectorAll(".nx-md-plain")].map((piece) => piece.textContent).join("");
+    expect(shown.replaceAll("\n", "")).toBe(text.replaceAll("\n", ""));
+  });
+
+  it.each([
+    ["quotes", "> ".repeat(20_000) + "end"],
+    ["lists", "- ".repeat(20_000) + "end"],
+    ["emphasis", "*a **b ".repeat(700) + "end" + "** *".repeat(700)],
+    ["links", "[".repeat(20_000) + "end" + "](https://example.com)".repeat(1000)],
+  ])("draws hostile %s to a limited depth", (_, text) => {
+    const root = render(text);
+    let depth = 0;
+    for (let level: Element[] = [root]; level.length > 0; level = level.flatMap((element) => [...element.children])) depth++;
+    expect(depth).toBeLessThan(3 * MAX_DEPTH);
+    expect(root.textContent).toContain("end");
+  });
+});

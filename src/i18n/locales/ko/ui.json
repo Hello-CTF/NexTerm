@@ -7546,6 +7546,7 @@
   "This terminal type does not support pasting to upload files. Upload them in the file panel": "현재 터미널 유형은 붙여넣기로 파일 업로드를 지원하지 않습니다. 파일 패널에서 업로드하세요",
   "This terminal's process has ended on the host": "이 터미널의 프로세스가 호스트에서 종료되었습니다",
   "This text contains characters that are normally invisible. They are shown as framed marks.": "이 글에는 보통 보이지 않는 문자가 들어 있습니다. 테두리가 있는 표시로 나타냅니다.",
+  "This text is too long to format, so it is shown as plain text.": "이 텍스트는 너무 길어 서식을 적용할 수 없으므로 일반 텍스트로 표시합니다.",
   "This transfer exceeded {size}; receiving stopped": "이번 전송이 {size}을(를) 넘어 수신을 중지했습니다",
   "This type is allowed for this conversation": "이 대화에서 이 유형을 허용함",
   "This type is shown in the inventory only and cannot open a terminal yet. Connection details follow the sync source.": "이 유형은 목록 표시용이라 터미널을 열 수 없습니다. 연결 정보는 동기화 출처에 따라 업데이트됩니다.",

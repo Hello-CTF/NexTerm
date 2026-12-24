@@ -7689,6 +7689,7 @@
   "This terminal type does not support pasting to upload files. Upload them in the file panel": "Этот тип терминала не поддерживает загрузку файлов вставкой, загрузите файлы через панель файлов",
   "This terminal's process has ended on the host": "Процесс этого терминала на хосте завершён",
   "This text contains characters that are normally invisible. They are shown as framed marks.": "Этот текст содержит символы, которые обычно не видны. Они показаны как метки в рамке.",
+  "This text is too long to format, so it is shown as plain text.": "Этот текст слишком длинный для форматирования, поэтому он показан как обычный текст.",
   "This transfer exceeded {size}; receiving stopped": "Эта передача превысила {size}; приём остановлен",
   "This type is allowed for this conversation": "В этом диалоге такие действия разрешены",
   "This type is shown in the inventory only and cannot open a terminal yet. Connection details follow the sync source.": "Этот тип только отображается в списке, открыть терминал пока нельзя; данные подключения обновляются из источника синхронизации.",
