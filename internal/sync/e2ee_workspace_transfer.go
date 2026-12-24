@@ -22,6 +22,7 @@ import (
 // objects that carry it were read back from the account and compared.
 func (s *Service) E2EEWorkspaceTransfer(ctx context.Context, request E2EEWorkspaceTransferRequest) (result E2EEWorkspaceTransferResult, err error) {
 	result.Conflicts, result.Waiting, result.Review = []E2EEWorkspaceConflict{}, []E2EEWorkspaceWaiting{}, []E2EEWorkspaceReview{}
+	result.Full = []E2EEWorkspaceFull{}
 	choices := newTransferChoices(request)
 	err = s.workspaceRun(ctx, func(ctx context.Context) error {
 		s.workspacing.report(E2EEWorkspaceReading, "", 0, 0)
@@ -61,7 +62,8 @@ func (s *Service) E2EEWorkspaceTransfer(ctx context.Context, request E2EEWorkspa
 				}
 				result.Conflicts = append(result.Conflicts, moved.conflicts...)
 				result.Review = append(result.Review, moved.review...)
-				if len(result.Conflicts)+len(result.Review) > maxWorkspaceQuestions {
+				result.Full = append(result.Full, moved.full...)
+				if len(result.Conflicts)+len(result.Review)+len(result.Full) > maxWorkspaceQuestions {
 					return e2eeFailBecause(E2EEReasonWorkspaceUnexpected, errors.New("more questions than a person can answer"))
 				}
 				for _, item := range moved.unresolved {
@@ -208,6 +210,7 @@ type transferredPage struct {
 	copied, waiting []E2EEWorkspacePageItem
 	conflicts       []E2EEWorkspaceConflict
 	review          []E2EEWorkspaceReview
+	full            []E2EEWorkspaceFull
 	// unresolved are the items of review that name an entry nobody knows so far.
 	unresolved []E2EEWorkspacePageItem
 	replaced   int64
@@ -294,6 +297,8 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 		}
 		useServer := choices.useServer[item.E2EEWorkspaceItemRef]
 		next, conflict, replaced := map[string]localObject{}, (*E2EEWorkspaceConflict)(nil), int64(0)
+		var full *E2EEWorkspaceFull
+		present := map[string]bool{} // the account or the device has this very entry, only the rest of the list changes
 		changed := map[string]bool{}
 		var hostKey *knownHostObject
 		for _, object := range item.Objects {
@@ -342,26 +347,38 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 				device, onDevice = known.deviceVersion(object)
 			}
 			// A list that syncs as a whole: the newer one wins there. When that is the one of this device, both are joined.
-			newerList := onDevice && inAccount && !current.unreadable && !current.unknown && !current.retired &&
-				workspaceOrderedList(preferenceOf(object.Payload).Key) &&
-				localRevision(device.kind, device.plaintext) > localRevision(current.kind, current.plaintext)
-			clash, joinedEntry := false, false
-			if newerList && current.kind == device.kind {
-				joined, different, ok := joinOrderedLists(current.plaintext, device.plaintext, now)
-				if clash = !ok || different && !useServer; !clash {
-					if _, listed := entryVersion(object.Payload, current.plaintext); !listed {
+			newerList, joinedEntry, noRoom, noList := false, false, false, false
+			if onDevice && inAccount && !current.unreadable && !current.unknown && !current.retired && workspaceOrderedList(preferenceOf(object.Payload).Key) {
+				newer := localRevision(device.kind, device.plaintext) > localRevision(current.kind, current.plaintext)
+				switch {
+				case current.kind != KindPreference:
+					newerList = newer
+				case newer && device.kind == KindPreference:
+					joined, full, ok := joinOrderedLists(current.plaintext, device.plaintext, now)
+					if ok {
+						_, listed := entryVersion(object.Payload, current.plaintext)
 						_, joinedEntry = entryVersion(object.Payload, joined)
+						joinedEntry = joinedEntry && !listed
+						current.plaintext = joined
 					}
-					current.plaintext, newerList, onDevice = joined, false, false
-					if different && !addsQuickCommand(object) {
-						replaced++
-					}
+					// The one that cannot be read is the one to show.
+					noRoom, noList = full, !ok && !full && validPreference(preferenceOf(current.plaintext))
+					onDevice = false
+				default: // only the entry itself matters
+					payload, found := entryVersion(object.Payload, device.plaintext)
+					device.plaintext, onDevice = payload, found
 				}
 			}
+			if inAccount && holdsSameOrdered(object.Payload, current.plaintext) {
+				present[object.ID] = true
+			}
 			plan, differs := planTransfer(object, current, inAccount, useServer, now)
-			differs = differs || clash
-			version, fromDevice := current, !inAccount && onDevice || joinedEntry || clash
-			if unchanged := inAccount && !differs && bytes.Equal(plan.plaintext, stored); !unchanged && !clash && onDevice && (!differs || newerList) {
+			differs = differs || noRoom || noList
+			version, fromDevice := current, !inAccount && onDevice || joinedEntry
+			if noList {
+				version, fromDevice = device, true
+			}
+			if unchanged := inAccount && !differs && bytes.Equal(plan.plaintext, stored); !unchanged && onDevice && (!differs || newerList) {
 				// The account does not decide this, so the version of the device has to.
 				onlyDevice, other := planTransfer(object, device, true, useServer, now)
 				switch {
@@ -373,6 +390,11 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 				case localRevision(plan.kind, plan.plaintext) < localRevision(onlyDevice.kind, onlyDevice.plaintext):
 					plan = onlyDevice
 				}
+			}
+			if noRoom || differs && listIsFull(object, version, useServer) {
+				full = &E2EEWorkspaceFull{E2EEWorkspaceItemRef: item.E2EEWorkspaceItemRef, List: preferenceOf(object.Payload).Key}
+				full.Name, full.NameCut, _ = known.nameOf(item.Objects)
+				break
 			}
 			if differs {
 				changed[object.ID] = true
@@ -386,8 +408,12 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 			}
 			next[object.ID], changed[object.ID] = plan, !inAccount || !bytes.Equal(plan.plaintext, stored)
 		}
+		if full != nil {
+			moved.full = append(moved.full, *full)
+			continue
+		}
 		unseen := false
-		if slices.Contains(slices.Collect(maps.Values(changed)), true) {
+		if slices.ContainsFunc(slices.Collect(maps.Keys(changed)), func(id string) bool { return changed[id] && !present[id] }) {
 			review := workspaceReview(item, known)
 			if unseen = review != nil && choices.approved[item.E2EEWorkspaceItemRef] != review.Content; unseen {
 				moved.review = append(moved.review, *review)
@@ -491,17 +517,35 @@ func transferConflict(item E2EEWorkspacePageItem, object E2EEWorkspaceObject, cu
 			conflict.ServerUpdatedAt, conflict.AccountUpdatedAt, conflict.AccountDeleted = theirs.Items[0].At, entry.At, entry.Removed
 		}
 	}
-	if current.kind != object.Kind || conflict.AccountDeleted {
+	if conflict.AccountDeleted { // what would come back, all of it
+		for _, object := range item.Objects {
+			conflict.Fields = append(conflict.Fields, conflictFields(object.Kind, object.Payload, object.Kind, nil, known)...)
+		}
+		return conflict
+	}
+	if current.kind != object.Kind {
 		return conflict
 	}
 	other := current.plaintext
 	if isListPreference(object.Payload) {
-		if other, _ = entryVersion(object.Payload, other); other == nil {
-			other = []byte("{}") // the list has no such entry and takes no more
+		found := false
+		if other, found = entryVersion(object.Payload, other); !found {
+			return conflict // this version cannot read the list
 		}
 	}
 	conflict.Fields = conflictFields(object.Kind, object.Payload, current.kind, other, known)
 	return conflict
+}
+
+// listIsFull reports whether an entry was refused only because the list has no room for it. version is the list it was
+// planned for.
+func listIsFull(object E2EEWorkspaceObject, version accountObject, useServer bool) bool {
+	if version.unreadable || version.unknown || version.retired || version.kind != KindPreference || !isListPreference(object.Payload) ||
+		!validPreference(preferenceOf(version.plaintext)) {
+		return false
+	}
+	_, found := entryVersion(object.Payload, version.plaintext)
+	return !found || useServer
 }
 
 // planTransfer returns what the account shall hold for the object of the server. differs is set when that would replace

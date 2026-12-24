@@ -1559,6 +1559,12 @@ export type E2EEWorkspaceExportResult = {
   problem?: E2EEProblem | null;
 };
 
+export type E2EEWorkspaceFull = E2EEWorkspaceItemRef & {
+  name: string;
+  nameCut?: boolean;
+  list: string;
+};
+
 export type E2EEWorkspaceGiveUpRequest = {
   items: E2EEWorkspaceItemRef[];
   undo?: boolean;
@@ -1665,6 +1671,7 @@ export type E2EEWorkspaceTransferResult = {
   unavailable: number;
   conflicts: E2EEWorkspaceConflict[];
   review: E2EEWorkspaceReview[];
+  full: E2EEWorkspaceFull[];
   waiting: E2EEWorkspaceWaiting[];
   replaced: number;
   problem?: E2EEProblem | null;
