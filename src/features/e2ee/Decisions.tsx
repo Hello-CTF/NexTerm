@@ -61,6 +61,7 @@ function ConfirmDialog({ title, tick, action, danger = false, done, run, onProbl
     <E2eeDialog
       title={title}
       step={finished ? "done" : "ask"}
+      settled={finished || change.unsure}
       onClose={change.busy ? null : onClose}
       footer={finished ? (
         <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button>
@@ -133,6 +134,7 @@ function RestoredDialog({ status, onClose }: { status: SyncStatus; onClose: () =
     <E2eeDialog
       title={t("Continue with this server?")}
       step={step}
+      settled={finished || change.unsure}
       onClose={change.busy ? null : onClose}
       footer={finished ? (
         <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button>
@@ -276,6 +278,7 @@ function ResumeDialog({ onGiveUp, onClose }: { onGiveUp: () => void; onClose: ()
     <E2eeDialog
       title={t("Turning on encryption is not finished")}
       step={settled ? "done" : "ask"}
+      settled={settled || change.unsure}
       onClose={change.busy ? null : onClose}
       footer={settled ? (
         <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{finished ? t("Done") : t("Close")}</button>

@@ -2,8 +2,22 @@ import { useContext, useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useCoarsePointer } from "../../app/shell";
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
+import { t } from "../../i18n";
+import { AccountMoved } from "./accountMoved";
+import { encryptionStateText } from "./e2eeText";
 import { OpenSignIn } from "./openSignIn";
 import "./e2ee.css";
+
+function MovedText({ state }: { state: string }) {
+  const { text, next } = encryptionStateText(state);
+  return (
+    <div className="flex flex-col gap-2" role="status">
+      <p className="text-amber-300">{t("The account changed while this window was open, so this cannot go on here.")}</p>
+      {state === "" ? <p>{t("The account is not end-to-end encrypted now.")}</p> : <><p>{text}</p>{next && <p>{next}</p>}</>}
+      <p className="nx-hint">{t("Close this window and continue in the settings.")}</p>
+    </div>
+  );
+}
 
 /**
  * The window of every flow around an encrypted account. A click beside it does not close it, because that would end an
@@ -12,21 +26,29 @@ import "./e2ee.css";
  */
 export function E2eeDialog({
   title,
-  step,
+  step: ownStep,
   wide = false,
+  settled = false,
   onClose,
-  footer,
+  footer: ownFooter,
   children,
 }: {
   title: string;
   step: string;
   wide?: boolean;
+  /** Shows a result, or a change whose outcome is not known. That stays on screen when the state of the account changes. */
+  settled?: boolean;
   /** Escape and the back gesture; null while closing is not possible. */
   onClose: (() => void) | null;
   footer: ReactNode;
   children: ReactNode;
 }) {
   const titleId = useId();
+  const state = useContext(AccountMoved);
+  // Something that runs still brings its own result.
+  const moved = state !== null && !settled && onClose !== null;
+  const step = moved ? "account-moved" : ownStep;
+  const footer = moved ? <button type="button" className="nx-btn nx-btn-primary" onClick={onClose}>{t("Close")}</button> : ownFooter;
   const openSignIn = useContext(OpenSignIn);
   const leaveToSignIn = openSignIn && onClose ? () => { onClose(); openSignIn(); } : null;
   const modalRef = useRef<HTMLDivElement>(null);
@@ -69,7 +91,7 @@ export function E2eeDialog({
         <div className="nx-modal-header">
           <h2 id={titleId} ref={headingRef} tabIndex={-1} className="nx-e2ee-title">{title}</h2>
         </div>
-        <div className="nx-modal-body nx-e2ee-body"><OpenSignIn.Provider value={leaveToSignIn}>{children}</OpenSignIn.Provider></div>
+        <div className="nx-modal-body nx-e2ee-body"><OpenSignIn.Provider value={leaveToSignIn}>{moved ? <MovedText state={state} /> : children}</OpenSignIn.Provider></div>
         <div className="nx-modal-footer">{footer}</div>
       </div>
     </div>,

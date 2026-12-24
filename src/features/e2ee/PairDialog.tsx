@@ -304,6 +304,7 @@ export function PairDialog({ approver, requestId, resume = false, onClose, onRem
     <E2eeDialog
       title={approver ? t("Approve a new device") : t("Get this device approved")}
       step={step}
+      settled={over || cancelFailed || pairing?.state === "finishing"}
       wide={flow.qrText !== ""}
       onClose={flow.busy ? null : () => void (left || codeStillNeeded ? onClose() : cancel())}
       footer={footer}

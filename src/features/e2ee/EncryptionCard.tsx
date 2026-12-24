@@ -10,6 +10,7 @@ import { IconRefresh, IconShieldCheck } from "../../ui/icons";
 import { joinNames } from "../../ui/listText";
 import { t } from "../../i18n";
 import { reportSettingVisible } from "../settings/settingsIndex";
+import { AccountMoved, APPROVED, JOINING, movedFrom } from "./accountMoved";
 import { DecisionDialog, FORGETTABLE, type Decision } from "./Decisions";
 import { DisableDialog } from "./DisableDialog";
 import { E2eeDialog } from "./E2eeDialog";
@@ -31,6 +32,19 @@ type Open =
   | { kind: "check-key" }
   | { kind: "reset-password" }
   | { kind: "ask-join" };
+
+/** The states a decision is about. The others go with every state. */
+const DECIDED_IN: Partial<Record<Decision, readonly string[]>> = {
+  restored: ["restored"],
+  ordinary: ["unconfirmed_ordinary"],
+  resume: ["switching"],
+  "give-up": ["switching"],
+  // The window that turned encryption off leads to these two before the state is read again.
+  disabled: ["disabled", "active"],
+  damaged: ["disabled", "active"],
+  "forget-attempt": [""],
+  forget: [...FORGETTABLE],
+};
 
 /** The windows that outlive the state they started in: the account is another kind of account when they end. */
 type Change = { kind: "enable" } | { kind: "disable"; begin?: "cancel" | "resume" } | { kind: "decide"; decision: Decision };
@@ -99,6 +113,7 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
     setChange(null);
     reload();
   };
+  const works = change?.kind === "enable" ? ["", "switching", "active"] : change?.kind === "decide" ? DECIDED_IN[change.decision] : APPROVED;
   return (
     <>
       {status ? (
@@ -122,6 +137,7 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
           reload={reload}
         />
       ) : null}
+      <AccountMoved.Provider value={works ? movedFrom(works, status?.encryption) : null}>
       {change?.kind === "enable" && <EnableDialog account={account} onRefused={setRefused} onForget={() => setChange({ kind: "decide", decision: "forget-attempt" })} onClose={close} />}
       {change?.kind === "disable" && (
         <DisableDialog
@@ -139,7 +155,10 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
       {change?.kind === "decide" && (status ?? latest) && (
         <DecisionDialog key={change.decision} decision={change.decision} status={(status ?? latest)!} onDecide={(decision) => setChange({ kind: "decide", decision })} onClose={close} />
       )}
-      {replaceKey && <ReplaceKeyDialog account={account} onClose={() => { setReplaceKey(false); reload(); }} />}
+      </AccountMoved.Provider>
+      <AccountMoved.Provider value={movedFrom(APPROVED, status?.encryption)}>
+        {replaceKey && <ReplaceKeyDialog account={account} onClose={() => { setReplaceKey(false); reload(); }} />}
+      </AccountMoved.Provider>
     </>
   );
 }
@@ -351,6 +370,7 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
         </div>
       )}
 
+      <AccountMoved.Provider value={open ? movedFrom(open.kind === "ask-join" ? ["switched_elsewhere"] : open.kind === "pair" && !open.approver ? JOINING : APPROVED, status.encryption) : null}>
       {open?.kind === "pair" && (
         <PairDialog
           approver={open.approver}
@@ -394,6 +414,7 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
           <p>{t("If you did not, choose No and ask whoever runs the server. Your keys and data stay on this device.")}</p>
         </E2eeDialog>
       )}
+      </AccountMoved.Provider>
     </section>
   );
 }

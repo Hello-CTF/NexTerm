@@ -151,6 +151,7 @@ export function ForgotPasswordDialog({ account, onClose }: {
     <E2eeDialog
       title={t("Forgot your password?")}
       step={step}
+      settled={over || unsure || step === "mfa"}
       onClose={busy ? null : onClose}
       footer={over || step === "ways" ? (
         <button type="button" className={`nx-btn ${over ? "nx-btn-primary" : "nx-btn-ghost"}`} onClick={onClose}>{over ? t("Done") : t("Close")}</button>

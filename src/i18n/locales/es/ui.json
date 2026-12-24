@@ -6464,11 +6464,13 @@
   "The YAML changed after the review; review it again": "El YAML cambió después de la revisión; revíselo de nuevo",
   "The account becomes an ordinary one again. The server, and whoever runs it, can then read all synced data: hosts, credentials, snippets, AI settings, session records and the rest.": "La cuenta vuelve a ser una cuenta normal. El servidor y su responsable pueden leer entonces todos los datos sincronizados: hosts, credenciales, fragmentos, ajustes de IA, registros de sesión y el resto.",
   "The account becomes an ordinary one, and the server can read its data again.": "La cuenta pasa a ser una cuenta normal y el servidor puede volver a leer sus datos.",
+  "The account changed while this window was open, so this cannot go on here.": "La cuenta cambió mientras esta ventana estaba abierta, así que no se puede continuar aquí.",
   "The account has {length} workspaces. Check their targets before restoring:\n\n{join}\n\nRestoring keeps the workspaces and their tabs but does not start old connections. Confirm the targets in each workspace, then reconnect manually.": {
     "one": "La cuenta tiene {length} espacio de trabajo. Compruebe el destino antes de restaurar:\n\n{join}\n\nLa restauración conserva el espacio de trabajo y sus pestañas, pero no inicia las conexiones anteriores. Confirme el destino en cada espacio de trabajo y vuelva a conectar manualmente.",
     "other": "La cuenta tiene {length} espacios de trabajo. Compruebe los destinos antes de restaurar:\n\n{join}\n\nLa restauración conserva los espacios de trabajo y sus pestañas, pero no inicia las conexiones anteriores. Confirme el destino en cada espacio de trabajo y vuelva a conectar manualmente."
   },
   "The account is an ordinary one now. Close this window; the settings show the next step for this device.": "La cuenta es ahora una cuenta normal. Cierre esta ventana; la configuración muestra el siguiente paso para este dispositivo.",
+  "The account is not end-to-end encrypted now.": "La cuenta no está cifrada de extremo a extremo ahora.",
   "The account key of this attempt is no longer prepared on this device. Create a new one and delete your copies of the earlier one.": "La clave de la cuenta de este intento ya no está disponible en este dispositivo. Cree una nueva y elimine sus copias de la anterior.",
   "The account key replaces the password you forgot.": "La clave de la cuenta sustituye a la contraseña que olvidaste.",
   "The account layout was saved by a newer version (format v{newerLayout}), so layout sync is paused. Please upgrade NexTerm.": "El diseño de la cuenta lo guardó una versión más reciente (formato v{newerLayout}) y la sincronización del diseño está en pausa; actualice NexTerm.",

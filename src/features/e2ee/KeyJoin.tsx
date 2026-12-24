@@ -114,6 +114,7 @@ export function KeyJoin({ label, onBack, onLeftover, onClose }: {
     <E2eeDialog
       title={t("Type the account key")}
       step={over ? "over" : open ? `list:${open.id}` : "key"}
+      settled={over || (open !== null && error !== null)}
       onClose={busy ? null : over ? onClose : cancel}
       footer={over ? (
         <button type="button" className="nx-btn nx-btn-primary" onClick={onClose}>{t("Done")}</button>
