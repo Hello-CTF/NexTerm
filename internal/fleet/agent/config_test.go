@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 func testConfig() *Config {
@@ -21,6 +22,39 @@ func testConfig() *Config {
 		DesiredAutostart:  true,
 		TerminalEnabled:   true,
 		EnrolledAt:        1700000000000,
+	}
+}
+
+func TestStoreSweepsAbandonedTemporaryFiles(t *testing.T) {
+	for name, call := range map[string]func(*Store) error{
+		"save":   func(store *Store) error { return store.Save(testConfig()) },
+		"remove": (*Store).Remove,
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := StoreAt(t.TempDir())
+			if err := store.Save(testConfig()); err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Dir(store.Path())
+			for file, age := range map[string]time.Duration{".agent.json-1": time.Hour, "agent.json.tmp": time.Hour, ".agent.json-2": 0, "p2p.key": time.Hour} {
+				path := filepath.Join(dir, file)
+				if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chtimes(path, time.Time{}, time.Now().Add(-age)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := call(store); err != nil {
+				t.Fatal(err)
+			}
+			// The young file may belong to a process that is writing it.
+			for file, want := range map[string]bool{".agent.json-1": false, "agent.json.tmp": false, ".agent.json-2": true, "p2p.key": true} {
+				if _, err := os.Stat(filepath.Join(dir, file)); (err == nil) != want {
+					t.Errorf("%s: %v, want kept = %v", file, err, want)
+				}
+			}
+		})
 	}
 }
 
