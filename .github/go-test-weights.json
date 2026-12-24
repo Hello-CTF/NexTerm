@@ -76,7 +76,7 @@
   "internal/sshconfig/termiusdb": [1, 1],
   "internal/store": [37, 307],
   "internal/supervisor": [112, 210],
-  "internal/sync": [81, 340],
+  "internal/sync": [81, 1200],
   "internal/terminal": [21, 19],
   "internal/terminal/shellintegr": [1, 1],
   "internal/terminal/signals": [1, 1],
