@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
 import type {
-  E2EEProblem, E2EEWorkspaceConflict, E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef, E2EEWorkspaceProgress, E2EEWorkspaceStatus, E2EEWorkspaceWaiting,
+  E2EEProblem, E2EEWorkspaceConflict, E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef, E2EEWorkspaceProgress, E2EEWorkspaceReview, E2EEWorkspaceStatus, E2EEWorkspaceWaiting,
 } from "../../ipc/generated/types";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { useUi } from "../../app/store";
@@ -14,10 +14,13 @@ import { ANDROID_PUBLIC_FOLDER, canShareDownload, isAndroidShell, shareDownload,
 import { t, translateMessage } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { Notice, ProblemNotice, useGuardedPress } from "./parts";
+import { ReviewFields, ReviewItems } from "./ReviewItems";
+import { approval, reviewKey, reviewOf } from "./reviewFields";
 import { dataKindLabel, dataKindWhat, deletionBlocked, isWholeList, itemKey, itemName, itemPlace, itemRef, recordsOf, referenceText, unavailableText, viewOf, type DataView } from "./serverData";
 import { SignInAgain } from "./switchParts";
+import { VisibleText } from "./VisibleText";
 
-type Step = "look" | "run" | "conflicts" | "items" | "export" | "confirm" | "deleting" | "ended" | "unknown" | "done";
+type Step = "look" | "run" | "conflicts" | "review" | "items" | "export" | "confirm" | "deleting" | "ended" | "unknown" | "done";
 
 type NamedItem = E2EEWorkspaceItemRef & { name: string };
 
@@ -43,7 +46,12 @@ interface Decisions {
   keep: readonly E2EEWorkspaceConflict[];
   drop: readonly E2EEWorkspaceConflict[];
   take: readonly E2EEWorkspaceConflict[];
+  /** What the user has seen and agreed to. An item that is a conflict as well stands in `take` too. */
+  approve: readonly E2EEWorkspaceReview[];
 }
+
+/** The account trusts keys of other types for this host; taking the version of the server adds one and replaces none. */
+const addsKey = (item: E2EEWorkspaceConflict) => item.kind === "known_hosts" && !item.accountDeleted && !!item.serverValue && !item.accountValue;
 
 /** The items of these that are still open with the same content. */
 async function stillOpen(items: readonly NamedItem[]): Promise<NamedItem[]> {
@@ -97,6 +105,9 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
   const [own, setOwn] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [conflicts, setConflicts] = useState<readonly E2EEWorkspaceConflict[]>([]);
+  const [reviews, setReviews] = useState<readonly E2EEWorkspaceReview[]>([]);
+  /** What the user put off since the last copy began, so that the next request does not ask for it again. */
+  const passed = useRef<ReadonlySet<string>>(new Set());
   const [items, setItems] = useState({ kind: "", undo: false });
   const [saveAgain, setSaveAgain] = useState(false);
   const live = useRef(true);
@@ -161,33 +172,46 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
     setStep("run");
   };
 
-  const finish = (last: Report, open: readonly E2EEWorkspaceConflict[] = []) => {
+  const finish = (last: Report, open: readonly E2EEWorkspaceConflict[] = [], review: readonly E2EEWorkspaceReview[] = []) => {
     if (!live.current) return;
-    if (open.length === 0) return void look(last);
+    if (open.length + review.length === 0) return void look(last);
     setReport(last);
     setOwn(false);
     setConflicts(open);
-    setStep("conflicts");
+    setReviews(review);
+    setStep(open.length > 0 ? "conflicts" : "review");
+  };
+  const notApprovedText = (n: number) => t("Not copied, because you have not approved what they hold: {n}. \"Copy now\" shows them again.", { n });
+  const conflictsLater = () => {
+    const rest = reviews.filter((item) => !conflicts.some((conflict) => itemKey(conflict) === itemKey(item)));
+    passed.current = new Set([...passed.current, ...conflicts.map(itemKey)]);
+    if (rest.length === 0) return void look();
+    setReport(null);
+    setConflicts([]);
+    setReviews(rest);
+    setStep("review");
   };
 
   const copiedText = (n: number) => t("Copied into the encrypted account and compared: {n}", { n });
 
   const transfer = async () => {
+    passed.current = new Set();
     begin();
     try {
       const result = await e2eeApi.workspaceTransfer();
       finish(result.problem
         ? { problem: result.problem }
-        : { tone: result.waiting.length > 0 ? "info" : "success", text: copiedText(result.transferred), waiting: result.waiting }, result.problem ? [] : result.conflicts);
+        : { tone: result.waiting.length > 0 ? "info" : "success", text: copiedText(result.transferred), waiting: result.waiting }, result.problem ? [] : result.conflicts, result.problem ? [] : result.review);
     } catch (cause) {
       finish({ error: describeError(cause) });
     }
   };
 
   /** Whatever was not decided comes back. */
-  const settleConflicts = async ({ keep, drop, take }: Decisions) => {
-    const decided = new Set([...keep, ...drop, ...take].map(itemKey));
+  const settle = async ({ keep, drop, take, approve }: Decisions) => {
+    const decided = new Set([...keep, ...drop, ...take, ...approve].map(itemKey));
     let open = conflicts.filter((item) => !decided.has(itemKey(item)));
+    let review = reviews.filter((item) => !decided.has(itemKey(item)) && !passed.current.has(reviewKey(item)));
     // A decision can be what another item waited for, so those are tried again.
     const waited = (report?.waiting ?? []).length > 0;
     begin();
@@ -228,9 +252,9 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
         settled += result.givenUp;
       }
       if (changed > 0) warnings.push(t("Changed on the server in the meantime, so they still need a decision: {n}", { n: changed }));
-      if (take.length > 0 || waited) {
+      if (take.length + approve.length > 0 || waited) {
         sent = true;
-        const result = await e2eeApi.workspaceTransfer({ ...(waited ? {} : { kinds: [...new Set(take.map((item) => item.kind))] }), useServer: take.map(itemRef) });
+        const result = await e2eeApi.workspaceTransfer({ ...(waited ? {} : { kinds: [...new Set([...take, ...approve].map((item) => item.kind))] }), useServer: take.map(itemRef), ...(approve.length > 0 ? { approve: approve.map(approval) } : {}) });
         // The versions replaced before a stop or an error stay replaced.
         if (result.replaced > 0) notes.push(t("Replaced in the encrypted account by the version of the server: {n}", { n: result.replaced }));
         if (result.problem) return failed({ problem: result.problem });
@@ -242,8 +266,16 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
         if (refused > 0) warnings.push(t("The version of the server could not be used for these items: {n}. The encrypted account holds something here that this version of NexTerm cannot read. Update NexTerm, or give up the version of the server.", { n: refused }));
         // The answer names every conflict of the kinds it was asked for. An item that changed takes the place of its old
         // row, and one that no longer differs is gone.
-        const fresh = new Map(result.conflicts.map((item) => [itemPlace(item), item]));
-        const kinds = new Set(take.map((item) => item.kind));
+        const fresh = new Map(result.conflicts.filter((item) => !passed.current.has(itemKey(item))).map((item) => [itemPlace(item), item]));
+        const kinds = new Set([...take, ...approve].map((item) => item.kind));
+        const again = result.review.filter((item) => approve.some((seen) => itemPlace(seen) === itemPlace(item))).length;
+        if (again > 0) warnings.push(t("Changed since you looked at them, so they were not copied: {n}. Look at them again.", { n: again }));
+        review = [
+          ...review.filter((item) => !waited && !kinds.has(item.kind)),
+          ...result.review.filter((item) => !passed.current.has(reviewKey(item)) && !passed.current.has(itemKey(item))),
+        ];
+        const left = result.review.length - review.filter((item) => result.review.includes(item)).length;
+        if (left > 0) notes.push(notApprovedText(left));
         const unchanged = (item: NamedItem) => {
           const now = fresh.get(itemPlace(item));
           return !now || itemKey(now) === itemKey(item);
@@ -257,38 +289,41 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
         });
         open = [...open, ...fresh.values()];
       }
-      finish(summary(), open);
+      finish(summary(), open, review);
     } catch (cause) {
       failed({ error: describeError(cause) });
     }
   };
 
+  /** The questions on screen, which an answer to the report above them leaves open. */
+  const pending = () => (step === "conflicts" ? [conflicts, reviews] as const : step === "review" ? [[], reviews] as const : [[], []] as const);
+
   /** The copies are in the account, so these items are settled for it instead of being given up. */
   const keepCopies = async (items: readonly E2EEWorkspaceWaiting[]) => {
-    const open = step === "conflicts" ? conflicts : [];
+    const [open, review] = pending();
     begin();
     try {
       const result = await e2eeApi.workspaceGiveUp(items.map(itemRef), { keepAccount: true });
-      if (result.problem) return finish({ problem: result.problem, waiting: items }, open);
+      if (result.problem) return finish({ problem: result.problem, waiting: items }, open, review);
       const warnings = [
         ...(result.missing > 0 ? [notKeptText(result.missing)] : []),
         ...(result.changed > 0 ? [t("Changed on the server in the meantime, so they still need a decision: {n}", { n: result.changed })] : []),
       ];
       const missing = result.missing > 0 ? await stillOpen(items).catch(() => []) : [];
-      finish({ tone: warnings.length > 0 ? "warning" : "success", text: [...(result.givenUp > 0 ? [t("Your decisions are noted.")] : []), ...warnings], missing }, open);
+      finish({ tone: warnings.length > 0 ? "warning" : "success", text: [...(result.givenUp > 0 ? [t("Your decisions are noted.")] : []), ...warnings], missing }, open, review);
     } catch (cause) {
-      finish({ error: describeError(cause), waiting: items }, open);
+      finish({ error: describeError(cause), waiting: items }, open, review);
     }
   };
 
   const giveUpMissing = async (items: readonly NamedItem[]) => {
-    const open = step === "conflicts" ? conflicts : [];
+    const [open, review] = pending();
     begin();
     try {
       const result = await e2eeApi.workspaceGiveUp(items.map(itemRef));
-      finish(result.problem ? { problem: result.problem } : givenUp(result), open);
+      finish(result.problem ? { problem: result.problem } : givenUp(result), open, review);
     } catch (cause) {
-      finish({ error: describeError(cause) }, open);
+      finish({ error: describeError(cause) }, open, review);
     }
   };
 
@@ -408,7 +443,22 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
   const top = report && <ReportNotice report={report} onKeepCopies={(waiting) => guarded(() => void keepCopies(waiting))()} onGiveUp={(missing) => guarded(() => void giveUpMissing(missing))()} onSaveAs={(target) => guarded(() => void save(target.again, target.path))()} />;
   const frame = { title: t("Readable data on the server"), step, onClose };
 
-  if (step === "conflicts") return <Conflicts key={conflicts.map(itemKey).join()} frame={frame} top={top} items={conflicts} onLater={() => void look()} onApply={(decisions) => void settleConflicts(decisions)} />;
+  if (step === "conflicts") return <Conflicts key={[...conflicts.map(itemKey), ...reviews.map(reviewKey)].join()} frame={frame} top={top} items={conflicts} reviews={reviews} onLater={conflictsLater} onApply={(decisions) => void settle(decisions)} />;
+  if (step === "review") {
+    return (
+      <ReviewItems
+        key={reviews.map(reviewKey).join()}
+        frame={frame}
+        top={top}
+        items={reviews}
+        onLater={() => void look({ tone: "info", text: notApprovedText(reviews.length) })}
+        onApprove={(approve, rest) => {
+          passed.current = new Set([...passed.current, ...rest.map(reviewKey)]);
+          void settle({ keep: [], drop: [], take: [], approve });
+        }}
+      />
+    );
+  }
   if (step === "items") return <GiveUp frame={frame} kind={items.kind} undo={items.undo} onBack={() => void look()} onDone={(last) => void look(last)} />;
   if (step === "confirm" && inventory && view) return <Confirm key={inventory.digest} frame={frame} top={top} inventory={inventory} view={view} busy={busy} back={back} onDelete={(password, code) => void remove(inventory, password, code)} />;
 
@@ -696,42 +746,52 @@ function NobodyCan() {
   return <p className="nx-hint">{t("Nobody can remove from here: backups of the server, logs it has already written, remains in its database files, and what AI providers received.")}</p>;
 }
 
-function Conflicts({ frame, top, items, onLater, onApply }: {
+function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
   frame: Frame;
   top: ReactNode;
   items: readonly E2EEWorkspaceConflict[];
+  /** What the versions of the server hold that the user has to see. Choosing such a version is no consent to it. */
+  reviews: readonly E2EEWorkspaceReview[];
   onLater: () => void;
   onApply: (decisions: Decisions) => void;
 }) {
   const [choices, setChoices] = useState<ReadonlyMap<string, "account" | "server">>(new Map());
   const [pages, setPages] = useState(1);
   const [sure, setSure] = useState(false);
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   const shown = items.slice(0, pages * PAGE);
   const guarded = useGuardedPress(sure ? "replace" : "conflicts");
   const chosen = (what: "account" | "server") => items.filter((item) => choices.get(itemKey(item)) === what);
   // Where the account deleted the item, its side means that no copy remains. That is chosen one by one.
   const held = shown.filter((item) => !item.accountDeleted);
-  const all = (what: "account" | "server") => setChoices(new Map([...choices, ...(what === "account" ? held : shown).map((item) => [itemKey(item), what] as const)]));
-  const replaced = chosen("server").filter((item) => !item.accountDeleted).length;
+  // A command or another host key is decided one by one, next to what it says.
+  const plain = shown.filter((item) => item.kind !== "known_hosts" && !reviewOf(item, reviews));
+  const all = (what: "account" | "server") => setChoices(new Map([...choices, ...(what === "account" ? held : plain).map((item) => [itemKey(item), what] as const)]));
+  const added = chosen("server").filter(addsKey).length;
+  const replaced = chosen("server").filter((item) => !item.accountDeleted).length - added;
+  const toSee = chosen("server").flatMap((item) => reviewOf(item, reviews) ?? []);
+  const unseen = toSee.some((item) => !seen.has(reviewKey(item)));
   const apply = () => onApply({
+    approve: toSee,
     keep: chosen("account").filter((item) => !item.accountDeleted),
     drop: chosen("account").filter((item) => item.accountDeleted),
     take: chosen("server"),
   });
   if (sure) {
-    const back = chosen("server").length - replaced;
+    const back = chosen("server").length - replaced - added;
     return (
       <E2eeDialog
         {...frame}
         step="replace"
         footer={
           <>
-            <button type="button" className="nx-btn nx-btn-danger" onClick={guarded(apply)}>{t("Replace in the encrypted account ({n})", { n: replaced })}</button>
+            <button type="button" className="nx-btn nx-btn-danger" onClick={guarded(apply)}>{replaced > 0 ? t("Replace in the encrypted account ({n})", { n: replaced }) : t("Trust the added host keys ({n})", { n: added })}</button>
             <button type="button" className="nx-btn nx-btn-outline" onClick={() => setSure(false)}>{t("Back")}</button>
           </>
         }
       >
-        <Notice tone="danger">{t("The version of the server replaces the current data in the encrypted account, on all your devices: {n}. Nobody can bring the replaced version back.", { n: replaced })}</Notice>
+        {replaced > 0 && <Notice tone="danger">{t("The version of the server replaces the current data in the encrypted account, on all your devices: {n}. Nobody can bring the replaced version back.", { n: replaced })}</Notice>}
+        {added > 0 && <Notice tone="warning">{t("Host keys that all your devices trust in addition: {n}. Go on only if you have checked the fingerprints.", { n: added })}</Notice>}
         {back > 0 && <p>{t("Deleted items that come back on all your devices: {n}", { n: back })}</p>}
       </E2eeDialog>
     );
@@ -741,7 +801,7 @@ function Conflicts({ frame, top, items, onLater, onApply }: {
       {...frame}
       footer={
         <>
-          <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => (replaced > 0 ? setSure(true) : apply()))} {...disabledReasonProps(choices.size > 0, t("Choose a version first."))}>{t("Apply ({n})", { n: choices.size })}</button>
+          <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => (replaced + added > 0 ? setSure(true) : apply()))} {...disabledReasonProps(choices.size > 0 && !unseen, unseen ? t("Look at what the chosen versions of the server hold, and tick that you recognize it.") : t("Choose a version first."))}>{t("Apply ({n})", { n: choices.size })}</button>
           <button type="button" className="nx-btn nx-btn-ghost" onClick={onLater}>{t("Decide later")}</button>
         </>
       }
@@ -752,17 +812,20 @@ function Conflicts({ frame, top, items, onLater, onApply }: {
       {shown.length > 1 && (
         <div className="flex flex-wrap gap-2">
           {held.length > 0 && <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => all("account")}>{t("Encrypted account for all in the list ({n})", { n: held.length })}</button>}
-          <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => all("server")}>{t("Server for all in the list ({n})", { n: shown.length })}</button>
+          {plain.length > 0 && <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => all("server")}>{plain.length < shown.length ? t("Server for all in the list, except commands and host keys ({n})", { n: plain.length }) : t("Server for all in the list ({n})", { n: plain.length })}</button>}
         </div>
       )}
-      <ul className="nx-e2ee-lost">
+      <ul className={reviews.length > 0 || shown.some((item) => item.kind === "known_hosts") ? "nx-e2ee-lost nx-e2ee-lost-full" : "nx-e2ee-lost"}>
         {shown.map((item) => {
           const key = itemKey(item);
-          const choice = (what: "account" | "server", label: string, time: number, effect = "") => (
+          const review = reviewOf(item, reviews);
+          const hostKey = item.kind === "known_hosts" && !!item.serverValue;
+          const choice = (what: "account" | "server", label: string, time: number, effect = "", value = "") => (
             <label className="flex items-start gap-2">
               <input type="radio" className="mt-0.5 h-4 w-4 shrink-0" name={key} checked={choices.get(key) === what} onChange={() => setChoices(new Map(choices).set(key, what))} />
               <span>
                 {time > 0 ? t("{label} ({time})", { label, time: formatTime(time) }) : label}
+                {value && <span className="mt-1 block"><VisibleText text={value} block /></span>}
                 {effect && <span className="nx-hint block">{effect}</span>}
               </span>
             </label>
@@ -771,11 +834,31 @@ function Conflicts({ frame, top, items, onLater, onApply }: {
             <li key={key}>
               <fieldset className="flex flex-col gap-1">
                 <legend className="text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), itemName(item))}</legend>
+                {hostKey && !item.accountDeleted && <p className="text-amber-300">{addsKey(item)
+                  ? t("The server names a key of a type that the encrypted account does not know for this host. A manipulated server can have added it, so that another computer can pretend to be the host.")
+                  : t("The key of this host differs. The host may have been set up again or got a new key. It can also mean that another computer pretends to be the host. Compare the fingerprint on the host itself or ask whoever runs it. If you cannot check it, keep the version of the encrypted account.")}</p>}
                 {item.accountDeleted
                   ? choice("account", t("Leave it deleted, as in the encrypted account"), item.accountUpdatedAt, t("The version of the server is given up. Nobody has a copy after the deletion."))
-                  : choice("account", t("Version of the encrypted account"), item.accountUpdatedAt)}
+                  : choice("account", t("Version of the encrypted account"), item.accountUpdatedAt, addsKey(item) ? t("The key of the server is not trusted. The keys you have stay as they are.") : "", item.accountValue)}
                 {choice("server", item.accountDeleted ? t("Bring back the version of the server") : t("Version of the server"), item.serverUpdatedAt,
-                  item.accountDeleted ? t("It comes back on all your devices.") : t("It replaces the current data in the encrypted account on all your devices."))}
+                  item.accountDeleted ? t("It comes back on all your devices.") : addsKey(item) ? t("All your devices trust this key as well. The keys you have stay as they are.") : t("It replaces the current data in the encrypted account on all your devices."), item.serverValue)}
+                {review && (
+                  <div className="flex flex-col gap-2 pl-6">
+                    <p className="text-amber-300">{t("The version of the server holds this. A manipulated server can have changed or invented it.")}</p>
+                    <ReviewFields item={review} />
+                    {choices.get(key) === "server" && (
+                      <label className="flex items-start gap-2">
+                        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={seen.has(reviewKey(review))} onChange={(event) => {
+                          const next = new Set(seen);
+                          if (event.target.checked) next.add(reviewKey(review));
+                          else next.delete(reviewKey(review));
+                          setSeen(next);
+                        }} />
+                        <span>{t("I recognize this. Copy it.")}</span>
+                      </label>
+                    )}
+                  </div>
+                )}
               </fieldset>
             </li>
           );

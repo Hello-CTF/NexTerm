@@ -218,3 +218,32 @@
   flex: 1 1 200px;
   min-width: 0;
 }
+
+/* The characters stand in the order in which a program reads them, whatever writing direction they have. */
+.nx-e2ee-exact {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+}
+
+.nx-e2ee-exact-block {
+  display: block;
+  padding: 6px 8px;
+  border: 1px solid var(--nx-border-strong);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--nx-fg-strong);
+}
+
+.nx-e2ee-mark {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
