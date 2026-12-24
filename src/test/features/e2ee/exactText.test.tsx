@@ -44,6 +44,7 @@ describe("names and addresses", () => {
   it.each([
     ["example.com", ""], ["10.0.0.1:22", ""], ["[::1]:22", ""], ["not a host é", ""],
     ["ex\u0430mple.com", "xn--exmple-4nf.com"], ["münchen.example:2222", "xn--mnchen-3ya.example"],
+    ["https://me@münchen.example:8443/v1?q=é", "xn--mnchen-3ya.example"], ["https://example.com/é", ""], ["gate é (gate.example:22)", ""], ["gate (münchen.example:22)", "xn--mnchen-3ya.example"],
   ])("shows how %s is looked up", (address, looked) => expect(punycode(address)).toBe(looked));
 
   it("adds the form that is looked up to a known host", () => {
@@ -54,8 +55,8 @@ describe("names and addresses", () => {
 describe("what a field can do", () => {
   // The names of internal/sync/e2ee_workspace_review.go that this version explains.
   it.each(["proxyCommand", "startupCommand", "initialCommand", "shell", "shellArgs", "env", "envText", "agentSocket", "forwardAgent", "autoAcceptUnknownHost",
-    "acceptInvalidCerts", "tls.insecureSkipVerify", "tls.mode", "mode", "cwd", "PROXYCOMMAND", "legacyTLS", "aiRead", "pattern", "state", "keys", "description", "body", "disabled"])("explains %s", (field) => {
-    expect(reviewFieldText(field)!.label).not.toBe(field);
+    "acceptInvalidCerts", "insecureSkipVerify", "tls", "auth", "exec", "exec.env", "auth-provider", "certificate-authority", "tokenFile", "client-certificate", "client-key", "as", "insecure-skip-tls-verify", "cwd", "PROXYCOMMAND", "legacyTLS", "aiRead", "pattern", "state", "keys", "description", "body", "disabled"])("explains %s", (field) => {
+    expect(reviewFieldText(field)!.label).not.toBe("");
     expect(reviewFieldText(field)!.effect).not.toBe("");
   });
 

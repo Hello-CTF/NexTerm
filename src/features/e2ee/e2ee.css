@@ -247,3 +247,29 @@
   font-size: 10.5px;
   line-height: 1.35;
 }
+
+/* One compact line per address; hundreds of them are drawn only while they are on screen. */
+.nx-e2ee-targets {
+  display: flex;
+  flex-direction: column;
+}
+.nx-e2ee-targets > li {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--nx-border);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+
+/* The two versions of a value: side by side, and one below the other where that leaves too few letters per line. */
+.nx-e2ee-compare {
+  display: grid;
+  gap: 6px 10px;
+}
+.nx-e2ee-compare > * {
+  min-width: 0;
+}
+@media (min-width: 700px) {
+  .nx-e2ee-compare {
+    grid-template-columns: 1fr 1fr;
+  }
+}

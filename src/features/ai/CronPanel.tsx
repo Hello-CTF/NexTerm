@@ -6,7 +6,7 @@ import { useSyncedRefresh } from "../../app/syncedRefresh";
 import { ask } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
-import { ChooseModel, needsModelChoice } from "./ChooseModel";
+import { ChooseModel, needsModelChoice, ReceivedModel } from "./ChooseModel";
 import { profileKeyUnavailable as profileKeyMasked } from "./modelLifecycle";
 import { clipText } from "../../ui/textClip";
 import {
@@ -525,6 +525,7 @@ export function CronPanel({
               ]}
             />
           </div>
+          <ReceivedModel profile={draft.modelProfileId ? profileById(draft.modelProfileId) : followedProfile} activeId={profilesView?.activeId} />
           {profilesError && (
             <div className="nx-hint text-[11px] text-red-300" role="alert">
               {t("Could not read the model list: {profilesError}. The list may be incomplete; \"Follow conversation\" is not affected.", { profilesError })}
@@ -703,6 +704,7 @@ export function CronPanel({
                         </span>
                       ) : null}
                       {profileUnknown && <span className="nx-badge nx-badge-red">{t("Profile deleted")}</span>}
+                      {(jobProfile ?? followedProfile)?.received && <span className="nx-badge nx-badge-amber">{t("Model not allowed on this device")}</span>}
                       {profileKeySaved && <span className="nx-badge">{t("Profile key saved")}</span>}
                     </div>
                     <div className="nx-hint mt-0.5 text-[11px]">

@@ -121,7 +121,9 @@ privacy?: ModelPrivacyOverride,
 // Wire protocol; absent or "" is OpenAI-compatible chat completions.
 provider?: ModelProviderKind,
 // Anthropic only: absent or "" is adaptive thinking.
-thinking?: ModelThinkingMode, thinkingBudget?: number | null, };
+thinking?: ModelThinkingMode, thinkingBudget?: number | null,
+// Arrived from an encrypted account and not chosen on this device yet: the backend uses it for nothing but a test.
+received?: boolean, };
 
 export type ModelProviderKind = "" | "anthropic";
 

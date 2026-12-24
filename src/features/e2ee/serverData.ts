@@ -188,6 +188,11 @@ function settingName(name: string): string {
 export function itemName(item: E2EEWorkspaceItemRef & { name: string; updatedAt?: number; serverUpdatedAt?: number }): string {
   const { name } = item;
   if (item.id === ALL) return dataKindLabel(item.kind);
+  if (item.kind === "preferences" && ("fields" in item || "missing" in item)) {
+    // A question about an entry of a list has only the name of the entry, read from its content. The id names the list.
+    const [list, entry] = item.id.split("#", 2);
+    return entry === undefined ? settingName(name) : labeled(settingName(PREFERENCE + list.replace(PREFERENCE, "").replace(/^[^.]*\./, "")), exactName(name));
+  }
   if (item.kind === "preferences") {
     // An entry of a list has the name of its setting in front. The keys themselves contain no ": ".
     const at = name.indexOf(": ");

@@ -17,9 +17,9 @@ const ENVIRONMENT: FieldText = {
   effect: t("They are set for the terminal. Some variables make programs load other code or run commands."),
 };
 
-const DATABASE_TLS: FieldText = { label: t("Encryption mode of the database connection"), effect: t("With this mode the connection may not be encrypted, or the certificate of the server is not checked. Another computer can then pretend to be the server and read what you send.") };
+const FILE = t("NexTerm reads this file on your computer to connect to the cluster. A token in it is sent there.");
 
-// The fields of workspaceReviewFields in internal/sync/e2ee_workspace_review.go.
+// What acts in internal/sync/e2ee_workspace_review.go and internal/kube/kubeconfig_targets.go.
 const FIELDS: Record<string, FieldText> = {
   proxyCommand: { label: "ProxyCommand", effect: t("This command runs on your computer each time you connect to the host.") },
   startupCommand: { label: t("Startup command"), effect: t("This command runs on the host, or in the container, each time a terminal opens.") },
@@ -34,11 +34,19 @@ const FIELDS: Record<string, FieldText> = {
   autoAcceptUnknownHost: { label: t("Accept unknown host keys"), effect: t("Every host key that is new to this account is accepted without asking you, so another computer can pretend to be the host.") },
   acceptInvalidCerts: CERTIFICATE,
   insecureSkipVerify: CERTIFICATE,
-  "tls.insecureSkipVerify": CERTIFICATE,
-  mode: DATABASE_TLS,
-  "tls.mode": DATABASE_TLS,
+  "insecure-skip-tls-verify": CERTIFICATE,
+  tls: { label: "TLS", effect: t("With this mode the connection may not be encrypted, or the certificate of the server is not checked. Another computer can then pretend to be the server and read what you send.") },
+  auth: { label: t("Authentication"), effect: t("With \"basic\" the password itself is sent to the host. Without an encrypted connection others can read it.") },
   legacyTLS: { label: t("Allow legacy TLS (1.0/1.1)"), effect: t("The connection may use old encryption that an attacker on the way can break.") },
   aiRead: { label: t("Let the AI read"), effect: t("The AI assistant and MCP clients can read this cluster.") },
+  exec: { label: t("Sign-in program of the cluster"), effect: t("This program runs on your computer to sign in to the cluster.") },
+  "exec.env": { label: t("Environment variables of the sign-in program"), effect: t("They are set for the program that signs in to the cluster. Some variables make programs load other code or run commands.") },
+  "auth-provider": { label: "auth-provider", effect: t("This older way to sign in to a cluster can start a program on your computer.") },
+  "certificate-authority": { label: "certificate-authority", effect: FILE },
+  tokenFile: { label: "tokenFile", effect: FILE },
+  "client-certificate": { label: "client-certificate", effect: FILE },
+  "client-key": { label: "client-key", effect: FILE },
+  as: { label: "as", effect: t("Every request to the cluster is made in the name of this user.") },
   pattern: { label: t("Pattern"), effect: t("When this matches the output of a terminal, the rule takes effect, on every host it is for.") },
   state: { label: t("Status"), effect: t("NexTerm then shows this status for the session and notifies you accordingly.") },
   keys: { label: t("Response key"), effect: t("A button offers to type this into the terminal when the rule matches. Your click sends it.") },
@@ -54,6 +62,35 @@ const BY_NAME = new Map(Object.entries(FIELDS).map(([name, text]) => [name.toLow
  * regard to case, so an option in other letters acts just the same.
  */
 export const reviewFieldText = (field: string): FieldText | null => BY_NAME.get(field.toLowerCase()) ?? null;
+
+/** Values that only say where a connection goes and who signs in, or that belong to the entry itself. */
+const LABELS: Record<string, string> = {
+  type: t("Type"),
+  address: t("Address"),
+  port: t("Port"),
+  user: t("Username"),
+  credential: t("Credential"),
+  jumpHost: t("Jump host"),
+  proxy: t("Proxy"),
+  name: t("Name"),
+  model: t("Model"),
+  fingerprint: t("Fingerprint"),
+  keyType: t("Key type"),
+  apiKey: t("API key"),
+  password: t("Password"),
+  note: t("Notes"),
+  tags: t("Tags"),
+  groupId: t("Group"),
+  keyPath: t("Private key file"),
+  value: t("Value"),
+};
+/** The name of a value for the user, or "" for a technical one that is shown as it is. */
+export const fieldLabel = (field: string): string => reviewFieldText(field)?.label ?? (Object.hasOwn(LABELS, field) ? LABELS[field] : "");
+
+/** An address together with a credential and nothing that acts. Any other level, also a new one, gets the closer look. */
+export const isTarget = (item: E2EEWorkspaceReview) => item.level === "target";
+/** Whether a part of the item is not on screen. Nobody may agree to it without being told. */
+export const isCut = (item: E2EEWorkspaceReview) => !!item.nameCut || item.fields.some((field) => field.cut);
 
 /** What names one consent: other content needs another one, also under the same hash. */
 export const reviewKey = (item: E2EEWorkspaceReview) => `${itemKey(item)}\u0000${item.content}`;

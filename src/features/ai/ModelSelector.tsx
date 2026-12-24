@@ -4,7 +4,7 @@ import { useUi } from "../../app/store";
 import { describeError } from "../../ui/errorText";
 import { IconCheck, IconChevronUp, IconPlus, IconSettings } from "../../ui/icons";
 import { t } from "../../i18n";
-import { needsModelChoice } from "./ChooseModel";
+import { allowModelHere, needsModelChoice } from "./ChooseModel";
 import { setChatModelChoice, useChatModelChoice } from "./chatModelChoice";
 
 // ModelSelector picks the model of one AI chat tab. The default model stays as the model settings set it; a tab
@@ -72,7 +72,7 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
     if (view && choice && !view.profiles.some((p) => p.id === choice)) setChatModelChoice(tabKey, null);
   }, [view, choice, tabKey]);
 
-  const choose = (id: string, name: string) => {
+  const choose = async (id: string, name: string) => {
     setOpen(false);
     if (needsModelChoice(view)) {
       // The first choice on this device sets the default, so that every other place has a model as well.
@@ -85,6 +85,14 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
         (cause: unknown) => pushToast("error", t("Failed to switch model: {value}", { value: describeError(cause) })),
       );
       return;
+    }
+    if (view?.profiles.find((profile) => profile.id === id)?.received) {
+      try {
+        await allowModelHere(id, view.activeId);
+      } catch (cause) {
+        pushToast("error", t("Failed to switch model: {value}", { value: describeError(cause) }));
+        return;
+      }
     }
     const isDefault = id === view?.activeId;
     setChatModelChoice(tabKey, isDefault ? null : id);
@@ -143,7 +151,7 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
                 role="menuitemradio"
                 aria-checked={effectiveId === p.id}
                 data-model-option={p.id}
-                onClick={() => choose(p.id, p.name)}
+                onClick={() => void choose(p.id, p.name)}
               >
                 <span className="nx-menu-icon mt-0.5">
                   {effectiveId === p.id ? (
@@ -162,7 +170,8 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
                       <span className="nx-menu-hint shrink-0 text-green-400/80">{t("Default")}</span>
                     )}
                   </span>
-                  {needsModelChoice(view) && p.baseUrl && <span className="nx-hint font-mono text-[10.5px] leading-snug [overflow-wrap:anywhere]">{p.baseUrl}</span>}
+                  {p.received && !needsModelChoice(view) && <span className="text-[10.5px] leading-snug text-amber-300">{t("New from your encrypted account. Choosing it allows it on this device.")}</span>}
+                  {(p.received || needsModelChoice(view)) && p.baseUrl && <span className="nx-hint font-mono text-[10.5px] leading-snug [overflow-wrap:anywhere]">{p.baseUrl}</span>}
                   {p.model && (
                     <span
                       data-model-option-model

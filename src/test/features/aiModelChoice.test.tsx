@@ -24,7 +24,7 @@ vi.mock("../../ipc/commands", () => ({
 }));
 vi.mock("../../ui/dialogs", () => ({ ask: mocks.ask }));
 
-import { ChooseModel } from "../../features/ai/ChooseModel";
+import { ChooseModel, ReceivedModel } from "../../features/ai/ChooseModel";
 import { ModelSelector } from "../../features/ai/ModelSelector";
 import { ModelManager } from "../../features/ai/ModelPanel";
 import { chatModelChoice, setChatModelChoice } from "../../features/ai/chatModelChoice";
@@ -89,6 +89,50 @@ describe("choosing a model in the AI panel", () => {
     await flush();
     expect(mocks.activate).toHaveBeenCalledExactlyOnceWith("b");
     expect(useUi.getState().modelProfilesRevision).toBe(revision + 1);
+  });
+
+  it("allows a model from the encrypted account when it is chosen for a tab, and keeps the default", async () => {
+    mocks.overview.mockResolvedValue({ profiles: [profile("a", "Work"), { ...profile("b", "Fast"), received: true }], activeId: "a" });
+    mocks.activate.mockResolvedValue(undefined);
+    const view = mount(createElement(ModelSelector, { onManage: () => undefined, tabKey: "tab-1" }));
+    views.push(view);
+    await flush();
+    click(chip(view));
+    await flush();
+    expect(menuItem(view, "Fast").textContent).toContain("Choosing it allows it on this device.");
+    expect(menuItem(view, "Fast").textContent).toContain("https://b.example/v1");
+    click(menuItem(view, "Fast"));
+    await flush();
+    expect(mocks.activate.mock.calls).toEqual([["b"], ["a"]]);
+    expect(chatModelChoice("tab-1")).toBe("b");
+  });
+
+  it("does not use a model from the encrypted account when allowing it failed", async () => {
+    mocks.overview.mockResolvedValue({ profiles: [profile("a", "Work"), { ...profile("b", "Fast"), received: true }], activeId: "a" });
+    mocks.activate.mockRejectedValueOnce(new Error("disk full"));
+    const view = mount(createElement(ModelSelector, { onManage: () => undefined, tabKey: "tab-1" }));
+    views.push(view);
+    await flush();
+    click(chip(view));
+    await flush();
+    click(menuItem(view, "Fast"));
+    await flush();
+    expect(chatModelChoice("tab-1")).toBeUndefined();
+    expect(mocks.toast.mock.calls[0]).toEqual(["error", expect.stringContaining("disk full")]);
+  });
+
+  it("offers to allow a received model where it was picked for one purpose", async () => {
+    mocks.activate.mockResolvedValue(undefined);
+    const picked = { ...profile("b", "Fast"), received: true } as unknown as ModelProfile;
+    const view = mount(createElement(ReceivedModel, { profile: picked, activeId: "a" }));
+    views.push(view);
+    expect(view.container.textContent).toContain("https://b.example/v1");
+    click(view.container.querySelector("button")!);
+    await flush();
+    expect(mocks.activate.mock.calls).toEqual([["b"], ["a"]]);
+    const own = mount(createElement(ReceivedModel, { profile: { ...picked, received: false }, activeId: "a" }));
+    views.push(own);
+    expect(own.container.textContent).toBe("");
   });
 
   it("changes only that chat tab and leaves the default alone", async () => {

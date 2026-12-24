@@ -6,7 +6,7 @@ import { PLAN_EXECUTE_MESSAGE, confirmTitle, toolLabel, CONFIRM_HELP, permanentS
 import { CONFIRM_ACTION_LABELS, CONFIRM_ALWAYS_BLOCK_LABEL } from "./aiConfirmLabels";
 import { ChatBubble, ConfirmBody, ProductionEnvironmentChallenge, ToolGroupSummary } from "./AiMessageBubbles";
 import { type ToolGroup, groupToolRuns, pendingConfirmCallIds, toolNeedsAttention } from "../toolGroups";
-import { ChooseModel, needsModelChoice } from "../ChooseModel";
+import { ChooseModel, needsModelChoice, ReceivedModel } from "../ChooseModel";
 import { useChatModelChoice } from "../chatModelChoice";
 import type { AiChatCtx } from "./aiChatCtx";
 import type { ChatItem, ConfirmItem } from "../conversation";
@@ -26,7 +26,7 @@ function NoModelHint({ tabKey, empty, onConfigure }: { tabKey: string; empty: bo
     Promise.resolve(modelApi.overview()).then(
       (next) => {
         // In a conversation the hint is the exception: without one before or now there is nothing to draw again.
-        const hint = !!next?.profiles && (empty || needsModelChoice(next));
+        const hint = !!next?.profiles && (empty || needsModelChoice(next) || next.profiles.some(({ received }) => received));
         if (!alive || (!hint && !shown.current)) return;
         shown.current = hint;
         setView(hint ? next : null);
@@ -37,7 +37,9 @@ function NoModelHint({ tabKey, empty, onConfigure }: { tabKey: string; empty: bo
       alive = false;
     };
   }, [revision, empty]);
-  if (needsModelChoice(view) && !view?.profiles.some(({ id }) => id === choice)) return <ChooseModel profiles={view?.profiles ?? []} />;
+  const chosen = view?.profiles.find(({ id }) => id === choice);
+  if (needsModelChoice(view) && !chosen) return <ChooseModel profiles={view?.profiles ?? []} />;
+  if (chosen?.received) return <ReceivedModel profile={chosen} activeId={view?.activeId} />;
   if (!empty || view?.profiles.length !== 0) return null;
   return (
     <div className="flex flex-col items-center gap-2">

@@ -497,6 +497,7 @@ export function ModelManager({
                           {view.activeId === p.id && (
                             <span className="nx-menu-hint shrink-0 text-green-400/80">{t("Default")}</span>
                           )}
+                          {p.received && <span className="nx-menu-hint shrink-0 text-amber-300">{t("Not allowed on this device yet")}</span>}
                         </span>
                         {p.model && (
                           <span

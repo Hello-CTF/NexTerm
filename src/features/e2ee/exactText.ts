@@ -40,7 +40,9 @@ export const exactName = (text: string): string =>
 
 /** The form in which an address with letters of other scripts is looked up, or "": letters that look alike differ in it. */
 export function punycode(address: string): string {
-  const host = address.trim().replace(/:\d+$/, "");
+  // Of an URL only the host; that of a jump host stands in brackets behind its name.
+  const whole = /\(([^()]+)\)$/.exec(address)?.[1] ?? address;
+  const host = whole.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/[/?#].*$/su, "").replace(/^.*@/su, "").replace(/:\d+$/, "");
   if (!/[^\p{ASCII}]/u.test(host)) return "";
   try {
     const { hostname } = new URL(`http://${host}/`);

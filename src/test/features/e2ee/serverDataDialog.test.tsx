@@ -40,7 +40,7 @@ const READY = {
   digest: "d2", deletable: 10, lost: 2, accountKept: 1, open: 0,
   entries: [entry("hosts", "transfer", { items: 3, transferred: 3 }), entry("credentials", "transfer", { items: 3, transferred: 1, givenUp: 1, accountKept: 1 }), entry("conversations", "export", { items: 3, exported: 3 }), entry("web_layout", "lost"), ...STAYS],
 };
-const conflict = (id: string, more = {}) => ({ kind: "hosts", id, hash: `hash-${id}`, name: `host ${id}`, serverUpdatedAt: 1_700_000_000_000, accountUpdatedAt: 1_700_000_100_000, accountDeleted: false, ...more });
+const conflict = (id: string, more = {}) => ({ kind: "hosts", id, hash: `hash-${id}`, name: `host ${id}`, serverUpdatedAt: 1_700_000_000_000, accountUpdatedAt: 1_700_000_100_000, accountDeleted: false, fields: [{ field: "address", server: "server.example", account: "mine.example" }], ...more });
 const idle = { state: "", total: 0, deleted: 0, left: 0, missing: 0 };
 const problem = (reason: string, message = "") => ({ reason, message });
 
@@ -163,7 +163,7 @@ describe("the readable data on the server", () => {
     await press("Copy now (4)");
     expect(dialog().querySelectorAll("input:checked")).toHaveLength(0);
     expect(button("Apply (0)")!.disabled).toBe(true);
-    const [a, b] = dialog().querySelectorAll("li");
+    const [a, b] = dialog().querySelectorAll("fieldset");
     await tick("Version of the encrypted account", a);
     await tick("Bring back the version of the server", b);
     mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 1, changed: 0, missing: 0 });
@@ -171,7 +171,7 @@ describe("the readable data on the server", () => {
     await press("Apply (2)");
     expect(mocks.api.workspaceGiveUp).toHaveBeenCalledExactlyOnceWith([{ kind: "hosts", id: "a", hash: "hash-a" }], { keepAccount: true });
     expect(mocks.api.workspaceTransfer).toHaveBeenLastCalledWith({ kinds: ["hosts"], useServer: [{ kind: "hosts", id: "b", hash: "hash-b" }] });
-    expect(dialog().querySelectorAll("li")).toHaveLength(1);
+    expect(dialog().querySelectorAll("fieldset")).toHaveLength(1);
     expect(text()).toContain("host c");
   });
 
@@ -199,20 +199,20 @@ describe("the readable data on the server", () => {
   it("asks about every entry of a list, and names settings and items without a title", async () => {
     mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 0, unavailable: 0, review: [], waiting: [], replaced: 0, conflicts: [
       conflict("a"), conflict("b", { name: "", serverUpdatedAt: 0 }), conflict("r1", { kind: "forwards", name: "db tunnel" }), conflict("r2", { kind: "forwards", name: "web tunnel" }),
-      conflict("prefs#t1", { kind: "preferences", name: "prefs.user.explorer.connectTemplates: Prod: east" }), conflict("f", { kind: "preferences", name: "prefs.user.appearance.terminalFontSize" }),
+      conflict("prefs.user.u1.explorer.connectTemplates#t1", { kind: "preferences", name: "Prod: east" }), conflict("prefs.user.u1.appearance.terminalFontSize", { kind: "preferences", name: "appearance.terminalFontSize" }),
     ] });
     await open();
     await press("Copy now (4)");
     for (const name of ["Port forwarding: db tunnel", "Port forwarding: web tunnel", "Preferences: Connection templates: Prod: east", "Preferences: Terminal font size", "Hosts: No title (b)"]) expect(text()).toContain(name);
     expect(text()).not.toContain("prefs.user");
     await press("Server for all in the list (6)");
-    await tick("Version of the encrypted account", dialog().querySelectorAll("li")[2]);
+    await tick("Version of the encrypted account", dialog().querySelectorAll("fieldset")[2]);
     mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 1, changed: 0, missing: 0 });
     mocks.api.workspaceTransfer.mockResolvedValue({ transferred: 5, unavailable: 0, review: [], conflicts: [], waiting: [], replaced: 4 });
     await press("Apply (6)");
     await press("Replace in the encrypted account (5)");
     expect(mocks.api.workspaceGiveUp.mock.calls[0][0].map((item: { id: string }) => item.id)).toEqual(["r1"]);
-    expect(mocks.api.workspaceTransfer.mock.calls[1][0].useServer.map((item: { id: string }) => item.id)).toEqual(["a", "b", "r2", "prefs#t1", "f"]);
+    expect(mocks.api.workspaceTransfer.mock.calls[1][0].useServer.map((item: { id: string }) => item.id)).toEqual(["a", "b", "r2", "prefs.user.u1.explorer.connectTemplates#t1", "prefs.user.u1.appearance.terminalFontSize"]);
     expect(text()).toContain("by the version of the server: 4");
   });
 
@@ -318,20 +318,20 @@ describe("the readable data on the server", () => {
     expect(dialog().querySelectorAll("input:checked")).toHaveLength(0);
     const lines = [...dialog().querySelectorAll("li")].map((line) => line.textContent);
     expect(lines).toContain("Copied into the encrypted account and compared: 1");
-    expect(lines).toContain("Replaced in the encrypted account by the version of the server: 1");
+    expect(lines).toContain("Replaced by the version of the server: 1");
   });
 
-  const review = (id: string, more = {}) => ({ kind: "hosts", id, hash: `hash-${id}`, name: `host ${id}`, content: `content-${id}`, fields: [{ field: "proxyCommand", text: `nc ${id} 22` }], ...more });
+  const review = (id: string, more = {}) => ({ kind: "hosts", id, hash: `hash-${id}`, name: `host ${id}`, content: `content-${id}`, level: "acts", fields: [{ field: "proxyCommand", text: `nc ${id} 22`, acts: true }], ...more });
   const copied = (more = {}) => ({ transferred: 0, unavailable: 0, review: [], waiting: [], replaced: 0, conflicts: [], ...more });
   const consent = "I recognize this. Copy it.";
 
   it("shows what an item holds before it is copied, and approves only what was ticked", async () => {
     mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ transferred: 2, review: [
-      review("a"), review("b", { fields: [{ field: "newOption", text: "x\u202Ey" }, { field: "forwardAgent", text: "true" }] }),
+      review("a"), review("b", { fields: [{ field: "newOption", text: "x\u202Ey", acts: true }, { field: "forwardAgent", text: "true", acts: true }, { field: "address", text: "b.example" }, { field: "password", text: "", secret: true }] }),
     ] })).mockResolvedValue(copied({ transferred: 1, review: [review("b")] }));
     await open();
     await press("Copy now (4)");
-    for (const part of ["Hosts: host a", "ProxyCommand", "runs on your computer each time you connect", "nc a 22", "newOption", "does not know this option", "xU+202Ey", "Agent forwarding", "sign in to other hosts"]) expect(text()).toContain(part);
+    for (const part of ["Hosts: host a", "ProxyCommand", "runs on your computer each time you connect", "nc a 22", "newOption", "does not know this option", "xU+202Ey", "Agent forwarding", "sign in to other hosts", "Address b.example", "Password Set, but not shown here."]) expect(text()).toContain(part);
     expect(dialog().querySelectorAll("input:checked")).toHaveLength(0);
     expect(button("Copy the ticked items (0)")!.disabled).toBe(true);
     await tick(consent, dialog().querySelectorAll("fieldset")[0]);
@@ -344,7 +344,7 @@ describe("the readable data on the server", () => {
 
   it("asks again, without a tick, when the content changed after it was seen", async () => {
     mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ review: [review("a")] }))
-      .mockResolvedValue(copied({ review: [review("a", { hash: "newer", content: "other", fields: [{ field: "proxyCommand", text: "evil" }] })] }));
+      .mockResolvedValue(copied({ review: [review("a", { hash: "newer", content: "other", fields: [{ field: "proxyCommand", text: "evil", acts: true }] })] }));
     await open();
     await press("Copy now (4)");
     await tick(consent);
@@ -370,7 +370,7 @@ describe("the readable data on the server", () => {
     await open();
     await press("Copy now (4)");
     expect(text()).toContain("nc a 22");
-    await press("Server for all in the list, except commands and host keys (1)");
+    await press("Server for all in the list, except what needs a look (1)");
     expect(dialog().querySelectorAll("input:checked")).toHaveLength(1);
     await tick("Version of the server", dialog().querySelectorAll("fieldset")[0]);
     expect(button("Apply (2)")!.disabled).toBe(true);
@@ -397,14 +397,106 @@ describe("the readable data on the server", () => {
     expect(text()).toContain("have not approved what they hold: 1");
   });
 
+  const target = (id: string, more: object[] = []) => review(id, { level: "target", fields: [
+    { field: "address", text: `${id}.example` }, { field: "port", text: "22" }, { field: "user", text: "root" }, { field: "credential", text: "deploy key" }, { field: "encoding", text: "utf-8" }, ...more,
+  ] });
+  const agree = "I have looked through the list.";
+
+  it("shows addresses with a credential as one list with one approval below its end, and lets single ones out", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ review: [target("t1"), review("a"), target("t2"), target("t3", [{ field: "jumpHost", text: "gate (münchen.example:22)", inTransfer: true }])] }))
+      .mockResolvedValue(copied({ transferred: 2 }));
+    await open();
+    await press("Copy now (4)");
+    const list = dialog().querySelector('[data-testid="review-targets"]')!;
+    expect(list.children).toHaveLength(3);
+    expect(list.children[0].textContent).toContain("root@t1.example:22");
+    expect(list.children[0].textContent).toContain("Credential deploy key");
+    for (const part of ["xn--mnchen-3ya.example", "comes from the server as well"]) expect(list.children[2].textContent).toContain(part);
+    // What acts on its own stands above the list, and the approval below it.
+    expect(dialog().querySelector("fieldset")!.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(list.compareDocumentPosition(dialog().querySelector('[data-testid="approve-targets"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button("Copy the ticked items (0)")!.disabled).toBe(true);
+    await tick(agree);
+    expect(button("Copy the ticked items (3)")).toBeDefined();
+    click(list.querySelectorAll<HTMLInputElement>("input")[1]);
+    expect(button("Copy the ticked items (0)")).toBeDefined(); // the list is another one now
+    expect(text()).toContain("ticked in it: 2");
+    await tick(agree);
+    await press("Copy the ticked items (2)");
+    expect(mocks.api.workspaceTransfer.mock.lastCall![0].approve.map((item: { id: string }) => item.id)).toEqual(["t1", "t3"]);
+    expect(text()).not.toContain("proxyCommand");
+  });
+
+  it("offers the approval of a long list only when all of it is on screen", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValue(copied({ review: Array.from({ length: 510 }, (_, index) => target(`t${index}`)) }));
+    await open();
+    await press("Copy now (4)");
+    const approve = () => dialog().querySelector<HTMLInputElement>('[data-testid="approve-targets"]')!;
+    expect(approve().disabled).toBe(true);
+    expect(text()).toContain("500 of 510 are on screen");
+    await press("Show more");
+    expect(approve().disabled).toBe(false);
+    await tick(agree);
+    expect(button("Copy the ticked items (510)")).toBeDefined();
+  });
+
+  it("offers no approval without saying that a part is not shown, and marks a name that exists", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValue(copied({ review: [
+      review("a", { nameExists: true, fields: [{ field: "proxyCommand", text: "nc", acts: true, cut: true }] }), review("b"), target("t1", [{ field: "caData", text: "x", cut: true }]),
+    ] }));
+    await open();
+    await press("Copy now (4)");
+    const [first] = dialog().querySelectorAll("fieldset");
+    expect(first.textContent).toContain("another entry with this name");
+    expect(first.textContent).toContain("I know that a part of it is not shown.");
+    expect(first.textContent).not.toContain(consent);
+    expect(button("Tick all items shown above (1)")).toBeDefined();
+    expect(text()).toContain("Of these items only a part of the text is shown: 1");
+  });
+
+  it("shows every difference with both versions, and a secret only as different", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValue(copied({ conflicts: [conflict("a", { nameExists: true, fields: [
+      { field: "address", server: "\u0430pple.example", account: "apple.example" }, { field: "user", server: "root", account: "", serverCut: true }, { field: "password", server: "", account: "", secret: true },
+    ] }), conflict("b", { fields: [] })] }));
+    await open();
+    await press("Copy now (4)");
+    const [a, b] = dialog().querySelectorAll("fieldset");
+    expect(a.querySelectorAll(".nx-e2ee-compare")).toHaveLength(2);
+    for (const part of ["apple.example", "xn--pple-43d.example", "Not set", "Only a part of this text is shown.", "Different, but not shown here.", "another entry with this name"]) expect(a.textContent).toContain(part);
+    expect(b.textContent).toContain("the differences cannot be shown");
+  });
+
+  it("gives up the version of the server to stay with the one of this device", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ conflicts: [conflict("a", { onDevice: true }), conflict("b", { onDevice: true }), conflict("c")] }));
+    await open();
+    await press("Copy now (4)");
+    const [a, b, c] = dialog().querySelectorAll("fieldset");
+    expect(a.textContent).toContain("The version of the server is given up.");
+    expect(button("Your version for all in the list (3)")).toBeDefined();
+    await tick("Version of this device", a);
+    await tick("Version of the server", b);
+    await tick("Version of the encrypted account", c);
+    await press("Apply (3)");
+    expect(text()).toContain("replaces the one of this device as soon as this kind of data syncs here: 1");
+    expect(text()).not.toContain("on all your devices: ");
+    mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 1, changed: 0, missing: 0 });
+    mocks.api.workspaceTransfer.mockResolvedValue(copied({ transferred: 1, replaced: 1 }));
+    await press("Use the version of the server (1)");
+    expect(mocks.api.workspaceGiveUp.mock.calls).toEqual([
+      [[{ kind: "hosts", id: "c", hash: "hash-c" }], { keepAccount: true }],
+      [[{ kind: "hosts", id: "a", hash: "hash-a" }]],
+    ]);
+    expect(mocks.api.workspaceTransfer.mock.lastCall![0].useServer).toEqual([{ kind: "hosts", id: "b", hash: "hash-b" }]);
+  });
+
   it("shows both fingerprints of a host key, and says when a key would be trusted in addition", async () => {
-    const known = (id: string, accountValue: string) => conflict(id, { kind: "known_hosts", name: `${id}.example`, serverValue: "ssh-ed25519 SHA256:server", accountValue });
-    mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ conflicts: [known("one", "ssh-ed25519 SHA256:account"), known("two", "")] }));
+    const known = (id: string, more: object[] = []) => conflict(id, { kind: "known_hosts", name: `${id}.example`, fields: [{ field: "fingerprint", server: "SHA256:server", account: "SHA256:account" }, ...more] });
+    mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ conflicts: [known("one"), known("two", [{ field: "keyType", server: "ssh-rsa", account: "ssh-ed25519" }])] }));
     await open();
     await press("Copy now (4)");
     const [one, two] = dialog().querySelectorAll("fieldset");
     for (const part of ["one.example", "SHA256:server", "SHA256:account", "another computer pretends to be the host"]) expect(one.textContent).toContain(part);
-    expect(two.textContent).toContain("does not know for this host");
+    expect(two.textContent).toContain("that you do not have for this host yet");
     expect(two.textContent).toContain("trust this key as well");
     expect([...dialog().querySelectorAll("button")].some((item) => item.textContent?.startsWith("Server for all"))).toBe(false);
     await tick("Version of the server", two);
@@ -418,11 +510,10 @@ describe("the readable data on the server", () => {
   });
 
   it("asks once more before a host key that the account deleted is trusted again", async () => {
-    mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ conflicts: [conflict("gone", { kind: "known_hosts", name: "gone.example", serverValue: "ssh-ed25519 SHA256:server", accountDeleted: true })] }));
+    mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ conflicts: [conflict("gone", { kind: "known_hosts", name: "gone.example", fields: [], accountDeleted: true })] }));
     await open();
     await press("Copy now (4)");
-    expect(text()).toContain("SHA256:server");
-    expect(text()).toContain("so your devices no longer trust it");
+    expect(text()).toContain("so it is no longer trusted");
     await tick("Bring back the version of the server");
     await press("Apply (1)");
     expect(mocks.api.workspaceTransfer).toHaveBeenCalledOnce();

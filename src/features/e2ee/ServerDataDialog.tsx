@@ -14,11 +14,12 @@ import { ANDROID_PUBLIC_FOLDER, canShareDownload, isAndroidShell, shareDownload,
 import { t, translateMessage } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { Notice, ProblemNotice, useGuardedPress } from "./parts";
-import { ReviewFields, ReviewItems } from "./ReviewItems";
-import { approval, reviewKey, reviewOf } from "./reviewFields";
+import { NameNotes, ReviewFields, ReviewItems } from "./ReviewItems";
+import { approval, isCut, reviewKey, reviewOf } from "./reviewFields";
 import { dataKindLabel, dataKindWhat, deletionBlocked, isWholeList, itemKey, itemName, itemPlace, itemRef, recordsOf, referenceText, unavailableText, viewOf, type DataView } from "./serverData";
 import { SignInAgain } from "./switchParts";
 import { VisibleText } from "./VisibleText";
+import { FieldName, FieldNotes } from "./FieldValue";
 
 type Step = "look" | "run" | "conflicts" | "review" | "items" | "export" | "confirm" | "deleting" | "ended" | "unknown" | "done";
 
@@ -51,8 +52,8 @@ interface Decisions {
 }
 
 /** The account trusts keys of other types for this host; taking the version of the server adds one and replaces none. */
-const addsKey = (item: E2EEWorkspaceConflict) => item.kind === "known_hosts" && !item.accountDeleted && !!item.serverValue && !item.accountValue;
-/** The account deleted this host key; bringing it back makes all devices trust it again. */
+const addsKey = (item: E2EEWorkspaceConflict) => item.kind === "known_hosts" && !item.accountDeleted && item.fields.some(({ field }) => field === "keyType");
+/** The user deleted this host key; bringing it back makes all devices trust it again. */
 const bringsKeyBack = (item: E2EEWorkspaceConflict) => item.kind === "known_hosts" && item.accountDeleted;
 
 /** The items of these that are still open with the same content. */
@@ -258,7 +259,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
         sent = true;
         const result = await e2eeApi.workspaceTransfer({ ...(waited ? {} : { kinds: [...new Set([...take, ...approve].map((item) => item.kind))] }), useServer: take.map(itemRef), ...(approve.length > 0 ? { approve: approve.map(approval) } : {}) });
         // The versions replaced before a stop or an error stay replaced.
-        if (result.replaced > 0) notes.push(t("Replaced in the encrypted account by the version of the server: {n}", { n: result.replaced }));
+        if (result.replaced > 0) notes.push(t("Replaced by the version of the server: {n}", { n: result.replaced }));
         if (result.problem) return failed({ problem: result.problem });
         notes.unshift(copiedText(result.transferred));
         waiting = result.waiting;
@@ -752,6 +753,34 @@ function NobodyCan() {
   return <p className="nx-hint">{t("Nobody can remove from here: backups of the server, logs it has already written, remains in its database files, and what AI providers received.")}</p>;
 }
 
+/** Every value that differs, with both versions. */
+function Differences({ item, mine }: { item: E2EEWorkspaceConflict; mine: string }) {
+  if (item.accountDeleted) return null;
+  if (item.fields.length === 0) return <p className="text-amber-300">{t("Your version cannot be read here, so the differences cannot be shown.")}</p>;
+  const side = (title: string, field: string, text: string, cut?: boolean) => (
+    <div>
+      <span className="nx-hint block">{title}</span>
+      {text === "" ? <span className="nx-hint">{t("Not set")}</span> : <VisibleText text={text} block />}
+      <FieldNotes field={field} text={text} cut={cut} />
+    </div>
+  );
+  return (
+    <ul className="my-1 flex flex-col gap-2">
+      {item.fields.map(({ field, server, account, serverCut, accountCut, secret }, index) => (
+        <li key={index} className="flex min-w-0 flex-col gap-1">
+          <FieldName field={field} />
+          {secret ? <span className="nx-hint">{t("Different, but not shown here.")}</span> : (
+            <div className="nx-e2ee-compare">
+              {side(mine, field, account, accountCut)}
+              {side(t("Version of the server"), field, server, serverCut)}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
   frame: Frame;
   top: ReactNode;
@@ -774,13 +803,16 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
   const plain = shown.filter((item) => item.kind !== "known_hosts" && !reviewOf(item, reviews));
   const all = (what: "account" | "server") => setChoices(new Map([...choices, ...(what === "account" ? held : plain).map((item) => [itemKey(item), what] as const)]));
   const added = chosen("server").filter((item) => addsKey(item) || bringsKeyBack(item)).length;
-  const replaced = chosen("server").filter((item) => !item.accountDeleted && !addsKey(item)).length;
+  const replaces = chosen("server").filter((item) => !item.accountDeleted && !addsKey(item));
+  const replaced = replaces.length;
+  const onDevice = replaces.filter((item) => item.onDevice).length;
   const toSee = chosen("server").flatMap((item) => reviewOf(item, reviews) ?? []);
   const unseen = toSee.some((item) => !seen.has(reviewKey(item)));
   const apply = () => onApply({
     approve: toSee,
-    keep: chosen("account").filter((item) => !item.accountDeleted),
-    drop: chosen("account").filter((item) => item.accountDeleted),
+    // Without a version in the account there is nothing to keep there, so the version of the server is given up.
+    keep: chosen("account").filter((item) => !item.accountDeleted && !item.onDevice),
+    drop: chosen("account").filter((item) => item.accountDeleted || item.onDevice),
     take: chosen("server"),
   });
   if (sure) {
@@ -791,12 +823,13 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
         step="replace"
         footer={
           <>
-            <button type="button" className="nx-btn nx-btn-danger" onClick={guarded(apply)}>{replaced > 0 ? t("Replace in the encrypted account ({n})", { n: replaced }) : t("Trust the added host keys ({n})", { n: added })}</button>
+            <button type="button" className="nx-btn nx-btn-danger" onClick={guarded(apply)}>{replaced > onDevice ? t("Replace in the encrypted account ({n})", { n: replaced }) : replaced > 0 ? t("Use the version of the server ({n})", { n: replaced }) : t("Trust the added host keys ({n})", { n: added })}</button>
             <button type="button" className="nx-btn nx-btn-outline" onClick={() => setSure(false)}>{t("Back")}</button>
           </>
         }
       >
-        {replaced > 0 && <Notice tone="danger">{t("The version of the server replaces the current data in the encrypted account, on all your devices: {n}. Nobody can bring the replaced version back.", { n: replaced })}</Notice>}
+        {replaced > onDevice && <Notice tone="danger">{t("The version of the server replaces the current data in the encrypted account, on all your devices: {n}. Nobody can bring the replaced version back.", { n: replaced - onDevice })}</Notice>}
+        {onDevice > 0 && <Notice tone="danger">{t("The version of the server goes into the encrypted account and replaces the one of this device as soon as this kind of data syncs here: {n}. Nobody can bring the replaced version back.", { n: onDevice })}</Notice>}
         {added > 0 && <Notice tone="warning">{t("Host keys that all your devices trust in addition: {n}. Go on only if you have checked the fingerprints.", { n: added })}</Notice>}
         {back > 0 && <p>{t("Deleted items that come back on all your devices: {n}", { n: back })}</p>}
       </E2eeDialog>
@@ -805,6 +838,7 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
   return (
     <E2eeDialog
       {...frame}
+      wide
       footer={
         <>
           <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => (replaced + added > 0 ? setSure(true) : apply()))} {...disabledReasonProps(choices.size > 0 && !unseen, unseen ? t("Look at what the chosen versions of the server hold, and tick that you recognize it.") : t("Choose a version first."))}>{t("Apply ({n})", { n: choices.size })}</button>
@@ -813,25 +847,25 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
       }
     >
       {top}
-      <p>{t("These items exist in the encrypted account as well, but with another content ({n}). Choose which version you want to keep.", { n: items.length })}</p>
-      <p className="nx-hint">{t("If you keep the version of the encrypted account, the one on the server goes with the deletion. You can take that back until you confirm it.")}</p>
+      <p>{t("You have these items already, but with another content ({n}). Choose which version you want to keep.", { n: items.length })}</p>
+      <p className="nx-hint">{t("If you keep your version, the one on the server goes with the deletion. You can take that back until you confirm it.")}</p>
       {shown.length > 1 && (
         <div className="flex flex-wrap gap-2">
-          {held.length > 0 && <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => all("account")}>{t("Encrypted account for all in the list ({n})", { n: held.length })}</button>}
-          {plain.length > 0 && <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => all("server")}>{plain.length < shown.length ? t("Server for all in the list, except commands and host keys ({n})", { n: plain.length }) : t("Server for all in the list ({n})", { n: plain.length })}</button>}
+          {held.length > 0 && <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => all("account")}>{held.some((item) => item.onDevice) ? t("Your version for all in the list ({n})", { n: held.length }) : t("Encrypted account for all in the list ({n})", { n: held.length })}</button>}
+          {plain.length > 0 && <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => all("server")}>{plain.length < shown.length ? t("Server for all in the list, except what needs a look ({n})", { n: plain.length }) : t("Server for all in the list ({n})", { n: plain.length })}</button>}
         </div>
       )}
-      <ul className={reviews.length > 0 || shown.some((item) => item.kind === "known_hosts") ? "nx-e2ee-lost nx-e2ee-lost-full" : "nx-e2ee-lost"}>
+      <ul className={reviews.length > 0 || shown.some((item) => item.fields.length > 0) ? "nx-e2ee-lost nx-e2ee-lost-full" : "nx-e2ee-lost"}>
         {shown.map((item) => {
           const key = itemKey(item);
           const review = reviewOf(item, reviews);
-          const hostKey = item.kind === "known_hosts" && !!item.serverValue;
-          const choice = (what: "account" | "server", label: string, time: number, effect = "", value = "") => (
+          const hostKey = item.kind === "known_hosts";
+          const mine = item.onDevice ? t("Version of this device") : t("Version of the encrypted account");
+          const choice = (what: "account" | "server", label: string, time: number, effect = "") => (
             <label className="flex items-start gap-2">
               <input type="radio" className="mt-0.5 h-4 w-4 shrink-0" name={key} checked={choices.get(key) === what} onChange={() => setChoices(new Map(choices).set(key, what))} />
               <span>
                 {time > 0 ? t("{label} ({time})", { label, time: formatTime(time) }) : label}
-                {value && <span className="mt-1 block"><VisibleText text={value} block /></span>}
                 {effect && <span className="nx-hint block">{effect}</span>}
               </span>
             </label>
@@ -840,15 +874,21 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
             <li key={key}>
               <fieldset className="flex flex-col gap-1">
                 <legend className="text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), itemName(item))}</legend>
-                {bringsKeyBack(item) && <p className="text-amber-300">{t("This host key was deleted in the encrypted account, so your devices no longer trust it. A manipulated server can offer it again, so that another computer can pretend to be the host.")}</p>}
+                {bringsKeyBack(item) && <p className="text-amber-300">{t("This host key was deleted, so it is no longer trusted. A manipulated server can offer it again, so that another computer can pretend to be the host.")}</p>}
                 {hostKey && !item.accountDeleted && <p className="text-amber-300">{addsKey(item)
-                  ? t("The server names a key of a type that the encrypted account does not know for this host. A manipulated server can have added it, so that another computer can pretend to be the host.")
-                  : t("The key of this host differs. The host may have been set up again or got a new key. It can also mean that another computer pretends to be the host. Compare the fingerprint on the host itself or ask whoever runs it. If you cannot check it, keep the version of the encrypted account.")}</p>}
+                  ? t("The server names a key of a type that you do not have for this host yet. A manipulated server can have added it, so that another computer can pretend to be the host.")
+                  : t("The key of this host differs. The host may have been set up again or got a new key. It can also mean that another computer pretends to be the host. Compare the fingerprint on the host itself or ask whoever runs it. If you cannot check it, keep your version.")}</p>}
+                <NameNotes item={item} />
+                <Differences item={item} mine={mine} />
                 {item.accountDeleted
-                  ? choice("account", t("Leave it deleted, as in the encrypted account"), item.accountUpdatedAt, t("The version of the server is given up. Nobody has a copy after the deletion."))
-                  : choice("account", t("Version of the encrypted account"), item.accountUpdatedAt, addsKey(item) ? t("The key of the server is not trusted. The keys you have stay as they are.") : "", item.accountValue)}
+                  ? choice("account", item.onDevice ? t("Leave it deleted, as on this device") : t("Leave it deleted, as in the encrypted account"), item.accountUpdatedAt, t("The version of the server is given up. Nobody has a copy after the deletion."))
+                  : choice("account", mine, item.accountUpdatedAt, addsKey(item)
+                    ? t("The key of the server is not trusted. The keys you have stay as they are.")
+                    : item.onDevice ? t("It stays on this device as it is. The encrypted account has no version yet; it gets this one when this kind of data syncs here. The version of the server is given up.") : "")}
                 {choice("server", item.accountDeleted ? t("Bring back the version of the server") : t("Version of the server"), item.serverUpdatedAt,
-                  item.accountDeleted ? t("It comes back on all your devices.") : addsKey(item) ? t("All your devices trust this key as well. The keys you have stay as they are.") : t("It replaces the current data in the encrypted account on all your devices."), item.serverValue)}
+                  item.accountDeleted ? t("It comes back on all your devices.") : addsKey(item) ? t("All your devices trust this key as well. The keys you have stay as they are.") : item.onDevice
+                    ? t("It goes into the encrypted account for all your devices, and replaces the one of this device as soon as this kind of data syncs here.")
+                    : t("It replaces the current data in the encrypted account on all your devices."))}
                 {review && (
                   <div className="flex flex-col gap-2 pl-6">
                     <p className="text-amber-300">{t("The version of the server holds this. A manipulated server can have changed or invented it.")}</p>
@@ -861,7 +901,7 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
                           else next.delete(reviewKey(review));
                           setSeen(next);
                         }} />
-                        <span>{t("I recognize this. Copy it.")}</span>
+                        <span>{isCut(review) ? t("I know that a part of it is not shown. Copy it anyway.") : t("I recognize this. Copy it.")}</span>
                       </label>
                     )}
                   </div>
