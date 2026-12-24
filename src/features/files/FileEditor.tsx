@@ -63,6 +63,7 @@ import { subscribeFsChanged, useFsWatch } from "./fsWatch";
 import { baseName, parentOf } from "./pathUtils";
 import { Select } from "../../ui/Select";
 import { t } from "../../i18n";
+import { formatBytes } from "../../ui/format";
 
 export interface FileEditorSaveChange {
   sessionId: string;
@@ -117,10 +118,6 @@ const SNIFF_BYTES = 8000;
 
 function looksBinary(sample: Uint8Array): boolean {
   return sample.includes(0);
-}
-
-function formatLimit(bytes: number): string {
-  return `${Math.round(bytes / 1024 / 1024)}MB`;
 }
 
 // A file version as the host stores it: what a conditional save expects to replace.
@@ -341,7 +338,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         }
         if (cancelled) return;
         if (probedSize !== null && probedSize > MAX_EDIT_BYTES) {
-          const limit = t("The file is larger than {size}; the editor cannot open the whole file.", { size: formatLimit(MAX_EDIT_BYTES) });
+          const limit = t("The file is larger than {size}; the editor cannot open the whole file.", { size: formatBytes(MAX_EDIT_BYTES) });
           if (probedBinary) {
             pushToast("info", t("{limit} It looks like a binary file; download it and open it locally.", { limit }));
             onCloseRef.current?.();
@@ -381,7 +378,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         }
         let largeEditConfirmed = false;
         if (probedSize !== null && probedSize > LARGE_FILE_BYTES) {
-          const choice = await askChoice(t("The file is larger than 5 MB, so editing the whole file may be slow. Choose how to open it."), {
+          const choice = await askChoice(t("The file is larger than 5 MiB, so editing the whole file may be slow. Choose how to open it."), {
             title: t("Large file"),
             level: "info",
             choices: [
@@ -419,7 +416,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         if (
           !largeEditConfirmed &&
           res.size > LARGE_FILE_BYTES &&
-          !(await ask(t("The file is larger than 5 MB. Edit it anyway?"), { kind: "info" }))
+          !(await ask(t("The file is larger than 5 MiB. Edit it anyway?"), { kind: "info" }))
         ) {
           onCloseRef.current?.();
           return;
@@ -1227,7 +1224,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
       {meta && (
         <div className="flex h-[22px] shrink-0 items-center gap-2 overflow-hidden border-b border-neutral-800/60 px-3 text-[10.5px] text-neutral-500">
           <IconLocate size={10} />
-          <span>{(meta.size / 1024).toFixed(1)} KB</span>
+          <span>{formatBytes(meta.size)}</span>
           <span className="text-neutral-700">|</span>
           <span>{meta.encoding.toUpperCase()}</span>
           <span className="text-neutral-700">|</span>

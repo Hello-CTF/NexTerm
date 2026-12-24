@@ -30,6 +30,9 @@ import { setLocalHelperStatusForTest } from "../../features/terminal/localHelper
 import { useUi, type Workspace } from "../../app/store";
 import { flush, mount, waitForRendered, type MountedView } from "./reactTestUtils";
 import type { DurableDescriptor, LiveTabInfo, SessionAttentionState, SessionInfo } from "../../ipc/commands";
+import { formatTimestamp } from "../../ui/format";
+
+const at = (hour: number, minute: number) => formatTimestamp(new Date(2026, 9, 27, hour, minute).getTime());
 
 const NOW = new Date(2026, 9, 27, 12, 0, 0).getTime();
 const MINUTE = 60_000;
@@ -295,9 +298,9 @@ describe("BackgroundSessions table", () => {
       expect(cell(busy, "background-output").textContent).toBe("Output 3 min ago");
       expect(cell(busy, "background-detached").textContent).toBe("Moved to the background 20 min ago");
       const tooltip = cell(busy, "background-time").title;
-      expect(tooltip).toContain("Latest output: 2026-10-27 11:57:00");
-      expect(tooltip).toContain("Moved to background: 2026-10-27 11:40:00");
-      expect(tooltip).toContain("Created: 2026-10-27 10:30:00");
+      expect(tooltip).toContain(`Latest output: ${at(11, 57)}`);
+      expect(tooltip).toContain(`Moved to background: ${at(11, 40)}`);
+      expect(tooltip).toContain(`Created: ${at(10, 30)}`);
       expect(cell(row(view, "quiet"), "background-output").textContent).toBe("No output yet");
       expect(cell(row(view, "quiet"), "background-detached").textContent).toBe("Moved to the background 2 min ago");
     } finally {
@@ -358,7 +361,7 @@ describe("BackgroundSessions table", () => {
       expect(cell(current, "background-size").textContent).toBe("120×40");
       expect(cell(current, "background-output").textContent).toBe("Output 5 min ago");
       expect(cell(current, "background-detached").textContent).toBe("Moved to the background 30 min ago");
-      expect(cell(current, "background-time").title).toContain("Created (host time): 2026-10-27 11:00:00");
+      expect(cell(current, "background-time").title).toContain(`Created (host time): ${at(11, 0)}`);
 
       const silent = row(view, "silent");
       expect(cell(silent, "background-output").textContent).toBe("No output yet");
@@ -369,7 +372,7 @@ describe("BackgroundSessions table", () => {
       expect(cell(old, "background-status").title).toContain("Status detection is not enabled");
       expect(cell(old, "background-output").textContent).toBe("—");
       expect(cell(old, "background-detached").textContent).toBe("—");
-      expect(cell(old, "background-time").title).toContain("Created (host time): 2026-10-27 11:00:00");
+      expect(cell(old, "background-time").title).toContain(`Created (host time): ${at(11, 0)}`);
       expect(view.container.textContent).not.toContain("running on the host");
       expect(cell(view.container, "background-needs-me-note").textContent).toContain('"Needs attention" means the program is waiting for a response');
     } finally {
@@ -445,8 +448,8 @@ describe("BackgroundSessions table", () => {
       expect(cell(view.container, "background-detached").textContent).toBe("Moved to the background 30 min ago");
       const tooltip = cell(view.container, "background-time").title;
       // Rebased to this device's clock, so not labelled as host time.
-      expect(tooltip).toContain("Latest output: 2026-10-27 11:55:00");
-      expect(tooltip).toContain("Moved to background: 2026-10-27 11:30:00");
+      expect(tooltip).toContain(`Latest output: ${at(11, 55)}`);
+      expect(tooltip).toContain(`Moved to background: ${at(11, 30)}`);
       expect(tooltip).not.toMatch(/Latest output ?\(host time\)/);
     } finally {
       view.unmount();
@@ -473,7 +476,7 @@ describe("BackgroundSessions table", () => {
     const view = await mountLoaded({ workspaceId: "ws-host" }, (v) => expect(rows(v)).toHaveLength(1));
     try {
       expect(cell(view.container, "background-detached").textContent).toBe("Moved to the background 3 min ago");
-      expect(cell(view.container, "background-time").title).toContain("Moved to background: 2026-10-27 11:57:00");
+      expect(cell(view.container, "background-time").title).toContain(`Moved to background: ${at(11, 57)}`);
     } finally {
       view.unmount();
     }
@@ -492,7 +495,7 @@ describe("BackgroundSessions table", () => {
     try {
       expect(rows(view)).toHaveLength(1);
       expect(cell(view.container, "background-detached").textContent).toBe("Moved to the background 4 min ago");
-      expect(cell(view.container, "background-time").title).toContain("Created (host time): 2026-10-27 10:00:00");
+      expect(cell(view.container, "background-time").title).toContain(`Created (host time): ${at(10, 0)}`);
     } finally {
       view.unmount();
     }
@@ -512,7 +515,7 @@ describe("BackgroundSessions table", () => {
     const view = await mountLoaded({ workspaceId: "ws-host" }, (v) => expect(cell(v.container, "background-status").textContent).toBe("Idle"));
     try {
       expect(cell(view.container, "background-detached").textContent).toBe("Moved to the background 6 min ago or earlier");
-      expect(cell(view.container, "background-time").title).toContain("Moved to background: no later than 2026-10-27 11:54:00 (since this app reopened the terminal)");
+      expect(cell(view.container, "background-time").title).toContain(`Moved to background: no later than ${at(11, 54)} (since this app reopened the terminal)`);
     } finally {
       view.unmount();
     }

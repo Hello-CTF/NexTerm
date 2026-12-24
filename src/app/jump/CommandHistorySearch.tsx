@@ -4,7 +4,6 @@ import { terminalApi } from "../../ipc/commands";
 import { commandSearchApi, type CommandSearchItem } from "../../ipc/searchApi";
 import { insertRisk, terminalTarget } from "../../features/explorer/snippetInsert";
 import { openTranscriptFocus } from "../../features/terminal/transcriptFocus";
-import { formatTranscriptTime } from "../../features/terminal/transcriptText";
 import { isEditableTarget } from "../../ui/DialogHost";
 import { copyText } from "../../ui/clipboard";
 import { describeError } from "../../ui/errorText";
@@ -24,6 +23,7 @@ import {
   type CommandRange,
 } from "./commandHistoryQuery";
 import { t } from "../../i18n";
+import { formatTime } from "../../ui/format";
 
 const TERMINAL_ASSET_KINDS = new Set(["ssh", "local", "docker", "winrm", "telnet"]);
 
@@ -278,7 +278,7 @@ export function CommandHistorySearch({
               <span className="nx-command-hint max-w-[120px] shrink-0 truncate text-[11px]">
                 {hostLabelFor(entry.assetId, assets)}
               </span>
-              <span className="nx-command-hint shrink-0 text-[11px]">{formatTranscriptTime(entry.startedAt)}</span>
+              <span className="nx-command-hint shrink-0 text-[11px]">{formatTime(entry.startedAt)}</span>
               {entry.exitCode === null ? (
                 <span className="nx-command-hint w-6 shrink-0 text-center text-[11px]" title={t("No exit code recorded")}>—</span>
               ) : (

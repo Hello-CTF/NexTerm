@@ -6,7 +6,6 @@ import { dropStaged, stageFile } from "../../ipc/webFiles";
 import { useUi } from "../../app/store";
 import { describeError } from "../../ui/errorText";
 import type { FileEntryDto } from "../../ipc/types";
-import { formatSize } from "./fileTypes";
 import { mapLimit } from "./mapLimit";
 import { baseName, joinPath, parentOf } from "./pathUtils";
 import {
@@ -20,6 +19,7 @@ import {
 import { enqueueUploadBatch, type SkippedItem, type UploadItem } from "./transferStore";
 import type { FolderFileEntry } from "./folderUpload";
 import { t } from "../../i18n";
+import { formatBytes } from "../../ui/format";
 
 interface PolicyAnswer {
   kind: ConflictPolicy;
@@ -40,7 +40,7 @@ async function askConflictPolicy(
   conflict: FileEntryDto,
   moreComing: boolean,
 ): Promise<PolicyAnswer | null> {
-  const detail = conflict.kind === "dir" ? t("Directory") : t("Files · {value}", { value: formatSize(conflict.size) });
+  const detail = conflict.kind === "dir" ? t("Directory") : t("Files · {value}", { value: formatBytes(conflict.size) });
   const key = await askChoice(t("\"{name}\" already exists in the target directory ({detail}). How do you want to resolve this conflict?", { name, detail }), {
     title: t("Upload conflict"),
     level: "warning",

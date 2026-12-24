@@ -7,6 +7,7 @@ import { describeRdpFailure, describeVncFailure, IRON_ACCESS_DENIED, IRON_LOGON_
 import { RemoteEngineError, type EngineFailure, type RemoteClient, type RemoteSecret } from "./remoteTypes";
 import { t } from "../../i18n";
 import { ownText } from "../../ui/errorText";
+import { formatTimestamp } from "../../ui/format";
 
 // retryable: a network drop worth reconnecting automatically; auth, certificate and permission failures never are,
 // because retrying cannot fix them and would only repeat a rejected login.
@@ -291,7 +292,7 @@ export async function runConnectFlow(
 export function describeCertificate(status: RemoteDesktopCertificateStatus): { title: string; body: string } {
   const lines = [t("Host: {host}:{port}", { host: status.host, port: status.port })];
   if (status.subject) lines.push(t("Certificate subject: {subject}", { subject: status.subject }));
-  if (status.notAfterMs) lines.push(t("Valid until: {toLocaleString}", { toLocaleString: new Date(status.notAfterMs).toLocaleString() }));
+  if (status.notAfterMs) lines.push(t("Valid until: {toLocaleString}", { toLocaleString: formatTimestamp(status.notAfterMs) }));
   if (status.status === "changed") {
     lines.push(t("Previous fingerprint (SHA-256): {value}", { value: status.previousFingerprint ?? t("Unknown") }));
     lines.push(t("New fingerprint (SHA-256): {fingerprint}", { fingerprint: status.fingerprint }));

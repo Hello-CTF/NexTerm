@@ -12,9 +12,9 @@ import { Modal } from "../../ui/Modal";
 import { Select } from "../../ui/Select";
 import { IconRefresh } from "../../ui/icons";
 import { ProgressBar } from "../../ui/DownloadProgress";
-import { formatTranscriptBytes } from "./transcriptText";
 import { compactDate, isoDate, localDayStart, sanitizeFileName, viewerTimeZone } from "./transcriptExport";
 import { t } from "../../i18n";
+import { formatBytes } from "../../ui/format";
 
 type RangePreset = "1" | "7" | "30" | "90" | "all" | "custom";
 type ArchiveContent = "cast" | "text" | "both";
@@ -352,7 +352,7 @@ export function TranscriptArchiveDialog({
                   {t("{matched} records match, {exported} will be exported (recordings about {size}; the exported size will differ)", {
                     matched: preview.matched,
                     exported: preview.exported,
-                    size: formatTranscriptBytes(preview.estimatedBytes),
+                    size: formatBytes(preview.estimatedBytes),
                   })}
                   {skippedCount(preview) > 0 && (
                     <div className="text-amber-300">
@@ -383,8 +383,8 @@ export function TranscriptArchiveDialog({
               </span>
               <span>
                 {t("Recordings {done} / {total}", {
-                  done: formatTranscriptBytes(shown.doneBytes),
-                  total: formatTranscriptBytes(shown.bytes),
+                  done: formatBytes(shown.doneBytes),
+                  total: formatBytes(shown.bytes),
                 })}
               </span>
             </div>

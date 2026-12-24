@@ -6,7 +6,7 @@ import { useUi } from "../../app/store";
 import "../../ui/skeleton.css";
 import { Select } from "../../ui/Select";
 import { copyText } from "../../ui/clipboard";
-import { fileVisual, formatSize } from "./fileTypes";
+import { fileVisual } from "./fileTypes";
 import { bytesFromBase64 } from "./fileCodec";
 import {
   IconAlert,
@@ -17,7 +17,8 @@ import {
   IconRefresh,
   IconSearch,
 } from "../../ui/icons";
-import { t } from "../../i18n";
+import { formatNumber, t } from "../../i18n";
+import { formatBytes } from "../../ui/format";
 
 const CHUNK_SIZE = 256 * 1024;
 
@@ -465,11 +466,11 @@ export function LogViewer({ sessionId, path, onClose }: LogViewerProps) {
           <span>{t("Read-only; the remote file is not modified")}</span>
           <span className="text-neutral-700">|</span>
           <span>
-            {t("Bytes {toLocaleString}–{toLocaleString2} /{value}{value2}", { toLocaleString: chunk.offset.toLocaleString(), toLocaleString2: (chunk.offset + Math.max(chunk.bytes - 1, 0)).toLocaleString(), value: " ", value2: formatSize(chunk.size) })}
+            {t("Bytes {toLocaleString}–{toLocaleString2} /{value}{value2}", { toLocaleString: formatNumber(chunk.offset), toLocaleString2: formatNumber(chunk.offset + Math.max(chunk.bytes - 1, 0)), value: " ", value2: formatBytes(chunk.size) })}
           </span>
           <span className="text-neutral-700">|</span>
           <span>
-            {chunkText(page, pages, formatSize(CHUNK_SIZE), chunk.offset > 0, chunk.truncated)}</span>
+            {chunkText(page, pages, formatBytes(CHUNK_SIZE), chunk.offset > 0, chunk.truncated)}</span>
           <div className="nx-spacer" />
           <span className="max-[560px]:hidden">{t("Search filters only the chunks loaded so far")}</span>
         </div>

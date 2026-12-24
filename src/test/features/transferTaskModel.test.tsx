@@ -222,7 +222,7 @@ describe("transfer task scheduling and progress", () => {
     emitProgress(task.id, 1024, 4096);
     const totals = mounted!.container.querySelector('[data-testid="transfer-totals"]')?.textContent;
     expect(totals).toContain("0 of 2 files");
-    expect(totals).toContain("1.0 KB of 8.0 KB");
+    expect(totals).toContain("1.0 KiB of 8.0 KiB");
     expect(totals).toContain("0:07 left");
   });
 

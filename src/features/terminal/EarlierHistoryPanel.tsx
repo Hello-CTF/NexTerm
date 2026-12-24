@@ -18,7 +18,6 @@ import {
   EARLIER_HISTORY_SCROLLBACK,
   earlierHistoryBytes,
   earlierHistoryOffer,
-  formatHistoryBytes,
   initialEarlierHistory,
   nextEarlierHistoryRead,
   type EarlierHistoryEnd,
@@ -28,6 +27,7 @@ import {
 import { activeXtermTheme, TERMINAL_FONT_STACKS } from "./xtermTheme";
 import { activateUnicode11 } from "./xtermAddons";
 import { t } from "../../i18n";
+import { formatBytes } from "../../ui/format";
 
 // Alternate screen switches (DECSET/DECRST 47, 1047, 1049) are ignored so a
 // full-screen program in the history draws into the scrollable buffer instead of
@@ -210,11 +210,11 @@ export function EarlierHistoryPanel({
   let status: string;
   if (error) status = t("Failed to load: {error}", { error });
   else if (loading && state.bytes === 0) status = t("Loading earlier history…");
-  else if (state.capped === "lines") status = t("Loaded {value}; reached the replay line limit, and earlier output is no longer loaded", { value: formatHistoryBytes(state.bytes) });
+  else if (state.capped === "lines") status = t("Loaded {value}; reached the replay line limit, and earlier output is no longer loaded", { value: formatBytes(state.bytes) });
   else if (state.truncated) status = t("Earlier history was truncated: older output exceeded the persistent terminal history limit and was discarded");
-  else if (state.capped === "bytes") status = t("Loaded {value}; reached the limit for a single view", { value: formatHistoryBytes(state.bytes) });
+  else if (state.capped === "bytes") status = t("Loaded {value}; reached the limit for a single view", { value: formatBytes(state.bytes) });
   else if (state.exhausted) status = state.bytes === 0 ? t("No earlier output") : t("Reached the start of the session");
-  else status = t("Loaded {value}", { value: formatHistoryBytes(state.bytes) });
+  else status = t("Loaded {value}", { value: formatBytes(state.bytes) });
 
   // Keys and the context menu stay inside the panel: the live terminal's menu,
   // shortcuts and search act on the live terminal, not on this replay.

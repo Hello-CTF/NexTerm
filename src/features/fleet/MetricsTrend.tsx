@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { uiTextFactor, useAppearancePrefs } from "../../app/preferences";
 import type { FleetMetricsSample } from "../../ipc/fleetApi";
 import { formatBytes } from "./format";
-import { t as tr } from "../../i18n";
+import { formatDateTime, t as tr } from "../../i18n";
 
 // Samples further apart than this are a gap in reporting, not a line to draw.
 export function metricsGapThreshold(sampleIntervalMs?: number): number {
@@ -38,10 +38,6 @@ const MIN_TICK_SPACING = 70;
 
 const TICK_STEPS_MS = [15, 30, 60, 120, 180, 360, 720, 1440].map((m) => m * 60_000);
 
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
 // Round tick times aligned to local-clock multiples of a step, at most maxTicks of them inside [start, end].
 export function timeTicks(start: number, end: number, maxTicks = 5): number[] {
   const span = end - start;
@@ -55,9 +51,8 @@ export function timeTicks(start: number, end: number, maxTicks = 5): number[] {
 }
 
 export function formatTick(ts: number, spanMs: number): string {
-  const d = new Date(ts);
-  const clock = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-  return spanMs > 24 * 3600_000 ? `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${clock}` : clock;
+  const clock = { hour: "numeric", minute: "2-digit" } as const;
+  return formatDateTime(ts, spanMs > 24 * 3600_000 ? { month: "numeric", day: "numeric", ...clock } : clock);
 }
 
 export function formatAge(ms: number): string {
@@ -167,8 +162,7 @@ export function MetricTrendChart({ kind, samples, latest, windowStart, windowEnd
   let tip: { px: number; lines: [string, string] } | undefined;
   if (point) {
     const pct = metricPct(kind, point);
-    const d = new Date(point.ts);
-    const when = `${span > 24 * 3600_000 ? `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ` : ""}${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    const when = formatTick(point.ts, span);
     const value =
       kind === "cpu"
         ? `${pct.toFixed(1)}%`

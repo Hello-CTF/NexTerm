@@ -4,7 +4,6 @@ import { describeTarget } from "../../ui/dialogs";
 import { IconClose, IconDownload, IconUpload } from "../../ui/icons";
 import { canShareDownload, shareDownload } from "../../ui/mobileDownload";
 import { formatEta, progressPercent } from "./fileProgress";
-import { formatSize } from "./fileTypes";
 import { baseName } from "./pathUtils";
 import { TRANSFER_STATUS_LABEL } from "./transferQueue";
 import {
@@ -24,6 +23,7 @@ import {
   type ScopedTransferTask,
 } from "./transferStore";
 import { t as tr } from "../../i18n";
+import { formatBytes } from "../../ui/format";
 
 // A folder can queue thousands of files. Beyond this many rows the panel shows those that run or failed first.
 const MAX_ROWS = 200;
@@ -56,8 +56,8 @@ const TransferRow = memo(function TransferRow({ task, showTarget }: { task: Scop
   const rateText =
     task.status === "running" && !task.cancelling && task.rateBps
       ? eta === null
-        ? tr("{rate}/s", { rate: formatSize(Math.round(task.rateBps)) })
-        : tr("{rate}/s · {eta} left", { rate: formatSize(Math.round(task.rateBps)), eta: formatEta(eta) })
+        ? tr("{rate}/s", { rate: formatBytes(Math.round(task.rateBps)) })
+        : tr("{rate}/s · {eta} left", { rate: formatBytes(Math.round(task.rateBps)), eta: formatEta(eta) })
       : null;
   return (
     <div className="px-3 py-1" data-task-key={task.id}>
@@ -177,11 +177,11 @@ function TransferTotals({ tasks }: { tasks: ScopedTransferTask[] }) {
   const parts = [
     tr("{finished} of {count} files", { finished: summary.finished, count: summary.count }),
     summary.total === null
-      ? formatSize(summary.transferred)
-      : tr("{transferred} of {total}", { transferred: formatSize(summary.transferred), total: formatSize(summary.total) }),
+      ? formatBytes(summary.transferred)
+      : tr("{transferred} of {total}", { transferred: formatBytes(summary.transferred), total: formatBytes(summary.total) }),
   ];
   if (summary.rateBps > 0) {
-    const rate = formatSize(Math.round(summary.rateBps));
+    const rate = formatBytes(Math.round(summary.rateBps));
     parts.push(
       summary.etaSeconds === null
         ? tr("{rate}/s", { rate })

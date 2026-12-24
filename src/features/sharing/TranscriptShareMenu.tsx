@@ -13,6 +13,7 @@ import { Select } from "../../ui/Select";
 import { IconGlobe } from "../../ui/icons";
 import { t } from "../../i18n";
 import { createTranscriptLink, listTranscriptLinks, revokeTranscriptLink, type TranscriptLinkView } from "./transcriptShareApi";
+import { formatTimestamp } from "../../ui/format";
 
 // The same choices as preview links; 24 hours is the default and the server's own default.
 const TTL_OPTIONS = [
@@ -289,7 +290,7 @@ export function TranscriptShareMenu({ summary }: { summary: TranscriptSummary })
               <p className="text-xs text-neutral-500">{t("Active replay links")}</p>
               {links.map((link) => (
                 <div key={link.id} className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-1 text-xs" data-link-id={link.id}>
-                  <span className="min-w-0 text-neutral-400">{t("Valid until {toLocaleString}", { toLocaleString: new Date(link.expires_at).toLocaleString() })}</span>
+                  <span className="min-w-0 text-neutral-400">{t("Valid until {toLocaleString}", { toLocaleString: formatTimestamp(link.expires_at) })}</span>
                   <button
                     type="button"
                     data-testid="transcript-share-revoke"

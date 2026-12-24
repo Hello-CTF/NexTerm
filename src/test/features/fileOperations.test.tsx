@@ -2324,7 +2324,7 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
 
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("dialog");
-    expect(modal.textContent).toContain("The file is larger than 5 MB");
+    expect(modal.textContent).toContain("The file is larger than 5 MiB");
     await closeModal(modal, "Cancel");
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
@@ -2429,7 +2429,7 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(mocks.read).not.toHaveBeenCalled();
-    expect(mocks.askChoice.mock.calls[0]?.[0]).toContain("20MB");
+    expect(mocks.askChoice.mock.calls[0]?.[0]).toContain("20.0 MiB");
     expect(
       mocks.askChoice.mock.calls[0]?.[1]?.choices.map((choice: { label: string }) => choice.label),
     ).toEqual(["Open in log viewer (read-only)"]);

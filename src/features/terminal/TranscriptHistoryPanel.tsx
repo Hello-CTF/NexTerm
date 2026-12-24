@@ -28,9 +28,7 @@ import {
 } from "../../ui/icons";
 import {
   createTranscriptDecoder,
-  formatTranscriptBytes,
   formatTranscriptDuration,
-  formatTranscriptTime,
   stripAnsi,
   type TranscriptDecoder,
 } from "./transcriptText";
@@ -45,6 +43,7 @@ import { useTranscriptFocus } from "./transcriptFocus";
 import { t } from "../../i18n";
 import { isImeEnter } from "../../ui/imeEnter";
 import { withNote } from "../../ui/listText";
+import { formatBytes, formatTime } from "../../ui/format";
 
 const POLL_MS = 5000;
 const TRANSCRIPT_LIST_WIDTH = { min: 200, max: 520, default: 300 };
@@ -419,7 +418,7 @@ export function TranscriptHistoryPanel({
 
   const removeTranscript = async (summary: TranscriptSummary) => {
     const ok = await ask(
-      t("Delete the terminal records of \"{assetName}\" on {value}?\n\nThis cannot be undone.", { assetName: summary.assetName, value: formatTranscriptTime(summary.startedAt) }),
+      t("Delete the terminal records of \"{assetName}\" on {value}?\n\nThis cannot be undone.", { assetName: summary.assetName, value: formatTime(summary.startedAt) }),
       { title: t("Delete terminal record"), kind: "warning" },
     );
     if (!ok) return;
@@ -702,14 +701,14 @@ export function TranscriptHistoryPanel({
                   >
                     <td>
                       <div className="text-[12.5px] font-medium text-neutral-200">
-                        {formatTranscriptTime(summary.startedAt)}
+                        {formatTime(summary.startedAt)}
                         {summary.tabTitle && (
                           <span className="ml-1.5 font-normal text-neutral-400">{summary.tabTitle}</span>
                         )}
                       </div>
                       <div className="mt-0.5 text-[11px] text-neutral-500">
                         {formatTranscriptDuration(summary.startedAt, summary.endedAt)} ·{" "}
-                        {formatTranscriptBytes(summary.storedBytes || summary.bytes)}
+                        {formatBytes(summary.storedBytes || summary.bytes)}
                         {summary.truncated && t(" · Truncated")}
                         {summary.contentOmitted && t(" · Only record information is kept; there is no output content")}
                         {summary.assetDeleted && t(" · Host deleted")}
@@ -845,7 +844,7 @@ export function TranscriptHistoryPanel({
             </button>
             {selected && (
               <span className="min-w-0 flex-1 truncate text-right text-[11px] text-neutral-500">
-                {formatTranscriptTime(selected.startedAt)}
+                {formatTime(selected.startedAt)}
               </span>
             )}
           </div>
@@ -1020,7 +1019,7 @@ export function TranscriptHistoryPanel({
             <IconClock size={11} />
             {selected ? (
               <>
-                {t("Started {value} ·{value2}{value3} · {chunks} output chunks", { value: formatTranscriptTime(selected.startedAt), value2: " ", value3: formatTranscriptBytes(selected.storedBytes || selected.bytes), chunks: selected.chunks })}
+                {t("Started {value} ·{value2}{value3} · {chunks} output chunks", { value: formatTime(selected.startedAt), value2: " ", value3: formatBytes(selected.storedBytes || selected.bytes), chunks: selected.chunks })}
                 {selected.truncated && t(" · Size limit reached; later output was not recorded")}
               </>
             ) : (

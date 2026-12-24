@@ -59,6 +59,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
   };
 });
 
+import { formatTimestamp } from "../../ui/format";
 import { DbPanel } from "../../features/db/DbPanel";
 import { useUi } from "../../app/store";
 
@@ -851,7 +852,7 @@ describe("DbPanel SQL execution history", () => {
     expect(list?.textContent).toContain("mydb");
     expect(list?.textContent).toContain("4ms");
     expect(list?.textContent).toContain("0 rows affected");
-    expect(list?.textContent).toContain(new Date(records()[0].startedAt).toLocaleString());
+    expect(list?.textContent).toContain(formatTimestamp(records()[0].startedAt));
   });
 
   it("does not classify plain SQL or untyped error text as an unknown result", async () => {

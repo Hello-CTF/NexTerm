@@ -54,7 +54,7 @@ export async function saveRemoteFiles(entries: RemoteFileEntry[], download: (ind
       continue;
     }
     if (!WEB && entry.size > NATIVE_DROP_MAX_BYTES) {
-      skipped.push(t("\"{name}\" (over {size} MB)", { name: label, size: NATIVE_DROP_MAX_BYTES / 1024 / 1024 }));
+      skipped.push(t("\"{name}\" (over {size} MiB)", { name: label, size: NATIVE_DROP_MAX_BYTES / 1024 / 1024 }));
       continue;
     }
     try {

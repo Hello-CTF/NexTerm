@@ -6,8 +6,8 @@ import { ask } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { IconHistory, IconRefresh, IconTrash } from "../../ui/icons";
 import { Select } from "../../ui/Select";
-import { formatTranscriptBytes } from "../terminal/transcriptText";
 import { t } from "../../i18n";
+import { formatBytes } from "../../ui/format";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -98,7 +98,7 @@ export function TranscriptCleanupCard() {
       const ok = await ask(
         t("{count} session recordings ({size}) will be deleted.\n\nStarred and in-progress sessions are kept. Synced recordings are also deleted from other devices, unless that device has starred them.", {
           count: preview.purgeable,
-          size: formatTranscriptBytes(preview.purgeableBytes),
+          size: formatBytes(preview.purgeableBytes),
         }),
         { title: t("Clean up terminal history"), kind: "warning" },
       );
@@ -137,7 +137,7 @@ export function TranscriptCleanupCard() {
           <span className="nx-badge" data-testid="transcript-usage">
             {t("{total} sessions · {size} · {starred} starred", {
               total: usage.total,
-              size: formatTranscriptBytes(usage.storedBytes),
+              size: formatBytes(usage.storedBytes),
               starred: usage.starred,
             })}
           </span>

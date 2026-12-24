@@ -35,7 +35,6 @@ import {
   entryIsBrokenLink,
   entryIsDir,
   fileVisual,
-  formatSize,
   isEditableFile,
   isExtractableArchive,
   isOpenableFile,
@@ -100,6 +99,7 @@ import { t, translateMessage } from "../../i18n";
 import { ROOTS, abortReads, abortableRead } from "./fsReads";
 import { subscribeFsChanged, useFsWatch, type FsWatchStatus } from "./fsWatch";
 import { joinClauses, withNote } from "../../ui/listText";
+import { formatBytes } from "../../ui/format";
 
 // localeCompare with locale options builds a collator per comparison, which costs hundreds of milliseconds on
 // directories with thousands of entries; one shared collator gives the same order.
@@ -915,8 +915,8 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
         "info",
         t("“{name}” is {size}, above the {limit} preview limit; you can download it and open it locally", {
           name: entry.name,
-          size: formatSize(entry.size),
-          limit: formatSize(MAX_PREVIEW_BYTES),
+          size: formatBytes(entry.size),
+          limit: formatBytes(MAX_PREVIEW_BYTES),
         }),
         { label: t("Download"), onSelect: () => void download(entry.path) },
       );
@@ -2265,7 +2265,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
           <>
             <span className="text-neutral-700">|</span>
             <span className="min-w-0 flex-1 truncate" title={selectedEntry.path}>
-              {entryIsDir(selectedEntry) ? t("Directory") : formatSize(selectedEntry.size)}
+              {entryIsDir(selectedEntry) ? t("Directory") : formatBytes(selectedEntry.size)}
             </span>
           </>
         )}

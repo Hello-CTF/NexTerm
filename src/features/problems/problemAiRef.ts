@@ -1,10 +1,11 @@
 import { sanitizeWorkspaceProblemText, useUi, type WorkspaceProblem } from "../../app/store";
 import { t } from "../../i18n";
 import { clipRefText, newRefId, refPreview, REF_TEXT_RUNES, singleLine } from "../ai/refText";
+import { formatTimestamp } from "../../ui/format";
 
 export function workspaceProblemCopyText(problem: WorkspaceProblem): string {
   const lines = [
-    t("Time: {toLocaleString}", { toLocaleString: new Date(problem.createdAt).toLocaleString() }),
+    t("Time: {toLocaleString}", { toLocaleString: formatTimestamp(problem.createdAt) }),
     t("Operation: {operation}", { operation: problem.operation }),
     t("Target: {title} · {identity}", { title: problem.target.title, identity: problem.target.identity }),
   ];

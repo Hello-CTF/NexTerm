@@ -11,6 +11,7 @@ import { ListToolbar, Pager, useListFocus, usePaging, type ListFocus } from "./l
 
 import { isLoopback, PORT_SCOPES, SCOPE_LABELS, SCOPE_TITLES, type PortScope } from "./portScope";
 import { t } from "../../i18n";
+import { formatClock } from "../../ui/format";
 
 // matchesListener tests a listener against every whitespace-separated term of the search, each of which may hit the
 // port, protocol, bound address, process name or PID.
@@ -87,7 +88,7 @@ export function PortsSection({
         connected && visible ? (
           <>
             {query.dataUpdatedAt > 0 && (
-              <span className="nx-hint text-[11px]">{t("Read at {toLocaleTimeString}", { toLocaleTimeString: new Date(query.dataUpdatedAt).toLocaleTimeString() })}</span>
+              <span className="nx-hint text-[11px]">{t("Read at {toLocaleTimeString}", { toLocaleTimeString: formatClock(query.dataUpdatedAt) })}</span>
             )}
             <button
               type="button"

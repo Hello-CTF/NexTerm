@@ -23,6 +23,7 @@ import {
   IconXCircle,
 } from "../../ui/icons";
 import { t as tr } from "../../i18n";
+import { formatTimestamp } from "../../ui/format";
 
 function versionConflict(e: unknown): { expected: number; actual: number } | null {
   const err = toAppError(e);
@@ -424,7 +425,7 @@ export function MemoryCard() {
                             <span className="nx-badge nx-badge-amber shrink-0">{tr("Masked")}</span>
                           )}
                           <span className="nx-hint text-[11px]">
-                            v{entry.version} · {new Date(entry.updatedAt).toLocaleString()}
+                            v{entry.version} · {formatTimestamp(entry.updatedAt)}
                           </span>
                         </button>
                         <button

@@ -142,7 +142,7 @@ describe.each<FormKind>(["credential", "asset"])("%s inline key picker ownership
     mounted = await mountInlineForm(kind);
     clickButton(mounted.container, "Browse…");
     await waitForRendered(() => {
-      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringMatching(/64 KB/));
+      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringMatching(/64 KiB/));
     });
     expect(text).not.toHaveBeenCalled();
   });

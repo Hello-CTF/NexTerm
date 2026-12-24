@@ -15,6 +15,7 @@ import { ProductionConfirmationDialog } from "../execbatch/ProductionConfirmatio
 import { dockerConfirmation, getDockerConfirmationChallenge, type DockerConfirmationChallenge } from "./productionGuard";
 import { formatDockerBytes } from "./diskFormat";
 import { t } from "../../i18n";
+import { formatClock } from "../../ui/format";
 
 const CATEGORY_LABELS = {
   images: t("Images"),
@@ -210,7 +211,7 @@ export function DockerDiskPanel({ sessionId, visible }: { sessionId: string; vis
           <div className="mt-3 rounded border border-amber-900/60 bg-amber-950/10 p-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium text-amber-300">{t("{length} items will be deleted · frees {value}", { length: preview.items.length, value: formatDockerBytes(preview.totalBytes) })}</span>
-              <span className="nx-hint">{t("Preview expires at {toLocaleTimeString}", { toLocaleTimeString: new Date(preview.expiresAt).toLocaleTimeString() })}</span>
+              <span className="nx-hint">{t("Preview expires at {toLocaleTimeString}", { toLocaleTimeString: formatClock(preview.expiresAt) })}</span>
               <div className="nx-spacer" />
               <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy !== null} onClick={() => setPreview(null)}>{t("Cancel")}</button>
               <button type="button" className="nx-btn nx-btn-danger nx-btn-sm" disabled={busy !== null || preview.items.length === 0} onClick={() => void execute(preview)}>

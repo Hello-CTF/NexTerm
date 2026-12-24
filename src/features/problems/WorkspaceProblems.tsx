@@ -3,6 +3,7 @@ import { askAiAboutProblem, workspaceProblemCopyText } from "./problemAiRef";
 import { copyText } from "../../ui/clipboard";
 import { describeError } from "../../ui/errorText";
 import { t } from "../../i18n";
+import { formatTimestamp } from "../../ui/format";
 
 interface WorkspaceProblemActions {
   onRetryRead?: (problem: WorkspaceProblem) => void;
@@ -71,7 +72,7 @@ function WorkspaceProblemSection({
               <article className="flex flex-col gap-1.5 px-3 py-2">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-neutral-500">
                   <time dateTime={new Date(problem.createdAt).toISOString()}>
-                    {new Date(problem.createdAt).toLocaleString()}
+                    {formatTimestamp(problem.createdAt)}
                   </time>
                   <span>{problem.operation}</span>
                   <span>

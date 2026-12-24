@@ -11,6 +11,7 @@ import { WEB } from "../../ipc/env";
 import { useAuth } from "../auth/store";
 import { describeError } from "../../ui/errorText";
 import { t } from "../../i18n";
+import { formatTimestamp } from "../../ui/format";
 
 const PAGE_SIZE = 20;
 
@@ -42,7 +43,7 @@ const ERROR_KIND_LABELS: Record<string, string> = {
 };
 
 function formatTime(value: number | null): string {
-  return value === null ? "—" : new Date(value).toLocaleString();
+  return value === null ? "—" : formatTimestamp(value);
 }
 
 function statusClass(status: string): string {
