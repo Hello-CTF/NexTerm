@@ -104,6 +104,10 @@ func productionKnownHostAccept(ctx context.Context, database *store.Store, hostK
 	if err := knownHostPresentedKeyMatches(keyType, fingerprint, key); err != nil {
 		return err
 	}
+	if hostKeys != nil {
+		// The file as well, or the replaced key would stay in it.
+		return hostKeys.PutHostKey(ctx, ssh.HostKey{Host: host, Port: int(port), KeyType: keyType, Fingerprint: fingerprint, Key: key}, true)
+	}
 	_, err := database.KnownHostAcceptWithKey(ctx, host, port, keyType, fingerprint, key)
 	return err
 }
@@ -302,7 +306,9 @@ func (s *productionHostKeyStore) reconcileMirrors(ctx context.Context) error {
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !strings.HasPrefix(name, "u-") || !strings.HasSuffix(name, ".json") {
+		// An interrupted write leaves its temporary file, see atomicfile.
+		leftover := strings.HasPrefix(name, ".u-") && strings.Contains(name, ".json-")
+		if entry.IsDir() || !leftover && (!strings.HasPrefix(name, "u-") || !strings.HasSuffix(name, ".json")) {
 			continue
 		}
 		if _, ok := expected[name]; ok {

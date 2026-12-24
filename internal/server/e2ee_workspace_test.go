@@ -104,6 +104,24 @@ func TestWorkspaceFilesAreThoseOfTheAccount(t *testing.T) {
 			t.Fatalf("%d files are left, want %d", len(left), step.left)
 		}
 	}
+	draft := func(owner string) string {
+		return filepath.Join(data, platform.HostKeyDir, "."+platform.HostKeyFile(owner)+"-123")
+	}
+	stranger := ids.New()
+	for _, owner := range []string{alice, stranger} {
+		if err := os.WriteFile(draft(owner), []byte("draft"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := files.RemoveHostKeyLeftovers(alice); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(draft(alice)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the draft of the account: %v", err)
+	}
+	if _, err := os.Stat(draft(stranger)); err != nil {
+		t.Errorf("the draft of another account: %v", err)
+	}
 	before := found[mine].Content
 	later := time.Now().Add(time.Hour)
 	if err := errors.Join(os.WriteFile(filepath.Join(kept, mine, "a.txt"), []byte("four"), 0o600), os.Chtimes(filepath.Join(kept, mine, "a.txt"), later, later)); err != nil {
