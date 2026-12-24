@@ -448,6 +448,10 @@ func (s *screen) scrollbackLen() int { return s.history.len() }
 func (s *screen) historyLines(n int) []string { return s.history.last(n) }
 
 func (s *screen) resize(cols, rows int) {
+	// A reconnect repeats the size: like xterm.js, keep the scroll region then, because the program does not redraw.
+	if cols == s.cols && rows == s.rows {
+		return
+	}
 	if s.main == nil {
 		s.grid.resize(cols, rows, s.history, &s.cur)
 	} else {
