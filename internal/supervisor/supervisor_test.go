@@ -262,6 +262,34 @@ func TestKilledSessionReportsSignal(t *testing.T) {
 	}
 }
 
+// A power cut can leave the entry of a session without its content. That session is lost, the helper is not.
+func TestRegistryStartsWithAnEmptiedEntry(t *testing.T) {
+	for name, content := range map[string]string{"empty": "", "zeros": strings.Repeat("\x00", 300)} {
+		t.Run(name, func(t *testing.T) {
+			stateDir := filepath.Join(t.TempDir(), "state")
+			lost, kept := ids.New(), ids.New()
+			for _, id := range []string{lost, kept} {
+				if err := os.MkdirAll(sessionDir(stateDir, id), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := writeEntry(sessionsRoot(stateDir), registryEntry{ID: id, CreatedAt: time.Now()}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(entryPath(stateDir, lost), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			entries, err := loadRegistry(stateDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := entries[kept]; !ok || len(entries) != 1 {
+				t.Fatalf("entries = %+v, want only %s", entries, kept)
+			}
+		})
+	}
+}
+
 func TestRegistryRecoveryAfterGracefulClose(t *testing.T) {
 	stateDir := filepath.Join(t.TempDir(), "state")
 	id := ids.New()
