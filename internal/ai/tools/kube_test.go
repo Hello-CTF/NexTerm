@@ -218,8 +218,8 @@ func TestKubeToolDescriptionsSayTheyNeverReturnSecretValues(t *testing.T) {
 	}
 }
 
-// A tool call reads a cluster for a person only outside scheduled and event-triggered runs.
-func TestKubeToolsPassOnWhetherAPersonIsPresent(t *testing.T) {
+// A person in the conversation did not choose the address of a cluster that arrived with its switch on.
+func TestKubeToolsReachOnlyAConfirmedCluster(t *testing.T) {
 	database, err := store.OpenInMemory(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -255,15 +255,13 @@ func TestKubeToolsPassOnWhetherAPersonIsPresent(t *testing.T) {
 	service := kube.NewService(kube.NewStoreResolver(database, plainDecryptor{}))
 	t.Cleanup(func() { _ = service.Close() })
 	registry := NewRegistry(Dependencies{Kube: service})
-	// In this order: what a person reads must not open the cluster to a run nobody watches.
 	for _, test := range []struct {
 		name    string
 		ctx     context.Context
 		reaches bool
 	}{
 		{"scheduled", guard.WithUnattended(t.Context()), false},
-		{"conversation", t.Context(), true},
-		{"scheduled after a conversation", guard.WithUnattended(t.Context()), false},
+		{"conversation", t.Context(), false},
 		{"event", guard.WithEventTriggered(t.Context()), false},
 	} {
 		registry.kubeRead(test.ctx, "kube_list", []byte(`{"asset_id":"`+row.ID+`","kind":"pods"}`))

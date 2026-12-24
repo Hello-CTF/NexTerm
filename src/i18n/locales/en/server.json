@@ -1260,6 +1260,7 @@
   "No terminal prompt was recognized, so it is unknown whether text already on the line would run with Enter; the keys sent this time were checked on their own": "No terminal prompt was recognized, so it is unknown whether text already on the line would run with Enter; the keys sent this time were checked on their own",
   "No update staging directory is configured, so the update cannot be installed in the app": "No update staging directory is configured, so the update cannot be installed in the app",
   "Nobody has connected to \"%s\" here with its present settings. Connect to it once by hand; after that NexTerm may connect to it on its own": "Nobody has connected to \"%s\" here with its present settings. Connect to it once by hand; after that NexTerm may connect to it on its own",
+  "Nobody has connected to the cluster \"%s\" (%s) here with its present settings. Connect to it once by hand; after that the AI assistant may read it": "Nobody has connected to the cluster \"%s\" (%s) here with its present settings. Connect to it once by hand; after that the AI assistant may read it",
   "Nobody has used the AI model profile \"%s\" here with its present address. Send a message with it or select it as the active profile; after that scheduled jobs may use it": "Nobody has used the AI model profile \"%s\" here with its present address. Send a message with it or select it as the active profile; after that scheduled jobs may use it",
   "Nodes: %s": "Nodes: %s",
   "Non-GET network request": "Non-GET network request",

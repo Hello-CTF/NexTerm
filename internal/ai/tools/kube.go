@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/kube"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
@@ -102,9 +101,6 @@ func kubeOutput(text string, err error) Output {
 }
 
 func (r *Registry) kubeRead(ctx context.Context, name string, raw []byte) Output {
-	if !guard.UnattendedFrom(ctx) {
-		ctx = kube.AskedByPerson(ctx)
-	}
 	switch name {
 	case "kube_list":
 		var args KubeListArgs

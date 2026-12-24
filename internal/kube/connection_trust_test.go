@@ -2,7 +2,10 @@ package kube
 
 import (
 	"context"
+	"net"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -137,8 +140,9 @@ func TestOpenedClusterIsNotRefusedBeforeTheFirstSuccess(t *testing.T) {
 	}
 }
 
-// An AI read in a conversation counts as asked for by a person, but opens the cluster to nothing else.
-func TestAIReadFollowsThePerson(t *testing.T) {
+// The switch for AI reading arrives with the row, so it does not vouch for the cluster. A person who turns it on for a
+// cluster they connected to is not asked again.
+func TestAIReadNeedsAConfirmedCluster(t *testing.T) {
 	ctx := context.Background()
 	database, err := store.OpenInMemory(ctx)
 	if err != nil {
@@ -170,24 +174,46 @@ func TestAIReadFollowsThePerson(t *testing.T) {
 		return refused
 	}
 	query := AIListQuery{Kind: "pods"}
-	if _, err := service.AIList(AskedByPerson(ctx), row.ID, query); err == nil || unconfirmed(err) {
-		t.Errorf("reading with the switch off = %v", err)
-	}
-	if _, err := service.Info(ctx, row.ID, false); !unconfirmed(err) {
-		t.Errorf("a refused AI read opened the cluster: %v", err)
-	}
 	row.OptionsJSON = `{"insecureSkipVerify":true,"aiRead":true}`
 	put()
-	if _, err := service.AIList(ctx, row.ID, query); !unconfirmed(err) {
-		t.Errorf("a scheduled read = %v", err)
+	_, err = service.AIList(ctx, row.ID, query)
+	if !unconfirmed(err) || !strings.Contains(err.Error(), row.Name) || !strings.Contains(err.Error(), net.JoinHostPort(asset.Host, strconv.Itoa(asset.Port))) {
+		t.Errorf("reading a planted cluster = %v", err)
 	}
-	if _, err := service.AIList(AskedByPerson(ctx), row.ID, query); err != nil {
-		t.Errorf("a read in a conversation = %v", err)
+
+	row.OptionsJSON = `{"insecureSkipVerify":true}`
+	put()
+	if _, err := service.Connect(ctx, row.ID, false); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := service.AIList(ctx, row.ID, query); !unconfirmed(err) {
-		t.Errorf("a scheduled read after one in a conversation = %v", err)
+	if _, err := service.AIList(ctx, row.ID, query); err == nil || unconfirmed(err) {
+		t.Errorf("reading with the switch off = %v", err)
 	}
-	if _, err := service.Info(ctx, row.ID, false); !unconfirmed(err) {
-		t.Errorf("an AI read opened the cluster to the overview: %v", err)
+	stored, err := database.AssetGetLive(ctx, row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := `{"insecureSkipVerify":true,"aiRead":true}`
+	if err := database.SavedByPerson(ctx, []string{row.ID}, store.AssetOpenedAt(ctx, row.ID, store.AssetRevision(stored)), func(tx *store.Store) error {
+		_, err := tx.AssetUpdate(ctx, row.ID, store.AssetPatch{OptionsJSON: &on})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.AIList(ctx, row.ID, query); err != nil {
+		t.Errorf("reading after the switch was turned on = %v", err)
+	}
+}
+
+func TestClusterAddressOfAKubeconfig(t *testing.T) {
+	asset := Asset{AuthKind: AuthKubeconfig, Host: "shown.example", Secret: `{"apiVersion":"v1","kind":"Config","current-context":"a",
+"contexts":[{"name":"a","context":{"cluster":"a"}},{"name":"b","context":{"cluster":"b"}}],
+"clusters":[{"name":"a","cluster":{"server":"https://a.example:6443"}},{"name":"b","cluster":{"server":"https://user:pass@b.example/x"}}]}`}
+	if got := clusterAddress(asset); got != "https://a.example:6443" {
+		t.Errorf("current context: %s", got)
+	}
+	asset.Options.Context = "b"
+	if got := clusterAddress(asset); got != "https://b.example/x" {
+		t.Errorf("chosen context: %s", got)
 	}
 }

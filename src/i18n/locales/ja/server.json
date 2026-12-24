@@ -1260,6 +1260,7 @@
   "No terminal prompt was recognized, so it is unknown whether text already on the line would run with Enter; the keys sent this time were checked on their own": "ターミナルのプロンプトを認識できないため、行にすでにある文字が Enter と一緒に実行されるか確認できません。今回送信するキーは個別に確認済みです",
   "No update staging directory is configured, so the update cannot be installed in the app": "アップデートの一時保存ディレクトリが設定されていないため、アプリ内でインストールできません",
   "Nobody has connected to \"%s\" here with its present settings. Connect to it once by hand; after that NexTerm may connect to it on its own": "「%s」には、現在の設定でここからまだ誰も接続していません。一度手動で接続してください。その後は NexTerm が自動で接続できます",
+  "Nobody has connected to the cluster \"%s\" (%s) here with its present settings. Connect to it once by hand; after that the AI assistant may read it": "クラスター「%s」(%s) には、現在の設定でここからまだ誰も接続していません。一度手動で接続してください。その後は AI アシスタントが読み取れます",
   "Nobody has used the AI model profile \"%s\" here with its present address. Send a message with it or select it as the active profile; after that scheduled jobs may use it": "AI モデルプロファイル「%s」は、現在のアドレスではここでまだ使われていません。このプロファイルでメッセージを送信するか、使用中のプロファイルに選択してください。その後は定期ジョブで使用できます",
   "Nodes: %s": "ノード: %s",
   "Non-GET network request": "GET 以外のネットワークリクエスト",

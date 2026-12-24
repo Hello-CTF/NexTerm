@@ -1260,6 +1260,7 @@
   "No terminal prompt was recognized, so it is unknown whether text already on the line would run with Enter; the keys sent this time were checked on their own": "Приглашение терминала не распознано, поэтому неизвестно, выполнится ли текст, уже набранный в строке, вместе с Enter; отправляемые клавиши проверены отдельно",
   "No update staging directory is configured, so the update cannot be installed in the app": "Временный каталог обновлений не настроен, установка из приложения невозможна",
   "Nobody has connected to \"%s\" here with its present settings. Connect to it once by hand; after that NexTerm may connect to it on its own": "К \"%s\" здесь ещё никто не подключался с текущими настройками. Подключитесь один раз вручную; после этого NexTerm сможет подключаться сам",
+  "Nobody has connected to the cluster \"%s\" (%s) here with its present settings. Connect to it once by hand; after that the AI assistant may read it": "К кластеру \"%s\" (%s) здесь ещё никто не подключался с текущими настройками. Подключитесь один раз вручную; после этого ИИ-ассистент сможет его читать",
   "Nobody has used the AI model profile \"%s\" here with its present address. Send a message with it or select it as the active profile; after that scheduled jobs may use it": "Профиль модели ИИ \"%s\" здесь ещё не использовался с текущим адресом. Отправьте с ним сообщение или выберите его активным профилем; после этого его смогут использовать запланированные задания",
   "Nodes: %s": "Узлы: %s",
   "Non-GET network request": "Сетевой запрос, не являющийся GET",
