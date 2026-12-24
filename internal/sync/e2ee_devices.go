@@ -739,7 +739,7 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 		return result, err
 	}
 	result.Reset = true
-	link, err := s.LinkSet(ctx, patch)
+	link, err := s.linkSet(ctx, patch, true)
 	if err == nil {
 		result.Link = &link
 		if link.Connect != "" || link.LastError == "" {
