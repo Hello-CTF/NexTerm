@@ -61,6 +61,10 @@ var workspaceKinds = []workspaceKind{
 	// Deleted without a copy. The runs go before the conversations they belong to.
 	{name: "web_layout", fate: E2EEWorkspaceLost, settings: []string{"user.layout.<id>"}},
 	{name: "ai_watches", fate: E2EEWorkspaceLost, whole: true, tables: []string{"agent_watch", "agent_watch_target", "agent_watch_outbox"}},
+	{name: "ai_waiting_runs", fate: E2EEWorkspaceLost, whole: true, tables: []string{"ai_hitl_run"}},
+	{name: "ai_checkpoints", fate: E2EEWorkspaceLost, whole: true, tables: []string{"ai_checkpoint"}},
+	{name: "ai_action_results", fate: E2EEWorkspaceLost, whole: true, tables: []string{"ai_agent_outcome"}},
+	{name: "ai_action_records", fate: E2EEWorkspaceLost, whole: true, tables: []string{"outcome_record"}},
 	{name: "ai_runs", fate: E2EEWorkspaceLost, whole: true, tables: []string{"ai_run", "ai_run_event"}},
 
 	// Saved to a file first.
@@ -71,43 +75,48 @@ var workspaceKinds = []workspaceKind{
 	{name: "target_lists", fate: E2EEWorkspaceExport, whole: true, tables: []string{"exec_target_set", "exec_target_set_item"}},
 	{name: "kept_files", fate: E2EEWorkspaceExport, files: []string{"files"}},
 
-	// Readable, and the user has not decided about it. One line each, so that one decision changes one line.
-	{name: "ai_permissions", fate: E2EEWorkspaceKeep, undecided: true, settings: []string{"ai.permission.user.<id>", "ai.device_permission.user.<id>",
+	// Deleted without a copy as well. The first three can leave a server_restrictions behind, see keepRestriction.
+	{name: "ai_permissions", fate: E2EEWorkspaceLost, whole: true, settings: []string{"ai.permission.user.<id>", "ai.device_permission.user.<id>",
 		"ai.device_permission.user.<id>.clocks", "ai.device_grants.user.<id>", "ai.grant_rules.user.<id>"}},
-	{name: "ai_switches", fate: E2EEWorkspaceKeep, undecided: true, settings: []string{"ai.durable_wait_seconds.user.<id>",
+	{name: "ai_privacy_settings", fate: E2EEWorkspaceLost, whole: true, settings: []string{"user.ai.privacy.<id>"}},
+	{name: "ai_memory_settings", fate: E2EEWorkspaceLost, whole: true, tables: []string{"memory_settings"}},
+	{name: "ai_switches", fate: E2EEWorkspaceLost, whole: true, settings: []string{"ai.durable_wait_seconds.user.<id>",
 		"ai.cron_connect_opt_in.user.<id>", "ai.cron_connect_production.user.<id>", "ai.terminal_connect_opt_in.user.<id>", "ai.terminal_connect_production.user.<id>",
 		"ai.broadcast_connect_opt_in.user.<id>", "ai.broadcast_connect_production.user.<id>", "ai.target_set_connect_opt_in.user.<id>", "ai.target_set_connect_production.user.<id>"}},
+	{name: "voice_device_settings", fate: E2EEWorkspaceLost, whole: true, settings: []string{"user.voice_device.<id>"}},
+	{name: "old_settings", fate: E2EEWorkspaceLost, whole: true, tables: []string{"user_setting"}},
+	// Only the rows. They name a file by a path that the user chose, which nothing here opens or deletes.
+	{name: "old_recordings", fate: E2EEWorkspaceLost, whole: true, tables: []string{"terminal_recording"}},
+	// The host, port and key type of keys that another device replaced. The deletion itself stays in sync_tombstone, and
+	// keepRestriction marks it, so that it is never sent as a deletion by the user.
+	{name: "replaced_host_keys", fate: E2EEWorkspaceLost, whole: true, settings: []string{"sync.kh_tombstone.<id>.*"}},
+	{name: "inventory_watches", fate: E2EEWorkspaceLost, whole: true, files: []string{E2EEWorkspaceInventoryWatches}},
+	{name: "unfinished_uploads", fate: E2EEWorkspaceLost, files: []string{E2EEWorkspaceStagedFiles}},
+	{name: "unfinished_transfers", fate: E2EEWorkspaceLost, whole: true, files: []string{E2EEWorkspaceStagingTargets}},
+
+	// Readable, and the user has not decided about it. One line each, so that one decision changes one line.
 	// What the program notes for itself about the two run settings among the preferences: that an old row was carried over,
 	// and the last values the account confirmed.
 	{name: "ai_run_settings", fate: E2EEWorkspaceKeep, undecided: true, settings: []string{"ai.max_turns.user.<id>.migrated",
 		"ai.record_evidence.user.<id>.migrated", "ai.run_settings.confirmed.user.<id>"}},
-	{name: "ai_privacy_settings", fate: E2EEWorkspaceKeep, undecided: true, settings: []string{"user.ai.privacy.<id>"}},
-	{name: "voice_device_settings", fate: E2EEWorkspaceKeep, undecided: true, settings: []string{"user.voice_device.<id>"}},
-	{name: "ai_memory_settings", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"memory_settings"}},
-	{name: "ai_action_records", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"outcome_record"}},
-	{name: "ai_action_results", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"ai_agent_outcome"}},
-	{name: "ai_checkpoints", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"ai_checkpoint"}},
-	{name: "ai_waiting_runs", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"ai_hitl_run"}},
-	{name: "ai_evidence_keys", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"ai_evidence_signer_key"}},
-	{name: "ai_evidence_checksums", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"ai_evidence_anchor"}},
-	{name: "old_recordings", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"terminal_recording"}},
-	{name: "old_settings", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"user_setting"}},
-	{name: "sync_positions", fate: E2EEWorkspaceKeep, undecided: true, settings: []string{"sync.cursor.<id>", "sync.optin.*", "sync.kh_tombstone.<id>.*", "upgrade.*"},
-		tables: []string{"sync_state"}},
-	{name: "deletion_records", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"sync_tombstone", "credential_tombstone"}},
 	// Ids and a checksum of the settings a person connected with, no readable content.
 	{name: "connection_records", fate: E2EEWorkspaceKeep, undecided: true, tables: []string{"connection_trust"}},
-	{name: "inventory_watches", fate: E2EEWorkspaceKeep, undecided: true, files: []string{"inventory-ssh-watches.json"}},
 	// The server keeps the trusted host keys a second time, in a file that goes with the known hosts. This is what is in it
 	// without such a row, see removeHostKeyCopy.
 	{name: "known_hosts_copy", fate: E2EEWorkspaceKeep, undecided: true, files: []string{platform.HostKeyDir}},
-	{name: "unfinished_uploads", fate: E2EEWorkspaceKeep, undecided: true, files: []string{"blobs"}},
-	{name: "unfinished_transfers", fate: E2EEWorkspaceKeep, undecided: true, files: []string{"download-staging", "chunked-staging-targets.json"}},
 
 	// Not known to belong to the account. No decision of one account may reach it.
 	{name: "unassigned_files", fate: E2EEWorkspaceKeep, files: []string{E2EEWorkspaceUnassigned}},
 
 	// The user agreed that this stays.
+	{name: "ai_evidence_keys", fate: E2EEWorkspaceKeep, tables: []string{"ai_evidence_signer_key"}},
+	{name: "ai_evidence_checksums", fate: E2EEWorkspaceKeep, tables: []string{"ai_evidence_anchor"}},
+	{name: "sync_positions", fate: E2EEWorkspaceKeep, settings: []string{"sync.cursor.<id>", "sync.optin.*", "upgrade.*"}, tables: []string{"sync_state"}},
+	{name: "deletion_records", fate: E2EEWorkspaceKeep, tables: []string{"sync_tombstone", "credential_tombstone"},
+		settings: []string{"sync.kh_silent.<id>.*"}},
+	// Marks without content: the server starts strict once encryption is off again, see keepRestriction.
+	{name: "server_restrictions", fate: E2EEWorkspaceKeep, settings: []string{"ai.restricted.permission.user.<id>", "ai.restricted.privacy.user.<id>",
+		"ai.restricted.memory.user.<id>"}},
 	{name: "account", fate: E2EEWorkspaceKeep, tables: []string{"app_user", "user_session", "user_totp", "user_totp_recovery_code", "sync_credential"}},
 	{name: "devices", fate: E2EEWorkspaceKeep, tables: []string{"user_device", "device_enroll_code", "device_agent", "device_p2p_key", "host_share"}},
 	{name: "device_monitoring", fate: E2EEWorkspaceKeep, tables: []string{"device_metrics", "device_metrics_hourly", "device_alert_settings", "device_alert_state", "device_alert_event"}},

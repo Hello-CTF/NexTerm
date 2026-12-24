@@ -46,7 +46,7 @@ func withWorkspace(t *testing.T, w *switchWorld, app *e2eeClient) *workspaceWorl
 	engine := NewEngine(w.db, newSyncTestVault(t, w.db, ""), nil)
 	engine.aiShared, engine.native = false, false
 	out := &workspaceWorld{switchWorld: w, engine: engine, app: app, ctx: applyingRemote(ipc.WithUserID(context.Background(), w.account.userID)),
-		files: &fakeWorkspaceFiles{kept: map[string]map[string]string{}, others: map[string]map[string][2]int64{}}}
+		files: newFakeWorkspaceFiles()}
 	handler := NewObjectHandler(w.db.GORM(), nil)
 	w.workspace = newWorkspaceServer(handler.e2ee, engine)
 	w.workspace.files = out.files

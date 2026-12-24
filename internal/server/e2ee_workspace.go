@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -38,7 +37,7 @@ func (s *Server) UseWorkspaceFiles(sync http.Handler) {
 	if !ok || s.blobStore == nil {
 		return
 	}
-	handler.UseE2EEWorkspace(workspaceFiles{s.blobStore}, func(userID string, result syncservice.E2EEWorkspaceDeleted) {
+	handler.UseE2EEWorkspace(workspaceFiles{s.blobStore, s.workspaceShared}, func(userID string, result syncservice.E2EEWorkspaceDeleted) {
 		if s.audit == nil {
 			return
 		}
@@ -52,7 +51,11 @@ func (s *Server) UseWorkspaceFiles(sync http.Handler) {
 }
 
 // workspaceFiles finds what the data directory holds for one account.
-type workspaceFiles struct{ blobs *BlobStore }
+type workspaceFiles struct {
+	blobs *BlobStore
+	// shared are the files with entries of many accounts, by their name.
+	shared map[string]syncservice.E2EEWorkspaceShared
+}
 
 // workspaceServerEntries are entries of the data directory that hold nothing of one account, or whose rows in the
 // database say what they hold.
@@ -96,7 +99,13 @@ func (f workspaceFiles) owned(root, userID string) (map[string]string, error) {
 }
 
 func (f workspaceFiles) Kept(userID string) ([]syncservice.E2EEWorkspaceFile, error) {
-	dirs, err := f.owned(f.blobs.keepRoot(), userID)
+	return f.entries(f.blobs.keepRoot(), userID)
+}
+
+// entries describes the entries of the account in one directory. One that holds only the name of its owner is what an
+// interrupted removal left, or an upload that has not begun: there is nothing to show or to lose.
+func (f workspaceFiles) entries(root, userID string) ([]syncservice.E2EEWorkspaceFile, error) {
+	dirs, err := f.owned(root, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -104,6 +113,9 @@ func (f workspaceFiles) Kept(userID string) ([]syncservice.E2EEWorkspaceFile, er
 	for id, dir := range dirs {
 		file := syncservice.E2EEWorkspaceFile{ID: id}
 		entries, err := os.ReadDir(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			continue // the server removes old uploads by itself
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -112,6 +124,9 @@ func (f workspaceFiles) Kept(userID string) ([]syncservice.E2EEWorkspaceFile, er
 				continue
 			}
 			info, err := entry.Info()
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -122,8 +137,9 @@ func (f workspaceFiles) Kept(userID string) ([]syncservice.E2EEWorkspaceFile, er
 			}
 			file.Name, file.Bytes, file.Modified = entry.Name(), info.Size(), info.ModTime().UnixMilli()
 		}
-		file.Irregular = file.Irregular || file.Name == ""
-		files = append(files, file)
+		if file.Content != "" {
+			files = append(files, file)
+		}
 	}
 	return files, nil
 }
@@ -148,6 +164,94 @@ func (f workspaceFiles) RemoveKept(userID, id string) error {
 	dir, ok := f.ownedDir(f.blobs.keepRoot(), userID, id)
 	if !ok {
 		return errKeptFileMissing
+	}
+	return removeOwned(dir)
+}
+
+// removeOwned deletes an entry with the name of its owner last. What an interruption leaves still belongs to the account.
+func removeOwned(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil // the server removed the old upload by itself
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.Name() != blobMetaName {
+			if err := os.RemoveAll(filepath.Join(dir, entry.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return os.RemoveAll(dir)
+}
+
+func (f workspaceFiles) Leftovers(userID, name string) ([]syncservice.E2EEWorkspaceFile, error) {
+	if name == syncservice.E2EEWorkspaceStagedFiles {
+		files, err := f.entries(f.blobs.stageRoot(), userID)
+		return slices.DeleteFunc(files, func(file syncservice.E2EEWorkspaceFile) bool { return file.Irregular }), err // see Others
+	}
+	shared := f.shared[name]
+	if shared == nil || userID == "" {
+		return nil, nil // see Others
+	}
+	content, count, err := shared.Owned(userID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", syncservice.ErrE2EEWorkspaceFileUnreadable, name, err)
+	}
+	if count == 0 {
+		return nil, nil
+	}
+	return []syncservice.E2EEWorkspaceFile{{ID: name, Content: string(content), Bytes: int64(len(content)), Records: count}}, nil
+}
+
+func (f workspaceFiles) RemoveLeftover(userID, name string, file syncservice.E2EEWorkspaceFile) error {
+	if name != syncservice.E2EEWorkspaceStagedFiles {
+		shared := f.shared[name]
+		if shared == nil || userID == "" {
+			return syncservice.ErrE2EEWorkspaceFileChanged
+		}
+		return shared.Remove(userID, []byte(file.Content))
+	}
+	// No upload or download begins to write into an entry while the lock is held, and one that writes has a reservation.
+	f.blobs.stageMu.Lock()
+	defer f.blobs.stageMu.Unlock()
+	current, err := f.Leftovers(userID, name)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(f.blobs.stageRoot(), file.ID)
+	for _, reservation := range f.blobs.reservations {
+		if filepath.Dir(reservation.path) == dir {
+			return syncservice.ErrE2EEWorkspaceFileChanged
+		}
+	}
+	for _, found := range current {
+		if found.ID == file.ID && found.Content == file.Content {
+			return removeOwned(dir)
+		}
+	}
+	return syncservice.ErrE2EEWorkspaceFileChanged
+}
+
+func (f workspaceFiles) RemoveEmpty(userID, name, id string) error {
+	if name != syncservice.E2EEWorkspaceStagedFiles && name != syncservice.E2EEWorkspaceKeptDirectory {
+		return nil
+	}
+	root := f.blobs.keepRoot()
+	mu := &f.blobs.persistMu
+	if name == syncservice.E2EEWorkspaceStagedFiles {
+		root, mu = f.blobs.stageRoot(), &f.blobs.stageMu
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	dir, ok := f.ownedDir(root, userID, id)
+	if !ok {
+		return nil
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		return err
 	}
 	return os.RemoveAll(dir)
 }
@@ -199,21 +303,14 @@ func (f workspaceFiles) Others(userID string) (map[string][2]int64, error) {
 			found[name] = [2]int64{found[name][0] + count, found[name][1] + size}
 		}
 	}
-	staged, err := f.owned(f.blobs.stageRoot(), userID)
+	staged, err := f.entries(f.blobs.stageRoot(), userID)
 	if err != nil {
 		return nil, err
 	}
-	for _, dir := range staged {
-		size := int64(0)
-		_ = filepath.WalkDir(dir, func(_ string, entry fs.DirEntry, err error) error {
-			if err == nil && entry.Type().IsRegular() && entry.Name() != blobMetaName {
-				if info, err := entry.Info(); err == nil {
-					size += info.Size()
-				}
-			}
-			return nil
-		})
-		add("blobs", 1, size)
+	for _, file := range staged {
+		if file.Irregular { // NexTerm does not write such an upload, so nobody can say what it is
+			add(syncservice.E2EEWorkspaceStagedFiles, 1, file.Bytes)
+		}
 	}
 	for _, root := range []string{f.blobs.keepRoot(), f.blobs.stageRoot()} {
 		inner, err := os.ReadDir(root)
@@ -221,6 +318,9 @@ func (f workspaceFiles) Others(userID string) (map[string][2]int64, error) {
 			return nil, err
 		}
 		for _, entry := range inner {
+			if content, err := os.ReadDir(filepath.Join(root, entry.Name())); entry.IsDir() && err == nil && len(content) == 0 {
+				continue // the last step of a removal was interrupted
+			}
 			if owner, ok := stagedOwner(filepath.Join(root, entry.Name())); !entry.IsDir() || !ok || owner == "" { // a link is nobody's
 				add(syncservice.E2EEWorkspaceUnassigned, 1, 0)
 			}
@@ -233,6 +333,9 @@ func (f workspaceFiles) Others(userID string) (map[string][2]int64, error) {
 	for _, entry := range entries {
 		name := entry.Name()
 		if name == "blobs" || strings.HasPrefix(name, "data.db") || slices.Contains(workspaceServerEntries, name) {
+			continue
+		}
+		if f.shared[name] != nil { // see Leftovers
 			continue
 		}
 		if strings.Contains(name, userID) {

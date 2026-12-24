@@ -1,0 +1,457 @@
+package sync
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
+	"github.com/Hello-CTF/NexTerm/internal/ai/memory"
+	"github.com/Hello-CTF/NexTerm/internal/ai/restricted"
+	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/store"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// put writes settings of the encrypted account and removes those with an empty value. "<id>" stands for the account.
+func (f *workspaceFixture) put(t *testing.T, settings map[string]string) {
+	t.Helper()
+	for key, value := range settings {
+		key = strings.ReplaceAll(key, "<id>", f.userID)
+		err := f.db.GORM().Where(clause.Eq{Column: workspaceColumn("key"), Value: key}).Delete(&store.Setting{}).Error
+		if err == nil && value != "" {
+			err = f.db.GORM().Create(&store.Setting{Key: key, Value: value, UpdatedAt: 1000}).Error
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// marks returns the areas that start strict, and checks that a mark says nothing else.
+func (f *workspaceFixture) marks(t *testing.T) (areas string) {
+	t.Helper()
+	for _, area := range []restricted.Area{restricted.Permission, restricted.Privacy, restricted.Memory} {
+		var rows []store.Setting
+		if err := f.db.GORM().Where(clause.Eq{Column: workspaceColumn("key"), Value: restricted.Key(area, f.userID)}).Find(&rows).Error; err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range rows {
+			if row.Value != "1" || row.UpdatedAt != 1 {
+				t.Errorf("the mark says %+v", row)
+			}
+			areas += string(area) + " "
+		}
+	}
+	return strings.TrimSpace(areas)
+}
+
+// plain replaces the seeded settings by those of an account that never changed anything.
+func (f *workspaceFixture) plain(t *testing.T) {
+	t.Helper()
+	settings := map[string]string{}
+	for _, name := range []string{"ai_permissions", "ai_privacy_settings", "server_restrictions"} {
+		for _, key := range workspaceKindNamed(name).settings {
+			settings[key] = ""
+		}
+	}
+	f.put(t, settings)
+	f.memory(t, true, true)
+}
+
+func (f *workspaceFixture) memory(t *testing.T, injection, tools bool) {
+	t.Helper()
+	if err := f.db.GORM().Exec("UPDATE memory_settings SET injection_enabled = ?, tools_enabled = ? WHERE subject = ?", injection, tools, f.userID).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *workspaceFixture) delete(t *testing.T) *store.UserE2EEWorkspace {
+	t.Helper()
+	f.begin(t)
+	done, err := f.store.remove(context.Background(), f.userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return done
+}
+
+// A mark stays exactly where the user had something stricter than the default.
+func TestDatabaseE2EEWorkspaceRestrictions(t *testing.T) {
+	general, modes, privacy := "ai.permission.user.<id>", "ai.device_permission.user.<id>", "user.ai.privacy.<id>"
+	for name, test := range map[string]struct {
+		settings  map[string]string
+		injection bool
+		tools     bool
+		want      string
+	}{
+		"nothing set":          {nil, true, true, ""},
+		"the default itself":   {map[string]string{general: `{"mode":"read_write","dangerRules":[]}`, modes: `{"h":"read_write"}`, privacy: `{"enabled":false}`}, true, true, ""},
+		"looser":               {map[string]string{general: `{"mode":"full_access"}`, modes: `{"h":"silent"}`}, true, true, ""},
+		"grants alone":         {map[string]string{"ai.grant_rules.user.<id>": `[{"host":"prod"}]`}, true, true, ""},
+		"read-only":            {map[string]string{general: `{"mode":"read_only"}`}, true, true, "permission"},
+		"unattended":           {map[string]string{general: `{"mode":"unattended"}`}, true, true, "permission"},
+		"an own rule":          {map[string]string{general: `{"mode":"silent","dangerRules":["drop"]}`}, true, true, "permission"},
+		"one host":             {map[string]string{general: `{"mode":"silent"}`, modes: `{"a":"silent","h":"read_only"}`}, true, true, "permission"},
+		"unreadable":           {map[string]string{general: `{`, modes: "[]", privacy: "{"}, true, true, "permission privacy"},
+		"unreadable modes":     {map[string]string{modes: "[]"}, true, true, "permission"},
+		"filter":               {map[string]string{privacy: `{"enabled":true,"precision":"fp32","revision":"r","seed":"s"}`}, true, true, "privacy"},
+		"memory not used":      {nil, false, true, "memory"},
+		"memory without tools": {nil, true, false, "memory"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newWorkspaceFixture(t)
+			f.plain(t)
+			f.put(t, test.settings)
+			f.memory(t, test.injection, test.tools)
+			if done := f.delete(t); done.Remaining != 0 {
+				t.Fatalf("%d items are left", done.Remaining)
+			}
+			if got := f.marks(t); got != test.want {
+				t.Fatalf("marks = %q, want %q", got, test.want)
+			}
+			// The inventory is at rest: the mark is named, and there is nothing to delete.
+			view := f.view(t)
+			index := slices.IndexFunc(view.entries, func(entry E2EEWorkspaceEntry) bool { return entry.Kind == "server_restrictions" })
+			if view.deletable != 0 || view.open != 0 || (index >= 0) != (test.want != "") {
+				t.Fatalf("view = %d deletable, %d open, marks at %d", view.deletable, view.open, index)
+			}
+			if index >= 0 && (view.entries[index].Fate != E2EEWorkspaceKeep || view.entries[index].Undecided) {
+				t.Fatalf("entry = %+v", view.entries[index])
+			}
+		})
+	}
+}
+
+// The programs that read the settings start strict from the mark, until the user has a setting again.
+func TestDatabaseE2EEWorkspaceRestrictionsApply(t *testing.T) {
+	f := newWorkspaceFixture(t)
+	f.plain(t)
+	f.put(t, map[string]string{"ai.device_permission.user.<id>": `{"h":"read_only"}`})
+	f.memory(t, false, true)
+	ctx := ipc.WithUserID(context.Background(), f.userID)
+	notes := must(memory.NewStore(f.db.GORM()))
+	scope := memory.Scope{Tenant: "user", Subject: f.userID}
+	f.delete(t)
+	mode := func(ctx context.Context) guard.Mode {
+		t.Helper()
+		return must(guard.GeneralConfig(ctx, f.db)).Mode
+	}
+	if got := mode(ctx); got != guard.ReadOnly {
+		t.Fatalf("mode = %s", got)
+	}
+	if got := mode(ipc.WithUserID(context.Background(), ids.New())); got != guard.ReadWrite {
+		t.Fatalf("another account has %s", got)
+	}
+	settings := must(notes.Settings(ctx, scope))
+	if settings.InjectionEnabled || settings.ToolsEnabled {
+		t.Fatalf("memory = %+v", settings)
+	}
+	if other := must(notes.Settings(ctx, memory.Scope{Tenant: "user", Subject: ids.New()})); !other.InjectionEnabled || !other.ToolsEnabled {
+		t.Fatalf("memory of another account = %+v", other)
+	}
+	// The user changes one of the two, which leaves the other as it was shown.
+	on := true
+	settings, err := notes.UpdateSettings(ctx, scope, memory.SettingsInput{InjectionEnabled: &on}, settings.Version)
+	if err != nil || !settings.InjectionEnabled || settings.ToolsEnabled {
+		t.Fatalf("memory after a change = %+v, %v", settings, err)
+	}
+	if err := must(guard.NewManager(ctx, f.db)).Set(ctx, guard.Config{Mode: guard.Silent}); err != nil {
+		t.Fatal(err)
+	}
+	if got := mode(ctx); got != guard.Silent {
+		t.Fatalf("mode after a change = %s", got)
+	}
+	// With looser settings of its own the account loses the mark at the next deletion, and an own setting for a host
+	// alone does not take it away.
+	f.put(t, map[string]string{"ai.permission.user.<id>": ""})
+	f.put(t, map[string]string{"ai.device_permission.user.<id>": `{"h":"silent"}`})
+	f.memory(t, true, true)
+	f.again(t)
+	if got := f.marks(t); got != "permission" {
+		t.Fatalf("marks = %q", got)
+	}
+	f.put(t, map[string]string{"ai.permission.user.<id>": `{"mode":"read_write"}`})
+	f.again(t)
+	if got := f.marks(t); got != "" {
+		t.Fatalf("marks = %q", got)
+	}
+}
+
+// again runs another deletion of an account that already had one.
+func (f *workspaceFixture) again(t *testing.T) {
+	t.Helper()
+	f.delete(t)
+}
+
+// The mark and the deletion are one step: whatever stops it, the content is there or the mark is.
+func TestDatabaseE2EEWorkspaceRestrictionIsOneStep(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	f.plain(t)
+	f.put(t, map[string]string{"ai.permission.user.<id>": `{"mode":"read_only"}`, "user.ai.privacy.<id>": `{"enabled":true}`})
+	f.begin(t)
+	broken := errors.New("the connection broke")
+	const name = "test:break"
+	for _, table := range []string{"setting", "user_e2ee_workspace_item"} {
+		if err := f.db.GORM().Callback().Delete().After("gorm:delete").Register(name, func(tx *gorm.DB) {
+			if tx.Statement.Table == table {
+				tx.AddError(broken)
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		err := f.store.removeItem(ctx, f.userID, "ai_permissions", workspaceWhole, false)
+		if removed := f.db.GORM().Callback().Delete().Remove(name); removed != nil {
+			t.Fatal(removed)
+		}
+		if err == nil || f.marks(t) != "" {
+			t.Fatalf("err = %v, marks = %q", err, f.marks(t))
+		}
+		if value, _, _ := f.db.SettingGet(ctx, guard.PermissionSettingKeyForUser(ipc.WithUserID(ctx, f.userID))); value == "" {
+			t.Fatal("the content is gone without its mark")
+		}
+	}
+	// What the user sets after the confirmation stays, and a deletion that runs twice leaves the mark.
+	f.put(t, map[string]string{"user.ai.privacy.<id>": `{"enabled":false}`})
+	for range 2 {
+		if err := f.store.removeItem(ctx, f.userID, "ai_permissions", workspaceWhole, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done, err := f.store.remove(ctx, f.userID)
+	if err != nil || done.Remaining != 1 || f.marks(t) != "permission" {
+		t.Fatalf("done = %+v, %v, marks = %q", done, err, f.marks(t))
+	}
+	if value, found, err := f.db.SettingGet(ctx, "user.ai.privacy."+f.userID); err != nil || !found || value != `{"enabled":false}` {
+		t.Fatalf("the later setting = %q, %v, %v", value, found, err)
+	}
+}
+
+// A replaced host key loses its host name. Its deletion would now read as one by the user, so it is not sent, until
+// the key is deleted once more.
+func TestDatabaseE2EEWorkspaceReplacedHostKeyIsNotSent(t *testing.T) {
+	f := newWorkspaceFixture(t)
+	ctx := ipc.WithUserID(context.Background(), f.userID)
+	service := New(f.db, nil)
+	replaced, byUser := ids.New(), ids.New()
+	record := func(id string, at int64, meta *knownHostTombstoneMeta) {
+		t.Helper()
+		if err := f.db.GORM().Transaction(func(tx *gorm.DB) error {
+			return service.engine.knownHostTombstoneRecordTx(ctx, tx, id, at, meta)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(replaced, 500, &knownHostTombstoneMeta{Host: "prod.example", Port: 22, KeyType: "ssh-ed25519"})
+	record(byUser, 500, nil)
+	sent := func() (ids []string) {
+		t.Helper()
+		for _, entry := range must(service.CollectTombstones(ctx, CollectTombstonesRequest{})).Tombstones {
+			if entry.ID == replaced || entry.ID == byUser {
+				ids = append(ids, entry.ID+entry.Host)
+			}
+		}
+		collected := localCollection{objects: map[string]localObject{}, optIn: kindOptIn{optInKnownHost: true}}
+		if err := service.engine.collectTombstoneObjects(ctx, &collected); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{replaced, byUser} {
+			if _, found := collected.objects[id]; found != slices.ContainsFunc(ids, func(entry string) bool { return strings.HasPrefix(entry, id) }) {
+				t.Errorf("the two collectors differ about %s", id)
+			}
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	want := []string{replaced + "prod.example", byUser}
+	slices.Sort(want)
+	if got := sent(); !slices.Equal(got, want) {
+		t.Fatalf("sent before = %v", got)
+	}
+	f.delete(t)
+	if got := sent(); !slices.Equal(got, []string{byUser}) {
+		t.Fatalf("sent after the deletion = %v", got)
+	}
+	for table, rows := range f.dump(t) {
+		for _, row := range rows {
+			if strings.Contains(row, "prod.example") {
+				t.Errorf("%s still names the host: %s", table, row)
+			}
+		}
+	}
+	record(replaced, 400, nil) // older than what is known
+	if got := sent(); !slices.Equal(got, []string{byUser}) {
+		t.Fatalf("sent after an older deletion = %v", got)
+	}
+	record(replaced, 600, nil)
+	if got := sent(); len(got) != 2 {
+		t.Fatalf("sent after a new deletion = %v", got)
+	}
+}
+
+// Through the real sync after encryption was turned off: the marks reach no app, with the switch for AI permissions on
+// and off, and the first rules of an app replace the mark.
+func TestE2EEWorkspaceRestrictionsStayOnTheServer(t *testing.T) {
+	for name, on := range map[string]bool{"switch on": true, "switch off": false} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			w, a := newEncryptedSwitchWorld(t)
+			userID := w.account.userID
+			own := ipc.WithUserID(ctx, userID)
+			enableAllKinds(t, a, userID)
+			// What a deletion left on the server.
+			for _, area := range []restricted.Area{restricted.Permission, restricted.Privacy, restricted.Memory} {
+				if err := w.db.GORM().Create(&store.Setting{Key: restricted.Key(area, userID), Value: restricted.Mark, UpdatedAt: 1}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := a.service.KindOptInSet(ctx, KindOptInPatch{AIPermission: &on}); err != nil {
+				t.Fatal(err)
+			}
+			requireDone(t, a.startDisable(t, a.prepareDisable(t).ID))
+			a.round(t)
+			w.ordinaryAgain(t)
+
+			// The browser: what it can collect on the server, and what the server's own engine would.
+			browser := New(w.db, nil)
+			if _, err := browser.KindOptInSet(own, KindOptInPatch{AIPermission: &on}); err != nil {
+				t.Fatal(err)
+			}
+			if collected := must(browser.CollectAIPermission(own)); collected.Found {
+				t.Fatalf("the browser would send %+v", collected)
+			}
+			optIn := must(browser.engine.loadKindOptIn(own, userID))
+			objects := must(browser.engine.collectLocalObjects(own, &SyncReport{}, optIn, userID))
+			for id, object := range objects {
+				if object.kind == KindAIPermission || object.kind == KindAIGrant || strings.Contains(string(object.plaintext), "restricted") {
+					t.Errorf("collected %s %s %s", id, object.kind, object.plaintext)
+				}
+			}
+			for id, object := range w.ordinary(t) {
+				if strings.Contains(object, "restricted") || strings.HasPrefix(object, KindAIPermission) {
+					t.Errorf("the account holds %s %s", id, object)
+				}
+			}
+			if got := must(guard.GeneralConfig(ctx, a.db)).Mode; got != guard.ReadWrite {
+				t.Fatalf("the app has %s", got)
+			}
+
+			// An old and looser rule of an app counts at once: the mark has no date to beat it.
+			again := true
+			if _, err := a.service.KindOptInSet(ctx, KindOptInPatch{AIPermission: &again}); err != nil {
+				t.Fatal(err)
+			}
+			putPreferenceSetting(t, a.testDevice, guard.PermissionSettingKey, `{"mode":"silent","dangerRules":["drop"]}`, 5)
+			a.round(t)
+			raw := w.ordinary(t)["global"]
+			payload, found := strings.CutPrefix(raw, KindAIPermission+" ")
+			if !found {
+				t.Fatalf("the rules of the app did not arrive: %q", raw)
+			}
+			if applied, _ := browser.engine.applyAIPermissionObject(own, []byte(payload), &SyncReport{}); !applied {
+				t.Fatal("the rules of the app were not applied")
+			}
+			config := must(guard.GeneralConfig(own, w.db))
+			if config.Mode != guard.Silent || !slices.Equal(config.DangerRules, []string{"drop"}) {
+				t.Fatalf("the server has %+v", config)
+			}
+			if w.mode(t) != account.E2EEOrdinary {
+				t.Fatal("still encrypted")
+			}
+		})
+	}
+}
+
+// A deletion that was confirmed before the update knows nothing of the kinds that came with it, and goes on without them.
+func TestDatabaseE2EEWorkspaceConfirmedBeforeTheUpdate(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	added := []string{"ai_action_records", "ai_action_results", "ai_checkpoints", "ai_waiting_runs", "unfinished_uploads", "unfinished_transfers", "inventory_watches",
+		"old_recordings", "ai_permissions", "ai_switches", "ai_privacy_settings", "voice_device_settings", "ai_memory_settings", "old_settings", "replaced_host_keys"}
+	f.decide(t)
+	view := f.view(t)
+	func() {
+		// The version before kept these kinds.
+		for _, name := range added {
+			kind := workspaceKindNamed(name)
+			previous := *kind
+			defer func() { *kind = previous }()
+			kind.fate, kind.undecided = E2EEWorkspaceKeep, true
+		}
+		before := f.view(t)
+		if before.digest == view.digest || before.deletable+int64(len(added)) > view.deletable {
+			t.Fatalf("the new kinds are not in the inventory: %d and %d", before.deletable, view.deletable)
+		}
+		if err := f.store.confirm(ctx, f.userID, f.request(before)); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	if _, err := f.store.remove(ctx, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	after := f.view(t)
+	for _, name := range added {
+		index := slices.IndexFunc(after.entries, func(entry E2EEWorkspaceEntry) bool { return entry.Kind == name })
+		if index < 0 || after.entries[index].Fate != E2EEWorkspaceLost {
+			t.Errorf("%s went without a confirmation", name)
+		}
+	}
+	if after.open != 0 || after.deletable != after.lost {
+		t.Fatalf("view = %+v", after)
+	}
+}
+
+// What cannot be read or is being used when its turn comes stays, and the rest goes.
+func TestDatabaseE2EEWorkspaceLeftoverStays(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	view := f.begin(t)
+	f.files.unreadable[E2EEWorkspaceInventoryWatches] = true
+	f.files.busy[E2EEWorkspaceStagedFiles] = true
+	f.files.left[f.userID][E2EEWorkspaceStagingTargets] = "changed later"
+	done, err := f.store.remove(ctx, f.userID)
+	if err != nil || done.Deleted != view.deletable-3 || done.Missing != 0 || len(f.files.left[f.userID]) != 3 {
+		t.Fatalf("done = %+v of %d, %v, left %v", done, view.deletable, err, f.files.left[f.userID])
+	}
+	clear(f.files.unreadable)
+	clear(f.files.busy)
+	if done := f.delete(t); done.Deleted != 3 || done.Remaining != 0 || len(f.files.left[f.userID]) != 0 {
+		t.Fatalf("again = %+v", done)
+	}
+}
+
+// The programs that keep settings of the account in memory read them again, also when the deletion was called off.
+func TestE2EEWorkspaceMemoryIsReadAgain(t *testing.T) {
+	for _, halted := range []bool{false, true} {
+		f := newWorkspaceFixture(t)
+		f.begin(t)
+		var reloaded []string
+		reload := func(name string) func(context.Context) error {
+			return func(ctx context.Context) error {
+				// Only this one goroutine runs until wait returns.
+				reloaded = append(reloaded, name+" "+strings.TrimPrefix(ipc.OwnerID(ctx), f.userID))
+				return errors.New("does not stop the others")
+			}
+		}
+		service := New(f.db, nil)
+		service.profilesReload, service.permissionsReload, service.grantsReload = reload("profiles"), reload("permissions"), reload("grants")
+		handler := service.ObjectHandler()
+		handler.UseE2EEWorkspace(f.files, nil)
+		if halted {
+			if err := f.db.GORM().Model(&store.UserE2EE{}).Where("user_id = ?", f.userID).Update("mode", string(account.E2EEDisabling)).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		handler.run(f.userID)
+		handler.workspace.done.Wait()
+		if want := []string{"profiles ", "permissions ", "grants "}; !slices.Equal(reloaded, want) {
+			t.Fatalf("halted %v: read again = %q", halted, reloaded)
+		}
+	}
+}

@@ -175,11 +175,18 @@ func (s *Service) CollectTombstones(ctx context.Context, request CollectTombston
 	if err != nil {
 		return CollectTombstonesResult{}, err
 	}
+	silent, err := s.engine.knownHostSilentTombstones(ctx)
+	if err != nil {
+		return CollectTombstonesResult{}, err
+	}
 	syncRows, err := s.engine.syncTombstoneList(ctx, s.engine.aiSharedAccess(ctx))
 	if err != nil {
 		return CollectTombstonesResult{}, err
 	}
 	for _, row := range syncRows {
+		if row.Kind == KindKnownHost && silent[row.ID] {
+			continue
+		}
 		entry := CollectTombstone{ID: row.ID, TargetKind: row.Kind, DeletedAt: row.DeletedAt}
 		if row.Kind == KindKnownHost {
 			if meta, found := knownHostMetas[row.ID]; found {

@@ -59,6 +59,15 @@ var workspaceTables = map[string]workspaceTable{
 	"ai_run":             {by: "id", time: "updated_at", held: []workspaceRef{{"ai_run_event", "run_id"}}},
 	"ai_run_event":       {by: "run_id", order: "seq"},
 
+	// None of these has a foreign key to another table, or is the target of one.
+	"ai_hitl_run":        {by: "id", time: "updated_at"},
+	"ai_checkpoint":      {by: "id", time: "updated_at"},
+	"ai_agent_outcome":   {by: "operation_id", time: "updated_at"},
+	"outcome_record":     {by: "idempotence_key", time: "created_at"},
+	"memory_settings":    {by: "subject", time: "updated_at"},
+	"user_setting":       {by: "key", time: "updated_at"},
+	"terminal_recording": {by: "id", time: "started_at"},
+
 	"ai_conversation": {by: "id", name: "title", time: "updated_at", held: []workspaceRef{{"ai_message", "conversation_id"}, {"ai_run", "conversation_id"}}},
 	"ai_message":      {by: "conversation_id", order: "seq"},
 	"transcript": {by: "id", name: "asset_name", time: "started_at", held: []workspaceRef{{"transcript_chunk", "transcript_id"}, {"transcript_chunk_ts", "transcript_id"},
@@ -110,6 +119,8 @@ type workspaceItem struct {
 	// setting and entry say where an entry of a list is stored, secret that it holds one.
 	setting, entry string
 	secret         bool
+	// file is set for an entry outside the database.
+	file *E2EEWorkspaceFile
 }
 
 func (i *workspaceItem) ref() E2EEWorkspaceItemRef {
@@ -307,6 +318,9 @@ func readWorkspaceItems(ctx context.Context, tx *gorm.DB, userID string, kind *w
 			values[setting.Key] = setting.Value
 			item := at(setting.Key)
 			item.settings = append(item.settings, setting.Key)
+			if kind.fate == E2EEWorkspaceLost {
+				item.records++
+			}
 			_, _ = io.WriteString(item.content, "setting\x00")
 			hashWorkspaceField(item.content, "key", setting.Key)
 			item.bytes += hashWorkspaceField(item.content, "value", setting.Value)
@@ -321,7 +335,7 @@ func readWorkspaceItems(ctx context.Context, tx *gorm.DB, userID string, kind *w
 	for _, item := range result {
 		item.hash, item.content = item.content.Sum(nil), nil
 		item.records = max(item.records, 1)
-		if only == "" && len(kind.settings) > 0 {
+		if only == "" && len(kind.settings) > 0 && kind.fate == E2EEWorkspaceTransfer {
 			splitWorkspaceList(item, userID, rules, values)
 		}
 	}
@@ -411,6 +425,9 @@ func workspaceUnknown(ctx context.Context, tx *gorm.DB, userID string) (map[stri
 // was added since the read. The caller rolls back then.
 func deleteWorkspaceRows(ctx context.Context, tx *gorm.DB, userID string, item *workspaceItem) error {
 	tx = tx.WithContext(ctx)
+	if err := keepRestriction(ctx, tx, userID, item); err != nil {
+		return err
+	}
 	for _, name := range slices.Backward(item.kind.tables) {
 		table := workspaceTables[name]
 		keys, deleted := item.rows[name], int64(0)

@@ -252,6 +252,31 @@ func (e *Engine) knownHostByID(ctx context.Context, id string) (store.KnownHostR
 // user-deletion semantics and downstream devices would mistakenly delete the newer winning incarnation. Metadata follows the highest revision (guaranteed by the write gate).
 const knownHostTombstoneMetaPrefix = "sync.kh_tombstone."
 
+// knownHostSilentPrefix marks a conflict tombstone whose metadata was deleted from the server of an encrypted account.
+// Without the metadata it would read as a deletion by the user, so it is kept for this side and never sent.
+const knownHostSilentPrefix = "sync.kh_silent."
+
+func knownHostSilentPrefixForUser(ctx context.Context) string {
+	if ownerID := ipc.OwnerID(ctx); ownerID != "" {
+		return knownHostSilentPrefix + ownerID + "."
+	}
+	return knownHostSilentPrefix
+}
+
+// knownHostSilentTombstones returns the ids of the tombstones that are not sent.
+func (e *Engine) knownHostSilentTombstones(ctx context.Context) (map[string]bool, error) {
+	prefix := knownHostSilentPrefixForUser(ctx)
+	values, err := e.store.SettingListPrefix(ctx, prefix)
+	if err != nil {
+		return nil, err
+	}
+	silent := make(map[string]bool, len(values))
+	for key := range values {
+		silent[strings.TrimPrefix(key, prefix)] = true
+	}
+	return silent, nil
+}
+
 type knownHostTombstoneMeta struct {
 	Host    string `json:"host"`
 	Port    int32  `json:"port"`
@@ -298,6 +323,10 @@ func (e *Engine) knownHostTombstoneRecordTx(ctx context.Context, tx *gorm.DB, id
 	if deletedAt < merged.DeletedAt {
 		return nil
 	}
+	setting := e.store.Query().Setting
+	if _, err := store.QueryOn(e.store.GORM(), tx, setting.WithContext(ctx)).Where(setting.Key.Eq(knownHostSilentPrefixForUser(ctx) + id)).Delete(); err != nil {
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
+	}
 	if conflict != nil {
 		encoded, err := json.Marshal(conflict)
 		if err != nil {
@@ -311,7 +340,6 @@ func (e *Engine) knownHostTombstoneRecordTx(ctx context.Context, tx *gorm.DB, id
 		}
 		return nil
 	}
-	setting := e.store.Query().Setting
 	if _, err := store.QueryOn(e.store.GORM(), tx, setting.WithContext(ctx)).Where(setting.Key.Eq(knownHostTombstoneMetaKeyForUser(ctx, id))).Delete(); err != nil {
 		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
@@ -435,7 +463,8 @@ func (e *Engine) knownHostUpsert(ctx context.Context, payload knownHostObject, d
 			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		setting := e.store.Query().Setting
-		if _, err := store.QueryOn(e.store.GORM(), tx, setting.WithContext(ctx)).Where(setting.Key.Eq(knownHostTombstoneMetaKeyForUser(ctx, payload.ID))).Delete(); err != nil {
+		if _, err := store.QueryOn(e.store.GORM(), tx, setting.WithContext(ctx)).
+			Where(setting.Key.In(knownHostTombstoneMetaKeyForUser(ctx, payload.ID), knownHostSilentPrefixForUser(ctx)+payload.ID)).Delete(); err != nil {
 			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		return nil

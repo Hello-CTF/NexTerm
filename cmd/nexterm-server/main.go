@@ -485,6 +485,7 @@ func run(args []string) int {
 		AccountCleanupPrepare: application.PrepareAccountCleanup,
 		AccountPurge:          accountPurgeFor(application.Services.Sessions, accountForwardsFor(application.Services.Forward)),
 		AccountStop:           application.StopOwner,
+		WorkspaceShared:       application.WorkspaceShared(),
 		MCP:                   mcpService,
 		Settings:              settings,
 		AuditFunc:             audit,

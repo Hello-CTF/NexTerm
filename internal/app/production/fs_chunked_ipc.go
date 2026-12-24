@@ -99,6 +99,8 @@ type fsChunkUploadRegistry struct {
 	targetsLoaded   bool
 }
 
+const fsStagingTargetsFileName = "chunked-staging-targets.json"
+
 // fsStagingTargetRecord is one persisted staging directory: which owner
 // staged into which asset directory, so the reaper can resolve it again
 // after a restart once that owner has a live session for the asset.

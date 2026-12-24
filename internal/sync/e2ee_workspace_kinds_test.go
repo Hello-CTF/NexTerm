@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
+	"github.com/Hello-CTF/NexTerm/internal/ai/restricted"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
@@ -43,13 +44,14 @@ func TestE2EEWorkspaceFates(t *testing.T) {
 	want := map[E2EEWorkspaceFate]string{
 		E2EEWorkspaceTransfer: "hosts groups credentials snippets forwards recognition_rules known_hosts ai_profiles voice_profiles ai_skills ai_memory scheduled_jobs preferences",
 		E2EEWorkspaceExport:   "conversations recordings command_history batch_history target_lists kept_files",
-		E2EEWorkspaceLost:     "web_layout ai_watches ai_runs",
+		E2EEWorkspaceLost: "web_layout ai_watches ai_runs " +
+			"ai_action_records ai_action_results ai_checkpoints ai_waiting_runs unfinished_uploads unfinished_transfers inventory_watches old_recordings " +
+			"ai_permissions ai_switches ai_privacy_settings voice_device_settings ai_memory_settings old_settings replaced_host_keys",
 		E2EEWorkspaceKeep: "unassigned_files account devices device_monitoring audit_log shared_recordings access_links encrypted_sync " +
-			"ai_permissions ai_switches ai_run_settings ai_privacy_settings voice_device_settings ai_memory_settings ai_action_records ai_action_results ai_checkpoints ai_waiting_runs " +
-			"ai_evidence_keys ai_evidence_checksums old_recordings old_settings sync_positions deletion_records connection_records inventory_watches known_hosts_copy unfinished_uploads unfinished_transfers",
+			"ai_evidence_keys ai_evidence_checksums sync_positions deletion_records server_restrictions " +
+			"ai_run_settings known_hosts_copy connection_records",
 	}
-	undecided := "ai_permissions ai_switches ai_run_settings ai_privacy_settings voice_device_settings ai_memory_settings ai_action_records ai_action_results ai_checkpoints ai_waiting_runs " +
-		"ai_evidence_keys ai_evidence_checksums old_recordings old_settings sync_positions deletion_records connection_records inventory_watches known_hosts_copy unfinished_uploads unfinished_transfers"
+	undecided := "ai_run_settings known_hosts_copy connection_records"
 	total := 0
 	for fate, names := range want {
 		for _, name := range strings.Fields(names) {
@@ -84,7 +86,11 @@ func TestE2EEWorkspaceNamesSettings(t *testing.T) {
 		"prefs.user." + id + ".terminal.quickCommands":     "preferences",
 		"user.layout." + id:                                "web_layout",
 		"sync.optin.memory." + id:                          "sync_positions",
-		knownHostTombstoneMetaPrefix + id + ".host":        "sync_positions",
+		knownHostTombstoneMetaPrefix + id + ".host":        "replaced_host_keys",
+		knownHostSilentPrefix + id + ".host":               "deletion_records",
+		restricted.Key(restricted.Permission, id):          "server_restrictions",
+		restricted.Key(restricted.Privacy, id):             "server_restrictions",
+		restricted.Key(restricted.Memory, id):              "server_restrictions",
 		"from.a.later.version." + id:                       "",
 		"prefs.user." + id + "X.terminal.quickCommands":    "",
 	} {

@@ -17,6 +17,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/ai/privacy/inference"
+	"github.com/Hello-CTF/NexTerm/internal/ai/restricted"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -51,6 +52,8 @@ type Config struct {
 type savedConfig struct {
 	Config
 	Seed string `json:"seed,omitempty"`
+	// restricted: the filter is on only because the settings of the account were deleted from the server while it was on.
+	restricted bool
 }
 
 type DownloadState struct {
@@ -148,7 +151,12 @@ func configKey(id string) string {
 func (m *Manager) read(ctx context.Context, id string) (savedConfig, error) {
 	state := savedConfig{Config: Config{Precision: FP32}}
 	raw, found, err := m.settings.SettingGet(ctx, configKey(id))
-	if err != nil || !found {
+	if err != nil {
+		return state, err
+	}
+	if !found {
+		state.restricted, err = restricted.For(ctx, m.settings, restricted.Privacy, id)
+		state.Enabled = state.restricted
 		return state, err
 	}
 	if err = json.Unmarshal([]byte(raw), &state); err != nil {
@@ -242,8 +250,11 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 	}
 	m.mu.Unlock()
 	if state.Enabled && state.Revision == "" {
-		// Only a retired INT8 or FP16 selection leaves redaction enabled without a model.
+		// A retired INT8 or FP16 selection, or settings that were deleted from the server.
 		status.Selection = &SelectionStatus{Error: inference.ErrUnsupportedPrecision.Error()}
+		if state.restricted {
+			status.Selection.Error = msg.T("no model is chosen. Your settings were deleted from this server while masking was on")
+		}
 	} else if state.Revision != "" {
 		directory := m.modelDir(state.Config)
 		selection := SelectionStatus{Available: true}
@@ -431,8 +442,11 @@ func (m *Manager) Exchange(ctx context.Context) (*Exchange, error) {
 		return nil, userError(msg.T("This model profile forces AI redaction on, but no local privacy model is chosen; the request was not sent"))
 	}
 	if state.Revision == "" {
-		// Redaction stays enabled from a retired INT8 or FP16 selection: block until an FP32 model is chosen.
+		// See Status: block until an FP32 model is chosen.
 		m.mu.Unlock()
+		if state.restricted {
+			return nil, userError(msg.T("AI data masking is on without a model, because your settings were deleted from this server while it was on. Choose a model or turn masking off in the AI settings; the request was not sent"))
+		}
 		return nil, userError(inference.ErrUnsupportedPrecision.Error())
 	}
 	previous := state.Seed

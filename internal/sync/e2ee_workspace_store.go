@@ -32,6 +32,8 @@ type E2EEWorkspaceFile struct {
 	// Content changes whenever the files of the entry do.
 	Content  string
 	Modified int64
+	// Records is how many entries it stands for; 0 is one.
+	Records int64
 	// Irregular is set when the entry holds something that cannot be read as a file.
 	Irregular bool
 }
@@ -42,18 +44,50 @@ type E2EEWorkspaceFiles interface {
 	Kept(userID string) ([]E2EEWorkspaceFile, error)
 	OpenKept(userID, id string) (name string, file io.ReadSeekCloser, err error)
 	RemoveKept(userID, id string) error
+	// Leftovers returns what the account has under one of the names below, or fails with ErrE2EEWorkspaceFileUnreadable.
+	// RemoveLeftover deletes an entry that still has the content, or fails with ErrE2EEWorkspaceFileChanged. An entry that
+	// is in use counts as changed.
+	Leftovers(userID, name string) ([]E2EEWorkspaceFile, error)
+	RemoveLeftover(userID, name string, file E2EEWorkspaceFile) error
+	// RemoveEmpty deletes what an interrupted removal left of an entry: a directory that holds only the name of its owner.
+	RemoveEmpty(userID, name, id string) error
 	// HostKeys returns the copy of the host keys the account trusts, or nil when there is none. RemoveHostKeys deletes that
 	// file while it still has this content.
 	HostKeys(userID string) ([]byte, error)
 	RemoveHostKeys(userID string, content []byte) error
 	// RemoveHostKeyLeftovers deletes the unfinished drafts of that file.
 	RemoveHostKeyLeftovers(userID string) error
-	// Others returns the other entries of the data directory that hold something of the account, as a count and a size
-	// per top level name, and under E2EEWorkspaceUnassigned what could belong to anybody.
+	// Others returns the entries of the data directory that hold something of the account and that no other method
+	// returns, as a count and a size per top level name, and under E2EEWorkspaceUnassigned what could belong to anybody.
 	Others(userID string) (map[string][2]int64, error)
 }
 
 const workspaceKeptFiles = "kept_files"
+
+// The entries of the data directory that hold what accounts kept or left behind. The last two are one file for all accounts.
+const (
+	E2EEWorkspaceKeptDirectory    = "files"
+	E2EEWorkspaceStagedFiles      = "blobs"
+	E2EEWorkspaceInventoryWatches = "inventory-ssh-watches.json"
+	E2EEWorkspaceStagingTargets   = "chunked-staging-targets.json"
+)
+
+var (
+	// ErrE2EEWorkspaceFileChanged says that an entry has another content by now, or is being used.
+	ErrE2EEWorkspaceFileChanged = errors.New("the entry changed")
+	// ErrE2EEWorkspaceFileUnreadable says that nobody can tell what a file holds of the account.
+	ErrE2EEWorkspaceFileUnreadable = errors.New("the file cannot be read completely")
+)
+
+// E2EEWorkspaceShared is a file with entries of many accounts, seen by the program that writes it. Both methods hold the
+// lock of that program. A file that cannot be read completely is an error and stays as it is.
+type E2EEWorkspaceShared interface {
+	// Owned returns the entries of the account in one form, and how many there are.
+	Owned(userID string) (content []byte, entries int64, err error)
+	// Remove deletes them from the file and from memory while they still are the content, or fails with
+	// ErrE2EEWorkspaceFileChanged.
+	Remove(userID string, content []byte) error
+}
 
 // E2EEWorkspaceUnassigned stands for the files of the data directory that neither name an account nor are known.
 const E2EEWorkspaceUnassigned = "*"
@@ -92,30 +126,39 @@ func (v *workspaceView) stateOf(item *workspaceItem) E2EEWorkspaceItemState {
 	return cmp.Or(v.status[workspaceKey(item.kind.name, item.id)], E2EEWorkspaceOpen)
 }
 
-func (o *workspaceStore) keptFiles(userID, only string) ([]*workspaceItem, error) {
+// ofFiles reports whether the items of the kind are entries of the data directory.
+func (k *workspaceKind) ofFiles() bool { return k.deletable() && len(k.files) > 0 }
+
+func (o *workspaceStore) fileItems(userID string, kind *workspaceKind, only string) ([]*workspaceItem, error) {
 	if o.files == nil {
 		return nil, nil
 	}
-	files, err := o.files.Kept(userID)
+	var files []E2EEWorkspaceFile
+	var err error
+	if kind.name == workspaceKeptFiles {
+		files, err = o.files.Kept(userID)
+	} else {
+		files, err = o.files.Leftovers(userID, kind.files[0])
+	}
 	if err != nil {
 		return nil, err
 	}
-	kind := workspaceKindNamed(workspaceKeptFiles)
 	var items []*workspaceItem
 	for _, file := range files {
 		if only != "" && file.ID != only {
 			continue
 		}
 		sum := sha256.Sum256([]byte(file.Content))
-		items = append(items, &workspaceItem{kind: kind, id: file.ID, hash: sum[:], name: file.Name, records: 1, bytes: file.Bytes, updated: file.Modified})
+		items = append(items, &workspaceItem{kind: kind, id: file.ID, hash: sum[:], name: file.Name, records: max(file.Records, 1), bytes: file.Bytes,
+			updated: file.Modified, file: &file})
 	}
 	slices.SortFunc(items, func(a, b *workspaceItem) int { return strings.Compare(a.id, b.id) })
 	return items, nil
 }
 
 func (o *workspaceStore) itemsOf(ctx context.Context, tx *gorm.DB, userID string, kind *workspaceKind, only string, lock bool) ([]*workspaceItem, error) {
-	if kind.name == workspaceKeptFiles {
-		return o.keptFiles(userID, only)
+	if kind.ofFiles() {
+		return o.fileItems(userID, kind, only)
 	}
 	return readWorkspaceItems(ctx, tx, userID, kind, only, lock)
 }
@@ -211,7 +254,13 @@ func (o *workspaceStore) viewIn(ctx context.Context, tx *gorm.DB, userID string)
 		entry := E2EEWorkspaceEntry{Kind: kind.name, Fate: kind.fate, Undecided: kind.undecided}
 		if kind.deletable() {
 			items, err := o.itemsOf(ctx, tx, userID, kind, "", false)
-			if err != nil {
+			if errors.Is(err, ErrE2EEWorkspaceFileUnreadable) {
+				// It can hold something of the account, so it blocks as an unknown file.
+				if others = maps.Clone(others); others == nil {
+					others = map[string][2]int64{}
+				}
+				others[kind.files[0]] = [2]int64{1, 0}
+			} else if err != nil {
 				return nil, err
 			}
 			var units []*workspaceItem
@@ -719,26 +768,36 @@ func (o *workspaceStore) removeItem(ctx context.Context, userID, name, id string
 			workspaceStatusAllowed(kind, E2EEWorkspaceItemState(decision.Status)))
 		if allowed && !leave {
 			items, err := o.itemsOf(ctx, tx, userID, kind, id, true)
-			if err != nil {
+			unreadable := errors.Is(err, ErrE2EEWorkspaceFileUnreadable)
+			if err != nil && !unreadable {
 				return err
 			}
 			switch {
-			case len(items) == 0 && kind.name == workspaceKeptFiles:
-				// It went before its decision when an earlier attempt was interrupted here. It can also be in the data
-				// directory of another server, so it does not count as deleted.
+			case unreadable: // stays
+			case len(items) == 0 && kind.ofFiles():
+				// It went before its decision when an earlier attempt was interrupted here, or the server removed an old
+				// upload by itself. It can also be in the data directory of another server, so it does not count as deleted.
 				missing = decision.Records
+				if err := o.files.RemoveEmpty(userID, kind.files[0], id); err != nil {
+					return err
+				}
 			case len(items) == 0:
 				deleted = decision.Records
 			case len(items) == 1 && bytes.Equal(items[0].hash, decision.Hash):
-				if kind.name == workspaceKeptFiles {
+				switch {
+				case kind.name == workspaceKeptFiles:
 					err = o.files.RemoveKept(userID, id)
-				} else {
+				case kind.ofFiles():
+					err = o.files.RemoveLeftover(userID, kind.files[0], *items[0].file)
+				default:
 					err = deleteWorkspaceRows(ctx, tx, userID, items[0])
 				}
-				if err != nil {
+				switch {
+				case err == nil:
+					deleted = decision.Records
+				case !errors.Is(err, ErrE2EEWorkspaceFileChanged): // a changed one stays like any other
 					return err
 				}
-				deleted = decision.Records
 			}
 		}
 		if _, err := store.QueryOn(o.db, tx, q.WithContext(ctx)).Where(q.UserID.Eq(userID), q.Kind.Eq(name), q.ItemID.Eq(id)).Delete(); err != nil {

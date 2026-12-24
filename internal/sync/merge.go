@@ -281,9 +281,16 @@ func (e *Engine) collectTombstoneObjects(ctx context.Context, c *localCollection
 	if err != nil {
 		return err
 	}
+	silent, err := e.knownHostSilentTombstones(ctx)
+	if err != nil {
+		return err
+	}
 	for _, tombstone := range tombstones {
 		if _, known := lookupKind(tombstone.Kind); !known || !c.optIn.allowsKind(tombstone.Kind) {
 			// A deletion of a kind this build does not sync (such as a retired kind left in an old database) is never pushed.
+			continue
+		}
+		if tombstone.Kind == KindKnownHost && silent[tombstone.ID] {
 			continue
 		}
 		if live, exists := c.objects[tombstone.ID]; exists && localRevision(live.kind, live.plaintext) > tombstone.DeletedAt {

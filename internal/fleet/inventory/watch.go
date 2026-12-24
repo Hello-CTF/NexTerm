@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -144,6 +145,62 @@ func (s *FileWatchStore) listLocked() ([]SSHWatch, error) {
 	var document sshWatchDocument
 	if err := json.Unmarshal(data, &document); err != nil {
 		return nil, fmt.Errorf("ssh watch store %s: %w", s.path, err)
+	}
+	return document.Watches, nil
+}
+
+// ErrSSHWatchChanged says that the record is not the expected one any more.
+var ErrSSHWatchChanged = errors.New("ssh watch changed")
+
+// Owned returns the record of an owner, or nil. Unlike the other methods it fails for a file that holds anything this
+// version does not know, so that nothing is concluded from half of it.
+func (s *FileWatchStore) Owned(ownerID string) (*SSHWatch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	watches, err := s.strictLocked()
+	if err != nil {
+		return nil, err
+	}
+	for _, watch := range watches {
+		if watch.OwnerID == ownerID {
+			return &watch, nil
+		}
+	}
+	return nil, nil
+}
+
+// RemoveOwned deletes a record that is still the given one, and leaves those of the other owners as they are.
+func (s *FileWatchStore) RemoveOwned(watch SSHWatch) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	watches, err := s.strictLocked()
+	if err != nil {
+		return err
+	}
+	index := slices.Index(watches, watch)
+	if index < 0 {
+		return ErrSSHWatchChanged
+	}
+	return s.writeLocked(slices.Delete(watches, index, index+1))
+}
+
+func (s *FileWatchStore) strictLocked() ([]SSHWatch, error) {
+	var document sshWatchDocument
+	if found, err := atomicfile.ReadJSON(s.path, &document); err != nil || !found {
+		return nil, err
+	}
+	if document.Version != watchStoreVersion {
+		return nil, fmt.Errorf("ssh watch store %s: version %d", s.path, document.Version)
+	}
+	seen := map[string]bool{}
+	for _, watch := range document.Watches {
+		if err := watch.validate(); err != nil {
+			return nil, fmt.Errorf("ssh watch store %s: %w", s.path, err)
+		}
+		if seen[watch.OwnerID] {
+			return nil, fmt.Errorf("ssh watch store %s: duplicate owner", s.path)
+		}
+		seen[watch.OwnerID] = true
 	}
 	return document.Watches, nil
 }

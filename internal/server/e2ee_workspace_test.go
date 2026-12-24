@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
@@ -66,7 +68,7 @@ func TestWorkspaceFilesAreThoseOfTheAccount(t *testing.T) {
 		os.WriteFile(filepath.Join(data, "holiday.jpg"), []byte("x"), 0o600), os.WriteFile(filepath.Join(data, "master.key"), []byte("x"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	files := workspaceFiles{NewBlobStore(data, testLogger())}
+	files := workspaceFiles{blobs: NewBlobStore(data, testLogger())}
 	found := map[string]syncservice.E2EEWorkspaceFile{}
 	for _, file := range need(files.Kept(alice)) {
 		found[file.ID] = file
@@ -75,7 +77,7 @@ func TestWorkspaceFilesAreThoseOfTheAccount(t *testing.T) {
 		t.Fatalf("kept = %+v", found)
 	}
 	others := need(files.Others(alice))
-	if want := map[string][2]int64{"blobs": {1, 5}, "inventory-ssh-watches.json": {2, 0}, "later": {1, 0},
+	if want := map[string][2]int64{"inventory-ssh-watches.json": {2, 0}, "later": {1, 0},
 		syncservice.E2EEWorkspaceUnassigned: {4, 0}}; !maps.Equal(others, want) {
 		t.Fatalf("others = %v, want %v", others, want)
 	}
@@ -153,6 +155,8 @@ func TestWorkspaceThroughTheServer(t *testing.T) {
 		database := config.Settings.(*store.Store)
 		config.SyncObjects = syncservice.New(database, vault.Load(ctx, database), syncservice.WithMetadata("test", false)).ObjectHandler()
 	})
+	shared := &fakeShared{owned: map[string]string{w.userID: "watch", "somebody": "else"}}
+	w.server.workspaceShared = map[string]syncservice.E2EEWorkspaceShared{syncservice.E2EEWorkspaceInventoryWatches: shared}
 	w.server.UseWorkspaceFiles(w.config.SyncObjects)
 	app := w.app(t, "alice")
 	app.sync(t)
@@ -173,6 +177,13 @@ func TestWorkspaceThroughTheServer(t *testing.T) {
 	}
 	kept := filepath.Join(w.server.blobStore.keepRoot(), ids.New())
 	writeEntry(t, kept, w.userID, map[string]string{"salary.txt": "a secret"})
+	staged := filepath.Join(w.server.blobStore.stageRoot(), ids.New())
+	writeEntry(t, staged, w.userID, map[string]string{"half.txt": "a secret"})
+	// The user let the assistant only read.
+	key := guard.PermissionSettingKeyForUser(ipc.WithUserID(ctx, w.userID))
+	if err := w.config.Settings.(*store.Store).SettingSet(ctx, key, `{"mode":"read_only","dangerRules":["salary"]}`); err != nil {
+		t.Fatal(err)
+	}
 	inventory := need(app.E2EEWorkspaceInventory(ctx))
 	if inventory.Problem != nil || inventory.Open != 1 {
 		t.Fatalf("inventory = %+v, %+v", inventory, inventory.Problem)
@@ -203,8 +214,17 @@ func TestWorkspaceThroughTheServer(t *testing.T) {
 	if status.Problem != nil || status.State != syncservice.E2EEWorkspaceDone || status.Left != 0 {
 		t.Fatalf("status = %+v, %+v", status, status.Problem)
 	}
-	if _, err := os.Stat(kept); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the kept file is still there: %v", err)
+	for _, dir := range []string{kept, staged} {
+		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s is still there: %v", dir, err)
+		}
+	}
+	if len(shared.owned) != 1 || shared.owned["somebody"] == "" {
+		t.Fatalf("shared entries = %v", shared.owned)
+	}
+	config := need(guard.GeneralConfig(ipc.WithUserID(ctx, w.userID), w.config.Settings.(*store.Store)))
+	if _, found, err := w.config.Settings.(*store.Store).SettingGet(ctx, key); err != nil || found || config.Mode != guard.ReadOnly || len(config.DangerRules) != 0 {
+		t.Fatalf("AI permissions = %v, %+v, %v", found, config, err)
 	}
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if rows := w.rows(t); strings.Contains(rowKinds(rows), "e2ee_workspace_deleted") {
@@ -231,4 +251,154 @@ func rowKinds(rows []authAuditRow) string {
 		kinds.WriteString(row.kind + "\n")
 	}
 	return kinds.String()
+}
+
+// fakeShared is a file for many accounts whose content the test sets.
+type fakeShared struct {
+	owned map[string]string
+	err   error
+}
+
+func (f *fakeShared) Owned(userID string) ([]byte, int64, error) {
+	content, ok := f.owned[userID]
+	if f.err != nil || !ok {
+		return nil, 0, f.err
+	}
+	return []byte(content), 3, nil
+}
+
+func (f *fakeShared) Remove(userID string, content []byte) error {
+	if f.owned[userID] != string(content) {
+		return syncservice.ErrE2EEWorkspaceFileChanged
+	}
+	delete(f.owned, userID)
+	return nil
+}
+
+func TestWorkspaceLeftoverUploads(t *testing.T) {
+	data := t.TempDir()
+	alice, bob := ids.New(), ids.New()
+	blobs := NewBlobStore(data, testLogger())
+	files := workspaceFiles{blobs: blobs}
+	staged := func(id string) string { return filepath.Join(blobs.stageRoot(), id) }
+	const kind = syncservice.E2EEWorkspaceStagedFiles
+	mine, busy, changed, theirs, nobodys, odd, empty := ids.New(), ids.New(), ids.New(), ids.New(), ids.New(), ids.New(), ids.New()
+	for id, owner := range map[string]string{mine: alice, busy: alice, changed: alice, theirs: bob, nobodys: "", odd: alice} {
+		writeEntry(t, staged(id), owner, map[string]string{"part": "12345"})
+	}
+	writeEntry(t, staged(empty), alice, map[string]string{})
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(outside, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(staged(odd), "link")); err != nil {
+		t.Skip("no symbolic links here")
+	}
+	found := map[string]syncservice.E2EEWorkspaceFile{}
+	for _, file := range need(files.Leftovers(alice, kind)) {
+		found[file.ID] = file
+	}
+	if len(found) != 3 || found[mine].Bytes != 5 || found[busy].ID == "" || found[changed].ID == "" {
+		t.Fatalf("uploads = %+v", found)
+	}
+	// What NexTerm never writes itself blocks as unknown instead of being deleted. A name without content is nothing.
+	if others := need(files.Others(alice)); others[kind] != [2]int64{1, 5} || others[syncservice.E2EEWorkspaceUnassigned] != [2]int64{1, 0} {
+		t.Fatalf("others = %v", others)
+	}
+	_, release, err := blobs.ReserveStagedWrite(filepath.Join(staged(busy), "part"), alice, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(staged(changed), "part"), []byte("123456"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stays := func(userID string, file syncservice.E2EEWorkspaceFile) {
+		t.Helper()
+		if err := files.RemoveLeftover(userID, kind, file); !errors.Is(err, syncservice.ErrE2EEWorkspaceFileChanged) {
+			t.Fatalf("remove = %v", err)
+		}
+	}
+	stays(alice, found[busy])
+	stays(alice, found[changed])
+	stays(bob, found[mine])
+	stays("", syncservice.E2EEWorkspaceFile{ID: nobodys})
+	stays(alice, syncservice.E2EEWorkspaceFile{ID: theirs, Content: found[mine].Content})
+	stays(alice, syncservice.E2EEWorkspaceFile{ID: filepath.Join("..", "blobs", mine), Content: found[mine].Content})
+	release()
+	for _, id := range []string{mine, busy} {
+		if err := files.RemoveLeftover(alice, kind, found[id]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, gone := range map[string]bool{mine: true, busy: true, changed: false, theirs: false, nobodys: false, odd: false, empty: false} {
+		if _, err := os.Stat(staged(id)); errors.Is(err, os.ErrNotExist) != gone {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatal(err)
+	}
+
+	// What an interruption leaves names its owner until the end, and goes with the next attempt.
+	for name, root := range map[string]string{kind: blobs.stageRoot(), syncservice.E2EEWorkspaceKeptDirectory: blobs.keepRoot()} {
+		half, full := ids.New(), ids.New()
+		writeEntry(t, filepath.Join(root, half), alice, map[string]string{})
+		writeEntry(t, filepath.Join(root, full), alice, map[string]string{"a": "1"})
+		for id, by := range map[string]string{half: alice, full: alice} {
+			if err := errors.Join(files.RemoveEmpty(bob, name, id), files.RemoveEmpty("", name, id)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(root, id)); err != nil {
+				t.Fatalf("another account removed %s", id)
+			}
+			if err := files.RemoveEmpty(by, name, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(root, half)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: the rest is still there: %v", name, err)
+		}
+		if _, err := os.Stat(filepath.Join(root, full)); err != nil {
+			t.Errorf("%s: an entry with content is gone", name)
+		}
+		if err := os.Mkdir(filepath.Join(root, ids.New()), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if others := need(files.Others(alice)); others[syncservice.E2EEWorkspaceUnassigned] != [2]int64{1, 0} {
+		t.Fatalf("an empty directory counts: %v", others)
+	}
+}
+
+func TestWorkspaceLeftoversInSharedFiles(t *testing.T) {
+	data := t.TempDir()
+	alice, bob := ids.New(), ids.New()
+	const name = syncservice.E2EEWorkspaceInventoryWatches
+	if err := os.WriteFile(filepath.Join(data, name), []byte(`"`+alice+`"`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	shared := &fakeShared{owned: map[string]string{alice: "a", bob: "b"}}
+	files := workspaceFiles{blobs: NewBlobStore(data, testLogger()), shared: map[string]syncservice.E2EEWorkspaceShared{name: shared}}
+	list := need(files.Leftovers(alice, name))
+	if len(list) != 1 || list[0].Content != "a" || list[0].Records != 3 || len(need(files.Others(alice))) != 0 {
+		t.Fatalf("list = %+v, others = %v", list, need(files.Others(alice)))
+	}
+	if len(need(files.Leftovers("", name)))+len(need(files.Leftovers(ids.New(), name))) != 0 {
+		t.Fatal("an account without entries has some")
+	}
+	if err := files.RemoveLeftover(bob, name, list[0]); !errors.Is(err, syncservice.ErrE2EEWorkspaceFileChanged) {
+		t.Fatalf("remove = %v", err)
+	}
+	if err := files.RemoveLeftover(alice, name, list[0]); err != nil || len(shared.owned) != 1 {
+		t.Fatalf("remove = %v, %v", err, shared.owned)
+	}
+	shared.err = errors.New("broken")
+	if _, err := files.Leftovers(alice, name); !errors.Is(err, syncservice.ErrE2EEWorkspaceFileUnreadable) {
+		t.Fatalf("leftovers = %v", err)
+	}
+	// Without the program that writes the file it is only counted, and blocks.
+	files.shared = nil
+	if len(need(files.Leftovers(alice, name))) != 0 || need(files.Others(alice))[name] != [2]int64{1, 0} {
+		t.Fatal("the file is not reported")
+	}
 }

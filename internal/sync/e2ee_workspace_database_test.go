@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/ai/restricted"
 	"github.com/Hello-CTF/NexTerm/internal/dbtest"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -30,7 +31,41 @@ type fakeWorkspaceFiles struct {
 	others map[string]map[string][2]int64
 	keys   map[string]string
 	drafts map[string]bool // interrupted writes of keys
+
+	left       map[string]map[string]string // account and entry of the data directory to its content
+	unreadable map[string]bool              // entries that cannot be read
+	busy       map[string]bool              // entries that are being used
 }
+
+func newFakeWorkspaceFiles() *fakeWorkspaceFiles {
+	return &fakeWorkspaceFiles{kept: map[string]map[string]string{}, others: map[string]map[string][2]int64{}, keys: map[string]string{},
+		left: map[string]map[string]string{}, unreadable: map[string]bool{}, busy: map[string]bool{}}
+}
+
+func (f *fakeWorkspaceFiles) Leftovers(userID, name string) ([]E2EEWorkspaceFile, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	content, ok := f.left[userID][name]
+	if f.unreadable[name] {
+		return nil, ErrE2EEWorkspaceFileUnreadable
+	}
+	if !ok {
+		return nil, nil
+	}
+	return []E2EEWorkspaceFile{{ID: name, Content: content, Bytes: int64(len(content))}}, nil
+}
+
+func (f *fakeWorkspaceFiles) RemoveLeftover(userID, name string, file E2EEWorkspaceFile) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.busy[name] || f.left[userID][name] != file.Content || file.ID != name {
+		return ErrE2EEWorkspaceFileChanged
+	}
+	delete(f.left[userID], name)
+	return nil
+}
+
+func (f *fakeWorkspaceFiles) RemoveEmpty(string, string, string) error { return nil }
 
 func (f *fakeWorkspaceFiles) HostKeys(userID string) ([]byte, error) {
 	f.mu.Lock()
@@ -208,7 +243,7 @@ func newWorkspaceFixture(t *testing.T) *workspaceFixture {
 	db := dbtest.NewFixture(t).OpenStore(t)
 	accounts := account.New(db.GORM())
 	f := &workspaceFixture{db: db, seeder: &workspaceSeeder{db: db.GORM(), parent: map[string]map[string]string{}},
-		files: &fakeWorkspaceFiles{kept: map[string]map[string]string{}, others: map[string]map[string][2]int64{}, keys: map[string]string{}}}
+		files: newFakeWorkspaceFiles()}
 	f.userID = must(accounts.CreateUser(ctx, "alice", "", e2eeTestPassword)).ID
 	f.other = must(accounts.CreateUser(ctx, "bob", "", e2eeTestPassword)).ID
 	if err := db.GORM().Exec("UPDATE app_user SET must_change_password = ?", false).Error; err != nil {
@@ -291,13 +326,18 @@ func (f *workspaceFixture) seed(t *testing.T, owner string) {
 		keys = []string{"user.layout", "ai.permission", "prefs.default.x", "forward.rules_shared"}
 	}
 	for index, key := range keys {
-		if err := f.db.GORM().Create(&store.Setting{Key: key, Value: fmt.Sprintf(`"%d"`, index), UpdatedAt: int64(index + 1)}).Error; err != nil {
+		row := store.Setting{Key: key, Value: fmt.Sprintf(`"%d"`, index), UpdatedAt: int64(index + 1)}
+		if strings.HasPrefix(key, "ai.restricted.") || strings.HasPrefix(key, knownHostSilentPrefix) {
+			row.Value, row.UpdatedAt = restricted.Mark, 1 // as the deletion writes them again
+		}
+		if err := f.db.GORM().Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	f.files.kept[owner] = map[string]string{ids.New(): "content of " + owner}
-	f.files.others[owner] = map[string][2]int64{"blobs": {1, 10}, "inventory-ssh-watches.json": {1, 5},
-		E2EEWorkspaceUnassigned: {1, 0}}
+	f.files.left[owner] = map[string]string{E2EEWorkspaceStagedFiles: "upload of " + owner, E2EEWorkspaceInventoryWatches: "watch of " + owner,
+		E2EEWorkspaceStagingTargets: "targets of " + owner}
+	f.files.others[owner] = map[string][2]int64{E2EEWorkspaceUnassigned: {1, 0}}
 }
 
 func workspaceKindOfTable(table string) *workspaceKind {
@@ -409,7 +449,7 @@ func TestDatabaseE2EEWorkspaceDeletion(t *testing.T) {
 		entries[entry.Kind] = entry
 	}
 	for _, kind := range workspaceKinds {
-		if entries[kind.name].Items == 0 && !slices.Contains([]string{"unfinished_transfers", "known_hosts_copy"}, kind.name) {
+		if entries[kind.name].Items == 0 && kind.name != "known_hosts_copy" {
 			t.Errorf("the inventory does not name %s", kind.name)
 		}
 	}
@@ -468,8 +508,9 @@ func TestDatabaseE2EEWorkspaceDeletion(t *testing.T) {
 			t.Errorf("%s after the deletion:\n%s\nwant\n%s", table, strings.Join(after[table], "\n"), strings.Join(want[table], "\n"))
 		}
 	}
-	if len(f.files.kept[f.userID]) != 0 || len(f.files.kept[f.other]) != 1 || len(f.files.kept[""]) != 1 {
-		t.Fatalf("files = %v", f.files.kept)
+	if len(f.files.kept[f.userID]) != 0 || len(f.files.kept[f.other]) != 1 || len(f.files.kept[""]) != 1 ||
+		len(f.files.left[f.userID]) != 0 || len(f.files.left[f.other]) != 3 || len(f.files.left[""]) != 3 {
+		t.Fatalf("files = %v, %v", f.files.kept, f.files.left)
 	}
 	if done.State != store.E2EEWorkspaceDone || done.Deleted != view.deletable-2 || done.Remaining != 3 {
 		t.Fatalf("done = %+v of %d", done, view.deletable)
@@ -643,6 +684,11 @@ func TestDatabaseE2EEWorkspaceUnknownDataBlocks(t *testing.T) {
 
 	f.files.others[f.userID]["later-version"] = [2]int64{1, 0}
 	refused("file later-version")
+	delete(f.files.others[f.userID], "later-version")
+
+	// A file that cannot be read can hold something of the account.
+	f.files.unreadable[E2EEWorkspaceInventoryWatches] = true
+	refused("file " + E2EEWorkspaceInventoryWatches)
 }
 
 // A deletion goes on after an interruption at any item, and ends at once when it is not confirmed any more.
@@ -747,9 +793,9 @@ func TestDatabaseE2EEWorkspaceCountsAFileThatIsNotThere(t *testing.T) {
 	ctx := context.Background()
 	f := newWorkspaceFixture(t)
 	view := f.begin(t)
-	second := &workspaceStore{e2eeStore: newE2EEStore(f.db.GORM()), files: &fakeWorkspaceFiles{kept: map[string]map[string]string{}, others: map[string]map[string][2]int64{}}}
+	second := &workspaceStore{e2eeStore: newE2EEStore(f.db.GORM()), files: newFakeWorkspaceFiles()}
 	done, err := second.remove(ctx, f.userID)
-	if err != nil || done.Missing != 1 || done.Deleted != view.deletable-1 || done.Total != view.deletable {
+	if err != nil || done.Missing != 4 || done.Deleted != view.deletable-4 || done.Total != view.deletable {
 		t.Fatalf("done = %+v of %d, %v", done, view.deletable, err)
 	}
 	if len(f.files.kept[f.userID]) != 1 || f.view(t).open != 1 {

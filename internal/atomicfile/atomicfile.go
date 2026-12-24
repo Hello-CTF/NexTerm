@@ -1,6 +1,10 @@
 package atomicfile
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -42,4 +46,32 @@ func SyncDir(dir string) {
 		_ = opened.Sync()
 		_ = opened.Close()
 	}
+}
+
+// ReadJSON decodes a file completely into value and reports whether it exists. It fails for a link or another special
+// file, and for content that value has no place for: a caller that writes the value back would lose it.
+func ReadJSON(path string, value any) (bool, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() {
+		return false, fmt.Errorf("%s is not a regular file", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(value); err != nil {
+		return false, fmt.Errorf("read %s: %w", path, err)
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return false, fmt.Errorf("read %s: data after the end", path)
+	}
+	return true, nil
 }

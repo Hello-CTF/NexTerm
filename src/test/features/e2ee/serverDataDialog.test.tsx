@@ -31,7 +31,7 @@ import { OpenSignIn } from "../../../features/e2ee/openSignIn";
 
 const entry = (kind: string, fate: string, more = {}) =>
   ({ kind, fate, undecided: false, items: 1, bytes: 10, transferred: 0, exported: 0, givenUp: 0, accountKept: 0, open: 0, unavailable: 0, locked: 0, ...more });
-const STAYS = [entry("ai_action_records", "keep", { undecided: true, items: 6 }), entry("audit_log", "keep", { items: 40 })];
+const STAYS = [entry("connection_records", "keep", { undecided: true, items: 6 }), entry("audit_log", "keep", { items: 40 })];
 const OPEN = {
   digest: "d1", deletable: 9, lost: 1, accountKept: 0, open: 8,
   entries: [entry("hosts", "transfer", { items: 3, open: 3 }), entry("credentials", "transfer", { items: 2, open: 2, unavailable: 1, locked: 1 }), entry("conversations", "export", { items: 3, open: 3 }), entry("web_layout", "lost"), ...STAYS],
@@ -105,8 +105,8 @@ afterEach(async () => {
 describe("the readable data on the server", () => {
   it("shows every group with its numbers and names what stays", async () => {
     await open();
-    for (const part of ["Hosts: 3", "Credentials: 2", "AI conversations: 3", "Window layout of the browser: 1", "its operator can read it", "Records of AI actions: 6",
-      "complete commands and arguments", "Audit log: 40", "backups of the server", "what AI providers received", "Some items are not copied or saved (records: 1)", "only locked (1)"]) expect(text()).toContain(part);
+    for (const part of ["Hosts: 3", "Credentials: 2", "AI conversations: 3", "Window layout of the browser: 1", "its operator can read it", "Connection records: 6",
+      "as ids and checksums", "Audit log: 40", "backups of the server", "what AI providers received", "Some items are not copied or saved (records: 1)", "only locked (1)"]) expect(text()).toContain(part);
     expect(button("Delete from the server…")!.disabled).toBe(true);
     expect(button("Delete from the server…")!.title).toContain("8");
     expect(mocks.api.workspaceTransfer).not.toHaveBeenCalled();
@@ -988,12 +988,30 @@ describe("the readable data on the server", () => {
 });
 
 describe("the deletion", () => {
+  it("says what is lost with the AI data of the server, and that the server starts strict after it", async () => {
+    const lost = [entry("ai_permissions", "lost"), entry("ai_waiting_runs", "lost", { items: 4 }), entry("replaced_host_keys", "lost", { items: 2 })];
+    mocks.api.workspaceInventory.mockResolvedValue({ digest: "d3", deletable: 7, lost: 7, accountKept: 0, open: 0, entries: [...lost, entry("server_restrictions", "keep", { items: 2 }), ...STAYS] });
+    await open();
+    for (const part of ["AI permissions: 1", "The settings in your apps do not change", "AI runs that wait for approval: 4", "These runs cannot go on", "Replaced host keys: 2", "Strict start for AI settings: 2"]) expect(text()).toContain(part);
+    await press("Delete from the server…");
+    for (const part of ["no copy: 7", "AI runs that wait for approval: 4", "starts with the stricter settings until you change them"]) expect(text()).toContain(part);
+  });
+
+  it("does not speak of stricter settings when the server keeps the AI settings", async () => {
+    mocks.api.workspaceInventory.mockResolvedValue({ digest: "d4", deletable: 1, lost: 1, accountKept: 0, open: 0, entries: [entry("web_layout", "lost"), entry("ai_permissions", "keep", { undecided: true })] });
+    await open();
+    expect(text()).not.toContain("The settings in your apps do not change");
+    await press("Delete from the server…");
+    expect(text()).toContain("AI permissions");
+    expect(text()).not.toContain("stricter settings");
+  });
+
   it("shows the counts, needs the ticks and the password, and repeats what was shown", async () => {
     mocks.api.workspaceDelete.mockResolvedValue({ state: "deleting", total: 9, deleted: 0, left: 0 });
     mocks.api.workspaceInventory.mockResolvedValue(READY);
     await open();
     await press("Delete from the server…");
-    for (const part of ["Records that will be deleted from the server: 10", "copied into the encrypted account: 4", "only in the files you saved: 3", "no copy: 2", "where you kept the version in the encrypted account: 1", "Credentials: 1", "Records of AI actions"]) expect(text()).toContain(part);
+    for (const part of ["Records that will be deleted from the server: 10", "copied into the encrypted account: 4", "only in the files you saved: 3", "no copy: 2", "where you kept the version in the encrypted account: 1", "Credentials: 1", "Connection records"]) expect(text()).toContain(part);
     expect(button(DELETE)!.disabled).toBe(true);
     await tick("I still have all saved files");
     await tick("Delete the data for good, also what has no copy (2).");

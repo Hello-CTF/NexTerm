@@ -129,17 +129,8 @@ func (e *Engine) putDeviceModeClocks(ctx context.Context, clocks map[string]int6
 
 // generalAIMode is the mode of this device for hosts without one of their own.
 func (e *Engine) generalAIMode(ctx context.Context) (guard.Mode, error) {
-	value, _, found, err := e.settingRow(ctx, guard.PermissionSettingKeyForUser(ctx))
-	if err != nil {
-		return "", err
-	}
-	var config guard.Config
-	if found && value != "" {
-		if err := json.Unmarshal([]byte(value), &config); err != nil {
-			return "", err
-		}
-	}
-	return config.Normalized().Mode, nil
+	config, err := guard.GeneralConfig(ctx, e.store)
+	return config.Mode, err
 }
 
 func modeClock(clocks map[string]int64, deviceID string, rowRevision int64) int64 {

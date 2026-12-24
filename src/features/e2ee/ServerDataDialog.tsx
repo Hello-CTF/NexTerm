@@ -16,7 +16,7 @@ import { E2eeDialog } from "./E2eeDialog";
 import { Notice, ProblemNotice, useGuardedPress } from "./parts";
 import { NameNotes, ReviewFields, ReviewItems } from "./ReviewItems";
 import { approval, isCut, reviewKey, reviewOf, withEarlierMarks } from "./reviewFields";
-import { dataKindLabel, dataKindWhat, deletionBlocked, fullListName, isWholeList, itemKey, itemName, itemPlace, itemRef, LIST_ALONG, recordsOf, referenceText, takesListAlong, unavailableText, viewOf, type DataView } from "./serverData";
+import { dataKindLabel, dataKindLost, dataKindWhat, deletionBlocked, fullListName, isWholeList, itemKey, itemName, itemPlace, itemRef, LIST_ALONG, recordsOf, referenceText, startsStrict, takesListAlong, unavailableText, viewOf, type DataView } from "./serverData";
 import { SignInAgain } from "./switchParts";
 import { FieldName, FieldNotes, isEmptyValue, ItemTitle, PlainValue } from "./FieldValue";
 
@@ -535,8 +535,8 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
       <E2eeDialog {...frame} footer={<><button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button><button type="button" className="nx-btn nx-btn-outline" onClick={guarded(() => void look())}>{left > 0 ? t("Look again") : t("Show what stays…")}</button></>}>
         <Notice tone={left + missing > 0 ? "info" : "success"}>{t("Records deleted from the server: {done} of {total}", { done: status?.deleted ?? 0, total: status?.total ?? 0 })}</Notice>
         {left > 0 && <Notice tone="warning">{t("Still there, because it changed or arrived after you confirmed: {n}. Look again and decide about it.", { n: left })}</Notice>}
-        {missing > 0 && <Notice tone="warning">{t("Kept files that the server did not find: {n}. This run did NOT delete them. They may lie in the data directory of another server, where whoever runs it can read them. Ask whoever runs your server.", { n: missing })}</Notice>}
-        <p>{t("Some data stays on the server in readable form, such as AI permissions and records of AI actions. The list of what the server holds names all of it.")}</p>
+        {missing > 0 && <Notice tone="warning">{t("Files that the server did not find: {n}. This run did NOT delete them. The server removes unfinished uploads by itself after about 2 hours. Other files may lie in the data directory of another server, where whoever runs it can read them. Ask whoever runs your server.", { n: missing })}</Notice>}
+        <p>{t("Some data stays on the server in readable form, such as sign-in data and the audit log. The list of what the server holds names all of it.")}</p>
         <NobodyCan />
       </E2eeDialog>
     );
@@ -721,6 +721,7 @@ function Lines({ entries, count = (entry) => entry.items }: { entries: readonly 
         <li key={entry.kind}>
           <span className="text-neutral-200">{labeled(dataKindLabel(entry.kind), String(count(entry)))}</span>
           {dataKindWhat(entry.kind) && <span className="nx-hint block">{dataKindWhat(entry.kind)}</span>}
+          {entry.fate === "lost" && dataKindLost(entry.kind) && <span className="nx-hint block">{dataKindLost(entry.kind)}</span>}
         </li>
       ))}
     </ul>
@@ -774,7 +775,7 @@ function Stays({ view }: { view: DataView }) {
       )}
       {view.groups.kept.length > 0 && (
         <details>
-          <summary className="cursor-pointer font-medium text-neutral-200">{t("Stays because the account needs it")}</summary>
+          <summary className="cursor-pointer font-medium text-neutral-200">{t("Stays because the account needs it, or as a record")}</summary>
           <Lines entries={view.groups.kept} />
         </details>
       )}
@@ -1208,6 +1209,9 @@ function Confirm({ frame, top, inventory, view, busy, back, onDelete }: {
           {inventory.lost > 0 && <span className="nx-hint block">{joinNames(lost)}</span>}
         </li>
       </ul>
+      {view.groups.lost.some(startsStrict) && (
+        <p>{t("AI settings: if you turn encryption off later, the server starts with the stricter settings until you change them.")}</p>
+      )}
       {view.groups.undecided.length > 0 && (
         <p>{t("Stays on the server, and its operator can read it: {names}", { names: joinNames(view.groups.undecided.map((entry) => dataKindLabel(entry.kind))) })}</p>
       )}

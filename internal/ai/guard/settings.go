@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
+	"github.com/Hello-CTF/NexTerm/internal/ai/restricted"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -116,19 +117,68 @@ func NewManager(ctx context.Context, settings Settings, opts ...Option) (*Manage
 	return manager, nil
 }
 
-func loadPermission(ctx context.Context, settings Settings) (permissionState, error) {
-	result := permissionState{config: Config{Mode: ReadWrite, DangerRules: []string{}}, modes: make(map[string]Mode)}
+// GeneralConfig is what applies to hosts without a mode of their own. An account whose settings were deleted from the
+// server starts with read-only when they were stricter than the default, see package restricted.
+func GeneralConfig(ctx context.Context, settings interface {
+	SettingGet(context.Context, string) (string, bool, error)
+}) (Config, error) {
+	config := Config{Mode: ReadWrite, DangerRules: []string{}}
 	raw, found, err := settings.SettingGet(ctx, PermissionSettingKeyForUser(ctx))
 	if err != nil {
+		return Config{}, err
+	}
+	if found {
+		if raw != "" {
+			if err := json.Unmarshal([]byte(raw), &config); err != nil {
+				return Config{}, err
+			}
+		}
+		return config.Normalized(), nil
+	}
+	strict, err := restricted.In(ctx, settings, restricted.Permission)
+	if err != nil {
+		return Config{}, err
+	}
+	if strict {
+		config.Mode = ReadOnly
+	}
+	return config, nil
+}
+
+// StricterThanDefault reports whether the stored general setting or the stored modes of the hosts let the assistant do
+// less than an account without any settings. What cannot be read counts as stricter.
+func StricterThanDefault(general, modes string) bool {
+	if general != "" {
+		var config Config
+		if json.Unmarshal([]byte(general), &config) != nil {
+			return true
+		}
+		if config = config.Normalized(); ReadWrite.LooserThan(config.Mode) || len(config.DangerRules) > 0 {
+			return true
+		}
+	}
+	if modes == "" {
+		return false
+	}
+	var hosts map[string]Mode
+	if json.Unmarshal([]byte(modes), &hosts) != nil {
+		return true
+	}
+	for _, mode := range hosts {
+		if ReadWrite.LooserThan(mode) {
+			return true
+		}
+	}
+	return false
+}
+
+func loadPermission(ctx context.Context, settings Settings) (permissionState, error) {
+	result := permissionState{modes: make(map[string]Mode)}
+	var err error
+	if result.config, err = GeneralConfig(ctx, settings); err != nil {
 		return permissionState{}, err
 	}
-	if found && raw != "" {
-		if err := json.Unmarshal([]byte(raw), &result.config); err != nil {
-			return permissionState{}, err
-		}
-		result.config = result.config.Normalized()
-	}
-	raw, found, err = settings.SettingGet(ctx, DevicePermissionSettingKeyForUser(ctx))
+	raw, found, err := settings.SettingGet(ctx, DevicePermissionSettingKeyForUser(ctx))
 	if err != nil {
 		return permissionState{}, err
 	}

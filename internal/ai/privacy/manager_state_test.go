@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/ai/restricted"
 )
 
 // An INT8 or FP16 selection saved before 1.4.6 still loads: redaction stays
@@ -410,5 +412,41 @@ func TestSharedRetiredPrecisionSelectionStaysBlockedAfterStart(t *testing.T) {
 	}
 	if raw, _, err := settings.SettingGet(ctx, configKey("")); err != nil || raw != stored {
 		t.Fatalf("stored selection rewritten: %q %v", raw, err)
+	}
+}
+
+// Settings that were deleted from the server while the filter was on: nothing is sent, the reason names the way out, and
+// both ways out work.
+func TestManagerBlocksAfterTheSettingsWereDeleted(t *testing.T) {
+	manager, settings, installation, _ := managedFixture(t)
+	ctx := privacyOwner(t, "alice", "c")
+	settings.values[restricted.Key(restricted.Privacy, "alice")] = restricted.Mark
+	blocked := func() {
+		t.Helper()
+		status, err := manager.Status(ctx)
+		if err != nil || !status.Config.Enabled || status.Selection == nil || status.Selection.Available || !strings.Contains(status.Selection.Error, "deleted") {
+			t.Fatalf("status = %+v, %v", status, err)
+		}
+		if _, err := manager.Exchange(ctx); err == nil || !strings.Contains(err.Error(), "turn masking off") {
+			t.Fatalf("exchange = %v", err)
+		}
+	}
+	blocked()
+	if status, err := manager.Status(privacyOwner(t, "bob", "c")); err != nil || status.Config.Enabled {
+		t.Fatalf("another account = %+v, %v", status, err)
+	}
+	if _, err := manager.Configure(ctx, true, installation.Precision, installation.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Exchange(ctx); err != nil {
+		t.Fatalf("exchange with a model = %v", err)
+	}
+	delete(settings.values, configKey("alice"))
+	blocked()
+	if status, err := manager.Configure(ctx, false, FP32, ""); err != nil || status.Config.Enabled {
+		t.Fatalf("turned off = %+v, %v", status, err)
+	}
+	if _, err := manager.Exchange(ctx); err != nil {
+		t.Fatalf("exchange with the filter off = %v", err)
 	}
 }

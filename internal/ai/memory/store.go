@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/Hello-CTF/NexTerm/internal/ai/restricted"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -231,7 +232,18 @@ func loadSettings(ctx context.Context, db *gorm.DB, scope Scope) (Settings, bool
 	var row settingsRow
 	err := db.WithContext(ctx).Where("tenant = ? AND subject = ?", scope.Tenant, scope.Subject).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return defaultSettings(), false, nil
+		settings := defaultSettings()
+		if scope.Tenant == "user" {
+			// The settings of the account were deleted from the server while memory was off.
+			var marks int64
+			if err := db.WithContext(ctx).Table("setting").Where(map[string]any{"key": restricted.Key(restricted.Memory, scope.Subject), "value": restricted.Mark}).Count(&marks).Error; err != nil {
+				return Settings{}, false, fmt.Errorf("read semantic memory settings: %w", err)
+			}
+			if marks > 0 {
+				settings = Settings{}
+			}
+		}
+		return settings, false, nil
 	}
 	if err != nil {
 		return Settings{}, false, fmt.Errorf("read semantic memory settings: %w", err)

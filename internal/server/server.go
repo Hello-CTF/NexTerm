@@ -111,6 +111,9 @@ type Config struct {
 	AccountPurge AccountPurgeFunc
 	// AccountStop ends what runs for an account in the background; StopAccount calls it.
 	AccountStop AccountStopFunc
+	// WorkspaceShared are the files of the data directory that hold entries of many accounts, by their name. What an
+	// encrypted account left in them is deleted through these.
+	WorkspaceShared map[string]syncservice.E2EEWorkspaceShared
 	// MCP is served at /mcp when the server has accounts and is not sync-only; nil serves no MCP endpoint.
 	MCP MCPService
 	// ForwardTargetsChanged is called after the administrator changes the remote forward target settings; nil
@@ -199,6 +202,7 @@ type Server struct {
 	mcp MCPService
 	// blobStore is the staging store mounted under /files/blob, purged per owner when an account is deleted.
 	blobStore                 *BlobStore
+	workspaceShared           map[string]syncservice.E2EEWorkspaceShared
 	accountRevocationMu       *sync.Mutex
 	revokeUserSessions        func(context.Context, string, string, ...func() error) ([]string, error)
 	accountExecutionAdmission func(context.Context, string, *account.Identity, func() error) error
@@ -527,6 +531,7 @@ func (s *Server) routes(config Config) *routeMux {
 		blobs = NewBlobStore(s.options.DataDir, s.logger)
 	}
 	s.blobStore = blobs
+	s.workspaceShared = config.WorkspaceShared
 	if blobs != nil {
 		// When any identity-less admission path exists (auth=off/loopback listen/gateway), the ownership concept does not hold,
 		// and staged blobs allow ownerless entries; owner equality is kept only when every admitted request carries an account session identity.

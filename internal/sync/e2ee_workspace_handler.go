@@ -112,6 +112,8 @@ type workspaceServer struct {
 	database *store.Store
 	engine   *Engine
 	finished func(userID string, result E2EEWorkspaceDeleted)
+	// forget makes the program drop what it holds in memory of the settings of the account.
+	forget func(ctx context.Context, userID string)
 
 	mu      stdsync.Mutex
 	running map[string]bool
@@ -142,6 +144,10 @@ func (h *ObjectHandler) run(userID string) {
 	w.running[userID] = true
 	w.done.Go(func() {
 		done, err := w.remove(context.Background(), userID)
+		if w.forget != nil {
+			// Also after an interruption. A manager that kept the old settings could write them back later.
+			w.forget(context.Background(), userID)
+		}
 		w.mu.Lock()
 		delete(w.running, userID)
 		w.mu.Unlock()

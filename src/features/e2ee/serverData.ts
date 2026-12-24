@@ -12,7 +12,11 @@ interface KindText {
   label: string;
   /** What it contains, where the name does not say it. */
   what?: string;
+  /** What no longer works once it is deleted without a copy. */
+  lost?: string;
 }
+
+const BACK_TO_DEFAULT = t("The server goes back to the default. The settings in your apps do not change.");
 
 // The kinds of workspaceKinds in internal/sync/e2ee_workspace_kinds.go.
 const KINDS: Record<string, KindText> = {
@@ -41,27 +45,29 @@ const KINDS: Record<string, KindText> = {
   ai_watches: { label: t("AI watches"), what: t("Hosts and conditions that the AI assistant kept an eye on") },
   ai_runs: { label: t("AI run records"), what: t("Course and events of earlier AI runs") },
 
-  ai_permissions: { label: t("AI permissions"), what: t("What the assistant may do. Rules can name hosts, commands and paths.") },
-  ai_switches: { label: t("AI switches"), what: t("Which AI options are on or off") },
+  ai_permissions: { label: t("AI permissions"), what: t("What the assistant may do. Rules can name hosts, commands and paths."), lost: BACK_TO_DEFAULT },
+  ai_switches: { label: t("AI switches"), what: t("Which AI options are on or off"), lost: BACK_TO_DEFAULT },
   ai_run_settings: { label: t("AI run settings"), what: t("The last confirmed values, and marks that older ones were carried over") },
   connection_records: { label: t("Connection records"), what: t("Which hosts and clusters you have connected to with their present settings, as ids and checksums") },
-  ai_privacy_settings: { label: t("AI privacy settings"), what: t("Options of the privacy filter") },
-  voice_device_settings: { label: t("Voice input device settings"), what: t("Options of a device") },
-  ai_memory_settings: { label: t("AI memory settings"), what: t("Whether the memory is on or off") },
+  ai_privacy_settings: { label: t("AI privacy settings"), what: t("Options of the privacy filter"), lost: BACK_TO_DEFAULT },
+  voice_device_settings: { label: t("Voice input device settings"), what: t("Options of a device"), lost: BACK_TO_DEFAULT },
+  ai_memory_settings: { label: t("AI memory settings"), what: t("Whether the memory is on or off"), lost: BACK_TO_DEFAULT },
   ai_action_records: { label: t("Records of AI actions"), what: t("The complete commands and arguments of approved AI actions") },
   ai_action_results: { label: t("Results of AI actions"), what: t("What AI actions returned, for example output of commands") },
-  ai_checkpoints: { label: t("Interrupted AI runs"), what: t("Parts of the conversation, kept to continue the run") },
-  ai_waiting_runs: { label: t("AI runs that wait for approval"), what: t("Parts of the conversation up to the question") },
+  ai_checkpoints: { label: t("Interrupted AI runs"), what: t("Parts of the conversation, kept to continue the run"), lost: t("These runs cannot go on.") },
+  ai_waiting_runs: { label: t("AI runs that wait for approval"), what: t("Parts of the conversation up to the question"), lost: t("These runs cannot go on.") },
   ai_evidence_keys: { label: t("Signing keys of run evidence"), what: t("A key that signs evidence records") },
   ai_evidence_checksums: { label: t("Checksums of run evidence"), what: t("Checksums of evidence records") },
-  old_recordings: { label: t("Recordings of an old version"), what: t("File paths of recordings") },
+  old_recordings: { label: t("Recordings of an old version"), what: t("File paths of recordings"), lost: t("Only the paths are deleted, not the files.") },
   old_settings: { label: t("Settings of an old version"), what: t("Settings that this version no longer uses") },
-  sync_positions: { label: t("Sync positions"), what: t("How far sync was and what it included. Entries about known hosts contain host names.") },
+  sync_positions: { label: t("Sync positions"), what: t("How far sync was and what it included. An older server also keeps names of known hosts here.") },
+  replaced_host_keys: { label: t("Replaced host keys"), what: t("Host names, ports and key types of keys that another device replaced"), lost: t("The known hosts in your apps do not change.") },
+  server_restrictions: { label: t("Strict start for AI settings"), what: t("Notes that AI permissions, data masking or AI memory start stricter on the server if you turn encryption off. They contain none of your settings.") },
   deletion_records: { label: t("Deletion markers"), what: t("Ids and times of deleted items") },
-  inventory_watches: { label: t("Watched inventories"), what: t("Paths of inventory files and names of folders") },
+  inventory_watches: { label: t("Watched inventories"), what: t("Paths of inventory files and names of folders"), lost: t("The server no longer follows these files.") },
   known_hosts_copy: { label: t("Second copy of the known hosts"), what: t("The server normally removes it together with the known hosts. Here it holds something that this does not explain.") },
-  unfinished_uploads: { label: t("Unfinished uploads"), what: t("Files on their way. The server removes them after about 2 hours.") },
-  unfinished_transfers: { label: t("Unfinished transfers"), what: t("Paths on hosts and parts of files") },
+  unfinished_uploads: { label: t("Unfinished uploads"), what: t("Files on their way. The server removes them after about 2 hours."), lost: t("What was not finished has to be started again.") },
+  unfinished_transfers: { label: t("Unfinished transfers"), what: t("Folders on hosts where an upload stopped"), lost: t("What was not finished has to be started again.") },
 
   unassigned_files: { label: t("Files without an account"), what: t("Files on the server that NexTerm cannot assign to any account. They can belong to somebody else. They do not stop the deletion.") },
 
@@ -82,6 +88,14 @@ export function dataKindLabel(kind: string): string {
 export function dataKindWhat(kind: string): string {
   return (Object.hasOwn(KINDS, kind) && KINDS[kind].what) || "";
 }
+
+export function dataKindLost(kind: string): string {
+  return (Object.hasOwn(KINDS, kind) && KINDS[kind].lost) || "";
+}
+
+/** The server keeps these settings strict after their deletion if the user had made them stricter than the default. */
+export const startsStrict = (entry: E2EEWorkspaceEntry) =>
+  entry.fate === "lost" && ["ai_permissions", "ai_privacy_settings", "ai_memory_settings"].includes(entry.kind);
 
 /** A fate this version does not know is unknown data, never something it may delete. */
 export function groupOf(entry: E2EEWorkspaceEntry): DataGroup {

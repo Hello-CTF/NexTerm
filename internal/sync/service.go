@@ -533,9 +533,32 @@ func (s *Service) ObjectHandler() *ObjectHandler {
 	handler := NewObjectHandler(s.store.GORM(), s.engine.logger)
 	handler.events = s.events
 	// Every handler of this service shares it: one of them is told about the files, resumes deletions and serves.
-	s.workspaceOnce.Do(func() { s.workspace = newWorkspaceServer(handler.e2ee, s.engine) })
+	s.workspaceOnce.Do(func() {
+		s.workspace = newWorkspaceServer(handler.e2ee, s.engine)
+		s.workspace.forget = s.reloadAccount
+	})
 	handler.workspace = s.workspace
 	return handler
+}
+
+// reloadAccount reads the settings of an account again that the managers of this program keep in memory.
+func (s *Service) reloadAccount(ctx context.Context, userID string) {
+	ctx = ipc.WithUserID(ctx, userID)
+	reloads := []func(context.Context) error{s.profilesReload, s.permissionsReload, s.grantsReload}
+	s.engine.skillsMu.Lock()
+	manager := s.engine.skills
+	s.engine.skillsMu.Unlock()
+	if manager != nil {
+		reloads = append(reloads, manager.Reload)
+	}
+	for _, reload := range reloads {
+		if reload == nil {
+			continue
+		}
+		if err := reload(ctx); err != nil {
+			s.engine.logger.Warn("read the settings of an account again", "user", userID, "error", err)
+		}
+	}
 }
 
 type Link struct {

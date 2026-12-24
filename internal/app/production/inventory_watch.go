@@ -91,6 +91,7 @@ type inventoryService struct {
 	mu            sync.Mutex
 	watchManager  *fleetinventory.WatchManager // nil when watchStoreErr is set
 	watchStoreErr error
+	watchFile     *fleetinventory.FileWatchStore // nil on a desktop
 	watchResults  map[string]inventorySyncDTO
 	closed        bool
 
@@ -134,6 +135,7 @@ func newInventoryService(database *store.Store, events ipc.Emitter, desktop bool
 		service.watchStoreErr = err
 		return service
 	}
+	service.watchFile, _ = watchStore.(*fleetinventory.FileWatchStore)
 	manager, err := fleetinventory.NewWatchManager(
 		watchStore, service.syncSSHWatch, fleetinventory.WithWatchInterval(service.watchInterval),
 		fleetinventory.WithWatchOwnerClosed(service.gate.closed),

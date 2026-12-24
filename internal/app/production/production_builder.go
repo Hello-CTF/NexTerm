@@ -428,7 +428,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	// recovery, and the crash staging reaper over the chunked-upload registry's
 	// known staging directories; upload begin resumes crashed staging through
 	// the runtime so resume and reaping share one lifecycle.
-	fsUploads.targetsPath = filepath.Join(config.DataDir, "chunked-staging-targets.json")
+	fsUploads.targetsPath = filepath.Join(config.DataDir, fsStagingTargetsFileName)
 	if config.Desktop {
 		fsUploads.downloadStaging = newDownloadStagingRecord(filepath.Join(config.DataDir, downloadStagingEntry))
 	}

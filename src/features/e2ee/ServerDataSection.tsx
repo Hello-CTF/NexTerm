@@ -53,7 +53,7 @@ export function ServerDataSection({ paused, ending, onOpen }: {
     <div className="mt-4 flex flex-col items-start gap-1" data-testid="server-data">
       <h3 className="text-[12.5px] font-medium text-neutral-200">{t("Data from the browser")}</h3>
       <p className="nx-hint" role={runs ? "status" : undefined}>{text}</p>
-      {missing > 0 && <p className="text-[12.5px] text-amber-300">{t("Kept files that the server did not find and did not delete: {n}", { n: missing })}</p>}
+      {missing > 0 && <p className="text-[12.5px] text-amber-300">{t("Files that the server did not find and did not delete: {n}", { n: missing })}</p>}
       <button type="button" className="nx-btn nx-btn-outline mt-1" onClick={onOpen} {...disabledReasonProps(!ending, t("Encryption is being turned off. Finish or cancel that first."))}>
         {runs ? t("Show the progress…") : t("Look at the data on the server…")}
       </button>

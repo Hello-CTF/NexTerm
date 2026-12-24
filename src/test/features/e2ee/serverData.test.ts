@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { KEYBINDING_ACTIONS } from "../../../app/keybindings";
 import { SYNCED_PREFERENCE_KEYS } from "../../../app/syncedPreferenceKeys";
 import type { E2EEWorkspaceEntry } from "../../../ipc/generated/types";
-import { dataKindLabel, deletionBlocked, groupOf, isWholeList, itemName, viewOf } from "../../../features/e2ee/serverData";
+import { dataKindLabel, dataKindLost, deletionBlocked, groupOf, isWholeList, itemName, startsStrict, viewOf } from "../../../features/e2ee/serverData";
 
 const entry = (kind: string, fate: string, more: Partial<E2EEWorkspaceEntry> = {}): E2EEWorkspaceEntry =>
   ({ kind, fate, undecided: false, items: 1, bytes: 0, transferred: 0, exported: 0, givenUp: 0, accountKept: 0, open: 0, unavailable: 0, locked: 0, ...more });
@@ -23,6 +23,24 @@ describe("readable server data", () => {
     // The account does not need files that may belong to somebody else.
     expect(groupOf(entry("unassigned_files", "keep"))).toBe("undecided");
     for (const kind of ["ai_run_settings", "connection_records", "known_hosts_copy", "unassigned_files"]) expect(dataKindLabel(kind)).not.toBe(kind);
+  });
+
+  it("goes by the fate the server names, of an older and of this version", () => {
+    for (const kind of ["ai_action_records", "ai_action_results", "ai_checkpoints", "ai_waiting_runs", "unfinished_uploads", "unfinished_transfers", "inventory_watches",
+      "old_recordings", "ai_permissions", "ai_switches", "ai_privacy_settings", "voice_device_settings", "ai_memory_settings", "old_settings", "replaced_host_keys"]) {
+      expect(groupOf(entry(kind, "keep", { undecided: true }))).toBe("undecided");
+      expect(groupOf(entry(kind, "lost"))).toBe("lost");
+      expect(dataKindLabel(kind)).not.toBe(kind);
+    }
+    for (const kind of ["ai_evidence_keys", "ai_evidence_checksums", "sync_positions", "deletion_records", "server_restrictions"]) {
+      expect(groupOf(entry(kind, "keep"))).toBe("kept");
+      expect(dataKindLabel(kind)).not.toBe(kind);
+    }
+    for (const kind of ["ai_checkpoints", "ai_waiting_runs"]) expect(dataKindLost(kind)).toContain("cannot go on");
+    expect(dataKindLost("ai_permissions")).toContain("apps do not change");
+    expect(startsStrict(entry("ai_permissions", "lost"))).toBe(true);
+    expect(startsStrict(entry("ai_permissions", "keep", { undecided: true }))).toBe(false);
+    expect(startsStrict(entry("ai_switches", "lost"))).toBe(false);
   });
 
   it("separates what can be copied, saved, or only given up", () => {
