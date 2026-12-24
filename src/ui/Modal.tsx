@@ -25,7 +25,11 @@ export function Modal({ onClose, closeOnBackdrop = true, initialFocus, selectIni
   // The focus falls to the page when the focused button is disabled or removed; Escape has to work then too.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof Node && ref.current?.contains(event.target)) return;
+      const target = event.target;
+      if (target instanceof Node && target !== document.body && target !== document.documentElement) {
+        // The dialog itself handles the key; any other element belongs to a layer that is not this dialog.
+        if (ref.current?.contains(target) || !ref.current?.closest(".nx-overlay")?.contains(target)) return;
+      }
       if (event.key !== "Escape" || event.repeat || isImeKeyEvent(event) || !layer.isTopmost()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
