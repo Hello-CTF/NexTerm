@@ -234,6 +234,55 @@ func TestEnableOnAnOlderServer(t *testing.T) {
 	}
 }
 
+// Keys that no request has used can be dropped without a connection, confirmed or not. An attempt that has begun cannot.
+func TestCancelWithoutAConnection(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	offline := func() {
+		w.tamper(t, func(*http.Request, []byte, func() *httptest.ResponseRecorder) *httptest.ResponseRecorder { return nil })
+	}
+	app, shown := w.app(t, "alice"), w.app(t, "alice")
+	need(shown.E2EEEnablePrepare(ctx, "shown"))
+	w.prepareEnable(t, app)
+	offline()
+	for _, one := range []*nativeApp{shown, w.restart(app)} {
+		if problem, err := one.E2EEEnableCancel(ctx); problem != nil || err != nil {
+			t.Fatalf("cancel = %+v, %v", problem, err)
+		}
+		if left := need(one.E2EESwitchStatus(ctx)); left.Phase != "" {
+			t.Fatalf("status = %+v", left)
+		}
+	}
+	if problem, err := app.E2EEEnableCancel(ctx); problem == nil && err == nil {
+		t.Fatal("cancelled something without a connection")
+	}
+
+	w.honest()
+	need(app.db.SnippetCreate(ctx, "one", "true", nil, 0))
+	app.sync(t)
+	w.prepareEnable(t, app)
+	w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if r.URL.Path == switchPath+"stage" {
+			return nil
+		}
+		return next()
+	})
+	if result, err := app.E2EEEnableStart(ctx, syncservice.E2EEEnableStartRequest{Password: e2eePassword}); err == nil && result.Done {
+		t.Fatal("switched without the copy")
+	}
+	offline()
+	if problem, err := app.E2EEEnableCancel(ctx); problem == nil && err == nil {
+		t.Fatal("cancelled an attempt the server knows")
+	}
+	if left := need(app.E2EESwitchStatus(ctx)); left.Phase != "prepared" {
+		t.Fatalf("status = %+v", left)
+	}
+	w.honest()
+	if problem, err := app.E2EEEnableCancel(ctx); problem != nil || err != nil {
+		t.Fatalf("cancel = %+v, %v", problem, err)
+	}
+}
+
 // A server that knows encryption can refuse it, too. The user must not save a key for it either.
 func TestNoAccountKeyWhenTheServerRefusesEncryption(t *testing.T) {
 	ctx := context.Background()
