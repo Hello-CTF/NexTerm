@@ -86,7 +86,7 @@ func TestE2EEWorkspaceListsAreDecidedPerEntry(t *testing.T) {
 		t.Fatalf("forwards = %+v", entries["forwards"])
 	}
 	items := w.kindItems(t, "forwards")
-	if len(items) != 4 || items[only].Name != "web" || len(items[only].References) != 1 || items[only].References[0].ID != host {
+	if len(items) != 4 || items[only].Name != "web "+only || len(items[only].References) != 1 || items[only].References[0].ID != host {
 		t.Fatalf("items = %+v", items)
 	}
 	result := w.transfer(t, E2EEWorkspaceTransferRequest{})
@@ -95,7 +95,7 @@ func TestE2EEWorkspaceListsAreDecidedPerEntry(t *testing.T) {
 		conflicts[conflict.ID] = conflict
 	}
 	if c := conflicts[differs]; result.Transferred != 3 || len(conflicts) != 2 || c.AccountUpdatedAt != 20 || c.ServerUpdatedAt != 10 || c.AccountDeleted ||
-		!conflicts[removed].AccountDeleted || c.Name != "web" || result.Replaced != 0 || len(result.Waiting) != 0 {
+		!conflicts[removed].AccountDeleted || c.Name != "web "+c.ID || result.Replaced != 0 || len(result.Waiting) != 0 {
 		t.Fatalf("transfer = %+v", result)
 	}
 	after := w.accountRules(t)
@@ -194,7 +194,7 @@ func TestE2EEWorkspaceWaitsForReferences(t *testing.T) {
 	w.leave(t, group, KindGroup, must(marshalObject(groupObject{ID: group, Name: "servers", CreatedAt: 1, UpdatedAt: 100, DefaultJumpAssetID: &host})))
 	w.leave(t, host, KindAsset, hostPayload(host, &group, &credential))
 	w.engine.vault.Lock() // the credential cannot be transferred now
-	result := w.transfer(t, E2EEWorkspaceTransferRequest{})
+	result := w.transferAll(t)
 	if result.Transferred != 1 || len(result.Waiting) != 1 || result.Waiting[0].ID != host || result.Waiting[0].Name != "web" ||
 		len(result.Waiting[0].Missing) != 1 || result.Waiting[0].Missing[0].ID != credential || result.Waiting[0].Missing[0].Name != "root" {
 		t.Fatalf("transfer = %+v", result)

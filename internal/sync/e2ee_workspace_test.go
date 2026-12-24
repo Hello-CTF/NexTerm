@@ -93,7 +93,7 @@ func (w *workspaceWorld) leaveEverything(t *testing.T) map[string]localObject {
 }
 
 func forwardRuleEntry(id, asset string, at int64, port int32) string {
-	return fmt.Sprintf(`{"id":%q,"at":%d,"value":%s}`, id, at, must(json.Marshal(account.SyncedForwardRule{AssetID: asset, Name: "web", ListenPort: port, TargetHost: "127.0.0.1", TargetPort: 80, CreatedAt: 1})))
+	return fmt.Sprintf(`{"id":%q,"at":%d,"value":%s}`, id, at, must(json.Marshal(account.SyncedForwardRule{AssetID: asset, Name: "web " + id, ListenPort: port, TargetHost: "127.0.0.1", TargetPort: 80, CreatedAt: 1})))
 }
 
 func forwardRules(updatedAt int64, entries ...string) []byte {

@@ -1625,7 +1625,7 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 	return true, false
 }
 
-// sameModelService reports whether prompts still go to the same place with the same key.
+// sameModelService reports whether prompts still go to the same place. A new key alone is an ordinary change.
 func sameModelService(payload aiProfileObject, local aiProfileRecord) bool {
 	proxy := func(value *string) string {
 		if value == nil {
@@ -1633,7 +1633,7 @@ func sameModelService(payload aiProfileObject, local aiProfileRecord) bool {
 		}
 		return *value
 	}
-	return payload.BaseURL == local.BaseURL && payload.Provider == local.Provider && payload.APIKey == local.APIKey && proxy(payload.Proxy) == proxy(local.Proxy)
+	return payload.BaseURL == local.BaseURL && payload.Provider == local.Provider && proxy(payload.Proxy) == proxy(local.Proxy)
 }
 
 func (e *Engine) applyAIProfileTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {

@@ -603,7 +603,7 @@ func (o *workspaceStore) removeItem(ctx context.Context, userID, name, id string
 			return err
 		}
 		kind, deleted, missing := workspaceKindNamed(name), int64(0), int64(0)
-		allowed := kind != nil && kind.deletable() && (kind.fate == E2EEWorkspaceLost && decision.Status == store.E2EEWorkspaceItemLost ||
+		allowed := kind != nil && (kind.fate == E2EEWorkspaceLost && decision.Status == store.E2EEWorkspaceItemLost ||
 			workspaceStatusAllowed(kind, E2EEWorkspaceItemState(decision.Status)))
 		if allowed && !leave {
 			items, err := o.itemsOf(ctx, tx, userID, kind, id, true)
