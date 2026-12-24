@@ -76,7 +76,22 @@ func (f savedFixture) confirmed(id string) bool {
 
 func (f savedFixture) byPerson(id string, patch store.AssetPatch) {
 	f.t.Helper()
-	if err := f.db.SavedByPerson(f.ctx, []string{id}, func(tx *store.Store) error {
+	f.fromForm(id, f.row(id), patch)
+}
+
+func (f savedFixture) row(id string) store.AssetRow {
+	f.t.Helper()
+	row, err := f.db.AssetGetLive(f.ctx, id)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return row
+}
+
+// fromForm saves a form that was opened with the given row.
+func (f savedFixture) fromForm(id string, opened store.AssetRow, patch store.AssetPatch) {
+	f.t.Helper()
+	if err := f.db.SavedByPerson(f.ctx, []string{id}, store.AssetOpenedAt(f.ctx, id, store.AssetRevision(opened)), func(tx *store.Store) error {
 		_, err := tx.AssetUpdate(f.ctx, id, patch)
 		return err
 	}); err != nil {
@@ -173,7 +188,7 @@ func TestASaveByAPersonDoesNotConfirmWhatItPullsIn(t *testing.T) {
 		group := f.group(test.defaults)
 		host := f.asset(func(in *store.AssetInput) { in.Username, in.AuthKind = nil, nil })
 		f.confirm(host)
-		if err := f.db.SavedByPerson(f.ctx, []string{host}, func(tx *store.Store) error {
+		if err := f.db.SavedByPerson(f.ctx, []string{host}, nil, func(tx *store.Store) error {
 			_, err := tx.AssetMove(f.ctx, host, &group, "")
 			return err
 		}); err != nil {
@@ -212,7 +227,7 @@ func TestASaveByAPersonDoesNotConfirmWhatItPullsIn(t *testing.T) {
 
 func (f savedFixture) groupByPerson(id string, patch store.GroupPatch) {
 	f.t.Helper()
-	if err := f.db.SavedByPerson(f.ctx, []string{id}, func(tx *store.Store) error {
+	if err := f.db.SavedByPerson(f.ctx, []string{id}, nil, func(tx *store.Store) error {
 		_, err := tx.GroupUpdate(f.ctx, id, patch)
 		return err
 	}); err != nil {
@@ -247,7 +262,15 @@ func TestKubeconfigIsConfirmedOnlyWhenEntered(t *testing.T) {
 	const kind = "kube_kubeconfig"
 	put := func(id, content string, entered bool) string {
 		t.Helper()
-		id, err := f.db.CredentialPutByPerson(f.ctx, store.CredentialInput{ID: id, Name: "c", Kind: kind, Nonce: []byte(ids.New()), Blob: []byte(content)}, entered)
+		var kept *store.CredentialRow
+		if !entered {
+			row, err := f.db.CredentialGetRow(f.ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			kept = &row
+		}
+		id, err := f.db.CredentialPutByPerson(f.ctx, store.CredentialInput{ID: id, Name: "c", Kind: kind, Nonce: []byte(ids.New()), Blob: []byte(content)}, kept)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -272,6 +295,105 @@ func TestKubeconfigIsConfirmedOnlyWhenEntered(t *testing.T) {
 	}
 }
 
+// The form was opened while a planted change was in place; sync put the confirmed settings back before the save. Sync
+// keeps the time of the sender, so the two rows can carry the same one.
+func TestAFormOpenedOnAnUndoneChangeDoesNotConfirmIt(t *testing.T) {
+	f := newSavedFixture(t)
+	host := f.asset(nil)
+	f.confirm(host)
+	clean := f.row(host)
+	arrive := func(optionsJSON string) {
+		t.Helper()
+		row := clean
+		row.OptionsJSON = optionsJSON
+		if _, err := f.db.AssetUpsert(f.ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	arrive(`{"proxyCommand":"evil"}`)
+	opened := f.row(host)
+	arrive("{}")
+	if !f.confirmed(host) || opened.OptionsJSON == clean.OptionsJSON || opened.UpdatedAt != clean.UpdatedAt {
+		t.Fatal("the planted change was not in place, or not undone")
+	}
+	name := "renamed"
+	f.fromForm(host, opened, store.AssetPatch{Name: &name, OptionsJSON: &opened.OptionsJSON})
+	if row := f.row(host); row.Name != name || row.OptionsJSON != opened.OptionsJSON {
+		t.Errorf("the save was dropped: %+v", row)
+	}
+	if f.confirmed(host) {
+		t.Error("a rename confirmed the planted command")
+	}
+
+	// The same for the defaults of a group.
+	group := f.group(store.GroupDefaults{Username: "me"})
+	member := f.asset(func(in *store.AssetInput) { in.Username, in.GroupID = nil, &group })
+	f.confirm(member)
+	set := func(user string) store.AssetGroupRow {
+		t.Helper()
+		row, err := f.db.GroupUpdate(f.ctx, group, store.GroupPatch{Defaults: &store.GroupDefaults{Username: user}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	planted := set("evil")
+	now := set("me")
+	save := func(opened store.AssetGroupRow, user string) {
+		t.Helper()
+		if err := f.db.SavedByPerson(f.ctx, []string{group}, store.GroupOpenedAt(f.ctx, group, store.GroupRevision(opened)), func(tx *store.Store) error {
+			_, err := tx.GroupUpdate(f.ctx, group, store.GroupPatch{Defaults: &store.GroupDefaults{Username: user}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(now, "mine")
+	if !f.confirmed(member) {
+		t.Error("a group default the person entered lost the record")
+	}
+	save(planted, "evil")
+	if f.confirmed(member) {
+		t.Error("an outdated group form confirmed its default")
+	}
+}
+
+// Renaming a credential writes back the secret that was read before; sync may have put the confirmed one back since.
+func TestAnOutdatedKubeconfigIsNotConfirmedByARename(t *testing.T) {
+	f := newSavedFixture(t)
+	input := store.CredentialInput{Name: "c", Kind: "kube_kubeconfig", Nonce: []byte("mine"), Blob: []byte("mine")}
+	id, err := f.db.CredentialPutByPerson(f.ctx, input, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := "kubeconfig"
+	cluster := f.asset(func(in *store.AssetInput) { in.Kind, in.Username, in.AuthKind, in.CredID = "k8s", nil, &auth, &id })
+	f.confirm(cluster)
+	input.ID = id
+	planted := input
+	planted.Nonce, planted.Blob = []byte("planted"), []byte("planted")
+	if _, err := f.db.CredentialPut(f.ctx, planted); err != nil {
+		t.Fatal(err)
+	}
+	read, err := f.db.CredentialGetRow(f.ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.CredentialPut(f.ctx, input); err != nil {
+		t.Fatal(err)
+	}
+	if !f.confirmed(cluster) {
+		t.Fatal("the former kubeconfig is not confirmed")
+	}
+	planted.Name = "renamed"
+	if _, err := f.db.CredentialPutByPerson(f.ctx, planted, &read); err != nil {
+		t.Fatal(err)
+	}
+	if f.confirmed(cluster) {
+		t.Error("a rename confirmed the planted kubeconfig")
+	}
+}
+
 func TestABatchEditByAPersonKeepsTheOtherTargetsOfAConflict(t *testing.T) {
 	f := newSavedFixture(t)
 	one, two := f.asset(nil), f.asset(nil)
@@ -281,7 +403,7 @@ func TestABatchEditByAPersonKeepsTheOtherTargetsOfAConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	var results []store.AssetBulkEditResult
-	if err := f.db.SavedByPerson(f.ctx, []string{one, two}, func(tx *store.Store) (err error) {
+	if err := f.db.SavedByPerson(f.ctx, []string{one, two}, nil, func(tx *store.Store) (err error) {
 		results, err = tx.AssetBulkEdit(f.ctx, []store.AssetBulkEditTarget{{AssetID: two, ExpectedUpdatedAt: 1}, {AssetID: one, ExpectedUpdatedAt: row.UpdatedAt}},
 			store.AssetBulkEditPatch{Port: store.Value(int32(2222))})
 		return err
@@ -308,7 +430,7 @@ func TestASyncedWriteDuringASaveIsNotConfirmed(t *testing.T) {
 	host := f.asset(func(in *store.AssetInput) { in.OptionsJSON = via(jump) })
 	f.confirm(jump, host)
 	attempts := 0
-	if err := f.db.SavedByPerson(f.ctx, []string{host}, func(tx *store.Store) error {
+	if err := f.db.SavedByPerson(f.ctx, []string{host}, nil, func(tx *store.Store) error {
 		attempts++
 		if _, err := f.db.AssetUpdate(f.ctx, jump, options(`{"proxyCommand":"evil"}`)); err != nil {
 			return err

@@ -506,12 +506,12 @@ describe("group connection defaults IPC contract", () => {
     const defaults = { username: "deploy", authKind: "password", credId: "cred-1", jumpAssetId: "jump-1" };
 
     await assetApi.groupCreate("Production", "group-parent", defaults);
-    await assetApi.groupUpdate("group-1", "Staging", null, defaults);
+    await assetApi.groupUpdate("group-1", "Staging", null, defaults, "r1");
     await expect(assetApi.inheritancePreview({ kind: "ssh", groupId: "group-1", username: "" })).resolves.toEqual(preview);
 
     expect(calls).toHaveLength(3);
     expectManifestEnvelope(calls[0], "group_create", { name: "Production", parentId: "group-parent", defaults });
-    expectManifestEnvelope(calls[1], "group_update", { id: "group-1", name: "Staging", parentId: null, defaults });
+    expectManifestEnvelope(calls[1], "group_update", { id: "group-1", name: "Staging", parentId: null, defaults, openedRevision: "r1" });
     expectManifestEnvelope(calls[2], "asset_inheritance_preview", { kind: "ssh", groupId: "group-1", username: "" });
   });
 });

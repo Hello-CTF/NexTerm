@@ -71,7 +71,7 @@ func registerAssetMaintenanceCommands(dispatcher *ipc.Dispatcher, database *stor
 					changed[index] = target.AssetID
 				}
 				var results []store.AssetBulkEditResult
-				err := database.SavedByPerson(ctx, changed, func(tx *store.Store) (err error) {
+				err := database.SavedByPerson(ctx, changed, nil, func(tx *store.Store) (err error) {
 					results, err = tx.AssetBulkEdit(ctx, input.Targets, assetBulkEditStorePatch(input))
 					return err
 				})

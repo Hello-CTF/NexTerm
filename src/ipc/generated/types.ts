@@ -165,6 +165,7 @@ export type AssetDTO = {
   updatedAt: number;
   deletedAt: number | null;
   builtin: boolean;
+  revision?: string;
 };
 
 export type AssetGroupDTO = {
@@ -182,6 +183,7 @@ export type AssetGroupDTO = {
   pendingParentId?: string | null;
   pendingDefaultCredId?: string | null;
   pendingDefaultJumpAssetId?: string | null;
+  revision?: string;
 };
 
 export type AssetGroupInputRequest = {
@@ -197,6 +199,7 @@ export type AssetGroupPatchRequest = {
   parentId?: string | null;
   sort?: number | null;
   defaults?: GroupDefaultsRequest | null;
+  openedRevision?: string;
 };
 
 export type AssetInheritanceDTO = {
@@ -254,6 +257,7 @@ export type AssetPatchRequest = {
   tags?: string | null;
   note?: string | null;
   sort?: number | null;
+  openedRevision?: string;
 };
 
 export type AssetProbeBatchDTO = {

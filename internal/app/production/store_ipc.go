@@ -74,6 +74,8 @@ type assetDTO struct {
 	UpdatedAt int64           `json:"updatedAt"`
 	DeletedAt *int64          `json:"deletedAt"`
 	Builtin   bool            `json:"builtin"`
+	// Revision names the connection settings of this answer; an edit sends it back as openedRevision.
+	Revision string `json:"revision,omitempty"`
 }
 
 type assetSearchDTO struct {
@@ -126,6 +128,9 @@ type assetPatchRequest struct {
 	Tags     *string                  `json:"tags"`
 	Note     *string                  `json:"note"`
 	Sort     *int64                   `json:"sort"`
+	// OpenedRevision is the revision the edited values were read from. Without the stored one, an edit is saved but
+	// leaves the host to be connected once by hand.
+	OpenedRevision string `json:"openedRevision,omitempty"`
 }
 
 type idRequest struct {
@@ -153,6 +158,7 @@ type groupDTO struct {
 	PendingParentID           *string `json:"pendingParentId,omitempty"`
 	PendingDefaultCredID      *string `json:"pendingDefaultCredId,omitempty"`
 	PendingDefaultJumpAssetID *string `json:"pendingDefaultJumpAssetId,omitempty"`
+	Revision                  string  `json:"revision,omitempty"`
 }
 
 // groupDefaultsRequest replaces all of a group's connection defaults; an absent or blank field clears it.
@@ -192,6 +198,8 @@ type groupPatchRequest struct {
 	ParentID optionalIPCValue[string] `json:"parentId"`
 	Sort     *int64                   `json:"sort"`
 	Defaults *groupDefaultsRequest    `json:"defaults,omitempty"`
+	// OpenedRevision is the revision the defaults were read from; see assetPatchRequest.
+	OpenedRevision string `json:"openedRevision,omitempty"`
 }
 
 // assetInheritanceRequest describes an asset as the editor currently shows it, saved or not.
@@ -475,7 +483,7 @@ func registerStoreCommandsWithHostKeyMode(dispatcher *ipc.Dispatcher, database *
 					patch.OptionsJSON = &value
 				}
 				var row store.AssetRow
-				err := database.SavedByPerson(ctx, []string{input.ID}, func(tx *store.Store) (err error) {
+				err := database.SavedByPerson(ctx, []string{input.ID}, store.AssetOpenedAt(ctx, input.ID, input.OpenedRevision), func(tx *store.Store) (err error) {
 					row, err = tx.AssetUpdate(ctx, input.ID, patch)
 					return err
 				})
@@ -485,7 +493,7 @@ func registerStoreCommandsWithHostKeyMode(dispatcher *ipc.Dispatcher, database *
 		func() error {
 			return ipc.Register(dispatcher, "asset_move", func(ctx context.Context, _ *ipc.Call, input assetMoveRequest) (assetDTO, error) {
 				var row store.AssetRow
-				err := database.SavedByPerson(ctx, []string{input.ID}, func(tx *store.Store) (err error) {
+				err := database.SavedByPerson(ctx, []string{input.ID}, nil, func(tx *store.Store) (err error) {
 					row, err = tx.AssetMove(ctx, input.ID, input.GroupID, input.BeforeID)
 					return err
 				})
@@ -560,7 +568,11 @@ func registerStoreCommandsWithHostKeyMode(dispatcher *ipc.Dispatcher, database *
 			return ipc.Register(dispatcher, "group_update", func(ctx context.Context, _ *ipc.Call, input groupPatchRequest) (groupDTO, error) {
 				patch := store.GroupPatch{Name: input.Name, ParentID: input.ParentID.storeValue(), Sort: input.Sort, Defaults: input.Defaults.storeValue()}
 				var row store.AssetGroupRow
-				err := database.SavedByPerson(ctx, []string{input.ID}, func(tx *store.Store) (err error) {
+				var opened func(*store.Store) (bool, error)
+				if input.Defaults != nil {
+					opened = store.GroupOpenedAt(ctx, input.ID, input.OpenedRevision)
+				}
+				err := database.SavedByPerson(ctx, []string{input.ID}, opened, func(tx *store.Store) (err error) {
 					row, err = tx.GroupUpdate(ctx, input.ID, patch)
 					return err
 				})
@@ -715,6 +727,7 @@ func productionAssetDTO(row store.AssetRow) assetDTO {
 		Username: row.Username, AuthKind: row.AuthKind, KeyPath: row.KeyPath, CredID: row.CredID,
 		Options: store.ParseJSONOr(row.OptionsJSON), Tags: row.Tags, Note: row.Note, Sort: row.Sort,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt, Builtin: row.Builtin,
+		Revision: store.AssetRevision(row),
 	}
 }
 
@@ -724,6 +737,7 @@ func productionGroupDTO(row store.AssetGroupRow) groupDTO {
 		DefaultUsername: row.DefaultUsername, DefaultAuthKind: row.DefaultAuthKind, DefaultKeyPath: row.DefaultKeyPath,
 		DefaultCredID: row.DefaultCredID, DefaultJumpAssetID: row.DefaultJumpAssetID,
 		PendingParentID: row.PendingParentID, PendingDefaultCredID: row.PendingDefaultCredID, PendingDefaultJumpAssetID: row.PendingDefaultJumpAssetID,
+		Revision: store.GroupRevision(row),
 	}
 }
 

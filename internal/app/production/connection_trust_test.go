@@ -311,7 +311,19 @@ func TestSavingInTheInterfaceKeepsTheRecord(t *testing.T) {
 		{"asset_move", `{"id":"` + host + `","groupId":"` + group.ID + `"}`},
 		{"group_update", `{"id":"` + group.ID + `","name":"g","defaults":{"username":"u","jumpAssetId":"` + jump + `"}}`},
 	} {
-		if response := dispatchHostKeyTest(t, production, step.command, step.args); !response.OK {
+		var opened struct {
+			Revision string `json:"revision"`
+		}
+		args := step.args
+		switch step.command {
+		case "asset_update":
+			id := strings.Split(args, `"`)[5]
+			requireStoreTestResponse(t, dispatchHostKeyTest(t, production, "asset_get", `{"id":"`+id+`"}`), &opened)
+			args = strings.TrimSuffix(args, "}}") + `,"openedRevision":"` + opened.Revision + `"}}`
+		case "group_update":
+			args = strings.TrimSuffix(args, "}") + `,"openedRevision":"` + group.Revision + `"}`
+		}
+		if response := dispatchHostKeyTest(t, production, step.command, args); !response.OK {
 			t.Fatalf("%s: %+v", step.command, response.Error)
 		}
 		if err := database.ConnectionRequireTrustByID(ctx, host); err != nil {
@@ -331,6 +343,14 @@ func TestSavingInTheInterfaceKeepsTheRecord(t *testing.T) {
 	if err := database.ConnectionRequireTrustByID(ctx, host); err != nil {
 		t.Errorf("after a batch edit: %v", err)
 	}
+	// An edit that does not name the revision it was opened with is saved, but confirms nothing.
+	if response := dispatchHostKeyTest(t, production, "asset_update", `{"args":{"id":"`+host+`","username":"other"}}`); !response.OK {
+		t.Fatalf("edit without a revision: %+v", response.Error)
+	}
+	if err := database.ConnectionRequireTrustByID(ctx, host); !refusedUnconfirmed(err) {
+		t.Errorf("after an edit without a revision: %v", err)
+	}
+	confirmTestConnection(t, database, host)
 	// The assistant writes with AssetUpdateCAS; that is not a person's save.
 	if row, err = database.AssetGet(ctx, host); err != nil {
 		t.Fatal(err)
