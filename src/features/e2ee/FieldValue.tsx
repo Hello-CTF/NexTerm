@@ -2,7 +2,7 @@ import type { E2EEWorkspaceItemRef, E2EEWorkspaceReviewField } from "../../ipc/g
 import { labeled } from "../../ui/listText";
 import { t } from "../../i18n";
 import { punycode } from "./exactText";
-import { fieldLabel } from "./reviewFields";
+import { comparedLabel, fieldLabel } from "./reviewFields";
 import { dataKindLabel, itemName } from "./serverData";
 import { VisibleText } from "./VisibleText";
 
@@ -13,8 +13,8 @@ export function ItemTitle({ item }: { item: E2EEWorkspaceItemRef & { name: strin
   return <span dir="ltr" className="[overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), itemName(item))}</span>;
 }
 
-export function FieldName({ field }: { field: string }) {
-  return <span className="text-neutral-200">{fieldLabel(field) || <VisibleText text={field} />}</span>;
+export function FieldName({ field, compared = false }: { field: string; compared?: boolean }) {
+  return <span className="text-neutral-200">{(compared ? comparedLabel : fieldLabel)(field) || <VisibleText text={field} />}</span>;
 }
 
 /** How an address with letters of other scripts is looked up. */

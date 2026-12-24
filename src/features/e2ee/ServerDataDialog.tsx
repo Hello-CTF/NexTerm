@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
 import type {
-  E2EEProblem, E2EEWorkspaceConflict, E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef, E2EEWorkspaceProgress, E2EEWorkspaceReview, E2EEWorkspaceStatus, E2EEWorkspaceTransferResult, E2EEWorkspaceWaiting,
+  E2EEProblem, E2EEWorkspaceConflict, E2EEWorkspaceEntry, E2EEWorkspaceFull, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef, E2EEWorkspaceProgress, E2EEWorkspaceReview, E2EEWorkspaceStatus, E2EEWorkspaceTransferResult, E2EEWorkspaceWaiting,
 } from "../../ipc/generated/types";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { useUi } from "../../app/store";
@@ -16,7 +16,7 @@ import { E2eeDialog } from "./E2eeDialog";
 import { Notice, ProblemNotice, useGuardedPress } from "./parts";
 import { NameNotes, ReviewFields, ReviewItems } from "./ReviewItems";
 import { approval, isCut, reviewKey, reviewOf, withEarlierMarks } from "./reviewFields";
-import { dataKindLabel, dataKindWhat, deletionBlocked, isWholeList, itemKey, itemName, itemPlace, itemRef, LIST_ALONG, recordsOf, referenceText, takesListAlong, unavailableText, viewOf, type DataView } from "./serverData";
+import { dataKindLabel, dataKindWhat, deletionBlocked, fullListName, isWholeList, itemKey, itemName, itemPlace, itemRef, LIST_ALONG, recordsOf, referenceText, takesListAlong, unavailableText, viewOf, type DataView } from "./serverData";
 import { SignInAgain } from "./switchParts";
 import { VisibleText } from "./VisibleText";
 import { FieldName, FieldNotes, ItemTitle } from "./FieldValue";
@@ -36,6 +36,8 @@ interface Report {
   share?: DownloadShare;
   /** Copied items that stay open, because the account lacks something they refer to. */
   waiting?: readonly E2EEWorkspaceWaiting[];
+  /** Items that were not copied, because their list has no room. */
+  full?: readonly E2EEWorkspaceFull[];
   /** Items that were to keep the version of the account, which has none that this device can use. */
   missing?: readonly NamedItem[];
   /** The refused export with a free path next to the file that is in its way. */
@@ -55,6 +57,11 @@ interface Decisions {
 const addsKey = (item: E2EEWorkspaceConflict) => item.kind === "known_hosts" && !item.accountDeleted && item.fields.some(({ field }) => field === "keyType");
 /** The user deleted this host key; bringing it back makes all devices trust it again. */
 const bringsKeyBack = (item: E2EEWorkspaceConflict) => item.kind === "known_hosts" && item.accountDeleted;
+
+/** What the user would trust again has to be on screen, or it cannot be decided here. */
+const keyUnseen = (item: E2EEWorkspaceConflict) => bringsKeyBack(item) && !item.fields.some(({ field, server, serverCut }) => field === "fingerprint" && server !== "" && !serverCut);
+/** Two quick commands can have one name, so the version of the server comes in addition and replaces none. */
+const staysBeside = (item: E2EEWorkspaceConflict) => item.kind === "preferences" && !item.accountDeleted && /(?:^|\.)terminal\.quickCommands#/.test(item.id);
 
 /** The items of these that are still open with the same content. */
 async function stillOpen(items: readonly NamedItem[]): Promise<NamedItem[]> {
@@ -208,7 +215,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
       const result = marked(await e2eeApi.workspaceTransfer());
       finish(result.problem
         ? { problem: result.problem }
-        : { tone: result.waiting.length > 0 ? "info" : "success", text: copiedText(result.transferred), waiting: result.waiting }, result.problem ? [] : result.conflicts, result.problem ? [] : result.review);
+        : { tone: result.waiting.length + result.full.length > 0 ? "info" : "success", text: copiedText(result.transferred), waiting: result.waiting, full: result.full }, result.problem ? [] : result.conflicts, result.problem ? [] : result.review);
     } catch (cause) {
       finish({ error: describeError(cause) });
     }
@@ -227,14 +234,16 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
     const warnings: string[] = [];
     let missing: readonly NamedItem[] = [];
     let waiting: readonly E2EEWorkspaceWaiting[] = [];
+    let full: readonly E2EEWorkspaceFull[] = [];
     const summary = (): Report => ({
       tone: warnings.length > 0 ? "warning" : "success",
       text: [...notes, ...(settled > 0 && notes.length === 0 ? [t("Your decisions are noted.")] : []), ...warnings],
       missing,
       waiting,
+      full,
     });
     // The device learns the number only after the account took all of them, so a problem in between says 0.
-    const replacing = take.some((item) => !item.accountDeleted);
+    const replacing = take.some((item) => !item.accountDeleted && !addsKey(item) && !staysBeside(item));
     let sent = false;
     const failed = (cause: Report) => {
       if (sent && replacing) warnings.push(t("Some versions may already be replaced."));
@@ -267,6 +276,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
         if (result.problem) return failed({ problem: result.problem });
         notes.unshift(copiedText(result.transferred));
         waiting = result.waiting;
+        full = result.full;
         // Only what the account holds in a form that must not be replaced comes back unchanged.
         const asked = new Set(take.map(itemKey));
         const refused = result.conflicts.filter((item) => asked.has(itemKey(item))).length;
@@ -606,7 +616,7 @@ function ReportNotice({ report, onKeepCopies, onGiveUp, onSaveAs }: {
   onGiveUp?: (items: readonly NamedItem[]) => void;
   onSaveAs?: (target: { path: string; again: boolean }) => void;
 }) {
-  const { share, saveAs, waiting = [], missing = [] } = report;
+  const { share, saveAs, waiting = [], missing = [], full = [] } = report;
   return (
     <>
       <ReportText report={report} />
@@ -621,6 +631,26 @@ function ReportNotice({ report, onKeepCopies, onGiveUp, onSaveAs }: {
           <ul className="nx-e2ee-lost">{missing.map((item) => <li key={itemKey(item)} className="[overflow-wrap:anywhere]"><ItemTitle item={item} /></li>)}</ul>
           <button type="button" className="nx-btn nx-btn-danger self-start" onClick={() => onGiveUp(missing)}>{t("Give up ({n})", { n: missing.length })}</button>
           <p className="nx-hint">{t("Nobody has a copy of them after the deletion. Until you confirm it, you can take this back.")}</p>
+        </div>
+      )}
+      {full.length > 0 && (
+        <div className="flex flex-col gap-1.5" data-testid="full-lists">
+          <Notice tone="warning">{t("Not copied, because their list has no more room: {n}. The list itself is unchanged. Remove entries that you no longer need from the list in the app, then copy again. Or give these up.", { n: full.length })}</Notice>
+          <ul className="nx-e2ee-lost">
+            {full.map((item) => (
+              <li key={itemKey(item)} className="[overflow-wrap:anywhere]">
+                <ItemTitle item={item} />
+                {item.nameCut && <span className="block text-amber-300">{t("Only a part of this text is shown.")}</span>}
+                <span className="nx-hint block">{t("Full list: {name}", { name: fullListName(item) })}</span>
+              </li>
+            ))}
+          </ul>
+          {onGiveUp && (
+            <>
+              <button type="button" className="nx-btn nx-btn-danger self-start" onClick={() => onGiveUp(full)}>{t("Give up ({n})", { n: full.length })}</button>
+              <p className="nx-hint">{t("Nobody has a copy of them after the deletion. Until you confirm it, you can take this back.")}</p>
+            </>
+          )}
         </div>
       )}
       {waiting.length > 0 && (
@@ -758,10 +788,25 @@ function NobodyCan() {
   return <p className="nx-hint">{t("Nobody can remove from here: backups of the server, logs it has already written, remains in its database files, and what AI providers received.")}</p>;
 }
 
+/** What the server's version of an entry holds that the account does not have. */
+function ServerValues({ item }: { item: E2EEWorkspaceConflict }) {
+  return (
+    <ul className="my-1 flex flex-col gap-1">
+      {item.fields.map(({ field, server, serverCut, secret }, index) => (secret || server !== "") && (
+        <li key={index} className="min-w-0">
+          <FieldName field={field} compared />{" "}
+          {secret ? <span className="nx-hint">{t("Set, but not shown here.")}</span> : <VisibleText text={server} block />}
+          {!secret && <FieldNotes field={field} text={server} cut={serverCut} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Every value that differs, with both versions. */
 function Differences({ item, mine }: { item: E2EEWorkspaceConflict; mine: string }) {
-  if (item.accountDeleted) return null;
-  if (item.fields.length === 0) return <p className="text-amber-300">{t("Your version cannot be read here, so the differences cannot be shown.")}</p>;
+  if (item.accountDeleted && item.fields.length > 0) return <><span className="nx-hint block">{t("Version of the server")}</span><ServerValues item={item} /></>;
+  if (item.fields.length === 0) return <p className="text-amber-300">{item.accountDeleted ? t("What the server holds cannot be read here, so it cannot be shown.") : t("Your version cannot be read here, so the differences cannot be shown.")}</p>;
   const side = (title: string, field: string, text: string, cut?: boolean) => (
     <div>
       <span className="nx-hint block">{title}</span>
@@ -773,7 +818,7 @@ function Differences({ item, mine }: { item: E2EEWorkspaceConflict; mine: string
     <ul className="my-1 flex flex-col gap-2">
       {item.fields.map(({ field, server, account, serverCut, accountCut, secret }, index) => (
         <li key={index} className="flex min-w-0 flex-col gap-1">
-          <FieldName field={field} />
+          <FieldName field={field} compared />
           {secret ? <span className="nx-hint">{t("Different, but not shown here.")}</span> : (
             <div className="nx-e2ee-compare">
               {side(mine, field, account, accountCut)}
@@ -782,6 +827,15 @@ function Differences({ item, mine }: { item: E2EEWorkspaceConflict; mine: string
           )}
         </li>
       ))}
+    </ul>
+  );
+}
+
+/** Names once more what the user saw above the choice. */
+function ShownValues({ items }: { items: readonly E2EEWorkspaceConflict[] }) {
+  return (
+    <ul className="nx-e2ee-lost nx-e2ee-lost-full">
+      {items.map((item) => <li key={itemKey(item)}><ItemTitle item={item} /><ServerValues item={item} /></li>)}
     </ul>
   );
 }
@@ -807,8 +861,9 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
   // A command or another host key is decided one by one, next to what it says.
   const plain = shown.filter((item) => item.kind !== "known_hosts" && !reviewOf(item, reviews));
   const all = (what: "account" | "server") => setChoices(new Map([...choices, ...(what === "account" ? held : plain).map((item) => [itemKey(item), what] as const)]));
-  const added = chosen("server").filter((item) => addsKey(item) || bringsKeyBack(item)).length;
-  const replaces = chosen("server").filter((item) => !item.accountDeleted && !addsKey(item));
+  const addedKeys = chosen("server").filter((item) => addsKey(item) || bringsKeyBack(item));
+  const added = addedKeys.length;
+  const replaces = chosen("server").filter((item) => !item.accountDeleted && !addsKey(item) && !staysBeside(item));
   const replaced = replaces.length;
   const onDevice = replaces.filter((item) => item.onDevice).length;
   const toSee = chosen("server").flatMap((item) => reviewOf(item, reviews) ?? []);
@@ -821,7 +876,8 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
     take: chosen("server"),
   });
   if (sure) {
-    const back = chosen("server").length - replaced - added;
+    const returning = chosen("server").filter((item) => item.accountDeleted && !bringsKeyBack(item));
+    const back = returning.length;
     return (
       <E2eeDialog
         {...frame}
@@ -836,7 +892,9 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
         {replaced > onDevice && <Notice tone="danger">{t("The version of the server replaces the current data in the encrypted account, on all your devices: {n}. Nobody can bring the replaced version back.", { n: replaced - onDevice })}</Notice>}
         {onDevice > 0 && <Notice tone="danger">{t("The version of the server goes into the encrypted account and replaces the one of this device as soon as this kind of data syncs here: {n}. Nobody can bring the replaced version back.", { n: onDevice })}</Notice>}
         {added > 0 && <Notice tone="warning">{t("Host keys that all your devices trust in addition: {n}. Go on only if you have checked the fingerprints.", { n: added })}</Notice>}
+        {added > 0 && <ShownValues items={addedKeys} />}
         {back > 0 && <p>{t("Deleted items that come back on all your devices: {n}", { n: back })}</p>}
+        {back > 0 && <ShownValues items={returning} />}
       </E2eeDialog>
     );
   }
@@ -866,12 +924,13 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
           const review = reviewOf(item, reviews);
           const hostKey = item.kind === "known_hosts";
           const mine = item.onDevice ? t("Version of this device") : t("Version of the encrypted account");
-          const choice = (what: "account" | "server", label: string, time: number, effect = "") => (
+          const choice = (what: "account" | "server", label: string, time: number, effect = "", blocked = "") => (
             <label className="flex items-start gap-2">
-              <input type="radio" className="mt-0.5 h-4 w-4 shrink-0" name={key} checked={choices.get(key) === what} onChange={() => setChoices(new Map(choices).set(key, what))} />
+              <input type="radio" className="mt-0.5 h-4 w-4 shrink-0" name={key} checked={choices.get(key) === what} disabled={blocked !== ""} onChange={() => setChoices(new Map(choices).set(key, what))} />
               <span>
                 {time > 0 ? t("{label} ({time})", { label, time: formatTime(time) }) : label}
                 {effect && <span className="nx-hint block">{effect}</span>}
+                {blocked && <span className="block text-amber-300">{blocked}</span>}
               </span>
             </label>
           );
@@ -891,9 +950,10 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
                     ? t("The key of the server is not trusted. The keys you have stay as they are.")
                     : item.onDevice ? t("It stays on this device as it is. The encrypted account has no version yet; it gets this one when this kind of data syncs here. The version of the server is given up.") : "")}
                 {choice("server", item.accountDeleted ? t("Bring back the version of the server") : t("Version of the server"), item.serverUpdatedAt,
-                  item.accountDeleted ? t("It comes back on all your devices.") : addsKey(item) ? t("All your devices trust this key as well. The keys you have stay as they are.") : item.onDevice
+                  item.accountDeleted ? t("It comes back on all your devices.") : addsKey(item) ? t("All your devices trust this key as well. The keys you have stay as they are.") : staysBeside(item) ? t("It goes into the encrypted account next to the current one, so there are two with this name.") : item.onDevice
                     ? t("It goes into the encrypted account for all your devices, and replaces the one of this device as soon as this kind of data syncs here.")
-                    : t("It replaces the current data in the encrypted account on all your devices."))}
+                    : t("It replaces the current data in the encrypted account on all your devices."),
+                  keyUnseen(item) ? t("The fingerprint cannot be shown here, so this key cannot be trusted again from here.") : "")}
                 {takesListAlong(item) && <span className="nx-hint block pl-6">{LIST_ALONG}</span>}
                 {review && (
                   <div className="flex flex-col gap-2 pl-6">

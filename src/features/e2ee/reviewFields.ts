@@ -99,9 +99,16 @@ const LABELS: Record<string, string> = {
   groupId: t("Group"),
   keyPath: t("Private key file"),
   value: t("Value"),
+  secret: t("Password or key"),
+  steps: t("Steps"),
+  stepsJson: t("Steps"),
 };
+/** Names of values that a comparison shows for other entries than the skills of NexTerm as well. */
+const COMPARED: Record<string, string> = { description: t("Description"), body: t("Content"), disabled: t("Turned off") };
 /** The name of a value for the user, or "" for a technical one that is shown as it is. */
 export const fieldLabel = (field: string): string => reviewFieldText(field)?.label ?? (Object.hasOwn(LABELS, field) ? LABELS[field] : "");
+/** The name of a value in a comparison of two versions of an entry. */
+export const comparedLabel = (field: string): string => (Object.hasOwn(COMPARED, field) ? COMPARED[field] : fieldLabel(field));
 
 /** An address together with a credential and nothing that acts. Any other level, also a new one, gets the closer look. */
 export const isTarget = (item: E2EEWorkspaceReview) => item.level === "target";

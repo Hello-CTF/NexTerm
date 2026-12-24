@@ -1,4 +1,4 @@
-import type { E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef, E2EEWorkspaceReference } from "../../ipc/generated/types";
+import type { E2EEWorkspaceEntry, E2EEWorkspaceFull, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef, E2EEWorkspaceReference } from "../../ipc/generated/types";
 import { KEYBINDING_ACTIONS } from "../../app/keybindings";
 import { t } from "../../i18n";
 import { formatTime } from "../../ui/format";
@@ -193,7 +193,7 @@ function settingName(name: string): string {
 export function itemName(item: E2EEWorkspaceItemRef & { name: string; updatedAt?: number; serverUpdatedAt?: number }): string {
   const { name } = item;
   if (item.id === ALL) return dataKindLabel(item.kind);
-  if (item.kind === "preferences" && ("fields" in item || "missing" in item)) {
+  if (item.kind === "preferences" && ("fields" in item || "missing" in item || "list" in item)) {
     // A question about an entry of a list has only the name of the entry, read from its content. The id names the list.
     const [list, entry] = item.id.split("#", 2);
     return entry === undefined ? settingName(name) : labeled(settingName(PREFERENCE + list.replace(PREFERENCE, "").replace(/^[^.]*\./, "")), exactName(name));
@@ -224,7 +224,10 @@ export function isWholeList(item: E2EEWorkspaceItemRef & { name: string; unavail
 
 /** Lists that sync as a whole: an entry that is copied into one takes along what only this device has in it. */
 export const takesListAlong = (item: E2EEWorkspaceItemRef) => item.kind === "preferences" && /(?:^|\.)(?:terminal\.quickCommands|workspace\.layoutTemplates)(?:#|$)/.test(item.id);
-export const LIST_ALONG = t("If this device has quick commands or layout templates that the encrypted account does not have yet, all of them go into it together with the new ones.");
+export const LIST_ALONG = t("If this device has quick commands or layout templates that the encrypted account does not have yet, all of them go into it together with the new ones. If both have another version under one name, both stay, and the one of this device gets a number, such as \"Deploy (2)\".");
+
+/** The list that has no room for an entry, by the key of the preference that holds it. */
+export const fullListName = (item: E2EEWorkspaceFull): string => (item.kind === "preferences" ? settingName(item.list) : dataKindLabel(item.kind));
 
 /** Another item that an item refers to, with what became of it. */
 export function referenceText(reference: E2EEWorkspaceReference): string {
