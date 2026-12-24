@@ -37,6 +37,12 @@ type workspaceWorld struct {
 func newWorkspaceWorld(t *testing.T) *workspaceWorld {
 	t.Helper()
 	w, app := newEncryptedSwitchWorld(t)
+	return withWorkspace(t, w, app)
+}
+
+// withWorkspace adds the browser workspace to an account that is encrypted already.
+func withWorkspace(t *testing.T, w *switchWorld, app *e2eeClient) *workspaceWorld {
+	t.Helper()
 	engine := NewEngine(w.db, newSyncTestVault(t, w.db, ""), nil)
 	engine.aiShared, engine.native = false, false
 	out := &workspaceWorld{switchWorld: w, engine: engine, app: app, ctx: applyingRemote(ipc.WithUserID(context.Background(), w.account.userID)),

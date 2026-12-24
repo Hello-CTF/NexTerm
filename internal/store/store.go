@@ -48,6 +48,8 @@ type Store struct {
 
 	protectorMu sync.RWMutex
 	protector   SecretProtector
+
+	linkedUser atomic.Pointer[func(context.Context) (string, bool)]
 }
 
 type OpenOptions struct {

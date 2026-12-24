@@ -353,3 +353,15 @@ func (k *workspaceKnown) hasHost(key knownHostObject) bool {
 	}
 	return false
 }
+
+// trustsHost reports whether the account or this device trusted any key of the host before this transfer.
+func (k *workspaceKnown) trustsHost(key knownHostObject) bool {
+	for _, known := range []map[string]knownObject{k.byID, k.device} {
+		for id, object := range known {
+			if object.key != nil && sameHost(*object.key, key) && !k.brought[id] {
+				return true
+			}
+		}
+	}
+	return false
+}
