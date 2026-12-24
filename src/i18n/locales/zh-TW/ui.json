@@ -3074,7 +3074,7 @@
   "If both new password fields are left empty, this will remove the password.": "兩個新密碼都留空，將移除密碼。",
   "If both new password fields are left empty, this will turn off password protection.": "兩個新密碼都留空，將關閉密碼保護。",
   "If nexterm-agent is already installed on the device, run these two commands in order:": "裝置已安裝 nexterm-agent 時，依序執行以下兩條指令：",
-  "If one host had a stricter AI permission mode than the others, AI on the server only reads until you choose the global mode in the browser. Settings synced from an app do not end this.": "如果某台主機的 AI 權限模式比其他主機更嚴格，伺服器上的 AI 只能讀取，直到你在瀏覽器中選擇全域模式。App 同步過來的設定不會解除這項限制。",
+  "If one host had a stricter AI permission mode than the others, AI on the server only reads until you choose the global mode in the browser. Settings synced from an app do not end this. After that, hosts that had a mode of their own follow the global mode too.": "如果某台主機的 AI 權限模式比其他主機更嚴格，伺服器上的 AI 只能讀取，直到你在瀏覽器中選擇全域模式。App 同步過來的設定不會解除這項限制。之後，原本單獨設定了模式的主機也會跟隨全域模式。",
   "If several servers share the database, the others keep the deleted AI settings in memory until they restart.": "如果多個伺服器共用同一個資料庫，其他伺服器會在記憶體中保留已刪除的 AI 設定，直到重新啟動。",
   "If someone could open the device, also replace the passwords and keys of your hosts.": "如果有人可能開啟過此裝置，還要更換各主機的密碼和金鑰。",
   "If something is wrong here, cancel. Someone else may have access, or the server shows an old state.": "如果有任何不對，請取消。可能有其他人擁有存取權限，或者伺服器顯示的是舊狀態。",

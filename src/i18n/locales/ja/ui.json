@@ -3074,7 +3074,7 @@
   "If both new password fields are left empty, this will remove the password.": "新しいパスワードを 2 つとも空欄にすると、パスワードが削除されます。",
   "If both new password fields are left empty, this will turn off password protection.": "新しいパスワードを 2 つとも空欄にすると、パスワード保護がオフになります。",
   "If nexterm-agent is already installed on the device, run these two commands in order:": "デバイスに nexterm-agent がインストール済みの場合は、次の 2 つのコマンドを順に実行してください:",
-  "If one host had a stricter AI permission mode than the others, AI on the server only reads until you choose the global mode in the browser. Settings synced from an app do not end this.": "いずれかのホストの AI 権限モードがほかのホストより厳しかった場合、ブラウザーでグローバルモードを選択するまで、サーバー上の AI は読み取りのみを行います。アプリから同期された設定では解除されません。",
+  "If one host had a stricter AI permission mode than the others, AI on the server only reads until you choose the global mode in the browser. Settings synced from an app do not end this. After that, hosts that had a mode of their own follow the global mode too.": "いずれかのホストの AI 権限モードがほかのホストより厳しかった場合、ブラウザーでグローバルモードを選択するまで、サーバー上の AI は読み取りのみを行います。アプリから同期された設定では解除されません。その後は、独自のモードを設定していたホストもグローバルモードに従います。",
   "If several servers share the database, the others keep the deleted AI settings in memory until they restart.": "複数のサーバーがデータベースを共有している場合、ほかのサーバーは再起動するまで、削除された AI 設定をメモリに保持します。",
   "If someone could open the device, also replace the passwords and keys of your hosts.": "誰かがそのデバイスを開けた可能性がある場合は、ホストのパスワードとキーも交換してください。",
   "If something is wrong here, cancel. Someone else may have access, or the server shows an old state.": "おかしな点があればキャンセルしてください。ほかの人がアクセスできるか、サーバーが古い状態を表示している可能性があります。",
