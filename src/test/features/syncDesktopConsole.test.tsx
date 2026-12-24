@@ -270,6 +270,42 @@ describe("Desktop account sync console", () => {
     await flushUntil(() => (document.body.textContent ?? "").includes("Last sync failed: connection refused"));
   });
 
+  it("separates the sentences, also when the reason brings its own full stop", async () => {
+    seedLoggedIn({ lastError: "The server did not answer.", lastSuccessAt: "2026-01-02T03:04:00.000Z" });
+    mounted = withClient(createElement(SyncCard));
+    await waitForConsole("Last sync failed");
+    const text = document.body.textContent!;
+    expect(text).toContain("the server. Last sync: ");
+    expect(text).toContain("The server did not answer.Retrying next cycle."); // on two lines
+    expect(text).not.toContain("..");
+  });
+
+  it.each(["needs_approval", "removed", "switched_elsewhere", "disabled"])("leaves the explanation to the encrypted account while it is %s, and compares again afterwards", async (encryption) => {
+    seedLoggedIn({ encryption, lastError: "This account is encrypted. The data on this device is kept.", lastSuccessAt: "2026-01-02T03:04:00.000Z" });
+    mocks.compare.mockRejectedValue(new Error("not approved"));
+    mounted = withClient(createElement(SyncCard));
+    await flushUntil(() => document.querySelector('[data-testid="sync-stopped"]') !== null && document.querySelector(`[data-encryption="${encryption}"]`) !== null);
+    const text = () => document.body.textContent ?? "";
+    for (const part of ["Last sync failed", "Failed to read for comparison", "Retrying next cycle", "Last failure", "Sync now", "Auto sync"]) expect(text()).not.toContain(part);
+    expect(document.querySelectorAll(".nx-alert-danger")).toHaveLength(0);
+    expect(text()).toContain("Manage sync items");
+
+    const compared = mocks.compare.mock.calls.length;
+    seedLoggedIn({ encryption: "active" });
+    mocks.compare.mockResolvedValue({ rows: [], remote: 0, userId: "u-1", compareToken: "t" });
+    fireRoundComplete();
+    await waitForConsole();
+    expect(mocks.compare.mock.calls.length).toBeGreaterThan(compared);
+    expect(text()).not.toContain("Failed to read for comparison");
+  });
+
+  it("does not repeat the state of the encrypted account in the sign-in form", async () => {
+    seedLoggedIn({ loggedIn: false, encryption: "needs_approval", lastError: "This account is encrypted." });
+    mounted = withClient(createElement(SyncCard));
+    await flushUntil(() => document.querySelector('[data-encryption="needs_approval"]') !== null);
+    expect(document.body.textContent).not.toContain("Last failure");
+  });
+
   it("refreshes the real lastSuccessAt after an automatic round completes", async () => {
     const initial = "2026-01-02T03:04:00.000Z";
     const completed = "2026-01-02T04:05:00.000Z";
