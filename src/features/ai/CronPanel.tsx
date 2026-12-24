@@ -20,7 +20,7 @@ import {
   IconTrash,
   IconXCircle,
 } from "../../ui/icons";
-import { t, translateMessage } from "../../i18n";
+import { formatDateTime, t, translateMessage } from "../../i18n";
 import { withNote } from "../../ui/listText";
 
 type RegisterDraft = {
@@ -56,7 +56,7 @@ function formatTime(rfc3339: string | undefined): string | null {
   if (!rfc3339) return null;
   const ms = Date.parse(rfc3339);
   if (Number.isNaN(ms)) return null;
-  return new Date(ms).toLocaleString();
+  return formatDateTime(ms, { dateStyle: "medium", timeStyle: "medium" });
 }
 
 function nextRunText(job: CronJob): string | null {
@@ -68,7 +68,7 @@ function nextRunText(job: CronJob): string | null {
     if (!Number.isFinite(ms)) continue;
     if (latest === null || ms > latest) latest = ms;
   }
-  return latest === null ? null : new Date(latest).toLocaleString();
+  return latest === null ? null : formatDateTime(latest, { dateStyle: "medium", timeStyle: "medium" });
 }
 
 export function CronPanel({

@@ -15,7 +15,7 @@ import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
 import { useAuth } from "../auth/store";
 import { IconChevronRight, IconClose, IconLoader, IconPlus, IconSearch } from "../../ui/icons";
-import { t as tr } from "../../i18n";
+import { formatDateTime, t as tr } from "../../i18n";
 import { joinNames, labeled } from "../../ui/listText";
 
 const KIND_LABEL: Record<AiGrantKind, string> = {
@@ -112,7 +112,7 @@ function ruleExpiryText(rule: AiGrantRule, now: number): string {
   const expiresAt = rule.expiresAt ?? 0;
   if (expiresAt === 0) return tr("Permanent");
   if (expiresAt <= now) return tr("Expired");
-  return tr("Expires {toLocaleDateString}", { toLocaleDateString: new Date(expiresAt).toLocaleDateString() });
+  return tr("Expires {toLocaleDateString}", { toLocaleDateString: formatDateTime(expiresAt) });
 }
 
 function kindsOf(target: GrantTarget): AiGrantKind[] {

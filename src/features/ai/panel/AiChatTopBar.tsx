@@ -2,7 +2,7 @@ import { useState } from "react";
 import { IconSearch, IconClock, IconHistory, IconChevronUp, IconChevronDown, IconClose, IconRefresh, IconTrash, IconDownload } from "../../../ui/icons";
 import { ConversationArchiveDialog } from "../workbench/ConversationArchiveDialog";
 import type { AiChatCtx } from "./aiChatCtx";
-import { t } from "../../../i18n";
+import { formatDateTime, t } from "../../../i18n";
 import { isImeEnter } from "../../../ui/imeEnter";
 import { labeled } from "../../../ui/listText";
 
@@ -142,7 +142,7 @@ export function AiChatTopBar({ ctx }: { ctx: AiChatCtx }) {
                 >
                   <span className="nx-menu-label">{c.title || t("(unnamed conversation)")}</span>
                   <span className="nx-menu-hint">
-                    {c.updatedAt ? new Date(c.updatedAt).toLocaleDateString() : ""}
+                    {c.updatedAt ? formatDateTime(c.updatedAt) : ""}
                   </span>
                 </button>
                 {runStatusByConv[c.id] && (
