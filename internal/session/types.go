@@ -420,6 +420,8 @@ type Session struct {
 	connectOwnerExpired bool
 	connectFinished     bool
 	reconnecting        bool
+	// reconnectTarget is the target fingerprint of a running reconnect a person asked for, empty for an automatic one.
+	reconnectTarget     string
 	reconnectCompletion *reconnectCompletion
 	reconnectAttempt    int
 	// failedRetries counts the background retries of a Failed session since

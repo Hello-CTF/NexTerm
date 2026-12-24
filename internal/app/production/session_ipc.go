@@ -630,6 +630,11 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 					}
 					err = s.sessions.StartReconnectWithAssetFor(ctx, input.SessionID, asset)
 				} else {
+					if asset.StoreBacked {
+						if _, err := s.database.AssetGetLive(ctx, asset.ID); err != nil {
+							return false, err
+						}
+					}
 					err = s.sessions.StartReconnectFor(ctx, input.SessionID)
 				}
 				if err != nil {

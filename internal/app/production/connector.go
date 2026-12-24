@@ -192,6 +192,12 @@ func (c *productionConnector) Connect(ctx context.Context, asset session.Asset, 
 	}
 	var transport base.Transport
 	var err error
+	if asset.StoreBacked {
+		// A session goes on with its own settings after a drop, but not to a host that was deleted or changed hands.
+		if _, err := c.database.AssetGetLive(ctx, asset.ID); err != nil {
+			return nil, err
+		}
+	}
 	if options.Encoding != "" {
 		if _, err := terminal.ParseEncoding(options.Encoding); err != nil {
 			return nil, ipc.BadParam(msg.Errorf("The asset terminal encoding is invalid: %w", err))

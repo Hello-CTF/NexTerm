@@ -43,7 +43,7 @@ func (m *Manager) startReconnectWith(id string, expectedGeneration uint64, immed
 		return err
 	}
 	if !m.startGoroutine(func() {
-		_ = m.reconnectWith(context.Background(), id, expectedGeneration, immediate)
+		_ = m.reconnectWith(context.Background(), id, expectedGeneration, immediate, refreshed)
 	}) {
 		return ErrSessionClosed
 	}
@@ -121,10 +121,12 @@ func (m *Manager) Reconnect(ctx context.Context, id string) error {
 }
 
 func (m *Manager) reconnect(ctx context.Context, id string, expectedGeneration uint64) error {
-	return m.reconnectWith(ctx, id, expectedGeneration, false)
+	return m.reconnectWith(ctx, id, expectedGeneration, false, nil)
 }
 
-func (m *Manager) reconnectWith(ctx context.Context, id string, expectedGeneration uint64, immediate bool) error {
+// reconnectWith joins a reconnect that is already running, unless refreshed brings other settings: a person who asks for
+// a reconnect gets one with the settings of now, not the end of an automatic one with the settings of the session.
+func (m *Manager) reconnectWith(ctx context.Context, id string, expectedGeneration uint64, immediate bool, refreshed *Asset) error {
 	m.mu.Lock()
 	session := m.sessions[id]
 	if session == nil {
@@ -152,7 +154,7 @@ func (m *Manager) reconnectWith(ctx context.Context, id string, expectedGenerati
 		m.mu.Unlock()
 		return nil
 	}
-	if session.reconnecting {
+	if session.reconnecting && (refreshed == nil || session.reconnectTarget != "" && session.reconnectTarget == refreshed.TargetFingerprint) {
 		completion := session.reconnectCompletion
 		session.mu.Unlock()
 		m.mu.Unlock()
@@ -171,6 +173,22 @@ func (m *Manager) reconnectWith(ctx context.Context, id string, expectedGenerati
 
 	if expectedGeneration == 0 {
 		session.pendingRelease = nil
+	}
+	if session.reconnecting {
+		// The new generation ends the running attempt, which publishes nothing any more.
+		session.finishReconnectLocked(ErrStaleGeneration)
+		immediate = true
+	}
+	session.reconnectTarget = ""
+	if refreshed != nil {
+		snapshot := *refreshed
+		session.assetSnapshot.Store(&snapshot)
+		session.staleConfig = false
+		session.reconnectTarget = refreshed.TargetFingerprint
+	} else if asset := session.Asset(); asset.ByHand && session.status == StatusConnected {
+		// That connection stood and is recorded. What follows is automatic and must not put back its older settings.
+		asset.ByHand = false
+		session.assetSnapshot.Store(&asset)
 	}
 	generation := session.generation + 1
 	oldCancel := session.cancel
