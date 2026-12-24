@@ -357,7 +357,7 @@ func TestForeignAnswerToTheSwitchRequest(t *testing.T) {
 			}
 			app.sync(t)
 
-			w.server.accountThrottle.mfa.SetNowForTest(func() time.Time { return time.Now().Add(time.Hour) })
+			w.server.accountThrottle.confirm.SetNowForTest(func() time.Time { return time.Now().Add(time.Hour) })
 			foreign("disable")
 			prepared := need(app.E2EEDisablePrepare(ctx))
 			result = need(app.E2EEDisableStart(ctx, syncservice.E2EEDisableStartRequest{ID: prepared.ID, Password: e2eePassword}))
