@@ -366,4 +366,18 @@ func TestAutomaticReconnectNeedsALiveAsset(t *testing.T) {
 		_ = transport.Close()
 		t.Error("the connector dialed a deleted host")
 	}
+	// Nor does that loop go on for minutes.
+	if err := production.Services.Sessions.StartReconnectFor(session.WithOpenAccess(ctx), info.ID); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for connected.Info().Status != session.StatusFailed {
+		if time.Now().After(deadline) {
+			t.Fatalf("status = %s", connected.Info().Status)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if attempt := connected.Info().Attempt; attempt > 1 {
+		t.Errorf("the loop dialed %d times", attempt)
+	}
 }
