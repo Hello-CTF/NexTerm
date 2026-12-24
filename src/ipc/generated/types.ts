@@ -4368,6 +4368,7 @@ export type Status = {
   encryptionEnding?: boolean;
   encryptionElsewhere?: E2EEAddress[];
   encryptionServer?: E2EEServerState | null;
+  encryptionMembers?: string;
 };
 
 export type Step = {

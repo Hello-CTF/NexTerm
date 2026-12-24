@@ -1386,7 +1386,21 @@ func TestJoinWithTheTypedAccountKey(t *testing.T) {
 		t.Fatalf("key log = %d entries, want 3", w.logLength(t))
 	}
 	joiner.sync(t)
+	// A background round is all the other device sees of this, so its status has to tell that the list changed.
+	known := func(app *nativeApp) string {
+		t.Helper()
+		return need(app.Status(ctx)).EncryptionMembers
+	}
+	before := known(first)
 	first.sync(t)
+	after := known(first)
+	if before == "" || after == before || after != known(joiner) {
+		t.Fatalf("members in the status = %q, then %q, on the new device %q", before, after, known(joiner))
+	}
+	first.sync(t)
+	if got := known(first); got != after {
+		t.Fatalf("members changed without a change: %q, want %q", got, after)
+	}
 	if got := labels(first.members(t)); got != "first,in between,typed" {
 		t.Fatalf("members = %s", got)
 	}
