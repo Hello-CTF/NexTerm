@@ -464,7 +464,7 @@ func (s *Server) routes(config Config) *routeMux {
 	s.mountAccountRoutes(mux)
 	if config.SyncObjects != nil && s.accounts != nil {
 		inject := func(next http.Handler) http.Handler {
-			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			return compressResponses(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				identity := accountIdentityFrom(r.Context())
 				if identity == nil {
 					writeAccountError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, sessionReloginMessage))
@@ -475,7 +475,7 @@ func (s *Server) routes(config Config) *routeMux {
 					s.membershipChanged(r, identity, change)
 				}, Switch: s.switchAuthority(r, identity)})
 				next.ServeHTTP(w, r.WithContext(ctx))
-			})
+			}))
 		}
 		mux.Handle("POST /sync/v2/push", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(inject(config.SyncObjects)))))
 		mux.Handle("POST /sync/v2/delete", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(inject(config.SyncObjects)))))
@@ -519,7 +519,7 @@ func (s *Server) routes(config Config) *routeMux {
 
 	rpcHandler := ipc.NewRPCHandler(s.dispatcher, s.environment)
 	rpcHandler.MaxBytes = config.MaxRPCBytes
-	mux.Handle("POST /rpc", compressResponses(false, s.requireAuth(rpcHandler)))
+	mux.Handle("POST /rpc", compressResponses(s.requireAuth(rpcHandler)))
 	mux.HandleFunc("GET /ws/events", s.serveEvents)
 	mux.HandleFunc("GET /ws/channel/{id}", s.serveChannel)
 	if s.remoteDesktop != nil {

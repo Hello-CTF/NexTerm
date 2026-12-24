@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -680,16 +679,9 @@ func TestDatabaseE2EEGzipAndLogs(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("compressed commit: status = %d", recorder.Code)
 	}
-	list := httptest.NewRequest(http.MethodPost, e2eePathPrefix+"ids", strings.NewReader(`{"protocol":1,"generation":3}`)).WithContext(a.ctx)
-	list.Header.Set("Accept-Encoding", "gzip")
-	recorder = httptest.NewRecorder()
-	a.handler.ServeHTTP(recorder, list)
 	var listed E2EEIDsResponse
-	if recorder.Header().Get("Content-Encoding") != "gzip" {
-		t.Fatal("the list was not compressed")
-	}
-	if err := json.Unmarshal(must(io.ReadAll(must(gzip.NewReader(recorder.Body)))), &listed); err != nil || len(listed.Entries) != 8 {
-		t.Fatalf("compressed list = %d entries, %v", len(listed.Entries), err)
+	if status := a.post(t, "ids", E2EEIDsRequest{Protocol: 1, Generation: 3}, &listed); status != http.StatusOK || len(listed.Entries) != 8 {
+		t.Fatalf("list after a compressed commit = %d entries, status %d", len(listed.Entries), status)
 	}
 	a.post(t, "pull", E2EEPullRequest{Protocol: 1, Generation: 3}, nil)
 	a.post(t, "commit", request, nil)

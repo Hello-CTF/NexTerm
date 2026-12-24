@@ -3,7 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
@@ -16,7 +19,8 @@ func syncV2EchoHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		userID, _ := syncservice.UserIDFromContext(r.Context())
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_ = json.NewEncoder(w).Encode(map[string]string{"userId": userID, "path": r.URL.Path})
+		size, _ := strconv.Atoi(r.Header.Get("X-Test-Size"))
+		_ = json.NewEncoder(w).Encode(map[string]string{"userId": userID, "path": r.URL.Path, "padding": strings.Repeat("a", size)})
 	})
 }
 
@@ -86,6 +90,49 @@ func TestSyncV2RoutesRequireSessionAndCSRF(t *testing.T) {
 		call = fixture.call(t, http.MethodPost, path, map[string]any{"protocol": 2}, session, "", nil)
 		if call.status != http.StatusOK {
 			t.Fatalf("%s with session status=%d body=%v", path, call.status, call.body)
+		}
+	}
+}
+
+func TestSyncAnswersAreCompressed(t *testing.T) {
+	fixture := newSyncV2Fixture(t)
+	fixture.initSuperadmin(t, "alice", "alice-pw-123")
+	session := fixture.login(t, "alice", "alice-pw-123")
+	for _, test := range []struct {
+		path, accept string
+		size         int
+		want         string
+	}{
+		{"/sync/v2/pull", "gzip", 4096, "gzip"},
+		{"/sync/e2ee/pull", "gzip, br, zstd", 4096, "gzip"},
+		{"/sync/v2/pull", "gzip;q=0", 4096, ""},
+		{"/sync/v2/pull", "gzip", 10, ""},
+	} {
+		request, err := http.NewRequest(http.MethodPost, fixture.http.URL+test.path, strings.NewReader(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Accept-Encoding", test.accept)
+		request.Header.Set("X-Test-Size", strconv.Itoa(test.size))
+		request.AddCookie(session.cookie)
+		response, err := fixture.http.Client().Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != http.StatusOK || response.Header.Get("Content-Encoding") != test.want || len(response.Header.Values("Vary")) != 1 {
+			t.Fatalf("%+v: status %d, headers %v", test, response.StatusCode, response.Header)
+		}
+		if test.want == "gzip" {
+			body = gunzipBody(t, body)
+		}
+		var answer map[string]string
+		if err := json.Unmarshal(body, &answer); err != nil || len(answer["padding"]) != test.size {
+			t.Fatalf("%+v: answer of %d bytes, %v", test, len(body), err)
 		}
 	}
 }
