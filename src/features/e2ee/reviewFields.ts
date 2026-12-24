@@ -17,6 +17,8 @@ const ENVIRONMENT: FieldText = {
   effect: t("They are set for the terminal. Some variables make programs load other code or run commands."),
 };
 
+const DATABASE_TLS: FieldText = { label: t("Encryption mode of the database connection"), effect: t("With this mode the connection may not be encrypted, or the certificate of the server is not checked. Another computer can then pretend to be the server and read what you send.") };
+
 // The fields of workspaceReviewFields in internal/sync/e2ee_workspace_review.go.
 const FIELDS: Record<string, FieldText> = {
   proxyCommand: { label: "ProxyCommand", effect: t("This command runs on your computer each time you connect to the host.") },
@@ -24,6 +26,7 @@ const FIELDS: Record<string, FieldText> = {
   initialCommand: { label: t("First command"), effect: t("This command runs on the host as soon as you are connected.") },
   shell: { label: t("Shell program"), effect: t("This program starts when the terminal opens. For a local terminal it runs on your computer.") },
   shellArgs: { label: t("Shell arguments"), effect: t("They are passed to the shell when the terminal opens, and can contain commands. For a local terminal they run on your computer.") },
+  cwd: { label: t("Start directory"), effect: t("The terminal opens in this folder. Programs may load settings from there.") },
   env: ENVIRONMENT,
   envText: ENVIRONMENT,
   agentSocket: { label: t("Address of the SSH agent"), effect: t("NexTerm asks the program at this address on your computer to sign in with your SSH keys.") },
@@ -32,7 +35,8 @@ const FIELDS: Record<string, FieldText> = {
   acceptInvalidCerts: CERTIFICATE,
   insecureSkipVerify: CERTIFICATE,
   "tls.insecureSkipVerify": CERTIFICATE,
-  "tls.mode": { label: t("Encryption mode of the database connection"), effect: t("With this mode the connection may not be encrypted, or the certificate of the server is not checked. Another computer can then pretend to be the server and read what you send.") },
+  mode: DATABASE_TLS,
+  "tls.mode": DATABASE_TLS,
   legacyTLS: { label: t("Allow legacy TLS (1.0/1.1)"), effect: t("The connection may use old encryption that an attacker on the way can break.") },
   aiRead: { label: t("Let the AI read"), effect: t("The AI assistant and MCP clients can read this cluster.") },
   pattern: { label: t("Pattern"), effect: t("When this matches the output of a terminal, the rule takes effect, on every host it is for.") },
@@ -43,10 +47,13 @@ const FIELDS: Record<string, FieldText> = {
   disabled: { label: t("Skill of NexTerm turned off"), effect: t("The AI no longer uses this skill.") },
 };
 
-/** The name and the effect of a field, or null for one that this version does not know. */
-export function reviewFieldText(field: string): FieldText | null {
-  return Object.hasOwn(FIELDS, field) ? FIELDS[field] : null;
-}
+const BY_NAME = new Map(Object.entries(FIELDS).map(([name, text]) => [name.toLowerCase(), text]));
+
+/**
+ * The name and the effect of a field, or null for one that this version does not know. The backend reads options without
+ * regard to case, so an option in other letters acts just the same.
+ */
+export const reviewFieldText = (field: string): FieldText | null => BY_NAME.get(field.toLowerCase()) ?? null;
 
 /** What names one consent: other content needs another one, also under the same hash. */
 export const reviewKey = (item: E2EEWorkspaceReview) => `${itemKey(item)}\u0000${item.content}`;

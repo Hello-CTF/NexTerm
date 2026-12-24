@@ -52,6 +52,8 @@ interface Decisions {
 
 /** The account trusts keys of other types for this host; taking the version of the server adds one and replaces none. */
 const addsKey = (item: E2EEWorkspaceConflict) => item.kind === "known_hosts" && !item.accountDeleted && !!item.serverValue && !item.accountValue;
+/** The account deleted this host key; bringing it back makes all devices trust it again. */
+const bringsKeyBack = (item: E2EEWorkspaceConflict) => item.kind === "known_hosts" && item.accountDeleted;
 
 /** The items of these that are still open with the same content. */
 async function stillOpen(items: readonly NamedItem[]): Promise<NamedItem[]> {
@@ -771,8 +773,8 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
   // A command or another host key is decided one by one, next to what it says.
   const plain = shown.filter((item) => item.kind !== "known_hosts" && !reviewOf(item, reviews));
   const all = (what: "account" | "server") => setChoices(new Map([...choices, ...(what === "account" ? held : plain).map((item) => [itemKey(item), what] as const)]));
-  const added = chosen("server").filter(addsKey).length;
-  const replaced = chosen("server").filter((item) => !item.accountDeleted).length - added;
+  const added = chosen("server").filter((item) => addsKey(item) || bringsKeyBack(item)).length;
+  const replaced = chosen("server").filter((item) => !item.accountDeleted && !addsKey(item)).length;
   const toSee = chosen("server").flatMap((item) => reviewOf(item, reviews) ?? []);
   const unseen = toSee.some((item) => !seen.has(reviewKey(item)));
   const apply = () => onApply({
@@ -838,6 +840,7 @@ function Conflicts({ frame, top, items, reviews, onLater, onApply }: {
             <li key={key}>
               <fieldset className="flex flex-col gap-1">
                 <legend className="text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), "")}<VisibleText text={itemName(item)} /></legend>
+                {bringsKeyBack(item) && <p className="text-amber-300">{t("This host key was deleted in the encrypted account, so your devices no longer trust it. A manipulated server can offer it again, so that another computer can pretend to be the host.")}</p>}
                 {hostKey && !item.accountDeleted && <p className="text-amber-300">{addsKey(item)
                   ? t("The server names a key of a type that the encrypted account does not know for this host. A manipulated server can have added it, so that another computer can pretend to be the host.")
                   : t("The key of this host differs. The host may have been set up again or got a new key. It can also mean that another computer pretends to be the host. Compare the fingerprint on the host itself or ask whoever runs it. If you cannot check it, keep the version of the encrypted account.")}</p>}

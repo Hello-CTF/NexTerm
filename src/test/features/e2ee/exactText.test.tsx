@@ -35,7 +35,7 @@ describe("a text that must not hide anything", () => {
 describe("what a field can do", () => {
   // The names of internal/sync/e2ee_workspace_review.go that this version explains.
   it.each(["proxyCommand", "startupCommand", "initialCommand", "shell", "shellArgs", "env", "envText", "agentSocket", "forwardAgent", "autoAcceptUnknownHost",
-    "acceptInvalidCerts", "tls.insecureSkipVerify", "tls.mode", "legacyTLS", "aiRead", "pattern", "state", "keys", "description", "body", "disabled"])("explains %s", (field) => {
+    "acceptInvalidCerts", "tls.insecureSkipVerify", "tls.mode", "mode", "cwd", "PROXYCOMMAND", "legacyTLS", "aiRead", "pattern", "state", "keys", "description", "body", "disabled"])("explains %s", (field) => {
     expect(reviewFieldText(field)!.label).not.toBe(field);
     expect(reviewFieldText(field)!.effect).not.toBe("");
   });

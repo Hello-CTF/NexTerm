@@ -417,6 +417,20 @@ describe("the readable data on the server", () => {
     expect(mocks.api.workspaceTransfer).toHaveBeenLastCalledWith({ kinds: ["known_hosts"], useServer: [{ kind: "known_hosts", id: "two", hash: "hash-two" }] });
   });
 
+  it("asks once more before a host key that the account deleted is trusted again", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ conflicts: [conflict("gone", { kind: "known_hosts", name: "gone.example", serverValue: "ssh-ed25519 SHA256:server", accountDeleted: true })] }));
+    await open();
+    await press("Copy now (4)");
+    expect(text()).toContain("SHA256:server");
+    expect(text()).toContain("so your devices no longer trust it");
+    await tick("Bring back the version of the server");
+    await press("Apply (1)");
+    expect(mocks.api.workspaceTransfer).toHaveBeenCalledOnce();
+    mocks.api.workspaceTransfer.mockResolvedValue(copied({ transferred: 1 }));
+    await press("Trust the added host keys (1)");
+    expect(mocks.api.workspaceTransfer).toHaveBeenLastCalledWith({ kinds: ["known_hosts"], useServer: [{ kind: "known_hosts", id: "gone", hash: "hash-gone" }] });
+  });
+
   it("goes no further when the account changed, but still names the saved file", async () => {
     mocks.api.workspaceExport.mockResolvedValue({ path: "/home/me/data.zip", exported: 3, bytes: 10, unavailable: 0 });
     let move = (_state: string) => {};
