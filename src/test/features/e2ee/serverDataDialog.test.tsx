@@ -605,6 +605,25 @@ describe("the readable data on the server", () => {
     expect(unread.textContent).toContain("cannot be read here, so it cannot be shown");
   });
 
+  it("names values in the words of the interface, by the kind of the item, and leaves unknown ones as they are", async () => {
+    const pair = (field: string, server: string, account: string) => ({ field, server, account });
+    mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ conflicts: [
+      conflict("s", { kind: "snippets", fields: [pair("body", "ls", "id"), pair("description", "one", '""')] }),
+      conflict("r", { kind: "recognition_rules", fields: [pair("enabled", "true", "false"), pair("region", "bottom", "title"), pair("scope", "global", "host"), pair("state", "needs_me", "future_state"), pair("lines", "5", "8")] }),
+      conflict("h", { fields: [pair("authKind", "agent", "keyboard-interactive"), pair("newField", "bottom", "true")] }),
+      conflict("k", { kind: "ai_skills", fields: [pair("body", "ls", "id")] }),
+    ] }));
+    await open();
+    await press("Copy now (4)");
+    const [snippet, rule, host, skill] = [...dialog().querySelectorAll("fieldset")].map((item) => item.textContent!);
+    for (const part of ["Content", "Description", "Not set"]) expect(snippet).toContain(part);
+    expect(snippet).not.toContain("NexTerm");
+    for (const part of ["Enabled", "On", "Off", "Match area", "Bottom of screen", "Window title", "All hosts", "This host only", "Needs attention", "future_state", "Bottom lines"]) expect(rule).toContain(part);
+    expect(rule).not.toContain("needs_me");
+    for (const part of ["Authentication method", "SSH Agent", "Keyboard-interactive (password)", "newField", "bottom", "true"]) expect(host).toContain(part);
+    expect(skill).toContain("Instructions");
+  });
+
   it("offers no way back for a deleted host key whose fingerprint is not on screen", async () => {
     mocks.api.workspaceTransfer.mockResolvedValueOnce(copied({ conflicts: [conflict("gone", { kind: "known_hosts", name: "gone.example", fields: [{ field: "keyType", server: "ssh-ed25519", account: "" }], accountDeleted: true })] }));
     await open();

@@ -2,7 +2,7 @@ import type { E2EEWorkspaceItemRef, E2EEWorkspaceReviewField } from "../../ipc/g
 import { labeled } from "../../ui/listText";
 import { t } from "../../i18n";
 import { punycode } from "./exactText";
-import { comparedLabel, fieldLabel } from "./reviewFields";
+import { fieldLabel, plainLabel, plainValue } from "./reviewFields";
 import { dataKindLabel, itemName } from "./serverData";
 import { VisibleText } from "./VisibleText";
 
@@ -13,8 +13,18 @@ export function ItemTitle({ item }: { item: E2EEWorkspaceItemRef & { name: strin
   return <span dir="ltr" className="[overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), itemName(item))}</span>;
 }
 
-export function FieldName({ field, compared = false }: { field: string; compared?: boolean }) {
-  return <span className="text-neutral-200">{(compared ? comparedLabel : fieldLabel)(field) || <VisibleText text={field} />}</span>;
+/** `plain` is the kind of the item for a value that does nothing by itself, or that is compared. */
+export function FieldName({ field, plain }: { field: string; plain?: string }) {
+  return <span className="text-neutral-200">{(plain === undefined ? fieldLabel(field) : plainLabel(field, plain)) || <VisibleText text={field} />}</span>;
+}
+
+const EMPTY = new Set(["", "null", '""', "[]", "{}"]);
+export const isEmptyValue = (text: string) => EMPTY.has(text);
+
+/** A plain value: in words where NexTerm knows it, exactly as it is otherwise. */
+export function PlainValue({ field, text, kind, block = false }: { field: string; text: string; kind: string; block?: boolean }) {
+  const words = isEmptyValue(text) ? t("Not set") : plainValue(field, text, kind);
+  return words ? <span className={isEmptyValue(text) ? "nx-hint" : undefined}>{words}</span> : <VisibleText text={text} block={block} />;
 }
 
 /** How an address with letters of other scripts is looked up. */

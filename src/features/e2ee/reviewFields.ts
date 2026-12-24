@@ -1,5 +1,6 @@
 import type { E2EEWorkspaceItemRef, E2EEWorkspaceReview, E2EEWorkspaceReviewField } from "../../ipc/generated/types";
 import { t } from "../../i18n";
+import { STATE_RULE_TARGETS } from "../session/stateRuleDraft";
 import { itemKey } from "./serverData";
 
 interface FieldText {
@@ -103,12 +104,95 @@ const LABELS: Record<string, string> = {
   steps: t("Steps"),
   stepsJson: t("Steps"),
 };
-/** Names of values that a comparison shows for other entries than the skills of NexTerm as well. */
-const COMPARED: Record<string, string> = { description: t("Description"), body: t("Content"), disabled: t("Turned off") };
 /** The name of a value for the user, or "" for a technical one that is shown as it is. */
 export const fieldLabel = (field: string): string => reviewFieldText(field)?.label ?? (Object.hasOwn(LABELS, field) ? LABELS[field] : "");
-/** The name of a value in a comparison of two versions of an entry. */
-export const comparedLabel = (field: string): string => (Object.hasOwn(COMPARED, field) ? COMPARED[field] : fieldLabel(field));
+/**
+ * What the plain values of the entries are called where they are judged. A label of FIELDS says what a value does when it
+ * acts, such as the instructions of a skill of NexTerm, and does not fit the same field of a snippet.
+ */
+const PLAIN: Record<string, string> = {
+  description: t("Description"),
+  body: t("Content"),
+  disabled: t("Turned off"),
+  enabled: t("Enabled"),
+  authKind: t("Authentication method"),
+  auth: t("Authentication method"),
+  defaultAuthKind: t("Default authentication"),
+  defaultKeyPath: t("Default private key path"),
+  parentId: t("Parent group"),
+  assetId: t("Host"),
+  label: t("Name"),
+  text: t("Text"),
+  appendEnter: t("Send Enter after the text"),
+  listenPort: t("Local port"),
+  targetHost: t("Target host"),
+  targetPort: t("Target port"),
+  scope: t("Applies to"),
+  lines: t("Bottom lines"),
+  prompt: t("Prompt"),
+  schedule: t("Scheduled time"),
+  timezone: t("Time zone"),
+  deviceId: t("Device"),
+  deviceName: t("Device name"),
+  modelProfileId: t("Model"),
+  topic: t("Topic"),
+  content: t("Content"),
+  language: t("Language"),
+  temperature: t("Temperature"),
+  contextWindow: t("Context window"),
+  reasoningEffort: t("Reasoning effort"),
+  terminalMode: t("Terminal mode"),
+  localEcho: t("Local echo"),
+  viewOnly: t("View only"),
+  icon: t("Icon"),
+  width: t("Width"),
+  height: t("Height"),
+  domain: t("Domain"),
+  certPath: t("Certificate path"),
+  namespace: t("Namespace"),
+  context: t("Context"),
+  layout: t("Layout"),
+};
+const SKILL: Record<string, string> = { body: t("Instructions") };
+const RULE: Record<string, string> = { region: t("Match area"), state: t("When matched, treat as") };
+const BY_KIND: Partial<Record<string, Record<string, string>>> = { ai_skills: SKILL, recognition_rules: RULE, voice_profiles: { region: t("Region") } };
+const own = (labels: Record<string, string> | undefined, name: string) => (labels && Object.hasOwn(labels, name) ? labels[name] : "");
+
+/** The name of a value that does nothing by itself, or of one that is compared with another version. */
+export const plainLabel = (field: string, kind: string): string => own(BY_KIND[kind], field) || own(PLAIN, field) || fieldLabel(field);
+
+const SWITCHES = new Set([
+  "enabled", "disabled", "appendEnter", "forwardAgent", "autoAcceptUnknownHost", "acceptInvalidCerts", "insecureSkipVerify", "legacyTLS", "aiRead",
+  "strictHostKey", "tls", "localEcho", "sendCrlf", "h264", "viewOnly", "commandAsCtrl", "clipboard", "clipboardAutoSync", "backupBeforeOverwrite",
+  "pasteUploadDir", "pasteTerminalDir", "pasteNoRandomDir", "inventory", "promptPassword", "stream", "terminalEnter", "useContext",
+]);
+const AUTHENTICATION: Record<string, string> = {
+  password: t("Password"),
+  "keyboard-interactive": t("Keyboard-interactive (password)"),
+  key: t("Private key"),
+  agent: "SSH Agent",
+  token: t("Bearer token"),
+  cert: t("Client certificate"),
+};
+const VALUES: Record<string, Record<string, string>> = {
+  authKind: AUTHENTICATION,
+  defaultAuthKind: AUTHENTICATION,
+  terminalMode: { durable: t("Persistent terminal"), regular: t("Temporary terminal") },
+};
+const RULE_VALUES: Record<string, Record<string, string>> = {
+  region: { bottom: t("Bottom of screen"), title: t("Window title") },
+  scope: { global: t("All hosts"), host: t("This host only") },
+  state: Object.fromEntries(STATE_RULE_TARGETS.map(({ value, label }) => [value, label])),
+};
+
+/** A value in words, for the fixed ones that NexTerm itself writes, or "" for every other one, which is shown exactly. */
+export function plainValue(field: string, text: string, kind: string): string {
+  if (SWITCHES.has(field) && (text === "true" || text === "false")) {
+    if (field === "disabled") return text === "true" ? t("Yes") : t("No");
+    return text === "true" ? t("On") : t("Off");
+  }
+  return (kind === "recognition_rules" ? own(Object.hasOwn(RULE_VALUES, field) ? RULE_VALUES[field] : undefined, text) : "") || own(Object.hasOwn(VALUES, field) ? VALUES[field] : undefined, text);
+}
 
 /** An address together with a credential and nothing that acts. Any other level, also a new one, gets the closer look. */
 export const isTarget = (item: E2EEWorkspaceReview) => item.level === "target";

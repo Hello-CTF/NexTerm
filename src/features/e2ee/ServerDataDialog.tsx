@@ -19,7 +19,7 @@ import { approval, isCut, reviewKey, reviewOf, withEarlierMarks } from "./review
 import { dataKindLabel, dataKindWhat, deletionBlocked, fullListName, isWholeList, itemKey, itemName, itemPlace, itemRef, LIST_ALONG, recordsOf, referenceText, takesListAlong, unavailableText, viewOf, type DataView } from "./serverData";
 import { SignInAgain } from "./switchParts";
 import { VisibleText } from "./VisibleText";
-import { FieldName, FieldNotes, ItemTitle } from "./FieldValue";
+import { FieldName, FieldNotes, isEmptyValue, ItemTitle, PlainValue } from "./FieldValue";
 
 type Step = "look" | "run" | "conflicts" | "review" | "items" | "export" | "confirm" | "deleting" | "ended" | "unknown" | "done";
 
@@ -792,10 +792,10 @@ function NobodyCan() {
 function ServerValues({ item }: { item: E2EEWorkspaceConflict }) {
   return (
     <ul className="my-1 flex flex-col gap-1">
-      {item.fields.map(({ field, server, serverCut, secret }, index) => (secret || server !== "") && (
+      {item.fields.map(({ field, server, serverCut, secret }, index) => (secret || !isEmptyValue(server)) && (
         <li key={index} className="min-w-0">
-          <FieldName field={field} compared />{" "}
-          {secret ? <span className="nx-hint">{t("Set, but not shown here.")}</span> : <VisibleText text={server} block />}
+          <FieldName field={field} plain={item.kind} />{" "}
+          {secret ? <span className="nx-hint">{t("Set, but not shown here.")}</span> : <PlainValue field={field} text={server} kind={item.kind} block />}
           {!secret && <FieldNotes field={field} text={server} cut={serverCut} />}
         </li>
       ))}
@@ -810,7 +810,7 @@ function Differences({ item, mine }: { item: E2EEWorkspaceConflict; mine: string
   const side = (title: string, field: string, text: string, cut?: boolean) => (
     <div>
       <span className="nx-hint block">{title}</span>
-      {text === "" ? <span className="nx-hint">{t("Not set")}</span> : <VisibleText text={text} block />}
+      <PlainValue field={field} text={text} kind={item.kind} block />
       <FieldNotes field={field} text={text} cut={cut} />
     </div>
   );
@@ -818,7 +818,7 @@ function Differences({ item, mine }: { item: E2EEWorkspaceConflict; mine: string
     <ul className="my-1 flex flex-col gap-2">
       {item.fields.map(({ field, server, account, serverCut, accountCut, secret }, index) => (
         <li key={index} className="flex min-w-0 flex-col gap-1">
-          <FieldName field={field} compared />
+          <FieldName field={field} plain={item.kind} />
           {secret ? <span className="nx-hint">{t("Different, but not shown here.")}</span> : (
             <div className="nx-e2ee-compare">
               {side(mine, field, account, accountCut)}

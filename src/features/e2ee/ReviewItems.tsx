@@ -3,7 +3,7 @@ import type { E2EEWorkspaceReview, E2EEWorkspaceReviewField } from "../../ipc/ge
 import { disabledReasonProps } from "../../app/disabledReason";
 import { t } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
-import { FieldName, FieldNotes, ItemTitle } from "./FieldValue";
+import { FieldName, FieldNotes, ItemTitle, PlainValue } from "./FieldValue";
 import { useGuardedPress } from "./parts";
 import { fieldLabel, isCut, isTarget, reviewFieldText, reviewKey } from "./reviewFields";
 import { itemKey, LIST_ALONG, takesListAlong } from "./serverData";
@@ -22,13 +22,13 @@ export function NameNotes({ item }: { item: { nameCut?: boolean; nameExists?: bo
 }
 
 /** Values that run nothing and lower no check, one per line. */
-function PlainFields({ fields }: { fields: readonly E2EEWorkspaceReviewField[] }) {
+function PlainFields({ fields, kind }: { fields: readonly E2EEWorkspaceReviewField[]; kind: string }) {
   return (
     <ul className="flex flex-col gap-1 text-[12px]">
       {fields.map((field, index) => (
         <li key={index} className="min-w-0 [overflow-wrap:anywhere]">
-          <FieldName field={field.field} />{" "}
-          {field.secret ? <span className="nx-hint">{t("Set, but not shown here.")}</span> : <VisibleText text={field.text} />}
+          <FieldName field={field.field} plain={kind} />{" "}
+          {field.secret ? <span className="nx-hint">{t("Set, but not shown here.")}</span> : <PlainValue field={field.field} text={field.text} kind={kind} />}
           {!field.secret && <FieldNotes {...field} />}
         </li>
       ))}
@@ -48,12 +48,12 @@ export function ReviewFields({ item }: { item: E2EEWorkspaceReview }) {
             <li key={index} className="flex min-w-0 flex-col gap-1">
               <FieldName field={field.field} />
               <span className="nx-hint">{reviewFieldText(field.field)?.effect ?? t("This version of NexTerm does not know this option and cannot say what it does. Another version may use it.")}</span>
-              {field.secret ? <span className="nx-hint">{t("Set, but not shown here.")}</span> : <><VisibleText text={field.text} block /><FieldNotes {...field} /></>}
+              {field.secret ? <span className="nx-hint">{t("Set, but not shown here.")}</span> : <><PlainValue field={field.field} text={field.text} kind={item.kind} block /><FieldNotes {...field} /></>}
             </li>
           ))}
         </ul>
       )}
-      {others.length > 0 && <PlainFields fields={others} />}
+      {others.length > 0 && <PlainFields fields={others} kind={item.kind} />}
     </>
   );
 }
@@ -75,7 +75,7 @@ function TargetLine({ item }: { item: E2EEWorkspaceReview }) {
       <span className="text-neutral-200"><ItemTitle item={item} /></span>{" "}
       {single
         ? <span className="font-mono text-[12px]">{user[0] && <><VisibleText text={user[0].text} />@</>}<VisibleText text={address[0].text} />{port[0] && <>:<VisibleText text={port[0].text} /></>}</span>
-        : <PlainFields fields={first} />}
+        : <PlainFields fields={first} kind={item.kind} />}
       {named.map((field, index) => (
         <span key={index} className="text-[12px]">{" · "}{fieldLabel(field.field)} {field.secret ? t("Set, but not shown here.") : <VisibleText text={field.text} />}</span>
       ))}
