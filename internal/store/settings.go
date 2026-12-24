@@ -112,6 +112,23 @@ func (s *Store) SettingSetManyDelete(ctx context.Context, values map[string]stri
 	return nil
 }
 
+// SettingSetAndReplace stores value under key and, in the same transaction, changes the value of the row existing without
+// its time. It creates no row for existing.
+func (s *Store) SettingSetAndReplace(ctx context.Context, key, value, existing, replacement string) error {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := settingUpsert(ctx, tx, key, value, ids.NowMS()); err != nil {
+			return err
+		}
+		setting := s.q.Setting
+		_, err := s.queryOn(tx, setting.WithContext(ctx)).Where(setting.Key.Eq(existing)).UpdateColumn(setting.Value, replacement)
+		return err
+	})
+	if err != nil {
+		return dbError(err)
+	}
+	return nil
+}
+
 // SettingSetManyIf stores all values in one transaction, but only while the row of guard still holds expected, where ""
 // stands for no row. It reports whether it wrote them.
 func (s *Store) SettingSetManyIf(ctx context.Context, guard, expected string, values map[string]string) (bool, error) {

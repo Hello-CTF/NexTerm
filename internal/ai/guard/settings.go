@@ -260,42 +260,73 @@ func (m *Manager) Set(ctx context.Context, config Config) error {
 		return err
 	}
 	config = config.Normalized()
-	config.rulesLost = false
-	encoded, err := json.Marshal(config)
-	if err != nil {
-		return err
-	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	entry, err := m.stateForLocked(ctx, ownerID)
 	if err != nil {
 		return err
 	}
-	if err := m.saveGeneral(ctx, string(encoded)); err != nil {
+	if config.rulesLost, err = m.saveGeneral(ctx, config); err != nil {
 		return err
 	}
 	entry.config = config
 	return nil
 }
 
-// saveGeneral stores the general setting, and with it ends the restriction of an account whose settings were deleted.
-func (m *Manager) saveGeneral(ctx context.Context, value string) error {
+// saveGeneral stores the general setting, and with it ends the restriction of an account whose settings were deleted. It
+// reports whether the block rules still count as lost.
+//
+// While the mode of a host is lost, the interface shows read-only and sends it along with a new block rule, so read-only
+// is no choice of the user: the stored mode stays, and only the lost rules end. Without a stored mode read-only is
+// stored, because any other one could loosen the apps it is sent to.
+func (m *Manager) saveGeneral(ctx context.Context, config Config) (rulesLost bool, err error) {
 	key := PermissionSettingKeyForUser(ctx)
-	_, marked, err := restricted.In(ctx, m.settings, restricted.Permission)
+	mark, marked, err := restricted.In(ctx, m.settings, restricted.Permission)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if !marked {
-		return m.settings.SettingSet(ctx, key, value)
+	rules, host, known := restricted.Parts(mark)
+	keep := marked && host && config.Mode == ReadOnly
+	if keep {
+		raw, _, err := m.settings.SettingGet(ctx, key)
+		if err != nil {
+			return false, err
+		}
+		if raw != "" {
+			var stored Config
+			if err := json.Unmarshal([]byte(raw), &stored); err != nil {
+				return false, err
+			}
+			config.Mode = stored.Normalized().Mode
+		}
+	}
+	encoded, err := json.Marshal(config)
+	if err != nil {
+		return false, err
+	}
+	value := string(encoded)
+	if !marked || keep && (!rules || !known) {
+		// A mark of a later version stays as it is.
+		return keep && rules, m.settings.SettingSet(ctx, key, value)
+	}
+	userID, _ := ipc.UserIDFromContext(ctx)
+	markKey := restricted.Key(restricted.Permission, userID)
+	if keep {
+		replacer, ok := m.settings.(interface {
+			SettingSetAndReplace(ctx context.Context, key, value, existing, replacement string) error
+		})
+		if !ok {
+			return false, errors.New("the settings store cannot change a restriction")
+		}
+		return false, replacer.SettingSetAndReplace(ctx, key, value, markKey, restricted.Of(false, host))
 	}
 	batch, ok := m.settings.(interface {
 		SettingSetManyDelete(context.Context, map[string]string, ...string) error
 	})
 	if !ok {
-		return errors.New("the settings store cannot end a restriction")
+		return false, errors.New("the settings store cannot end a restriction")
 	}
-	userID, _ := ipc.UserIDFromContext(ctx)
-	return batch.SettingSetManyDelete(ctx, map[string]string{key: value}, restricted.Key(restricted.Permission, userID))
+	return false, batch.SettingSetManyDelete(ctx, map[string]string{key: value}, markKey)
 }
 
 // Valid reports whether the mode is one this build understands.

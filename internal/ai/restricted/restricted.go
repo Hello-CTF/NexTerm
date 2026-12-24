@@ -4,7 +4,8 @@
 //
 // A mark is no setting of the user: nothing collects it for sync, and it counts only while the real setting is missing.
 // Two parts of a Permission mark count on beside a setting from an app: lost rules until block rules arrive, and the lost
-// mode of a stricter host for good. Saving the AI permissions on the server ends every one.
+// mode of a stricter host for good. Saving the AI permissions on the server ends every one, with one exception: read-only
+// is what the interface shows while a host mode is lost, so saving with it ends only the lost rules.
 package restricted
 
 import (
