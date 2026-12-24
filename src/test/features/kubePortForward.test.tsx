@@ -129,8 +129,34 @@ describe("KubePortForward", () => {
     expect(mocks.createKube).toHaveBeenCalledTimes(2);
     setInputValue(input("kube-forward-local"), "70000");
     expect(body()).toContain("Ports are whole numbers up to 65535");
+    mocks.ask.mockResolvedValueOnce(true);
     clickButton(document.body, "Close");
-    expect(mocks.close).toHaveBeenCalled();
+    await flushUntil(() => mocks.close.mock.calls.length === 1);
+  });
+
+  it("asks before typed values are lost and stays open while a forward starts", async () => {
+    const escape = () => act(() => {
+      input("kube-forward-target").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    mountDialog();
+    setInputValue(input("kube-forward-local"), "18080");
+    mocks.ask.mockResolvedValueOnce(false);
+    escape();
+    await flushUntil(() => mocks.ask.mock.calls.length === 1);
+    expect(mocks.close).not.toHaveBeenCalled();
+    let finish!: (spec: unknown) => void;
+    mocks.createKube.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    clickButton(document.body, "Start forward");
+    escape();
+    expect(mocks.close).not.toHaveBeenCalled();
+    expect(mocks.ask).toHaveBeenCalledTimes(1);
+    expect(body()).toContain("The forward is starting");
+    await act(async () => finish(forward("f4", "k-1")));
+    await flushUntil(() => mocks.toast.mock.calls.length === 1);
+    // The values are in use now, so nothing is lost.
+    escape();
+    await flushUntil(() => mocks.close.mock.calls.length === 1);
+    expect(mocks.ask).toHaveBeenCalledTimes(1);
   });
 
   it("restarts and stops a listed forward", async () => {
