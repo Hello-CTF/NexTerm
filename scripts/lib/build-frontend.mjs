@@ -67,7 +67,8 @@ export function consumeDist() {
 export function buildFrontend({ repro = false, base = "" } = {}) {
   const viteArgs = ["exec", "vite", "build"];
   if (base) viteArgs.push(`--base=${base}`);
-  run("pnpm", ["exec", "tsc", "-p", "tsconfig.json", "--noEmit"], { env: { ...process.env, NODE_OPTIONS: "" } });
+  // The type check needs more than the 2 GB that Node takes by default on a machine with less than 16 GB. It writes nothing.
+  run("pnpm", ["exec", "tsc", "-p", "tsconfig.json", "--noEmit"], { env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=5120" } });
   run("pnpm", viteArgs, { env: { ...process.env, NODE_OPTIONS: "" } });
   const first = treeHashOrDie(path.join(ROOT, "dist"));
   distManifest();
