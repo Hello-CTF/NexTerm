@@ -708,7 +708,7 @@ func (s *Service) E2EEEnableCancel(ctx context.Context) (*E2EEProblem, error) {
 			}
 			return s.store.SettingDelete(ctx, settingE2EEOperation+userID)
 		})
-		if problem := e2eeProblemOf(err); err != nil && (problem == nil || problem.Reason == E2EEReasonOffline) {
+		if problem := e2eeProblemOf(err); err != nil && (problem == nil || problem.Reason == E2EEReasonOffline || problem.Reason == E2EEReasonSignInAgain) {
 			// The server was asked because another device may be the one that is turning encryption on. Without an answer,
 			// keys that no request has used go all the same.
 			if dropped, dropErr := s.dropPreparedHere(ctx); dropErr != nil || dropped {

@@ -363,7 +363,7 @@ func New(config Config) (*Server, error) {
 			login:           account.NewLoginThrottle(),
 			loginIP:         account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
 			loginUser:       account.NewLoginThrottleWithPolicy(account.LoginUserThrottlePolicy),
-			recovery:        account.NewLoginThrottle(),
+			recovery:        account.NewLoginThrottleWithPolicy(account.ConfirmThrottlePolicy),
 			init:            account.NewLoginThrottle(),
 			register:        account.NewLoginThrottle(),
 			mfa:             account.NewLoginThrottle(),

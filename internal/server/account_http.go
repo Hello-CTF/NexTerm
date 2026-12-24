@@ -476,6 +476,11 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	key := loginThrottleKey(r, request.Username)
 	ipKey := ipThrottleKey(r, "login-ip")
 	userKey := loginUserThrottleKey(request.Username)
+	if wait := s.accountThrottle.login.KnownWrong(key, request.Password); wait > 0 {
+		s.metrics.login(loginStepPassword, loginThrottled)
+		writeThrottled(w, waitSeconds(wait), signInThrottledText(waitSeconds(wait)))
+		return
+	}
 	// Every bucket is checked before any spends an attempt, so a request one
 	// bucket refuses costs the others nothing. A client holding a login device
 	// token for this account is exempt from the per-username backoff, which
@@ -506,9 +511,13 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	// that lands after the epoch capture fails the issuance epoch check.
 	authenticated, err := s.accounts.Authenticate(r.Context(), request.Username, request.Password)
 	if err != nil {
-		s.accountThrottle.login.RecordFailure(key)
-		s.accountThrottle.loginIP.RecordFailure(ipKey)
-		s.accountThrottle.loginUser.RecordFailure(userKey)
+		if s.accountThrottle.login.RecordWrongPassword(key, request.Password) {
+			s.accountThrottle.loginIP.RecordFailure(ipKey)
+			s.accountThrottle.loginUser.RecordFailure(userKey)
+		} else {
+			s.accountThrottle.login.Refund(key)
+			s.accountThrottle.loginIP.Refund(ipKey)
+		}
 		s.metrics.login(loginStepPassword, passwordLoginResult(err))
 		writeAccountFailure(w, err)
 		s.auditPasswordLoginFailure(r, request.Username, err)
@@ -625,7 +634,8 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 	}
 	key := recoveryThrottleKey(r, request.Username)
 	if !s.accountThrottle.recovery.Allow(key) {
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later")))
+		seconds := waitSeconds(s.accountThrottle.recovery.Wait(key))
+		writeThrottled(w, seconds, syncservice.ThrottledText(seconds))
 		return
 	}
 	// Derive the new password hash before the revocation lock, as login does;
@@ -681,7 +691,8 @@ func (s *Server) serveAccountE2EEReset(w http.ResponseWriter, r *http.Request) {
 	}
 	key := recoveryThrottleKey(r, request.Username)
 	if !s.accountThrottle.recovery.Allow(key) {
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later")))
+		seconds := waitSeconds(s.accountThrottle.recovery.Wait(key))
+		writeThrottled(w, seconds, syncservice.ThrottledText(seconds))
 		return
 	}
 	reset, err := s.accounts.PrepareE2EEReset(r.Context(), request.Username, request.ResetToken, request.NewPassword)

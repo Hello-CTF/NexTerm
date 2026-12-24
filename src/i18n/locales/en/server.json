@@ -2674,6 +2674,7 @@
   "The server did not confirm the clear. Refresh the comparison.": "The server did not confirm the clear. Refresh the comparison.",
   "The server did not confirm the repair. Refresh the comparison.": "The server did not confirm the repair. Refresh the comparison.",
   "The server did not provide a certificate": "The server did not provide a certificate",
+  "The server does not accept the saved password of this account. Sign in again in the sync settings.": "The server does not accept the saved password of this account. Sign in again in the sync settings.",
   "The server does not answer. Check the connection and try again.": "The server does not answer. Check the connection and try again.",
   "The server does not provide a session list": "The server does not provide a session list",
   "The server does not support hosting device terminals": "The server does not support hosting device terminals",

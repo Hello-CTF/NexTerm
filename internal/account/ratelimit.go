@@ -2,8 +2,12 @@ package account
 
 import (
 	"container/list"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"hash/fnv"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -65,13 +69,22 @@ var LoginUserThrottlePolicy = ThrottlePolicy{
 	FailureDecay: loginGuardIdleTTL,
 }
 
-// ConfirmThrottlePolicy bounds the password confirmations of one signed-in account, from all its sessions. A few typing
-// errors are free. The window only bounds a burst of parallel requests, whose failures are not counted yet when the next
+// ConfirmThrottlePolicy bounds the password confirmations of one signed-in account, from all its sessions, and the
+// recovery and account keys typed for one account from one address. A few typing errors are free. The window only bounds a burst of parallel requests, whose failures are not counted yet when the next
 // one is admitted. The streak is kept for a day, so waiting it out is slower than the backoff.
 var ConfirmThrottlePolicy = ThrottlePolicy{
 	Window: time.Minute, WindowLimit: 10,
 	FreeFailures: 4, BackoffBase: loginBackoffBase, BackoffMax: loginBackoffMax,
 	FailureDecay: 24 * time.Hour,
+}
+
+// loginWrongPasswords is the number of wrong passwords a guard remembers: outdated ones of a few devices.
+const loginWrongPasswords = 4
+
+// wrongPassword is a salted hash of a refused password, kept in memory only.
+type wrongPassword struct {
+	digest  [sha256.Size]byte
+	checked time.Time
 }
 
 type loginGuard struct {
@@ -81,7 +94,10 @@ type loginGuard struct {
 	consecutiveFails int
 	lastFailure      time.Time
 	blockedUntil     time.Time
-	lastSeen         time.Time
+	wrong            []wrongPassword // the latest first
+	// spare is set while a password this guard knows as wrong was repeated during the wait it caused itself.
+	spare    bool
+	lastSeen time.Time
 }
 
 // LoginThrottle tracks attempts per key in a bounded table. Guards serving a
@@ -100,6 +116,7 @@ type LoginThrottle struct {
 	overflow   [loginOverflowShards]loginGuard
 	now        func() time.Time
 	lastSweep  time.Time
+	salt       [sha256.Size]byte
 }
 
 func NewLoginThrottle() *LoginThrottle {
@@ -107,7 +124,9 @@ func NewLoginThrottle() *LoginThrottle {
 }
 
 func NewLoginThrottleWithPolicy(policy ThrottlePolicy) *LoginThrottle {
-	return &LoginThrottle{policy: policy, maxEntries: loginGuardMaxEntries, entries: make(map[string]*list.Element), now: time.Now}
+	throttle := &LoginThrottle{policy: policy, maxEntries: loginGuardMaxEntries, entries: make(map[string]*list.Element), now: time.Now}
+	_, _ = rand.Read(throttle.salt[:])
+	return throttle
 }
 
 // SetNowForTest replaces the throttle's clock. It exists for tests only.
@@ -195,6 +214,7 @@ func (t *LoginThrottle) allow(key string, own bool) bool {
 	if !t.admits(guard, now) {
 		return false
 	}
+	guard.spare = false
 	if t.policy.WindowLimit > 0 {
 		if now.Sub(guard.windowStart) >= t.policy.Window {
 			guard.windowStart = now
@@ -236,6 +256,7 @@ func (t *LoginThrottle) RecordFailure(key string) {
 		}
 	}
 	guard.consecutiveFails++
+	guard.spare = false
 	guard.lastFailure = now
 	over := guard.consecutiveFails - t.policy.FreeFailures
 	if over <= 0 {
@@ -248,6 +269,67 @@ func (t *LoginThrottle) RecordFailure(key string) {
 	guard.blockedUntil = now.Add(backoff)
 }
 
+// An app that keeps signing in with an outdated password must not lock its owner out, and a guesser learns nothing from
+// repeating a guess. So a repeated wrong password neither extends the wait nor uses up attempts, and is checked at most
+// once in loginBackoffBase, because it may have become the right one. While it alone has caused the wait, one other
+// password is checked. That is one guess more for the whole streak, as the next wrong password ends it.
+
+// KnownWrong reports how long password is refused without a check, or 0 when it has to be checked.
+func (t *LoginThrottle) KnownWrong(key, password string) time.Duration {
+	digest := t.digest(password)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := t.now()
+	guard, index := t.findWrong(key, digest)
+	if index < 0 {
+		return 0
+	}
+	wait := max(guard.wrong[index].checked.Add(loginBackoffBase).Sub(now), guard.blockedUntil.Sub(now))
+	if wait > 0 && guard.consecutiveFails == 1 {
+		guard.spare = true
+	}
+	return max(wait, 0)
+}
+
+// RecordWrongPassword is RecordFailure for a refused password. It reports false for a repeated one, which does not count.
+func (t *LoginThrottle) RecordWrongPassword(key, password string) bool {
+	digest := t.digest(password)
+	t.mu.Lock()
+	if guard, index := t.findWrong(key, digest); index >= 0 {
+		repeated := guard.wrong[index]
+		repeated.checked = t.now()
+		guard.wrong = slices.Insert(slices.Delete(guard.wrong, index, index+1), 0, repeated)
+		t.mu.Unlock()
+		return false
+	}
+	t.mu.Unlock()
+	t.RecordFailure(key)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if element, ok := t.entries[key]; ok {
+		guard := element.Value.(*loginGuard)
+		guard.wrong = slices.Insert(guard.wrong, 0, wrongPassword{digest, t.now()})
+		guard.wrong = guard.wrong[:min(len(guard.wrong), loginWrongPasswords)]
+	}
+	return true
+}
+
+// findWrong returns the guard of key and the index of digest in what it remembers, or -1.
+func (t *LoginThrottle) findWrong(key string, digest [sha256.Size]byte) (*loginGuard, int) {
+	element, ok := t.entries[key]
+	if !ok {
+		return nil, -1
+	}
+	guard := element.Value.(*loginGuard)
+	return guard, slices.IndexFunc(guard.wrong, func(known wrongPassword) bool { return hmac.Equal(known.digest[:], digest[:]) })
+}
+
+func (t *LoginThrottle) digest(password string) [sha256.Size]byte {
+	mac := hmac.New(sha256.New, t.salt[:])
+	_, _ = mac.Write([]byte(password))
+	return [sha256.Size]byte(mac.Sum(nil))
+}
+
 func (t *LoginThrottle) RecordSuccess(key string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -257,7 +339,7 @@ func (t *LoginThrottle) RecordSuccess(key string) {
 }
 
 func (t *LoginThrottle) admits(guard *loginGuard, now time.Time) bool {
-	if now.Before(guard.blockedUntil) {
+	if now.Before(guard.blockedUntil) && !guard.spare {
 		return false
 	}
 	if t.policy.WindowLimit <= 0 {

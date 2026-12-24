@@ -2674,6 +2674,7 @@
   "The server did not confirm the clear. Refresh the comparison.": "Der Server hat das Löschen nicht bestätigt. Bitte aktualisieren Sie das Vergleichsergebnis.",
   "The server did not confirm the repair. Refresh the comparison.": "Der Server hat die Reparatur nicht bestätigt. Bitte aktualisieren Sie das Vergleichsergebnis.",
   "The server did not provide a certificate": "Der Server hat kein Zertifikat bereitgestellt.",
+  "The server does not accept the saved password of this account. Sign in again in the sync settings.": "Der Server akzeptiert das gespeicherte Passwort dieses Kontos nicht. Melden Sie sich in den Synchronisierungseinstellungen erneut an.",
   "The server does not answer. Check the connection and try again.": "Der Server antwortet nicht. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
   "The server does not provide a session list": "Der Server stellt keine Sitzungsliste bereit.",
   "The server does not support hosting device terminals": "Der Server unterstützt das Hosten von Geräteterminals nicht",

@@ -2674,6 +2674,7 @@
   "The server did not confirm the clear. Refresh the comparison.": "El servidor no confirmó la limpieza; actualiza el resultado de la comparación",
   "The server did not confirm the repair. Refresh the comparison.": "El servidor no confirmó la reparación; actualiza el resultado de la comparación",
   "The server did not provide a certificate": "El servidor no proporcionó ningún certificado",
+  "The server does not accept the saved password of this account. Sign in again in the sync settings.": "El servidor no acepta la contraseña guardada de esta cuenta. Vuelve a iniciar sesión en los ajustes de sincronización.",
   "The server does not answer. Check the connection and try again.": "El servidor no responde. Comprueba la conexión e inténtalo de nuevo.",
   "The server does not provide a session list": "El servidor no proporciona una lista de sesiones",
   "The server does not support hosting device terminals": "El servidor no admite alojar terminales de dispositivos",

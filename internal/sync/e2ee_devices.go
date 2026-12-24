@@ -730,7 +730,7 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 		case status == http.StatusForbidden && rpcErr != nil:
 			return &e2eeReasonError{reason: E2EEReasonWrongKey, cause: ipc.NewError(ipc.CodeForbidden, rpcErr.Message)}
 		case status == http.StatusTooManyRequests:
-			return &e2eeReasonError{reason: E2EEReasonTooManyRequests, cause: ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later"))}
+			return e2eeThrottled(E2EEReasonTooManyRequests, retryAfter(rpcErr))
 		}
 		return remoteAPIError(status, rpcErr)
 	}()

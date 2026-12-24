@@ -225,14 +225,18 @@ func (a *Accounts) GetUserByUsername(ctx context.Context, username string) (*Use
 	return userFromModel(row), nil
 }
 
+// ErrWrongCredentials refuses a sign-in. Apps recognize its text, which servers since 2.0.0 use, and stop signing in with
+// the saved password.
+var ErrWrongCredentials = ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or password"))
+
 func (a *Accounts) Authenticate(ctx context.Context, username, password string) (*User, error) {
 	user, err := a.GetUserByUsername(ctx, username)
 	if err != nil {
 		verifyPassword(dummyPasswordHash(), password)
-		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or password"))
+		return nil, ErrWrongCredentials
 	}
 	if !verifyPassword(user.passwordHash, password) {
-		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or password"))
+		return nil, ErrWrongCredentials
 	}
 	if user.State == StateDisabled {
 		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("The account is disabled"))
