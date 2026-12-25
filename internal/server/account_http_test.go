@@ -38,6 +38,11 @@ func newAccountFixtureListen(t *testing.T, auth, listen string) *accountFixture 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = database.Close() })
+	return newAccountFixtureOn(t, database, auth, listen)
+}
+
+func newAccountFixtureOn(t *testing.T, database *store.Store, auth, listen string) *accountFixture {
+	t.Helper()
 	config := testConfig(t, false)
 	config.Options.Auth = auth
 	config.Options.Listen = listen

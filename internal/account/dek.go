@@ -3,7 +3,6 @@ package account
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -285,8 +284,7 @@ func (a *Accounts) PrepareRecoveryReset(ctx context.Context, username, recoveryK
 
 // recoveryTarget resolves the account a recovery key resets and verifies the key.
 func (a *Accounts) recoveryTarget(ctx context.Context, db *gorm.DB, username, recoveryKey string) (*store.AppUser, *store.UserDEK, error) {
-	appUser := a.q.AppUser
-	user, err := store.QueryOn(a.db, db, appUser.WithContext(ctx)).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()
+	user, err := a.findByName(ctx, db, username)
 	if err == gorm.ErrRecordNotFound {
 		return nil, nil, ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or recovery key"))
 	}

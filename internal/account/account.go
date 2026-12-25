@@ -115,9 +115,11 @@ func dbError(err error) error {
 	return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 }
 
+var errUsernameExists = ipc.NewError(ipc.CodeBadParam, msg.T("Argument error: the username already exists"))
+
 func translateUserWriteError(err error) error {
 	if store.IsUniqueErr(err) {
-		return ipc.NewError(ipc.CodeBadParam, msg.T("Argument error: the username already exists"))
+		return errUsernameExists
 	}
 	return dbError(err)
 }
