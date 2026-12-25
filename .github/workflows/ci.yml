@@ -627,8 +627,29 @@ jobs:
           SDK_PATH="$(xcrun --sdk iphonesimulator --show-sdk-path)"
           export CGO_CFLAGS="-isysroot $SDK_PATH -target arm64-apple-ios15.0-simulator -mios-simulator-version-min=15.0"
           export CGO_LDFLAGS="-isysroot $SDK_PATH -target arm64-apple-ios15.0-simulator"
-          go build -overlay build/ios/xcode/overlay.json -tags ios,production ./cmd/... ./internal/...
-          go vet -tags ios,production ./cmd/... ./internal/...
+          go build -trimpath -overlay build/ios/xcode/overlay.json -tags ios,production ./cmd/... ./internal/...
+          go vet -trimpath -tags ios,production ./cmd/... ./internal/...
+      # The steps above never link the app. -trimpath there lets this build reuse their packages.
+      - name: Link and package the simulator app
+        if: matrix.platform == 'ios'
+        timeout-minutes: 15
+        env:
+          DIST_SOURCE: target/ci-work/verified-dist/dist
+          DIST_MANIFEST: target/ci-work/verified-dist/target/dist-manifest.json
+        run: wails3 task ios:package
+      - name: Start the app in a simulator and open links
+        if: matrix.platform == 'ios'
+        timeout-minutes: 12
+        run: node .github/scripts/ios-simulator-check.mjs bin/nexterm.app target/ios-simulator-check
+      - name: Upload the simulator screenshots and logs
+        if: always() && matrix.platform == 'ios'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-simulator-check
+          path: target/ios-simulator-check
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
 
   # mobile-compile covers only Go. This assembles the Android shell (Java, manifest, resources) without the Go library,
   # so a PR that breaks it fails here instead of in the release build.

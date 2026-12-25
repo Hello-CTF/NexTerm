@@ -7,6 +7,8 @@
 #import <objc/message.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <TargetConditionals.h>
+#include <unistd.h>
 
 // The iPhone Duo's fold. Its division region is active only while the device is partly folded; the page aligns split
 // panes to it, as it does for the hinge of an Android foldable (src/app/foldPosture.ts). The API is new in the
@@ -151,13 +153,26 @@ static void nxExtendWebViewLayout(void) {
     }));
 }
 
+// CI starts the simulator app and reads these events (.github/scripts/ios-simulator-check.mjs). A device build has none.
+static void nxCheckpoint(const char *event) {
+#if TARGET_OS_SIMULATOR
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"nexterm-checkpoints.log"];
+    FILE *file = fopen(path.fileSystemRepresentation, "a");
+    if (!file) return;
+    fprintf(file, "%d %s\n", getpid(), event);
+    fclose(file);
+#endif
+}
+
 extern void nextermOpenURL(const char* url);
 
 // Go bounds and checks the links (cmd/nexterm-desktop/deep_link.go).
 static void nxOpenURLs(NSSet<UIOpenURLContext *> *contexts) {
     for (UIOpenURLContext *context in contexts) {
         const char *url = context.URL.absoluteString.UTF8String;
-        if (url) nextermOpenURL(url);
+        if (!url) continue;
+        nextermOpenURL(url);
+        nxCheckpoint("link");
     }
 }
 
@@ -179,6 +194,7 @@ static void nxOpenURLs(NSSet<UIOpenURLContext *> *contexts) {
 - (void)nx_scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)connectionOptions {
     [self nx_scene:scene willConnectToSession:session options:connectionOptions];
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    nxCheckpoint(self.window ? "connected" : "connected-without-window");
     // The links that started the app; later ones arrive in openURLContexts.
     nxOpenURLs(connectionOptions.URLContexts);
 }
@@ -190,11 +206,13 @@ static void nxOpenURLs(NSSet<UIOpenURLContext *> *contexts) {
 - (void)nx_sceneDidBecomeActive:(UIScene *)scene {
     nxUncoverWindow(self.window);
     [self nx_sceneDidBecomeActive:scene];
+    nxCheckpoint("active");
 }
 
 - (void)nx_sceneWillResignActive:(UIScene *)scene {
     nxCoverWindow(self.window);
     [self nx_sceneWillResignActive:scene];
+    nxCheckpoint("inactive");
 }
 
 @end
