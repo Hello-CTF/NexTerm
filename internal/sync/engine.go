@@ -752,7 +752,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	}
 	pending := make([]WireObject, 0, len(objects))
 	pendingHashes := make([]string, 0, len(objects))
-	key, seeds := e.loadMergeKey(ctx), []baseSeed{}
+	key, seeds, rekeys := e.loadMergeKey(ctx), []baseSeed{}, []payloadHashUpgrade{}
 	for _, id := range sortObjectsForPush(objects) {
 		local := objects[id]
 		payloadHash := e.localPayloadHash(ctx, id, local)
@@ -770,7 +770,10 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 			// A matching undecryptable cloud object needs an explicit repair decision. A changed blob is pulled and evaluated above.
 			continue
 		}
-		if found && statePayloadHash == payloadHash && onServer && stateBlobHash == serverEntry.BlobHash {
+		if found && e.payloadHashMatches(key, id, statePayloadHash, payloadHash) && onServer && stateBlobHash == serverEntry.BlobHash {
+			if key != nil && statePayloadHash != key.payloadHash(id, payloadHash) {
+				rekeys = append(rekeys, payloadHashUpgrade{objectID: id, blobHash: stateBlobHash, plainHash: payloadHash})
+			}
 			if key != nil && mergedTarget(local.kind, id) && !key.validHead(state) {
 				seeds = append(seeds, baseSeed{id, local.kind, stateBlobHash})
 			}
@@ -782,6 +785,9 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 		}
 		pending = append(pending, WireObject{ID: id, Blob: blob})
 		pendingHashes = append(pendingHashes, payloadHash)
+	}
+	if err := e.rekeyPayloadHashes(ctx, userID, key, rekeys); err != nil {
+		return false, err
 	}
 	if err := e.seedBases(ctx, userID, seeds, objects); err != nil {
 		return false, err
@@ -796,9 +802,9 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 			return false, err
 		}
 		for i, object := range batch {
-			payloadHash := batchHashes[i]
+			storedHash := e.storedPayloadHash(ctx, object.ID, batchHashes[i])
 			local, blobHash := objects[object.ID], hashBlob(object.Blob)
-			if err := e.syncStatePut(ctx, userID, object.ID, &payloadHash, blobHash, e.baseOf(ctx, object.ID, local.kind, local.plaintext, blobHash)); err != nil {
+			if err := e.syncStatePut(ctx, userID, object.ID, &storedHash, blobHash, e.baseOf(ctx, object.ID, local.kind, local.plaintext, blobHash)); err != nil {
 				return false, err
 			}
 			e.applySettled(userID, object.ID)

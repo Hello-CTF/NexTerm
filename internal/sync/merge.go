@@ -576,7 +576,8 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 			payloadHash, base = kept, nil
 			delete(report.compared, object.ID)
 		}
-		e.syncStatePut(ctx, userID, object.ID, &payloadHash, blobHash, base)
+		storedHash := e.storedPayloadHash(ctx, object.ID, payloadHash)
+		e.syncStatePut(ctx, userID, object.ID, &storedHash, blobHash, base)
 	default:
 		e.syncStatePut(ctx, userID, object.ID, nil, blobHash, base)
 	}
@@ -617,7 +618,7 @@ func (e *Engine) settleDegradedRefs(ctx context.Context, userID string, report *
 			for _, warning := range retry.Warnings {
 				report.warnf("%s", warning)
 			}
-			payloadHash := objectPayloadHash(pending.plaintext)
+			payloadHash := e.storedPayloadHash(ctx, id, objectPayloadHash(pending.plaintext))
 			blobHash := hashBlob(pending.object.Blob)
 			e.syncStatePut(ctx, userID, id, &payloadHash, blobHash, e.baseOf(ctx, id, pending.kind, pending.plaintext, blobHash))
 		}

@@ -265,7 +265,7 @@ func (e *Engine) recordPlainBases(ctx context.Context, request RecordBasesReques
 		if base == nil {
 			continue
 		}
-		payloadHash := objectPayloadHash(canonical)
+		payloadHash := e.storedPayloadHash(ctx, object.ID, objectPayloadHash(canonical))
 		if err := e.syncStatePut(ctx, userID, object.ID, &payloadHash, blobHash, base); err != nil {
 			return RecordBasesResult{Recorded: recorded}, err
 		}
@@ -346,7 +346,7 @@ func (e *Engine) applyPlainObjectWithReport(ctx context.Context, object ApplyObj
 		}
 	}
 	if userID != "" && base != nil && !report.hasUnresolvedRef(object.ID) {
-		payloadHash := objectPayloadHash(canonical)
+		payloadHash := e.storedPayloadHash(ctx, object.ID, objectPayloadHash(canonical))
 		switch {
 		case merge != nil && merge.plaintext != nil:
 			_ = e.syncStatePut(ctx, userID, object.ID, nil, blobHash, base)

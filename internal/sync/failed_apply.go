@@ -114,7 +114,7 @@ func (e *Engine) failedApplyHolds(userID, objectID string, local localObject, pa
 	if failed.localHash == "" && !failed.absent {
 		failed.localHash = payloadHash
 	}
-	if found && (state.payloadHash == payloadHash || isQuarantined(state.payloadHash)) || !found && !failed.absent {
+	if found && (e.payloadHashMatches(e.cachedMergeKey(), objectID, state.payloadHash, payloadHash) || isQuarantined(state.payloadHash)) || !found && !failed.absent {
 		return true
 	}
 	if failed.localHash == payloadHash && failed.rounds <= maxPendingRounds {

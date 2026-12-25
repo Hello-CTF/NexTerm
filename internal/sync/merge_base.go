@@ -34,6 +34,10 @@ const (
 	mergeBaseUnitSize = 4 + 8
 
 	settingMergeKey = "sync.merge.key"
+
+	// keyedPayloadHashPrefix marks a sync_state.payload_hash that is keyed with the database's merge key
+	// so the database does not hold an unkeyed SHA-256 of credential or secret payloads.
+	keyedPayloadHashPrefix = "hmac:v1:"
 )
 
 type mergeKey [32]byte
@@ -97,6 +101,69 @@ func (k *mergeKey) decode(encoded, blobHash []byte) (mergeBase, bool) {
 
 func (k *mergeKey) changed(base mergeBase, objectID, name, value string) bool {
 	return base.values[k.unit(name)] != k.value(objectID, name, value)
+}
+
+func (k *mergeKey) payloadHash(objectID, plainHash string) string {
+	return keyedPayloadHashPrefix + hex.EncodeToString(k.sum("payload", objectID, plainHash))
+}
+
+func (e *Engine) cachedMergeKey() *mergeKey {
+	e.mergeKeyMu.Lock()
+	defer e.mergeKeyMu.Unlock()
+	return e.mergeKey
+}
+
+// storedPayloadHash returns the keyed payload hash for sync_state when the merge key is available,
+// or the plain hash while the vault is locked or absent.
+func (e *Engine) storedPayloadHash(ctx context.Context, objectID, plainHash string) string {
+	if key := e.loadMergeKey(ctx); key != nil {
+		return key.payloadHash(objectID, plainHash)
+	}
+	return plainHash
+}
+
+// payloadHashMatches accepts both the keyed hash and a legacy unkeyed SHA-256 written by an earlier
+// version (or an older app sharing this database) so upgrading does not cause a push storm.
+func (e *Engine) payloadHashMatches(key *mergeKey, objectID, stored, plainHash string) bool {
+	if stored == "" {
+		return false
+	}
+	if key != nil && stored == key.payloadHash(objectID, plainHash) {
+		return true
+	}
+	return stored == plainHash
+}
+
+type payloadHashUpgrade struct {
+	objectID, blobHash, plainHash string
+}
+
+// rekeyPayloadHashes replaces legacy unkeyed payload_hash rows in-place once verified equal to the local payload.
+// Each update is bound to the blob_hash it was verified against so a concurrent app on this database is not clobbered.
+func (e *Engine) rekeyPayloadHashes(ctx context.Context, userID string, key *mergeKey, items []payloadHashUpgrade) error {
+	if key == nil || len(items) == 0 {
+		return nil
+	}
+	for batch := range slices.Chunk(items, seedBatch) {
+		if err := e.store.GORM().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			for _, item := range batch {
+				blobHash, err := hex.DecodeString(item.blobHash)
+				if err != nil || len(blobHash) != sha256.Size {
+					continue
+				}
+				keyed := []byte(key.payloadHash(item.objectID, item.plainHash))
+				if err := tx.Model(&store.SyncState{}).
+					Where("user_id = ? AND object_id = ? AND blob_hash = ?", userID, item.objectID, blobHash).
+					UpdateColumn("payload_hash", keyed).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
+		}
+	}
+	return nil
 }
 
 // loadMergeKey returns the key of this database, or nil while the vault cannot be read: then nothing is merged and no
