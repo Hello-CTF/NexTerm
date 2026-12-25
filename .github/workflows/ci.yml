@@ -1,5 +1,7 @@
 name: CI
 
+# Pull requests run a selection (.github/scripts/ci-plan.mjs), nightly.yml calls this for the complete suite and
+# release.yml for the suite and the release artifacts.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -57,6 +59,7 @@ jobs:
       unit-matrix: ${{ steps.plan.outputs.unitMatrix }}
       mobile-matrix: ${{ steps.plan.outputs.mobileMatrix }}
       scope: ${{ steps.plan.outputs.scope }}
+      required: ${{ steps.plan.outputs.required }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,9 +68,15 @@ jobs:
       - name: Select checks and group native builds by platform
         id: plan
         env:
-          IS_PR: ${{ github.event_name == 'pull_request' }}
+          CI_MODE: ${{ github.event_name == 'pull_request' && 'pull_request' || inputs.release_version != '' && 'release' || 'complete' }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          SENDER_TYPE: ${{ github.event.sender.type }}
+          IOS_SIGNING: ${{ vars.NEXTERM_IOS_SIGNING }}
         run: node .github/scripts/ci-plan.mjs
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -88,7 +97,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   frontend:
-    name: Reproducible frontend
+    name: Frontend build
     needs: version
     if: fromJSON(needs.version.outputs.scope).frontend
     runs-on: ubuntu-latest
@@ -107,8 +116,11 @@ jobs:
           cache: pnpm
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
-      - name: Reproducible real frontend
-        run: node scripts/build.mjs frontend --repro-check
+      # Maintainers check on their machine that two builds are equal (task verify:pr).
+      - name: Build the real frontend
+        env:
+          REPRO: ${{ fromJSON(needs.version.outputs.scope).frontendRepro && '--repro-check' || '' }}
+        run: node scripts/build.mjs frontend $REPRO
       - name: Upload the verified frontend dist and manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -215,8 +227,8 @@ jobs:
     if: fromJSON(needs.version.outputs.scope).quality
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # No release version here: the gates check the sources with their 0.0.0 placeholders, also for a tag.
     env:
-      NEXTERM_RELEASE_VERSION: ${{ needs.version.outputs.version }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -272,7 +284,11 @@ jobs:
           node-version: 26.15.1
       - name: Pick the packages of this shard
         id: shard
+        env:
+          # Pull requests of maintainers name the few packages their development machine may not be able to test.
+          PACKAGES: ${{ matrix.packages }}
         run: |
+          if [ -n "$PACKAGES" ]; then echo "plain=$PACKAGES" >> "$GITHUB_OUTPUT"; exit 0; fi
           flags=(--shard "${{ matrix.shard }}" --count "${{ matrix.count }}")
           if [ "$RACE" = "true" ]; then flags+=(--race); fi
           node .github/scripts/go-shards.mjs "${flags[@]}" >> "$GITHUB_OUTPUT"
@@ -339,11 +355,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Restores the Go test job's build cache profile without writing a copy per backend.
       - uses: ./.github/actions/go-toolchain
         with:
           build-cache: test
-          save-build-cache: "false"
       # The data directory lives in memory: each fixture creates and drops a database, and durable writes made the
       # MySQL leg the slowest database job.
       - name: Start the database container
@@ -429,7 +443,7 @@ jobs:
           # they restore no build cache instead of evicting the warmed linux/amd64 profile.
           build-cache: ${{ (matrix.os == 'linux' && matrix.arch != 'amd64' && matrix.arch != 'arm64') && '' || 'native' }}
       - name: Verify Windows PowerShell runtimes
-        if: github.event_name == 'pull_request' && fromJSON(needs.version.outputs.scope).unit && matrix.os == 'windows' && matrix.arch == 'amd64' && contains(matrix.kinds, 'desktop')
+        if: fromJSON(needs.version.outputs.scope).platformTests && matrix.os == 'windows' && matrix.arch == 'amd64' && contains(matrix.kinds, 'desktop')
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -439,7 +453,7 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $pwshVersion -notmatch '^PowerShell 7\.') { throw "pwsh.exe 7.x version check failed" }
           Write-Output $pwshVersion
       - name: Run real Windows Go and loopback tests
-        if: github.event_name == 'pull_request' && fromJSON(needs.version.outputs.scope).unit && matrix.os == 'windows' && matrix.arch == 'amd64' && contains(matrix.kinds, 'desktop')
+        if: fromJSON(needs.version.outputs.scope).platformTests && matrix.os == 'windows' && matrix.arch == 'amd64' && contains(matrix.kinds, 'desktop')
         shell: powershell
         timeout-minutes: 45
         run: |
@@ -451,19 +465,20 @@ jobs:
         with:
           name: frontend-dist
           path: target/ci-work/verified-dist
+      # -exec=true builds, vets and links every test binary but runs none of them (cache-warm.yml runs the same command).
       # Darwin test code needs cgo, so only a macOS runner can compile it. Windows builds without cgo, so the quality
       # job's GOOS=windows go vet already type-checks its test code and the real Windows tests above link and run it.
-      - name: Compile native platform tests without running TestMain
-        if: github.event_name == 'pull_request' && fromJSON(needs.version.outputs.scope).unit && contains(matrix.kinds, 'desktop') && matrix.os == 'darwin' && matrix.arch == 'arm64'
-        run: go run -mod=readonly ./scripts/compile-only ./...
+      - name: Compile every test binary without running it
+        if: fromJSON(needs.version.outputs.scope).platformTests && contains(matrix.kinds, 'desktop') && matrix.os == 'darwin' && matrix.arch == 'arm64'
+        run: go test -count=1 -exec=true ./...
       - name: Test desktop production embedding
-        if: github.event_name == 'pull_request' && matrix.os == 'linux' && matrix.arch == 'amd64' && contains(matrix.kinds, 'desktop')
+        if: matrix.os == 'linux' && matrix.arch == 'amd64' && contains(matrix.kinds, 'desktop')
         env:
           DIST_SOURCE: target/ci-work/verified-dist/dist
           DIST_MANIFEST: target/ci-work/verified-dist/target/dist-manifest.json
         run: node scripts/test-production.mjs
       - name: Check that macOS permissions survive an update
-        if: github.event_name == 'pull_request' && matrix.os == 'darwin' && matrix.arch == 'arm64' && contains(matrix.kinds, 'helper')
+        if: matrix.os == 'darwin' && matrix.arch == 'arm64' && contains(matrix.kinds, 'helper')
         run: bash .github/scripts/macos-signing-check.sh
       # Release builds only: the agent and the terminal component get the certificate here, before their manifests, so
       # every package (also the Linux and Windows ones that carry the macOS component) ships the signed bytes.
@@ -545,8 +560,8 @@ jobs:
     env:
       NEXTERM_RELEASE_VERSION: ${{ needs.version.outputs.version }}
       GITHUB_TOKEN: ${{ github.token }}
-    # Android compiles for every Go change; the macOS iOS leg only for changes that can break iOS specifically
-    # (see IOS_FILES in .github/scripts/ci-plan.mjs) or under full-ci. cache-warm compiles iOS on master.
+    # Android compiles for Go changes; the macOS iOS leg only for changes that can break iOS specifically
+    # (see .github/scripts/ci-plan.mjs), nightly or under full-ci. cache-warm compiles iOS on master.
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.version.outputs.mobile-matrix) }}
@@ -640,7 +655,7 @@ jobs:
   mobile:
     name: ${{ matrix.platform }} mobile
     needs: [frontend, version, native]
-    if: github.event_name != 'pull_request'
+    if: fromJSON(needs.version.outputs.scope).packages
     timeout-minutes: 60
     env:
       NEXTERM_MACOS_SIGNING: ${{ inputs.release_version != '' && vars.NEXTERM_MACOS_SIGNING || '' }}
@@ -765,7 +780,7 @@ jobs:
   ios-dist:
     name: iOS App Store signed IPA
     needs: [frontend, version, native]
-    if: vars.NEXTERM_IOS_SIGNING == 'true' && inputs.release_version != ''
+    if: fromJSON(needs.version.outputs.scope).iosDist
     runs-on: xcode-27
     timeout-minutes: 60
     env:
@@ -900,46 +915,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Reject failed, cancelled, or unexpectedly skipped CI jobs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: Require success from every job of the plan
         env:
           NEEDS: ${{ toJSON(needs) }}
-          EVENT_NAME: ${{ github.event_name }}
-          SCOPE: ${{ needs.version.outputs.scope }}
-          IOS_SIGNING: ${{ vars.NEXTERM_IOS_SIGNING }}
-          RELEASE_VERSION: ${{ inputs.release_version }}
-        run: |
-          node --input-type=module -e '
-            const results = JSON.parse(process.env.NEEDS);
-            const event = process.env.EVENT_NAME || "";
-            const release = (process.env.RELEASE_VERSION || "") !== "";
-            const iosSigning = process.env.IOS_SIGNING === "true";
-            const scope = JSON.parse(process.env.SCOPE);
-            const skipAllowed = {
-              quality: !scope.quality,
-              unit: !scope.unit,
-              database: !scope.database,
-              frontend: !scope.frontend,
-              "frontend-lint": !scope.frontendTests,
-              "frontend-test": !scope.frontendTests,
-              "frontend-coverage": !scope.frontendTests,
-              native: !scope.native,
-              "mobile-compile": !scope.mobile,
-              "android-app": !scope.androidApp,
-              mobile: event === "pull_request",
-              "ios-dist": !(iosSigning && release),
-            };
-            for (const [name, { result }] of Object.entries(results)) {
-              console.log(`${name}: ${result}`);
-            }
-            const rejected = Object.entries(results).filter(([, { result }]) => result !== "success" && result !== "skipped");
-            if (rejected.length > 0) {
-              console.error("CI jobs failed or were cancelled: " + rejected.map(([name, { result }]) => `${name}=${result}`).join(", "));
-              process.exit(1);
-            }
-            const unexpectedSkips = Object.entries(results)
-              .filter(([name, { result }]) => result === "skipped" && !skipAllowed[name]);
-            if (unexpectedSkips.length > 0) {
-              console.error("CI jobs skipped unexpectedly for event " + event + ": " + unexpectedSkips.map(([name]) => `${name}=skipped`).join(", "));
-              process.exit(1);
-            }
-          '
+          REQUIRED: ${{ needs.version.outputs.required }}
+        run: node .github/scripts/ci-plan.mjs --verify
