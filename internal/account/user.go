@@ -7,8 +7,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -180,15 +182,18 @@ func (a *Accounts) createUser(ctx context.Context, username, displayName, passwo
 		ID: user.ID, Username: user.Username, DisplayName: user.DisplayName, Role: string(user.Role),
 		PasswordHash: hash, State: string(user.State), CreatedAt: now, UpdatedAt: now,
 	}
-	if envelopes == nil {
-		if err := a.q.AppUser.WithContext(ctx).Create(&row); err != nil {
-			return nil, translateUserWriteError(err)
-		}
-		return user, nil
-	}
 	err = a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// The unique index of SQLite folds the case of ASCII letters only.
+		if same, err := a.usersNamedLike(ctx, tx, username); err != nil {
+			return dbError(err)
+		} else if len(same) > 0 {
+			return errUsernameExists
+		}
 		if err := store.QueryOn(a.db, tx, a.q.AppUser.WithContext(ctx)).Create(&row); err != nil {
 			return translateUserWriteError(err)
+		}
+		if envelopes == nil {
+			return nil
 		}
 		dek := store.UserDEK{
 			UserID: user.ID, DEKEnvelope: envelopes.DEKEnvelope, KDFSalt: envelopes.KDFSalt, KDFParams: envelopes.KDFParams,
@@ -220,9 +225,39 @@ func LoginName(username string) string {
 	return strings.TrimRight(strings.ToLower(username), " ")
 }
 
-func (a *Accounts) GetUserByUsername(ctx context.Context, username string) (*User, error) {
+// findByName returns the account that username names, or gorm.ErrRecordNotFound. The lower() of SQLite knows ASCII
+// letters only, so other names are compared here. Older versions let accounts that differ only in the case of such a letter
+// into a SQLite database: the exact spelling opens each of them, and a spelling of neither opens none.
+func (a *Accounts) findByName(ctx context.Context, db *gorm.DB, username string) (*store.AppUser, error) {
 	appUser := a.q.AppUser
-	row, err := appUser.WithContext(ctx).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()
+	if strings.ContainsFunc(username, func(r rune) bool { return r > unicode.MaxASCII }) {
+		same, err := a.usersNamedLike(ctx, db, username)
+		if err != nil {
+			return nil, err
+		}
+		if exact := slices.IndexFunc(same, func(user *store.AppUser) bool { return user.Username == username }); exact >= 0 {
+			same = same[exact : exact+1]
+		}
+		if len(same) > 1 {
+			return nil, gorm.ErrRecordNotFound
+		}
+		if len(same) == 1 {
+			return store.QueryOn(a.db, db, appUser.WithContext(ctx)).Where(appUser.ID.Eq(same[0].ID)).First()
+		}
+	}
+	return store.QueryOn(a.db, db, appUser.WithContext(ctx)).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()
+}
+
+// usersNamedLike returns the ID and name of the accounts whose names differ from username at most in case.
+func (a *Accounts) usersNamedLike(ctx context.Context, db *gorm.DB, username string) ([]*store.AppUser, error) {
+	appUser := a.q.AppUser
+	users, err := store.QueryOn(a.db, db, appUser.WithContext(ctx)).Select(appUser.ID, appUser.Username).Find()
+	name := strings.ToLower(username)
+	return slices.DeleteFunc(users, func(user *store.AppUser) bool { return strings.ToLower(user.Username) != name }), err
+}
+
+func (a *Accounts) GetUserByUsername(ctx context.Context, username string) (*User, error) {
+	row, err := a.findByName(ctx, a.db, username)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))

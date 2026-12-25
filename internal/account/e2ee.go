@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
-	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -139,8 +138,7 @@ func (a *Accounts) PrepareE2EEReset(ctx context.Context, username, resetToken, n
 // and a wrong token are refused alike; only the holder of the token learns that the account is disabled.
 func (a *Accounts) e2eeResetTarget(ctx context.Context, db *gorm.DB, reset *E2EEReset) (*store.AppUser, error) {
 	refused := ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or recovery key"))
-	appUser := a.q.AppUser
-	user, err := store.QueryOn(a.db, db, appUser.WithContext(ctx)).Where(appUser.Username.Lower().Eq(strings.ToLower(reset.username))).First()
+	user, err := a.findByName(ctx, db, reset.username)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, refused
 	}
