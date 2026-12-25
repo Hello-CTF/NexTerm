@@ -1,0 +1,4 @@
+self-hosted-runner:
+  # Hosted runner labels that the pinned actionlint does not know.
+  labels:
+    - xcode-27
