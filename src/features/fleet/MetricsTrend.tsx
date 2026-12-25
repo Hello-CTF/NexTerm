@@ -37,7 +37,7 @@ const TOP = 6;
 const FONT_PX = 10;
 const MIN_TICK_SPACING = 70;
 
-const TICK_STEPS_MS = [15, 30, 60, 120, 180, 360, 720, 1440].map((m) => m * 60_000);
+const TICK_STEPS_MS = [15, 30, 60, 120, 180, 360, 480, 720, 1440].map((m) => m * 60_000);
 
 // Round tick times aligned to local-clock multiples of a step, at most maxTicks of them inside [start, end].
 export function timeTicks(start: number, end: number, maxTicks = 5): number[] {

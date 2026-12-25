@@ -40,11 +40,29 @@ export function pickSimulator(runtimes) {
   throw new Error(`no installed iOS simulator runtime with an iPhone; found: ${runtimes.map((runtime) => runtime.name ?? runtime.identifier).join(", ") || "none"}`);
 }
 
-// pickDevice returns the id of an existing device of the chosen kind, or of another iPhone with that runtime: the first
-// boot of a new device takes minutes longer.
+// pickDevice returns the id of an existing device of the chosen kind, or of another single-display iPhone with that
+// runtime before falling back to any iPhone: the first boot of a new device takes minutes longer.
 export function pickDevice(devices, choice) {
   const phones = (devices[choice.runtime] ?? []).filter((device) => device.isAvailable && device.name.startsWith("iPhone"));
-  return phones.find((device) => device.deviceTypeIdentifier === choice.device) ?? phones[0];
+  return phones.find((device) => device.deviceTypeIdentifier === choice.device)
+    ?? phones.find((device) => !/Duo|Fold/i.test(device.name))
+    ?? phones[0];
+}
+
+// takeScreenshot captures a simulator PNG, retrying with --display when a multi-display device (such as iPhone Duo)
+// asks which display to capture.
+export async function takeScreenshot(run, file) {
+  try {
+    return await run(["io", "UDID", "screenshot", file], "take a screenshot", 30);
+  } catch (error) {
+    const message = String(error?.message ?? "");
+    if (!/Cannot choose between \d+ displays/i.test(message)) throw error;
+    const primary = message.match(/--display=(\S+)[^\n]*\(primary\)/);
+    const any = message.match(/--display=(\S+)/);
+    const display = primary?.[1] ?? any?.[1];
+    if (!display) throw error;
+    return await run(["io", "UDID", "screenshot", `--display=${display}`, file], "take a screenshot", 30);
+  }
 }
 
 // approveScheme keeps iOS from asking "Open in NexTerm?", which nobody answers. The setting is undocumented and the
@@ -205,7 +223,7 @@ async function main([app, out]) {
   const simctl = (...args) => simctlFor(exec, state)(...args);
   // The reports of a failure have limits of their own, after the deadline too.
   const report = (...args) => simctlFor(timed(execCommand), state)(...args);
-  const screenshot = (name, run = simctl) => run(["io", "UDID", "screenshot", path.resolve(out, `${name}.png`)], "take a screenshot", 30);
+  const screenshot = (name, run = simctl) => takeScreenshot(run, path.resolve(out, `${name}.png`));
   const warn = (message) => console.warn(`warning: ${message}`);
   // Whatever goes wrong here must not hide the result.
   const attempt = async (action) => {

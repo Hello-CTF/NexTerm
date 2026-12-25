@@ -3636,6 +3636,14 @@ export type ReclaimableProbe = {
   categories: DiskCategory[];
 };
 
+export type RecordBasesRequest = {
+  objects: ApplyObject[];
+};
+
+export type RecordBasesResult = {
+  recorded: number;
+};
+
 export type RedisCommandRequest = {
   connId: string;
   args: string[];

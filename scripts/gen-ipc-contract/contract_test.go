@@ -412,6 +412,7 @@ func TestSyncVerticalContracts(t *testing.T) {
 		{name: "sync_link_set", nested: true},
 		{name: "sync_preferences_get"},
 		{name: "sync_preferences_set", nested: true},
+		{name: "sync_record_bases", nested: true},
 		{name: "sync_repair_undecryptable", nested: true},
 		{name: "sync_status"},
 		{name: "sync_wake"},
@@ -457,7 +458,7 @@ func TestSyncVerticalContracts(t *testing.T) {
 
 	rendered := registry.render()
 	for _, want := range []string{
-		"export type ApplyObject = {\n  id: string;\n  kind: string;\n  payload: unknown;\n};",
+		"export type ApplyObject = {\n  id: string;\n  kind: string;\n  payload: unknown;\n  blobHash?: string;\n};",
 		"secret?: string | null;",
 		"apiKey?: string | null;",
 		"mfaTicket?: string;",

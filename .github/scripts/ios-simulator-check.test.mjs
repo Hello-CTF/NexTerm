@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { approveScheme, checkApp, execCommand, parseCheckpoints, pickDevice, pickSimulator, timed } from "./ios-simulator-check.mjs";
+import { approveScheme, checkApp, execCommand, parseCheckpoints, pickDevice, pickSimulator, takeScreenshot, timed } from "./ios-simulator-check.mjs";
 
 const phone = (name) => ({ name, identifier: `type.${name}` });
 
@@ -127,4 +127,24 @@ for (const [drop, message] of [
 test("a crash after the start is reported as a crash", async (t) => {
   await assert.rejects(run(t, { crashAfter: "active" }), /pid 100\).*crash report/);
   await assert.rejects(run(t, { crashAfter: "warm link" }), /ended within .* after a link/);
+});
+
+test("takeScreenshot retries with the primary display on multi-display simulators", async () => {
+  const calls = [];
+  const simctl = async (args) => {
+    calls.push(args);
+    if (calls.length === 1) {
+      throw new Error(
+        "take a screenshot: Cannot choose between 2 displays. Specify one with --display:\n" +
+        "    --display=3  LCD-1 (primary-1) 2007x2853\n" +
+        "    --display=1  LCD (primary) 1398x2034",
+      );
+    }
+    return "ok";
+  };
+  assert.equal(await takeScreenshot(simctl, "/tmp/shot.png"), "ok");
+  assert.deepEqual(calls, [
+    ["io", "UDID", "screenshot", "/tmp/shot.png"],
+    ["io", "UDID", "screenshot", "--display=1", "/tmp/shot.png"],
+  ]);
 });

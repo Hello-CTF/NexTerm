@@ -132,6 +132,7 @@ var contractScopes = []scopeSpec{
 		"sync_link_set",
 		"sync_preferences_get",
 		"sync_preferences_set",
+		"sync_record_bases",
 		"sync_repair_undecryptable",
 		"sync_status",
 		"sync_wake",

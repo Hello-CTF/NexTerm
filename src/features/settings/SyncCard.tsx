@@ -5,7 +5,7 @@ import type { AccountLink, AccountLinkProxyPatch, AccountLinkProxyType, SyncColl
 import { AuthApiError, syncV2Api } from "../../ipc/authApi";
 import { remoteLinkApi, syncCompareApi, type SyncCompareRow } from "../../ipc/remoteApi";
 import { useAuth } from "../auth/store";
-import { refreshDesktopSyncAccess, useDesktopSyncHealth } from "../auth/syncStatusAccess";
+import { refreshDesktopSyncAccess, useDesktopSyncSignInAgain } from "../auth/syncStatusAccess";
 import {
   base64ToBytes,
   bytesToBase64,
@@ -259,7 +259,7 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
   }, [load]);
 
   // A request of another view can meet the refusal of the saved password between two rounds, and no event follows then.
-  const refusedMeanwhile = !!useDesktopSyncHealth().status?.signInAgain;
+  const refusedMeanwhile = useDesktopSyncSignInAgain();
   useEffect(() => {
     if (refusedMeanwhile) void load();
   }, [refusedMeanwhile, load]);
@@ -2138,7 +2138,7 @@ export async function runWebSync(
       // A successful push changes only the cloud; retain the local collection and refresh remote state.
       if (!remoteRefreshed) await reloadRemote();
       const mergedPushed = winners.filter(isFieldMergedObject);
-      if (pushed > 0 && mergedPushed.length > 0) {
+      if (pushed > 0 && mergedPushed.length > 0 && typeof syncApi.recordBases === "function") {
         const remoteById = new Map(snapshot.remote.map((r) => [r.id, r]));
         for (let i = 0; i < mergedPushed.length; i += 256) {
           await syncApi.recordBases(
