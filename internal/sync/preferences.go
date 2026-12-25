@@ -355,6 +355,7 @@ func (e *Engine) applyAIGrantObject(ctx context.Context, objectID string, plaint
 	}
 	if err := unmarshalObject(plaintext, &clock); err == nil && clock.UpdatedAt > time.Now().Add(aiGrantFutureTolerance).UnixMilli() {
 		report.warnf(msg.T("The timestamp of AI authorization object %s is ahead of the local clock; rejected"), objectID)
+		report.markUnresolvedRef(objectID)
 		return false, false
 	}
 	switch {

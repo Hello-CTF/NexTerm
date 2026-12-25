@@ -62,6 +62,29 @@ type remoteClient struct {
 	renewal atomic.Int32
 	// unrenewed is the last failure to renew the session that says nothing about the password.
 	unrenewed atomic.Pointer[renewalFailure]
+	// clock compares the clock of this device with the time of the last valid uncached answer.
+	clock atomic.Pointer[clockReading]
+}
+
+// recordClock updates the server clock reading from a successful, uncached HTTP response. Error responses (>=400) and
+// cached responses (with an Age header) are ignored so proxy/error clocks cannot poison the reading.
+func (c *remoteClient) recordClock(response *http.Response) {
+	if response == nil || response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusBadRequest {
+		return
+	}
+	if len(response.Header.Values("Age")) > 0 {
+		return
+	}
+	if sent, err := http.ParseTime(response.Header.Get("Date")); err == nil {
+		c.clock.Store(&clockReading{known: true, ahead: time.Since(sent)})
+	}
+}
+
+func (c *remoteClient) clockReading() clockReading {
+	if reading := c.clock.Load(); reading != nil {
+		return *reading
+	}
+	return clockReading{}
 }
 
 type renewalFailure struct {
@@ -639,6 +662,7 @@ func (c *remoteClient) doOnce(request *http.Request, out any, csrf bool) (int, h
 		return 0, nil, nil, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Unable to connect to the remote sync service: %s", err.Error()), err)
 	}
 	defer response.Body.Close()
+	c.recordClock(response)
 	raw, err := io.ReadAll(io.LimitReader(progressReader{response.Body, request.Context()}, maxPullWireBytes+(1<<20)+1))
 	if err != nil {
 		return 0, nil, nil, ipc.WrapError(ipc.CodeDisconnected, msg.T("Failed to read the remote sync response"), err)
