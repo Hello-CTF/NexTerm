@@ -96,7 +96,7 @@ jobs:
       # reached 4.5 GB) until the 10 GB quota evicts the others. Go renews the time of an entry it uses after an hour.
       - name: Drop build cache entries this run did not use
         if: matrix.arch == 'amd64'
-        run: find "$GOCACHE"/[0-9a-f][0-9a-f] -type f -mmin +120 -delete
+        run: cd "$GOCACHE" && find [0-9a-f][0-9a-f] -type f -mmin +120 -delete
 
   # The Go/Wails quality gates job has its own build cache profile. Its Go
   # compilation is go vet (host and Windows) plus the go run tools of
@@ -126,7 +126,7 @@ jobs:
         continue-on-error: true
         run: go build ./scripts/...
       - name: Drop build cache entries this run did not use
-        run: find "$GOCACHE"/[0-9a-f][0-9a-f] -type f -mmin +120 -delete
+        run: cd "$GOCACHE" && find [0-9a-f][0-9a-f] -type f -mmin +120 -delete
 
   # Fills the "native" build cache profile of the smoke-target native jobs, the
   # slowest PR jobs. The cross-compiled Linux helper jobs restore no build cache
@@ -208,8 +208,7 @@ jobs:
           node scripts/build.mjs helper --release --os=${{ matrix.os }} --arch=${{ matrix.arch }}
           node scripts/build.mjs agent --release --os=${{ matrix.os }} --arch=${{ matrix.arch }}
       - name: Drop build cache entries this run did not use
-        if: matrix.os != 'windows'
-        run: find "$GOCACHE"/[0-9a-f][0-9a-f] -type f -mmin +120 -delete
+        run: cd "$GOCACHE" && find [0-9a-f][0-9a-f] -type f -mmin +120 -delete
 
   # Fills the mobile-android and mobile-ios build cache profiles with the
   # production build and vet of the CI mobile compile job. A placeholder
@@ -270,6 +269,8 @@ jobs:
           export CGO_LDFLAGS="-isysroot $SDK_PATH -target arm64-apple-ios15.0-simulator"
           go build -overlay build/ios/xcode/overlay.json -tags ios,production ./cmd/... ./internal/...
           go vet -tags ios,production ./cmd/... ./internal/...
+      - name: Drop build cache entries this run did not use
+        run: cd "$GOCACHE" && find [0-9a-f][0-9a-f] -type f -mmin +120 -delete
 
   # windows-11-arm keeps its temp directory on C: and windows-latest on D:; the
   # cache version includes the path, so they cannot share a module cache entry.
