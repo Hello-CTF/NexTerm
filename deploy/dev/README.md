@@ -12,7 +12,7 @@ Run `task doctor` after cloning to check Go, Node, pnpm, Task, the pinned Wails 
 
 ## Before a pull request
 
-`task verify:pr` runs what CI skips for maintainers' branches and your change can affect, and prints a summary for the pull request; `task verify:pr -- --list` shows the steps and what this machine cannot run, `-- --all` selects every suite. A second run in another checkout waits for the first. Set `NEXTERM_CI_NODE` to a Node binary of the version in `.github/workflows/ci.yml` when yours differs. Start it with `nice -n 15` on a shared machine and set `TMPDIR` and `GOTMPDIR` as AGENTS.md describes.
+`task verify:pr` runs what CI skips for maintainers' branches and your change can affect, and prints a summary for the pull request; `task verify:pr -- --list` shows the steps and what this machine cannot run, `-- --all` runs everything. A second run in another checkout waits for the first. Set `NEXTERM_CI_NODE` to a Node binary of the version in `.github/workflows/ci.yml` when yours differs. Start it with `nice -n 15` on a shared machine and set `TMPDIR` and `GOTMPDIR` as AGENTS.md describes.
 
 ## Browser frontend against a local server
 

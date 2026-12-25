@@ -208,10 +208,10 @@ test("the complete run and a release require every suite and every native target
   assert.deepEqual(release.required, [...SUITES, "mobile", "ios-dist"]);
   assert.ok(!planCI({ mode: "release" }).required.includes("ios-dist"));
   for (const { scope, matrix } of [complete, release]) {
-    assert.equal(scope.platformTests && scope.repro && scope.frontendRepro, true);
+    assert.equal(scope.race && scope.platformTests && scope.repro && scope.frontendRepro, true);
     assert.equal(matrix.include.length, 9);
+    assert.ok(matrix.include.some(({ os, kinds }) => os === "linux" && kinds.includes("server")), "the server job runs the sync between two servers");
   }
-  assert.equal(complete.scope.race, true);
   assert.throws(() => planCI({ mode: "" }), /unknown CI mode/);
 });
 

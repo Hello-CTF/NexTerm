@@ -131,14 +131,14 @@ function planTrusted(files) {
   };
 }
 
-// planComplete is the whole suite: once a night with the race detector ("complete"), and for a release tag, where the
-// packages themselves replace the mobile compile checks and the plain Go tests keep the release from waiting.
+// planComplete is the whole suite: once a night ("complete"), and for a release tag, where the packages themselves
+// replace the mobile compile checks. "task verify:pr" leaves the rest of every suite to it.
 function planComplete({ release, iosSigning }) {
   return {
     scope: {
       quality: true,
       unit: true,
-      race: !release,
+      race: true,
       platformTests: true,
       database: true,
       frontend: true,
