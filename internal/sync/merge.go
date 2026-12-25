@@ -100,7 +100,14 @@ func (report *SyncReport) flushNewerWarning() {
 	report.newerSkipped = 0
 }
 
+// warnf reports something that went wrong. While an object is applied it also means that nothing was decided about the
+// object; notef is for an outcome that is final.
 func (report *SyncReport) warnf(format string, args ...any) {
+	report.failures++
+	report.notef(format, args...)
+}
+
+func (report *SyncReport) notef(format string, args ...any) {
 	if len(report.Warnings) >= maxSyncWarnings {
 		return
 	}
@@ -496,8 +503,17 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 		report.compared = map[string]bool{}
 	}
 	report.compared[object.ID] = true
-	warningsBefore := len(report.Warnings)
+	warningsBefore, failuresBefore := len(report.Warnings), report.failures
 	applied, identical := e.applyDecryptedObject(ctx, object.ID, kind, plaintext, report, userID)
+	failed := !applied && !identical && report.failures > failuresBefore
+	if failed && !report.hasUnresolvedRef(object.ID) {
+		// The local copy did not win, the remote one could not be stored. Pushing the local copy now would undo the change
+		// of the other device, so the object waits; one that keeps failing is settled as before.
+		e.holdPending(report, object.ID)
+	}
+	if !report.hasUnresolvedRef(object.ID) {
+		e.pendingDone(object.ID)
+	}
 	report.PullSkipped++
 	if applied {
 		report.Applied++
@@ -505,7 +521,7 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 	}
 	switch {
 	case report.hasUnresolvedRef(object.ID):
-		// Reference-degraded apply: not reconciled. A group, asset or snippet is retried at the end of this pull in case a
+		// Reference-degraded or failed apply: not reconciled. A group, asset or snippet is retried at the end of this pull in case a
 		// later object supplies the reference; otherwise the next round re-pulls and recovers once the dependency arrives.
 		if kind == KindGroup || kind == KindAsset || kind == KindSnippet {
 			if report.degraded == nil {
@@ -548,6 +564,7 @@ func (e *Engine) settleDegradedRefs(ctx context.Context, userID string, report *
 			progress = true
 			delete(report.degraded, id)
 			delete(report.unresolvedRefs, id)
+			e.pendingDone(id)
 			for kind := range retry.changedKinds {
 				report.markChanged(kind)
 			}
@@ -612,9 +629,9 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 			}
 			unresolvedParent = !found || deleted.Kind != KindGroup || deleted.DeletedAt < payload.UpdatedAt
 			if unresolvedParent {
-				report.warnf(msg.T("The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives"), *payload.ParentID, payload.ID)
+				report.notef(msg.T("The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives"), *payload.ParentID, payload.ID)
 			} else {
-				report.warnf(msg.T("The parent %s of group %s has been deleted; imported as a top-level group"), *payload.ParentID, payload.ID)
+				report.notef(msg.T("The parent %s of group %s has been deleted; imported as a top-level group"), *payload.ParentID, payload.ID)
 			}
 		} else if err != nil {
 			report.warnf(msg.T("Unable to check the parent of group %s: %v"), payload.ID, err)
@@ -626,7 +643,7 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 	if payload.DefaultCredID != nil {
 		if credential, err := e.arrivedCredential(ctx, payload.DefaultCredID, payload.UpdatedAt); err == nil && credential.id == nil {
 			missingCred, unresolvedCred = true, credential.pending != nil
-			report.warnf(msg.T("The default credential %s of group %s has not been synced to this machine yet; the reference was cleared temporarily and will be restored automatically after the credential syncs"), *payload.DefaultCredID, payload.ID)
+			report.notef(msg.T("The default credential %s of group %s has not been synced to this machine yet; the reference was cleared temporarily and will be restored automatically after the credential syncs"), *payload.DefaultCredID, payload.ID)
 		} else if err != nil {
 			report.warnf(msg.T("Unable to check the default credential of group %s: %v"), payload.ID, err)
 			return false, false
@@ -935,7 +952,7 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 		return false, false
 	}
 	if payload.ID == store.BuiltinLocalAssetID {
-		report.warnf("%s", msg.T("The built-in \"This device\" does not accept sync overwrites"))
+		report.notef("%s", msg.T("The built-in \"This device\" does not accept sync overwrites"))
 		return false, false
 	}
 	local, err := e.store.AssetGet(ctx, payload.ID)
@@ -1597,7 +1614,7 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 			return false, true
 		}
 		if !remoteWins(payload.UpdatedAt, local.revision(revision), plaintext, localPayload) {
-			report.warnf(msg.T("The local changes to AI model profile %s are newer; the local version was kept and will sync to other devices"), payload.ID)
+			report.notef(msg.T("The local changes to AI model profile %s are newer; the local version was kept and will sync to other devices"), payload.ID)
 			return false, false
 		}
 	}

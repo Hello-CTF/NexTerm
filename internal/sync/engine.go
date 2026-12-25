@@ -79,6 +79,8 @@ type SyncReport struct {
 	futureSkipped int
 	// newerSkipped counts remote objects this build does not know this round.
 	newerSkipped int
+	// failures counts the warnf calls, so an apply that failed can be told from one the local copy won.
+	failures int
 	// changedKinds names the kinds whose local copy this round changed,
 	// including the target kinds of applied tombstones.
 	changedKinds map[string]bool
