@@ -3836,6 +3836,8 @@
   "Mounts managed by this session, refreshed every 15 seconds": "Von der aktuellen Sitzung verwaltete Einbindungen, automatische Aktualisierung alle 15 Sekunden",
   "Move back one character; tmux prefix": "Ein Zeichen zurück; tmux-Präfix",
   "Move down": "Nach unten",
+  "Move left": "Nach links",
+  "Move right": "Nach rechts",
   "Move step {value} down": "Schritt {value} nach unten",
   "Move step {value} up": "Schritt {value} nach oben",
   "Move tab left": "Tab nach links verschieben",

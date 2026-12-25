@@ -20,11 +20,12 @@ import { createDragSession, useDragSession } from "./workspace/tabDrag";
 import { useShowWorkspaceTabBar } from "./preferences";
 import { ContextMenu, type ContextMenuState, type MenuItem } from "../ui/ContextMenu";
 import type { AssetGroup } from "../ipc/commands";
-import { IconClose, IconDatabase, IconLayers, IconRefresh, IconSettings, IconSparkles, assetIcon } from "../ui/icons";
+import { IconChevronLeft, IconChevronRight, IconClose, IconDatabase, IconLayers, IconRefresh, IconSettings, IconSparkles, assetIcon } from "../ui/icons";
 import { canSaveLayoutTemplate } from "./layoutTemplates";
 import { saveWorkspaceAsLayoutTemplate } from "./layoutTemplateOpen";
 import { connectionModeMenu, deviceIdOfWorkspace, useDevicePathNote } from "../features/fleet/devicePath";
 import { helperComponentMenuItem } from "../features/terminal/helperMenu";
+import { isTouchShell } from "./shell";
 import { t } from "../i18n";
 
 const WORKSPACE_DRAG_MIME = "application/x-nexterm-workspace";
@@ -51,6 +52,7 @@ interface WorkspaceStripTabProps {
   draggable: boolean;
   dropEdge: "before" | "after" | null;
   dragging: boolean;
+  onReorder?: (dragId: string, overId: string, before: boolean) => void;
   onClick: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
   onDragStart: (event: DragEvent<HTMLButtonElement>) => void;
@@ -67,6 +69,7 @@ function WorkspaceStripTab({
   draggable,
   dropEdge,
   dragging,
+  onReorder,
   ...handlers
 }: WorkspaceStripTabProps) {
   const Icon = workspaceIcon(workspace);
@@ -107,6 +110,29 @@ function WorkspaceStripTab({
     if (pathItems.length > 0) items.push(...pathItems, { kind: "separator" });
     const helperItem = helperComponentMenuItem(workspace, useUi.getState().sessions);
     if (helperItem) items.push(helperItem, { kind: "separator" });
+    if (onReorder && visibleWorkspaces.length > 1) {
+      const left = visibleWorkspaces[workspaceIndex - 1];
+      const right = visibleWorkspaces[workspaceIndex + 1];
+      items.push(
+        {
+          kind: "item",
+          label: t("Move left"),
+          icon: <IconChevronLeft size={13} />,
+          accel: "Ctrl+Shift+←",
+          disabled: !left,
+          onSelect: () => left && onReorder(workspace.id, left.id, true),
+        },
+        {
+          kind: "item",
+          label: t("Move right"),
+          icon: <IconChevronRight size={13} />,
+          accel: "Ctrl+Shift+→",
+          disabled: !right,
+          onSelect: () => right && onReorder(workspace.id, right.id, false),
+        },
+        { kind: "separator" },
+      );
+    }
     items.push(
       {
         kind: "item",
@@ -273,7 +299,9 @@ export function ProjectWorkspaceStrip({
                 workspace={workspace}
                 visibleWorkspaces={visible}
                 selected={workspace.id === activeWorkspaceId}
-                draggable={Boolean(onReorder)}
+                // Touch shells move workspaces from the menu a long press opens, which a drag would take away.
+                draggable={Boolean(onReorder) && !isTouchShell()}
+                onReorder={onReorder}
                 dropEdge={dropHint?.id === workspace.id ? dropHint.edge : null}
                 dragging={draggingId === workspace.id}
                 onClick={() => onSelect(workspace.id)}

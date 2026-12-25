@@ -3772,6 +3772,8 @@
   "Mounts managed by this session, refreshed every 15 seconds": "現在のセッションで管理されているマウントです。15 秒ごとに自動更新されます",
   "Move back one character; tmux prefix": "1 文字戻る。tmux プレフィックス",
   "Move down": "下へ移動",
+  "Move left": "左へ移動",
+  "Move right": "右へ移動",
   "Move step {value} down": "ステップ {value} を下へ移動",
   "Move step {value} up": "ステップ {value} を上へ移動",
   "Move tab left": "タブを左に移動",

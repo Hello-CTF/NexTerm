@@ -3772,6 +3772,8 @@
   "Mounts managed by this session, refreshed every 15 seconds": "현재 세션에서 관리하는 마운트이며 15초마다 자동으로 새로 고칩니다",
   "Move back one character; tmux prefix": "한 문자 뒤로; tmux 접두사",
   "Move down": "아래로 이동",
+  "Move left": "왼쪽으로 이동",
+  "Move right": "오른쪽으로 이동",
   "Move step {value} down": "단계 {value} 아래로 이동",
   "Move step {value} up": "단계 {value} 위로 이동",
   "Move tab left": "탭을 왼쪽으로 이동",

@@ -3770,6 +3770,8 @@
   "Mounts managed by this session, refreshed every 15 seconds": "目前的工作階段管理的掛載，每 15 秒自動重新整理",
   "Move back one character; tmux prefix": "後退一個字元；tmux 前綴",
   "Move down": "下移",
+  "Move left": "左移",
+  "Move right": "右移",
   "Move step {value} down": "下移步驟 {value}",
   "Move step {value} up": "上移步驟 {value}",
   "Move tab left": "左移分頁",

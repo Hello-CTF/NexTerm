@@ -3890,6 +3890,8 @@
   "Mounts managed by this session, refreshed every 15 seconds": "Подключения, управляемые текущим сеансом, обновляются автоматически каждые 15 с",
   "Move back one character; tmux prefix": "Назад на один символ; префикс tmux",
   "Move down": "Ниже",
+  "Move left": "Левее",
+  "Move right": "Правее",
   "Move step {value} down": "Переместить шаг {value} ниже",
   "Move step {value} up": "Переместить шаг {value} выше",
   "Move tab left": "Переместить вкладку влево",

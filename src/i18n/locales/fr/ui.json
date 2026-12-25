@@ -3863,6 +3863,8 @@
   "Mounts managed by this session, refreshed every 15 seconds": "Montages gérés par la session actuelle, actualisés automatiquement toutes les 15 secondes",
   "Move back one character; tmux prefix": "Reculer d'un caractère ; préfixe tmux",
   "Move down": "Descendre",
+  "Move left": "Déplacer vers la gauche",
+  "Move right": "Déplacer vers la droite",
   "Move step {value} down": "Descendre l'étape {value}",
   "Move step {value} up": "Monter l'étape {value}",
   "Move tab left": "Déplacer l'onglet vers la gauche",

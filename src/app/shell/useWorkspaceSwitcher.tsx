@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   useUi,
   useWorkspaceList,
@@ -9,8 +9,9 @@ import {
 } from "../store";
 import { useClosedTabs } from "../closedTabs";
 import { formatBinding, useKeybindings } from "../keybindings";
+import { useShowWorkspaceTabBar } from "../preferences";
 import { type ContextMenuState, type MenuItem } from "../../ui/ContextMenu";
-import { IconClose, IconHistory } from "../../ui/icons";
+import { IconArrowDown, IconArrowUp, IconClose, IconHistory } from "../../ui/icons";
 import { workspaceIcon } from "./AppHeader";
 import { hideMobileHome } from "./mobileHome";
 import { helperComponentMenuItem } from "../../features/terminal/helperMenu";
@@ -23,6 +24,7 @@ export function useWorkspaceSwitcher(visibleWorkspaces: Workspace[], closeAllWor
   const closeWorkspace = useUi((s) => s.closeWorkspace);
   const closedTabEntries = useClosedTabs((s) => s.stack.entries);
   const restoreBinding = useKeybindings().restoreClosedTab;
+  const tabBarShown = useShowWorkspaceTabBar();
   const [wsMenu, setWsMenu] = useState<ContextMenuState | null>(null);
 
   const buildWorkspaceMenuItems = useCallback(
@@ -65,6 +67,22 @@ export function useWorkspaceSwitcher(visibleWorkspaces: Workspace[], closeAllWor
       const active = visibleWorkspaces.find((w) => w.id === useUi.getState().activeWorkspaceId);
       const helperItem = active ? helperComponentMenuItem(active, sessions) : null;
       if (helperItem) items.push({ ...helperItem, hint: active?.title }, { kind: "separator" });
+      // The workspace tab bar moves workspaces; without it this list is the only place that shows their order.
+      if (active && !tabBarShown && visibleWorkspaces.length > 1) {
+        const index = visibleWorkspaces.indexOf(active);
+        const move = (label: string, icon: ReactNode, neighbor: Workspace | undefined): MenuItem => ({
+          kind: "item", label, icon, hint: active.title, disabled: !neighbor,
+          onSelect: () => {
+            const { workspaces: all, moveWorkspace } = useUi.getState();
+            moveWorkspace(all.findIndex((w) => w.id === active.id), all.findIndex((w) => w.id === neighbor?.id));
+          },
+        });
+        items.push(
+          move(t("Move up"), <IconArrowUp size={12} />, visibleWorkspaces[index - 1]),
+          move(t("Move down"), <IconArrowDown size={12} />, visibleWorkspaces[index + 1]),
+          { kind: "separator" },
+        );
+      }
       if (workspaces.length > 0) {
         items.push({
           kind: "item",
@@ -89,7 +107,7 @@ export function useWorkspaceSwitcher(visibleWorkspaces: Workspace[], closeAllWor
       });
       return items;
     },
-    [visibleWorkspaces, workspaces, setActiveWorkspace, closeWorkspace, closeAllWorkspaces, closedTabEntries, restoreBinding],
+    [visibleWorkspaces, workspaces, setActiveWorkspace, closeWorkspace, closeAllWorkspaces, closedTabEntries, restoreBinding, tabBarShown],
   );
   const buildWorkspaceMenuItemsRef = useRef(buildWorkspaceMenuItems);
   buildWorkspaceMenuItemsRef.current = buildWorkspaceMenuItems;

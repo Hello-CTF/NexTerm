@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { mount, type MountedView } from "./reactTestUtils";
 import { useWorkspaceSwitcher } from "../../app/shell/useWorkspaceSwitcher";
+import { setShowWorkspaceTabBar } from "../../app/preferences";
 import { useUi, type SessionRuntimeInfo, type Workspace } from "../../app/store";
 import type { ContextMenuState, MenuItem } from "../../ui/ContextMenu";
 import { useHelperPanel } from "../../features/terminal/helperPanel";
@@ -49,6 +50,24 @@ afterEach(() => {
   mounted = undefined;
   menu = null;
   vi.restoreAllMocks();
+});
+
+describe("workspace switcher order", () => {
+  const move = (label: string) => menu?.items.find((item): item is Extract<MenuItem, { kind: "item" }> => item.kind === "item" && item.label === label);
+
+  it("moves the active workspace while the tab bar is off", () => {
+    const list = [workspace("a"), workspace("hidden"), workspace("b")];
+    useUi.setState({ workspaces: list, activeWorkspaceId: "a", sessions: [] });
+    openMenu([list[0]!, list[2]!]);
+    expect(move("Move down")).toBeUndefined();
+
+    act(() => setShowWorkspaceTabBar(false));
+    act(() => openSwitcher?.(document.body));
+    expect(move("Move up")?.disabled).toBe(true);
+    act(() => move("Move down")?.onSelect?.());
+    expect(useUi.getState().workspaces.map((item) => item.id)).toEqual(["hidden", "b", "a"]);
+    act(() => setShowWorkspaceTabBar(true));
+  });
 });
 
 describe("workspace switcher persistent terminal component entry", () => {

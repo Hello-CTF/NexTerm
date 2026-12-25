@@ -3770,6 +3770,8 @@
   "Mounts managed by this session, refreshed every 15 seconds": "当前会话管理的挂载，每 15 秒自动刷新",
   "Move back one character; tmux prefix": "后退一个字符；tmux 前缀",
   "Move down": "下移",
+  "Move left": "左移",
+  "Move right": "右移",
   "Move step {value} down": "下移步骤 {value}",
   "Move step {value} up": "上移步骤 {value}",
   "Move tab left": "左移标签页",
