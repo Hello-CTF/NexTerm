@@ -3558,6 +3558,11 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.PreferenceUpdate", ts: "PreferenceUpdate" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.PreferenceScopeView", ts: "PreferenceScopeView" },
     },
+    "sync_record_bases": {
+      nested: true,
+      channel: false,
+      stream: "none",
+    },
     "sync_repair_undecryptable": {
       scope: "sync",
       nested: true,
@@ -4284,6 +4289,7 @@ export const ipcContractManifest = {
     "session_line_exec",
     "session_probe",
     "session_probe_host_key",
+    "sync_record_bases",
     "terminal_attach_tab",
     "terminal_close_tab",
     "terminal_create_tab",

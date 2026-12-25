@@ -2739,6 +2739,11 @@
       "channel": false,
       "stream": "none"
     },
+    "sync_record_bases": {
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
     "sync_repair_undecryptable": {
       "scope": "sync",
       "nested": true,
@@ -3320,6 +3325,7 @@
     "session_line_exec",
     "session_probe",
     "session_probe_host_key",
+    "sync_record_bases",
     "terminal_attach_tab",
     "terminal_close_tab",
     "terminal_create_tab",

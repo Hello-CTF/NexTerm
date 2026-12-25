@@ -87,6 +87,7 @@ export type ApplyObject = {
   id: string;
   kind: string;
   payload: unknown;
+  blobHash?: string;
 };
 
 export type ApplyObjectResult = {

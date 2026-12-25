@@ -2005,19 +2005,33 @@ function isMergedPreference(r: { kind: string; id: string }): boolean {
   return r.kind === "preference" && MERGED_PREFERENCE_KEYS.some((key) => r.id === `preference:${key}`);
 }
 
+const MERGED_LIST_PREFERENCE_KEYS = [
+  "terminal.quickCommands",
+  "workspace.layoutTemplates",
+  "terminal.keywordHighlights",
+  "appearance.terminalCustomSchemes",
+];
+
+// The server merges concurrent field and list edits on apply when it holds a merge base for the object.
+function isFieldMergedObject(r: { kind: string; id: string }): boolean {
+  if (r.kind === "group" || r.kind === "asset" || r.kind === "snippet" || r.kind === "snippet_steps") return true;
+  if (r.kind === "preference") return MERGED_LIST_PREFERENCE_KEYS.some((key) => r.id === `preference:${key}`);
+  return false;
+}
+
 function computeApplySet(local: LocalEntity[], remote: RemoteObject[]): RemoteObject[] {
   return orderApplySet(remote.filter((r) => {
     const l = local.find((entity) => entity.id === r.id);
     if (!l) return true;
     if (l.payloadHash === r.payloadHash) return false;
-    return isMergedPreference(r) || !localWins(l, r);
+    return isMergedPreference(r) || isFieldMergedObject(r) || !localWins(l, r);
   }));
 }
 
 // orderApplySet puts the objects others reference ahead of them: the set is applied in batches, and a group or
 // asset applied before its credential has the reference cleared, which a later push would send back to the cloud.
 export function orderApplySet<T extends { kind: string }>(objects: T[]): T[] {
-  const rank = (kind: string) => (kind === "credential" ? 0 : kind === "group" ? 1 : kind === "asset" ? 2 : 3);
+  const rank = (kind: string) => (kind === "credential" ? 0 : kind === "group" ? 1 : kind === "asset" ? 2 : kind === "snippet_steps" || kind === "tombstone" ? 4 : 3);
   return objects
     .map((object, index) => ({ object, index }))
     .sort((a, b) => rank(a.object.kind) - rank(b.object.kind) || a.index - b.index)
@@ -2063,11 +2077,12 @@ export async function runWebSync(
   for (let i = 0; i < applySet.length; i += 256) {
     if (!(await optInMatches(optIn, shouldContinue))) return null;
     const result = await syncApi.applyObjects(
-      applySet.slice(i, i + 256).map((r) => ({
-        id: r.id,
-        kind: r.kind,
-        payload: JSON.parse(r.plaintext) as import("../../ipc/types").JsonValue,
-      })),
+      applySet.slice(i, i + 256).map((r) => {
+        const payload = JSON.parse(r.plaintext) as import("../../ipc/types").JsonValue;
+        return isFieldMergedObject(r)
+          ? { id: r.id, kind: r.kind, payload, blobHash: r.blobHash }
+          : { id: r.id, kind: r.kind, payload };
+      }),
     );
     applied += result.applied;
     for (const object of result.objects) {
@@ -2116,6 +2131,20 @@ export async function runWebSync(
       pushed = response.applied;
       // A successful push changes only the cloud; retain the local collection and refresh remote state.
       if (!remoteRefreshed) await reloadRemote();
+      const mergedPushed = winners.filter(isFieldMergedObject);
+      if (pushed > 0 && mergedPushed.length > 0) {
+        const remoteById = new Map(snapshot.remote.map((r) => [r.id, r]));
+        for (let i = 0; i < mergedPushed.length; i += 256) {
+          await syncApi.recordBases(
+            mergedPushed.slice(i, i + 256).map((e) => ({
+              id: e.id,
+              kind: e.kind as import("../../ipc/types").SyncApplyObjectKind,
+              payload: e.payload as import("../../ipc/types").JsonValue,
+              blobHash: remoteById.get(e.id)?.blobHash,
+            })),
+          );
+        }
+      }
     }
   }
   return { ...snapshot, warnings: [...new Set([...snapshot.warnings, ...operationWarnings])], applied, pushed, lastSuccessAt: Date.now() };

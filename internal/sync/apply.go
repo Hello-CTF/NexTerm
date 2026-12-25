@@ -3,6 +3,8 @@ package sync
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -14,7 +16,10 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
-const CommandApplyObjects = "sync_apply_objects"
+const (
+	CommandApplyObjects = "sync_apply_objects"
+	CommandRecordBases  = "sync_record_bases"
+)
 
 const (
 	// maxApplyObjectsPerCall caps objects per apply call; callers batch beyond it.
@@ -31,13 +36,22 @@ const (
 
 // ApplyObject is one sync object already decrypted by the browser; the server applies plaintext only and never receives passwords or DEKs.
 type ApplyObject struct {
-	ID      string          `json:"id"`
-	Kind    string          `json:"kind"`
-	Payload json.RawMessage `json:"payload"`
+	ID       string          `json:"id"`
+	Kind     string          `json:"kind"`
+	Payload  json.RawMessage `json:"payload"`
+	BlobHash string          `json:"blobHash,omitempty"`
 }
 
 type ApplyObjectsRequest struct {
 	Objects []ApplyObject `json:"objects"`
+}
+
+type RecordBasesRequest struct {
+	Objects []ApplyObject `json:"objects"`
+}
+
+type RecordBasesResult struct {
+	Recorded int `json:"recorded"`
 }
 
 type ApplyObjectResult struct {
@@ -97,6 +111,12 @@ func (s *Service) ApplyObjects(ctx context.Context, request ApplyObjectsRequest)
 	return result, nil
 }
 
+// RecordBases records keyed merge bases on the server after a browser tab pushes merged-kind objects.
+func (s *Service) RecordBases(ctx context.Context, request RecordBasesRequest) (RecordBasesResult, error) {
+	userID, _ := UserIDFromContext(ctx)
+	return s.engine.recordPlainBases(ctx, request, userID)
+}
+
 func skippedApplyKinds(result ApplyObjectsResult) map[string]int {
 	kinds := map[string]int{}
 	for _, object := range result.Objects {
@@ -129,13 +149,14 @@ func (e *Engine) applyPlainObjects(ctx context.Context, request ApplyObjectsRequ
 		optIn = loaded
 	}
 	result := ApplyObjectsResult{Objects: make([]ApplyObjectResult, len(request.Objects))}
+	batchReport := &SyncReport{}
 	for _, index := range applyObjectOrder(request.Objects) {
 		object := request.Objects[index]
 		var entry ApplyObjectResult
 		if gate && !optIn.allowsServerApply(object) {
 			entry = ApplyObjectResult{ID: object.ID, Kind: object.Kind, Result: ApplyResultSkipped, Warning: msg.T("This sync content switch is off, so it was skipped")}
 		} else {
-			entry = e.applyPlainObject(ctx, object, userIDs...)
+			entry = e.applyPlainObjectWithReport(ctx, object, batchReport, userIDs...)
 		}
 		for kind := range entry.changed {
 			if result.changed == nil {
@@ -213,8 +234,52 @@ func applyObjectOrder(objects []ApplyObject) []int {
 	return ordered
 }
 
+func applyBlobHash(hexHash string, canonical []byte) [32]byte {
+	if decoded, err := hex.DecodeString(hexHash); err == nil && len(decoded) == sha256.Size {
+		return [32]byte(decoded)
+	}
+	return sha256.Sum256(canonical)
+}
+
+func (e *Engine) recordPlainBases(ctx context.Context, request RecordBasesRequest, userID string) (RecordBasesResult, error) {
+	e.opMu.Lock()
+	defer e.opMu.Unlock()
+	if len(request.Objects) > maxApplyObjectsPerCall {
+		return RecordBasesResult{}, ipc.NewError(ipc.CodeBadParam,
+			msg.Sprintf("A single apply exceeds the object limit of %d", maxApplyObjectsPerCall))
+	}
+	if userID == "" || e.loadMergeKey(ctx) == nil {
+		return RecordBasesResult{}, nil
+	}
+	recorded := 0
+	for _, object := range request.Objects {
+		if !mergedTarget(object.Kind, object.ID) || len(object.Payload) == 0 || len(object.Payload) > maxApplyObjectBytes {
+			continue
+		}
+		canonical, err := canonicalApplyPayload(object)
+		if err != nil {
+			continue
+		}
+		blobHash := applyBlobHash(object.BlobHash, canonical)
+		base := e.baseOf(ctx, object.ID, object.Kind, canonical, blobHash)
+		if base == nil {
+			continue
+		}
+		payloadHash := objectPayloadHash(canonical)
+		if err := e.syncStatePut(ctx, userID, object.ID, &payloadHash, blobHash, base); err != nil {
+			return RecordBasesResult{Recorded: recorded}, err
+		}
+		recorded++
+	}
+	return RecordBasesResult{Recorded: recorded}, nil
+}
+
 // applyPlainObject validates and applies a single plaintext object; validation failures are isolated as that object's skipped + warning and do not block the whole batch.
 func (e *Engine) applyPlainObject(ctx context.Context, object ApplyObject, userIDs ...string) ApplyObjectResult {
+	return e.applyPlainObjectWithReport(ctx, object, nil, userIDs...)
+}
+
+func (e *Engine) applyPlainObjectWithReport(ctx context.Context, object ApplyObject, batchReport *SyncReport, userIDs ...string) ApplyObjectResult {
 	entry := ApplyObjectResult{ID: object.ID, Kind: object.Kind, Result: ApplyResultSkipped}
 	reject := func(format string, args ...any) ApplyObjectResult {
 		entry.Warning = fmt.Sprintf(format, args...)
@@ -246,8 +311,51 @@ func (e *Engine) applyPlainObject(ctx context.Context, object ApplyObject, userI
 			return reject("%s", warning)
 		}
 	}
+	userID := firstUserID(userIDs)
 	report := &SyncReport{}
-	applied, identical := e.applyDecryptedObject(ctx, object.ID, object.Kind, canonical, report, userIDs...)
+	if batchReport != nil {
+		report.mergedRevisions = batchReport.mergedRevisions
+	}
+	var merge *remoteMerge
+	var base []byte
+	var blobHash [32]byte
+	applyCtx, applyPayload := ctx, canonical
+	if userID != "" {
+		blobHash = applyBlobHash(object.BlobHash, canonical)
+		merge, err = e.mergeRemote(ctx, userID, object.ID, object.Kind, canonical, report)
+		if err != nil {
+			return reject("%v", err)
+		}
+		base = e.baseOf(ctx, object.ID, object.Kind, canonical, blobHash)
+		if merge != nil && merge.plaintext != nil {
+			applyPayload = merge.plaintext
+			applyCtx = context.WithValue(ctx, mergedFromKey{}, merge.from)
+		}
+	}
+	applied, identical := false, false
+	if merge == nil || !merge.kept {
+		applied, identical = e.applyDecryptedObject(applyCtx, object.ID, object.Kind, applyPayload, report, userIDs...)
+	}
+	if merge != nil && (applied || !report.hasUnresolvedRef(object.ID)) {
+		report.reportMerge(merge)
+		if applied && object.Kind == KindSnippet && batchReport != nil {
+			if batchReport.mergedRevisions == nil {
+				batchReport.mergedRevisions = map[string]int64{}
+			}
+			batchReport.mergedRevisions[object.ID] = merge.revision
+		}
+	}
+	if userID != "" && base != nil && !report.hasUnresolvedRef(object.ID) {
+		payloadHash := objectPayloadHash(canonical)
+		switch {
+		case merge != nil && merge.plaintext != nil:
+			_ = e.syncStatePut(ctx, userID, object.ID, nil, blobHash, base)
+		case applied || identical:
+			_ = e.syncStatePut(ctx, userID, object.ID, &payloadHash, blobHash, base)
+		default:
+			_ = e.syncStatePut(ctx, userID, object.ID, nil, blobHash, base)
+		}
+	}
 	report.flushClockSkewWarning()
 	entry.Warning = strings.Join(report.Warnings, "; ")
 	entry.changed = report.changedKinds

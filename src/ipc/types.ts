@@ -268,11 +268,13 @@ export type SyncReport = {
 export type SyncApplyObjectKind = "group" | "asset" | "credential" | "snippet" | "tombstone" | "transcript" | "known_host" | "ai_profile" | "ai_permission" | "ai_grant" | "preference"
   | "state_rule" | "skill" | "memory" | "cron" | "snippet_steps" | "voice_profile" | "voice_preferences";
 
-export type SyncApplyObject = { id: string, kind: SyncApplyObjectKind, payload: JsonValue, };
+export type SyncApplyObject = { id: string, kind: SyncApplyObjectKind, payload: JsonValue, blobHash?: string, };
 
 export type SyncApplyObjectResult = { id: string, kind: string, result: "applied" | "identical" | "skipped", warning?: string, };
 
 export type SyncApplyResult = { applied: number, identical: number, skipped: number, objects: SyncApplyObjectResult[], };
+
+export type SyncRecordBasesResult = { recorded: number, };
 
 export type SyncCollectAsset = { id: string, groupId?: string, kind: string, name: string, host?: string,
 port?: number, username?: string, authKind?: string, keyPath?: string, credId?: string, optionsJson: string,

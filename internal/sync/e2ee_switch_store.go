@@ -439,6 +439,9 @@ func (o *e2eeStore) enable(ctx context.Context, userID string, request e2eeEnabl
 			return err
 		}
 		result.Tokens, result.Links, result.Objects = tokens.RowsAffected, links.RowsAffected, int64(len(refs))
+		if err := tx.Model(&store.SyncState{}).Where("user_id = ? AND base IS NOT NULL", userID).UpdateColumn("base", nil).Error; err != nil {
+			return err
+		}
 		return store.ForgetE2EEWorkspace(ctx, o.db, tx, o.q, userID)
 	})
 	if err != nil {

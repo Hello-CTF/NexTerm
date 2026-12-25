@@ -1958,6 +1958,9 @@ export const syncApi = {
   applyObjects: (objects: import("./types").SyncApplyObject[]) =>
     call("sync_apply_objects", { args: { objects } }) as Promise<import("./types").SyncApplyResult>,
 
+  recordBases: (objects: import("./types").SyncApplyObject[]) =>
+    call("sync_record_bases", { args: { objects } }) as Promise<import("./types").SyncRecordBasesResult>,
+
   collectAssets: (includeDeleted: boolean, afterId?: string, limit?: number) =>
     call("sync_collect_assets", {
       args: { includeDeleted, afterId, limit },
