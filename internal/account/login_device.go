@@ -49,31 +49,33 @@ func (a *Accounts) LoginDeviceToken(user *User, ttl time.Duration) (string, erro
 	return encoded + "." + base64.RawURLEncoding.EncodeToString(loginDeviceMAC(key, encoded)), nil
 }
 
-// LoginDeviceKnown reports whether token is an unexpired login device token
-// for username.
-func (a *Accounts) LoginDeviceKnown(token, username string) bool {
+// LoginDeviceUser returns the user ID of an unexpired login device token for
+// username, or "".
+func (a *Accounts) LoginDeviceUser(token, username string) string {
 	encoded, signature, ok := strings.Cut(token, ".")
 	if !ok || encoded == "" {
-		return false
+		return ""
 	}
 	key, err := a.serverKey(loginDeviceKeyDerivation)
 	if err != nil {
-		return false
+		return ""
 	}
 	provided, err := base64.RawURLEncoding.DecodeString(signature)
 	if err != nil || !hmac.Equal(loginDeviceMAC(key, encoded), provided) {
-		return false
+		return ""
 	}
 	payload, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
-		return false
+		return ""
 	}
 	var claims loginDeviceClaims
 	if err := json.Unmarshal(payload, &claims); err != nil {
-		return false
+		return ""
 	}
-	return claims.UserID != "" && claims.Username == LoginName(username) &&
-		time.UnixMilli(a.now()).Unix() < claims.Expires
+	if claims.Username != LoginName(username) || time.UnixMilli(a.now()).Unix() >= claims.Expires {
+		return ""
+	}
+	return claims.UserID
 }
 
 func loginDeviceMAC(key []byte, encoded string) []byte {

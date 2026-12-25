@@ -16,22 +16,22 @@ func TestLoginDeviceTokenBindsUsernameKeyAndExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !a.LoginDeviceKnown(token, "alice") || !a.LoginDeviceKnown(token, "ALICE ") {
+	if a.LoginDeviceUser(token, "alice") != "user-1" || a.LoginDeviceUser(token, "ALICE ") != "user-1" {
 		t.Fatal("token not accepted for its username")
 	}
 	restarted := New(nil, WithTOTPKeyFile(keyFile), WithNow(func() int64 { return now }))
-	if !restarted.LoginDeviceKnown(token, "alice") {
+	if restarted.LoginDeviceUser(token, "alice") != "user-1" {
 		t.Fatal("token rejected after a restart with the same key file")
 	}
-	if a.LoginDeviceKnown(token, "bob") {
+	if a.LoginDeviceUser(token, "bob") != "" {
 		t.Fatal("token accepted for another username")
 	}
 	other := New(nil, WithTOTPKeyFile(filepath.Join(t.TempDir(), "totp.key")), WithNow(func() int64 { return now }))
-	if other.LoginDeviceKnown(token, "alice") {
+	if other.LoginDeviceUser(token, "alice") != "" {
 		t.Fatal("token accepted by a server with another key")
 	}
 	payload, signature, _ := strings.Cut(token, ".")
-	if a.LoginDeviceKnown(payload+"x."+signature, "alice") || a.LoginDeviceKnown(payload, "alice") || a.LoginDeviceKnown("", "alice") {
+	if a.LoginDeviceUser(payload+"x."+signature, "alice") != "" || a.LoginDeviceUser(payload, "alice") != "" || a.LoginDeviceUser("", "alice") != "" {
 		t.Fatal("tampered or malformed token accepted")
 	}
 	// The CSRF key and the device key are separate: a CSRF token is not a
@@ -40,11 +40,11 @@ func TestLoginDeviceTokenBindsUsernameKeyAndExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.LoginDeviceKnown(payload+"."+csrf, "alice") {
+	if a.LoginDeviceUser(payload+"."+csrf, "alice") != "" {
 		t.Fatal("CSRF token accepted as a device signature")
 	}
 	now += time.Hour.Milliseconds()
-	if a.LoginDeviceKnown(token, "alice") {
+	if a.LoginDeviceUser(token, "alice") != "" {
 		t.Fatal("expired token accepted")
 	}
 }

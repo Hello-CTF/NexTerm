@@ -40,9 +40,9 @@ type mfaTicket struct {
 	// epoch is the account generation at ticket issue; the confirm re-checks
 	// it so a revocation or reset between the two steps fails the login closed.
 	epoch uint64
-	// loginKey is the password-step throttle key, cleared only once the second factor passes.
-	loginKey string
-	seq      uint64
+	// passed clears the limit of the password step, which happens only once the second factor passes.
+	passed func()
+	seq    uint64
 }
 
 // mfaTicketStore holds one-time tickets for "password passed, second factor pending" (memory only).
@@ -58,7 +58,7 @@ func newMFATicketStore() *mfaTicketStore {
 	return &mfaTicketStore{entries: make(map[string]*mfaTicket), now: time.Now}
 }
 
-func (s *mfaTicketStore) issue(userID, deviceID, loginKey string, epoch uint64) (string, time.Time) {
+func (s *mfaTicketStore) issue(userID, deviceID string, passed func(), epoch uint64) (string, time.Time) {
 	raw := make([]byte, mfaTicketBytes)
 	if _, err := rand.Read(raw); err != nil {
 		return "", time.Time{}
@@ -72,7 +72,7 @@ func (s *mfaTicketStore) issue(userID, deviceID, loginKey string, epoch uint64) 
 	}
 	s.revokeOldestLocked(userID, now)
 	s.seq++
-	s.entries[ticket] = &mfaTicket{userID: userID, deviceID: deviceID, expiresAt: now.Add(mfaTicketTTL), epoch: epoch, loginKey: loginKey, seq: s.seq}
+	s.entries[ticket] = &mfaTicket{userID: userID, deviceID: deviceID, expiresAt: now.Add(mfaTicketTTL), epoch: epoch, passed: passed, seq: s.seq}
 	return ticket, now.Add(mfaTicketTTL)
 }
 
@@ -411,8 +411,8 @@ func (s *Server) serveAccountTOTPLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mfaLock.success(entry.userID)
 	s.accountThrottle.mfa.RecordSuccess(key)
-	if entry.loginKey != "" {
-		s.accountThrottle.login.RecordSuccess(entry.loginKey)
+	if entry.passed != nil {
+		entry.passed()
 	}
 	s.mfaTickets.delete(request.Ticket)
 	user, err := s.accounts.GetUser(r.Context(), entry.userID)

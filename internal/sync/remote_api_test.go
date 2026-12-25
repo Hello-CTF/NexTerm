@@ -174,7 +174,7 @@ func (f *remoteAPIFixture) serveLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.requireDevice.Load() {
 		cookie, err := r.Cookie(loginDeviceCookieName)
-		if err != nil || !f.accounts.LoginDeviceKnown(cookie.Value, request.Username) {
+		if err != nil || f.accounts.LoginDeviceUser(cookie.Value, request.Username) == "" {
 			writeSyncError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "Too many sign-in attempts. Try again later."))
 			return
 		}

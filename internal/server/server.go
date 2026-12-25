@@ -222,10 +222,12 @@ type accountThrottles struct {
 	login     *account.LoginThrottle
 	loginIP   *account.LoginThrottle
 	loginUser *account.LoginThrottle
-	recovery  *account.LoginThrottle
-	init      *account.LoginThrottle
-	register  *account.LoginThrottle
-	mfa       *account.LoginThrottle
+	// recovery and recoveryIP bound the password resets with a recovery or account key in the same way.
+	recovery   *account.LoginThrottle
+	recoveryIP *account.LoginThrottle
+	init       *account.LoginThrottle
+	register   *account.LoginThrottle
+	mfa        *account.LoginThrottle
 	// confirm bounds the passwords a signed-in account confirms, for example to change its encryption.
 	confirm *account.LoginThrottle
 	// approvalSession and approvalAccount bound the device approval requests one session and one account can open.
@@ -368,6 +370,7 @@ func New(config Config) (*Server, error) {
 			loginIP:         account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
 			loginUser:       account.NewLoginThrottleWithPolicy(account.LoginUserThrottlePolicy),
 			recovery:        account.NewLoginThrottleWithPolicy(account.ConfirmThrottlePolicy),
+			recoveryIP:      account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
 			init:            account.NewLoginThrottle(),
 			register:        account.NewLoginThrottle(),
 			mfa:             account.NewLoginThrottle(),

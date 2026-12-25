@@ -112,7 +112,16 @@ func (s *Server) setLoginDeviceCookie(w http.ResponseWriter, r *http.Request, us
 
 func (s *Server) loginDeviceKnown(r *http.Request, username string) bool {
 	cookie, err := r.Cookie(loginDeviceCookieName)
-	return err == nil && cookie.Value != "" && s.accounts.LoginDeviceKnown(cookie.Value, username)
+	if err != nil {
+		return false
+	}
+	id := s.accounts.LoginDeviceUser(cookie.Value, username)
+	if id == "" {
+		return false
+	}
+	// An old database can hold a second account under another spelling of the name.
+	user, err := s.accounts.GetUserByUsername(r.Context(), username)
+	return err == nil && user.ID == id
 }
 
 // refuseE2EELogin returns the refusal for a client that does not support encryption signing in to an encrypted

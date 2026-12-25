@@ -473,7 +473,7 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
-	key := loginThrottleKey(r, request.Username)
+	name := nameLimit{throttle: s.accountThrottle.login, keys: []string{loginThrottleKey(r, request.Username)}, known: s.loginDeviceKnown(r, request.Username)}
 	ipKey := ipThrottleKey(r, "login-ip")
 	userKey := loginUserThrottleKey(request.Username)
 	// Every bucket is checked before any spends an attempt, so a request one
@@ -482,19 +482,25 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	// only exists to slow guessing spread over many addresses, and from the
 	// shared overflow guards of full tables; its own guards still apply.
 	var admitted bool
-	known := s.loginDeviceKnown(r, request.Username)
-	if known {
-		admitted = s.accountThrottle.loginIP.PeekOwn(ipKey) && s.accountThrottle.login.PeekOwn(key) &&
-			s.accountThrottle.loginIP.AllowOwn(ipKey) && s.accountThrottle.login.AllowOwn(key)
+	if name.known {
+		admitted = s.accountThrottle.loginIP.PeekOwn(ipKey) && name.peek()
 	} else {
-		admitted = s.accountThrottle.loginIP.Peek(ipKey) && s.accountThrottle.login.Peek(key) && s.accountThrottle.loginUser.Peek(userKey) &&
-			s.accountThrottle.loginIP.Allow(ipKey) && s.accountThrottle.login.Allow(key)
+		admitted = s.accountThrottle.loginIP.Peek(ipKey) && name.peek() && s.accountThrottle.loginUser.Peek(userKey)
+	}
+	if admitted {
+		name.findAccount(s, r, request.Username)
+		admitted = name.peek()
+	}
+	if admitted && name.known {
+		admitted = s.accountThrottle.loginIP.AllowOwn(ipKey) && name.allow()
+	} else if admitted {
+		admitted = s.accountThrottle.loginIP.Allow(ipKey) && name.allow()
 	}
 	if !admitted {
 		s.metrics.login(loginStepPassword, loginThrottled)
-		wait := max(s.accountThrottle.loginIP.WaitOwn(ipKey), s.accountThrottle.login.WaitOwn(key))
-		if !known {
-			wait = max(s.accountThrottle.loginIP.Wait(ipKey), s.accountThrottle.login.Wait(key), s.accountThrottle.loginUser.Wait(userKey))
+		wait := max(s.accountThrottle.loginIP.WaitOwn(ipKey), name.wait())
+		if !name.known {
+			wait = max(s.accountThrottle.loginIP.Wait(ipKey), name.wait(), s.accountThrottle.loginUser.Wait(userKey))
 		}
 		writeThrottled(w, waitSeconds(wait), signInThrottledText(waitSeconds(wait)))
 		return
@@ -507,12 +513,10 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	authenticated, err := s.accounts.Authenticate(r.Context(), request.Username, request.Password)
 	if err != nil {
 		if ipc.NormalizeError(err).Code != ipc.CodeForbidden {
-			s.accountThrottle.login.Refund(key) // the server failed, which says nothing about the password
-		} else if s.accountThrottle.login.RecordWrongPassword(key, request.Password) {
+			name.refund() // the server failed, which says nothing about the password
+		} else if name.wrongPassword(request.Password) {
 			s.accountThrottle.loginIP.RecordFailure(ipKey)
 			s.accountThrottle.loginUser.RecordFailure(userKey)
-		} else {
-			s.accountThrottle.login.Refund(key) // the address still pays for the hash
 		}
 		s.metrics.login(loginStepPassword, passwordLoginResult(err))
 		writeAccountFailure(w, err)
@@ -542,7 +546,7 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 		// step before the second factor passed. It is not a failure either and
 		// is not audited; the login metric counts it.
 		if errors.Is(err, account.ErrE2EEAccount) {
-			s.accountThrottle.login.Refund(key)
+			name.refund()
 			s.accountThrottle.loginIP.Refund(ipKey)
 		}
 		s.metrics.login(loginStepPassword, loginErrorResult(err))
@@ -557,7 +561,7 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if mfaEnabled {
 		// The password-step throttle stays armed until the second factor passes.
-		ticket, expiresAt := s.mfaTickets.issue(user.ID, request.DeviceID, key, epoch)
+		ticket, expiresAt := s.mfaTickets.issue(user.ID, request.DeviceID, name.success, epoch)
 		if ticket == "" {
 			writeAccountError(w, http.StatusInternalServerError, ipc.NewError(ipc.CodeInternal, msg.T("Failed to issue the sign-in ticket")))
 			return
@@ -568,7 +572,7 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	// The per-username streak is left alone: one success must not let an
 	// attacker who shares the account's name restart guessing.
-	s.accountThrottle.login.RecordSuccess(key)
+	name.success()
 	s.metrics.login(loginStepPassword, loginSuccess)
 	audits.loginSuccess(user.ID, s.writeAccountSession(w, r, user, request.DeviceID, epoch), "password")
 }
@@ -622,23 +626,43 @@ type accountRecoveryResetRequest struct {
 	dekEnvelopeRequest
 }
 
+// admitRecovery admits one recovery reset, or answers the request. The limit per address bounds requests that keep
+// changing the name.
+func (s *Server) admitRecovery(w http.ResponseWriter, r *http.Request, username string) (*nameLimit, bool) {
+	limit := &nameLimit{throttle: s.accountThrottle.recovery, keys: []string{recoveryThrottleKey(r, username)}}
+	address := s.accountThrottle.recoveryIP
+	ipKey := ipThrottleKey(r, "recovery-ip")
+	if address.Peek(ipKey) && limit.peek() {
+		limit.findAccount(s, r, username)
+		if limit.peek() && address.Allow(ipKey) && limit.allow() {
+			return limit, true
+		}
+	}
+	seconds := waitSeconds(max(address.Wait(ipKey), limit.wait()))
+	writeThrottled(w, seconds, syncservice.ThrottledText(seconds))
+	return nil, false
+}
+
+func (s *Server) recoveryFailed(r *http.Request, limit *nameLimit) {
+	limit.failure()
+	s.accountThrottle.recoveryIP.RecordFailure(ipThrottleKey(r, "recovery-ip"))
+}
+
 func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Request) {
 	var request accountRecoveryResetRequest
 	if err := decodeAccountJSON(w, r, &request); err != nil {
 		writeAccountFailure(w, err)
 		return
 	}
-	key := recoveryThrottleKey(r, request.Username)
-	if !s.accountThrottle.recovery.Allow(key) {
-		seconds := waitSeconds(s.accountThrottle.recovery.Wait(key))
-		writeThrottled(w, seconds, syncservice.ThrottledText(seconds))
+	limit, ok := s.admitRecovery(w, r, request.Username)
+	if !ok {
 		return
 	}
 	// Derive the new password hash before the revocation lock, as login does;
 	// the commit re-verifies the recovery key under the lock.
 	reset, err := s.accounts.PrepareRecoveryReset(r.Context(), request.Username, request.RecoveryKey, request.NewPassword, request.toEnvelopes())
 	if err != nil {
-		s.accountThrottle.recovery.RecordFailure(key)
+		s.recoveryFailed(r, limit)
 		writeAccountFailure(w, forClient(r, err))
 		return
 	}
@@ -649,11 +673,11 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 	s.accountRevocationMu.Lock()
 	defer s.accountRevocationMu.Unlock()
 	if err := s.accounts.CommitRecoveryReset(r.Context(), reset); err != nil {
-		s.accountThrottle.recovery.RecordFailure(key)
+		s.recoveryFailed(r, limit)
 		writeAccountFailure(w, forClient(r, err))
 		return
 	}
-	s.accountThrottle.recovery.RecordSuccess(key)
+	limit.success()
 	s.finishPasswordReset(r, audits, request.Username, map[string]any{})
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
@@ -685,15 +709,13 @@ func (s *Server) serveAccountE2EEReset(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
-	key := recoveryThrottleKey(r, request.Username)
-	if !s.accountThrottle.recovery.Allow(key) {
-		seconds := waitSeconds(s.accountThrottle.recovery.Wait(key))
-		writeThrottled(w, seconds, syncservice.ThrottledText(seconds))
+	limit, ok := s.admitRecovery(w, r, request.Username)
+	if !ok {
 		return
 	}
 	reset, err := s.accounts.PrepareE2EEReset(r.Context(), request.Username, request.ResetToken, request.NewPassword)
 	if err != nil {
-		s.accountThrottle.recovery.RecordFailure(key)
+		s.recoveryFailed(r, limit)
 		writeAccountFailure(w, err)
 		return
 	}
@@ -702,11 +724,11 @@ func (s *Server) serveAccountE2EEReset(w http.ResponseWriter, r *http.Request) {
 	s.accountRevocationMu.Lock()
 	defer s.accountRevocationMu.Unlock()
 	if err := s.accounts.CommitE2EEReset(r.Context(), reset); err != nil {
-		s.accountThrottle.recovery.RecordFailure(key)
+		s.recoveryFailed(r, limit)
 		writeAccountFailure(w, err)
 		return
 	}
-	s.accountThrottle.recovery.RecordSuccess(key)
+	limit.success()
 	s.finishPasswordReset(r, audits, request.Username, map[string]any{"method": "account_key"})
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
