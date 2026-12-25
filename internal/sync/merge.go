@@ -443,7 +443,7 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 	if err == nil && opened.retired {
 		// Recorded as seen so it is not pulled again; nothing local is collected for it, so it is never pushed.
 		report.PullSkipped++
-		return e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob))
+		return e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob), nil)
 	}
 	if err != nil {
 		report.DecryptFailed++
@@ -498,7 +498,8 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 			}
 		}
 	}
-	payloadHash := objectPayloadHash(plaintext)
+	payloadHash, blobHash := objectPayloadHash(plaintext), hashBlob(object.Blob)
+	base := e.baseOf(ctx, object.ID, kind, plaintext, blobHash)
 	delete(report.kept, object.ID)
 	if report.compared == nil {
 		report.compared = map[string]bool{}
@@ -541,12 +542,12 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 		}
 	case applied || identical:
 		if kept, ok := report.kept[object.ID]; ok {
-			payloadHash = kept
+			payloadHash, base = kept, nil
 			delete(report.compared, object.ID)
 		}
-		e.syncStatePut(ctx, userID, object.ID, &payloadHash, hashBlob(object.Blob))
+		e.syncStatePut(ctx, userID, object.ID, &payloadHash, blobHash, base)
 	default:
-		e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob))
+		e.syncStatePut(ctx, userID, object.ID, nil, blobHash, base)
 	}
 	return nil
 }
@@ -586,7 +587,8 @@ func (e *Engine) settleDegradedRefs(ctx context.Context, userID string, report *
 				report.warnf("%s", warning)
 			}
 			payloadHash := objectPayloadHash(pending.plaintext)
-			e.syncStatePut(ctx, userID, id, &payloadHash, hashBlob(pending.object.Blob))
+			blobHash := hashBlob(pending.object.Blob)
+			e.syncStatePut(ctx, userID, id, &payloadHash, blobHash, e.baseOf(ctx, id, pending.kind, pending.plaintext, blobHash))
 		}
 	}
 }
@@ -594,7 +596,7 @@ func (e *Engine) settleDegradedRefs(ctx context.Context, userID string, report *
 // quarantineObject records the blob hash of an undecryptable object to avoid re-pulling it every round and prevent an automatic local push from overwriting it.
 func (e *Engine) quarantineObject(ctx context.Context, userID, objectID string, blobHash [32]byte) error {
 	payloadHash := quarantineMarker()
-	if err := e.syncStatePut(ctx, userID, objectID, &payloadHash, blobHash); err != nil {
+	if err := e.syncStatePut(ctx, userID, objectID, &payloadHash, blobHash, nil); err != nil {
 		e.logger.Warn("sync quarantine record failed", "error", err)
 		return err
 	}

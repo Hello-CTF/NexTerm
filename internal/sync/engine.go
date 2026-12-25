@@ -244,6 +244,10 @@ type Engine struct {
 	// failedApplies holds the remote objects that could not be stored, by user and object ID. pendingMu guards it.
 	failedApplies map[string]map[string]*failedApply
 
+	// mergeKey keys the fingerprints of the merge bases once the vault gave it out.
+	mergeKeyMu sync.Mutex
+	mergeKey   *mergeKey
+
 	// keptReferences paces the answers of keepReferences per object. opMu guards it.
 	keptReferences map[string]keptReference
 
@@ -742,6 +746,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	}
 	pending := make([]WireObject, 0, len(objects))
 	pendingHashes := make([]string, 0, len(objects))
+	key, seeds := e.loadMergeKey(ctx), []baseSeed{}
 	for _, id := range sortObjectsForPush(objects) {
 		local := objects[id]
 		payloadHash := e.localPayloadHash(ctx, id, local)
@@ -760,6 +765,9 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 			continue
 		}
 		if found && statePayloadHash == payloadHash && onServer && stateBlobHash == serverEntry.BlobHash {
+			if key != nil && mergedKind(local.kind) && !key.validHead(state) {
+				seeds = append(seeds, baseSeed{id, local.kind, stateBlobHash})
+			}
 			continue
 		}
 		blob, err := session.seal(id, local, true)
@@ -768,6 +776,9 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 		}
 		pending = append(pending, WireObject{ID: id, Blob: blob})
 		pendingHashes = append(pendingHashes, payloadHash)
+	}
+	if err := e.seedBases(ctx, userID, seeds, objects); err != nil {
+		return false, err
 	}
 	for len(pending) > 0 {
 		batch, batchHashes, rest, restHashes := takePushBatch(pending, pendingHashes)
@@ -780,7 +791,8 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 		}
 		for i, object := range batch {
 			payloadHash := batchHashes[i]
-			if err := e.syncStatePut(ctx, userID, object.ID, &payloadHash, hashBlob(object.Blob)); err != nil {
+			local, blobHash := objects[object.ID], hashBlob(object.Blob)
+			if err := e.syncStatePut(ctx, userID, object.ID, &payloadHash, blobHash, e.baseOf(ctx, object.ID, local.kind, local.plaintext, blobHash)); err != nil {
 				return false, err
 			}
 			e.applySettled(userID, object.ID)
@@ -992,24 +1004,23 @@ func (e *Engine) saveCursor(ctx context.Context, userID string, cursor syncCurso
 type syncStateSnapshot struct {
 	payloadHash string
 	blobHash    string
+	// baseHead tells whether the base is valid without reading all of it.
+	baseHead []byte
 }
 
 func (e *Engine) syncStateMap(ctx context.Context, userID string) (map[string]syncStateSnapshot, error) {
-	state := e.store.Query().SyncState
-	rows, err := state.WithContext(ctx).Where(state.UserID.Eq(userID)).Find()
-	if err != nil {
+	var rows []store.SyncState
+	if err := e.store.GORM().WithContext(ctx).Model(&store.SyncState{}).Where("user_id = ?", userID).
+		Select("object_id, payload_hash, blob_hash, substr(base, 1, ?) AS base", mergeBaseHeadSize).Find(&rows).Error; err != nil {
 		return nil, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	result := make(map[string]syncStateSnapshot, len(rows))
 	for _, row := range rows {
-		if row == nil {
-			continue
-		}
 		payloadHash := ""
 		if row.PayloadHash != nil {
 			payloadHash = string(row.PayloadHash)
 		}
-		result[row.ObjectID] = syncStateSnapshot{payloadHash: payloadHash, blobHash: hex.EncodeToString(row.BlobHash)}
+		result[row.ObjectID] = syncStateSnapshot{payloadHash: payloadHash, blobHash: hex.EncodeToString(row.BlobHash), baseHead: row.Base}
 	}
 	return result, nil
 }
@@ -1029,15 +1040,15 @@ func (e *Engine) syncStateGet(ctx context.Context, userID, objectID string) (pay
 	return payloadHash, hex.EncodeToString(row.BlobHash), true, nil
 }
 
-func (e *Engine) syncStatePut(ctx context.Context, userID, objectID string, payloadHash *string, blobHash [32]byte) error {
+func (e *Engine) syncStatePut(ctx context.Context, userID, objectID string, payloadHash *string, blobHash [32]byte, base []byte) error {
 	var payload []byte
 	if payloadHash != nil {
 		payload = []byte(*payloadHash)
 	}
 	if err := e.store.GORM().WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "user_id"}, {Name: "object_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"payload_hash", "blob_hash"}),
-	}).Create(&store.SyncState{UserID: userID, ObjectID: objectID, PayloadHash: payload, BlobHash: blobHash[:]}).Error; err != nil {
+		DoUpdates: clause.AssignmentColumns([]string{"payload_hash", "blob_hash", "base"}),
+	}).Create(&store.SyncState{UserID: userID, ObjectID: objectID, PayloadHash: payload, BlobHash: blobHash[:], Base: base}).Error; err != nil {
 		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil

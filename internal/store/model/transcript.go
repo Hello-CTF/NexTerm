@@ -131,6 +131,8 @@ type SyncState struct {
 	ObjectID    string `gorm:"column:object_id;primaryKey" json:"objectId"`
 	PayloadHash []byte `gorm:"column:payload_hash" json:"payloadHash"`
 	BlobHash    []byte `gorm:"column:blob_hash;not null" json:"blobHash"`
+	// Base is the record of the last version that this device and the account had in common; see sync/merge_base.go.
+	Base []byte `gorm:"column:base" json:"base"`
 }
 
 func (SyncState) TableName() string { return "sync_state" }

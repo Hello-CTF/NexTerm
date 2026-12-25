@@ -31,6 +31,7 @@ func newSyncState(db *gorm.DB, opts ...gen.DOOption) syncState {
 	_syncState.ObjectID = field.NewString(tableName, "object_id")
 	_syncState.PayloadHash = field.NewBytes(tableName, "payload_hash")
 	_syncState.BlobHash = field.NewBytes(tableName, "blob_hash")
+	_syncState.Base = field.NewBytes(tableName, "base")
 
 	_syncState.fillFieldMap()
 
@@ -45,6 +46,7 @@ type syncState struct {
 	ObjectID    field.String
 	PayloadHash field.Bytes
 	BlobHash    field.Bytes
+	Base        field.Bytes
 
 	fieldMap map[string]field.Expr
 }
@@ -65,6 +67,7 @@ func (s *syncState) updateTableName(table string) *syncState {
 	s.ObjectID = field.NewString(table, "object_id")
 	s.PayloadHash = field.NewBytes(table, "payload_hash")
 	s.BlobHash = field.NewBytes(table, "blob_hash")
+	s.Base = field.NewBytes(table, "base")
 
 	s.fillFieldMap()
 
@@ -91,11 +94,12 @@ func (s *syncState) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (s *syncState) fillFieldMap() {
-	s.fieldMap = make(map[string]field.Expr, 4)
+	s.fieldMap = make(map[string]field.Expr, 5)
 	s.fieldMap["user_id"] = s.UserID
 	s.fieldMap["object_id"] = s.ObjectID
 	s.fieldMap["payload_hash"] = s.PayloadHash
 	s.fieldMap["blob_hash"] = s.BlobHash
+	s.fieldMap["base"] = s.Base
 }
 
 func (s syncState) clone(db *gorm.DB) syncState {
