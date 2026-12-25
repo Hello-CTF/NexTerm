@@ -241,6 +241,8 @@ type Engine struct {
 	// pendingRounds counts the rounds an object has waited for a dependency.
 	pendingMu     sync.Mutex
 	pendingRounds map[string]int
+	// failedApplies holds the remote objects that could not be stored, by user and object ID. pendingMu guards it.
+	failedApplies map[string]map[string]*failedApply
 
 	// keptReferences paces the answers of keepReferences per object. opMu guards it.
 	keptReferences map[string]keptReference
@@ -653,7 +655,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	// A cursor saved by a fully reconciled round under the same opt-ins lets the
 	// server answer "unchanged" instead of listing every object ID again.
 	knownHead := ""
-	if cursor.ReconciledFor == optIn.key() && cursor.Ignored != nil {
+	if cursor.ReconciledFor == optIn.key() && cursor.Ignored != nil && !e.failedApplyDue(userID) {
 		knownHead = cursor.Head
 	}
 	cursor.ReconciledFor = ""
@@ -674,8 +676,12 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 			server[id] = IDEntry{ID: id, BlobHash: state.blobHash}
 		}
 	} else {
+		waiting := e.waitingBlobs(userID, idsResponse.Entries)
 		for _, entry := range idsResponse.Entries {
 			server[entry.ID] = entry
+			if waiting[entry.BlobHash] {
+				continue
+			}
 			state, found := syncStates[entry.ID]
 			if !found || state.blobHash != entry.BlobHash {
 				unreconciled = append(unreconciled, entry.ID)
@@ -733,6 +739,9 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	pending := make([]WireObject, 0, len(objects))
 	pendingHashes := make([]string, 0, len(objects))
 	for _, id := range sortObjectsForPush(objects) {
+		if e.failedApplyHolds(userID, id, objects[id], report) {
+			continue
+		}
 		if report.hasUnresolvedRef(id) {
 			// Local is the reference-degraded form of the remote payload: do not push it back over the cloud object with references; normal reconciliation resumes once the dependency arrives.
 			continue
@@ -792,8 +801,19 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	if !report.pending() && (listed || len(report.ignored) == 0) {
 		cursor.ReconciledFor = optIn.key()
 	}
+	reconciledFor := cursor.ReconciledFor
+	if e.reportFailedApplies(userID, report) {
+		// Only this process knows what waits, so after a restart the first round lists every object again.
+		cursor.ReconciledFor = ""
+	}
 	if err := e.saveCursor(ctx, userID, cursor); err != nil {
 		return false, err
+	}
+	if cursor.ReconciledFor != reconciledFor {
+		cursor.ReconciledFor = reconciledFor
+		e.cursorMu.Lock()
+		e.cursors[userID] = cursor
+		e.cursorMu.Unlock()
 	}
 	report.Head = cursor.Head
 	report.Seq = cursor.Seq

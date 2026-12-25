@@ -460,6 +460,7 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 	delete(report.ignored, object.ID)
 	if !optIn.allowsRemote(kind, plaintext) {
 		report.PullSkipped++
+		e.applySettled(userID, object.ID)
 		if spec, ok := lookupKind(kind); ok && kind != KindTombstone {
 			if report.ignored == nil {
 				report.ignored = map[string]optInID{}
@@ -507,12 +508,16 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 	applied, identical := e.applyDecryptedObject(ctx, object.ID, kind, plaintext, report, userID)
 	failed := !applied && !identical && report.failures > failuresBefore
 	if failed && !report.hasUnresolvedRef(object.ID) {
-		// The local copy did not win, the remote one could not be stored. Pushing the local copy now would undo the change
-		// of the other device, so the object waits; one that keeps failing is settled as before.
-		e.holdPending(report, object.ID)
+		// The local copy did not win, the remote one could not be stored.
+		warning := ""
+		if len(report.Warnings) > warningsBefore {
+			warning = report.Warnings[len(report.Warnings)-1]
+		}
+		e.applyFailed(userID, object.ID, hashBlobHex(object.Blob), warning)
+		report.markUnresolvedRef(object.ID)
 	}
 	if !report.hasUnresolvedRef(object.ID) {
-		e.pendingDone(object.ID)
+		e.applySettled(userID, object.ID)
 	}
 	report.PullSkipped++
 	if applied {
@@ -564,7 +569,7 @@ func (e *Engine) settleDegradedRefs(ctx context.Context, userID string, report *
 			progress = true
 			delete(report.degraded, id)
 			delete(report.unresolvedRefs, id)
-			e.pendingDone(id)
+			e.applySettled(userID, id)
 			for kind := range retry.changedKinds {
 				report.markChanged(kind)
 			}

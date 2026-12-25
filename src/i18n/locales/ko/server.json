@@ -46,6 +46,7 @@
   "$ %s\n[not run: an earlier command timed out]\n\n": "$ %s\n[실행 안 함: 앞선 명령이 시간 초과됨]\n\n",
   "%d accounts are using this model for data masking. Ask them to turn off masking or switch to another model before deleting it.": "계정 %d개가 이 모델로 마스킹을 사용 중입니다. 해당 계정에서 마스킹을 끄거나 다른 모델로 전환한 후 삭제하세요",
   "%d changes from other devices were skipped because their time is more than 24 hours ahead of the current time. Correct the clock on the devices involved.": "다른 장치에서 온 변경 사항 %d개는 시간이 현재 시간보다 24시간 넘게 앞서 있어 건너뛰었습니다. 해당 장치의 시간을 보정하세요.",
+  "%d changes of other devices cannot be stored on this device. The copies here are not sent. The sync tries again every hour and after a restart.": "다른 기기의 변경 사항 %d개를 이 기기에 저장할 수 없습니다. 이 기기의 사본은 전송되지 않습니다. 동기화는 1시간마다, 그리고 다시 시작한 후에 재시도합니다.",
   "%d credentials failed to decrypt, so their source and passphrase information cannot be shown; check the credential vault status or save these credentials again": "자격 증명 %d개의 암호 해독에 실패하여 출처와 암호 정보를 표시할 수 없습니다. 자격 증명 보관함 상태를 확인하거나 이 자격 증명을 다시 저장하세요",
   "%d credentials were skipped in this sync because the credential vault is locked; the remaining entries synced normally: %v": "자격 증명 보관함이 잠금 해제되지 않아 자격 증명 %d개를 이번 동기화에서 건너뛰었습니다. 나머지 항목은 정상적으로 동기화됩니다: %v",
   "%d files over 1 MiB": "1MiB를 넘는 파일 %d개",

@@ -46,6 +46,7 @@
   "$ %s\n[not run: an earlier command timed out]\n\n": "$ %s\n[未執行：前面的命令逾時]\n\n",
   "%d accounts are using this model for data masking. Ask them to turn off masking or switch to another model before deleting it.": "有 %d 個帳號正在使用該模型進行去識別化，請讓這些帳號關閉去識別化或切換到其他模型後再刪除",
   "%d changes from other devices were skipped because their time is more than 24 hours ahead of the current time. Correct the clock on the devices involved.": "有 %d 項來自其他裝置的變更，其時間比目前時間快超過 24 小時，已略過。請校準相關裝置的時間。",
+  "%d changes of other devices cannot be stored on this device. The copies here are not sent. The sync tries again every hour and after a restart.": "其他裝置的 %d 項變更無法儲存到此裝置。此裝置上的副本不會傳送。同步會每小時以及重新啟動後重試。",
   "%d credentials failed to decrypt, so their source and passphrase information cannot be shown; check the credential vault status or save these credentials again": "%d 筆憑證解密失敗，來源與口令資訊無法顯示，請檢查憑證庫狀態或重新儲存這些憑證",
   "%d credentials were skipped in this sync because the credential vault is locked; the remaining entries synced normally: %v": "%d 筆憑證因憑證庫未解鎖而略過本次同步，其餘項目正常同步：%v",
   "%d files over 1 MiB": "%d 個超過 1 MiB 的檔案",

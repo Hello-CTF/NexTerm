@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -98,5 +99,103 @@ func TestFailingApplyIsSettledAfterABoundedNumberOfRounds(t *testing.T) {
 	syncDevice(t, b, server, "alice", "alice-pw-123")
 	if report := syncDevice(t, b, server, "alice", "alice-pw-123"); report.Pulled != 0 {
 		t.Fatalf("still pulls %d objects", report.Pulled)
+	}
+}
+
+// A copy that could not take the change of another device never replaces that change, however long the failure lasts.
+func TestLastingFailureNeverPushesTheOldCopy(t *testing.T) {
+	ctx := context.Background()
+	for _, end := range []string{"edit", "deletion", "restart", "an hour later", "newer version"} {
+		t.Run(end, func(t *testing.T) {
+			server := newTestSyncServer(t)
+			server.createUser(t, "alice", "alice-pw-123")
+			sync := func(device *testDevice) SyncReport {
+				t.Helper()
+				return syncDevice(t, device, server, "alice", "alice-pw-123")
+			}
+			expect := func(want string, devices ...*testDevice) {
+				t.Helper()
+				for index, device := range devices {
+					groups, err := device.db.GroupList(ctx)
+					if err != nil {
+						t.Fatal(err)
+					}
+					got := ""
+					for _, group := range groups {
+						got += group.Name
+					}
+					if got != want {
+						t.Fatalf("device %d has %q, want %q", index, got, want)
+					}
+				}
+			}
+			a, b := newTestDevice(t), newTestDevice(t)
+			id := ids.New()
+			putDeviceGroup(t, a, id, nil, "base", 100)
+			sync(a)
+			sync(b)
+			putDeviceGroup(t, a, id, nil, "good", 300)
+			sync(a)
+			restore := failWrites(t, b, "BEFORE UPDATE ON asset_group WHEN NEW.name = 'good' BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+			var last SyncReport
+			for round := range maxPendingRounds + 4 {
+				if last = sync(b); last.Pushed != 0 || len(last.Warnings) == 0 {
+					t.Fatalf("round %d pushed %d, warnings %v", round, last.Pushed, last.Warnings)
+				}
+			}
+			if last.Pulled != 0 || len(last.Warnings) != 2 {
+				t.Fatalf("a waiting object: pulled %d, warnings %v", last.Pulled, last.Warnings)
+			}
+			fresh := newTestDevice(t)
+			sync(fresh)
+			expect("good", fresh)
+
+			switch end {
+			case "edit":
+				edited := "edited"
+				if _, err := b.db.GroupUpdate(ctx, id, store.GroupPatch{Name: &edited}); err != nil {
+					t.Fatal(err)
+				}
+				if report := sync(b); report.Pushed != 1 || len(report.Warnings) != 0 {
+					t.Fatalf("the edit: pushed %d, warnings %v", report.Pushed, report.Warnings)
+				}
+				sync(a)
+				expect("edited", a, b)
+			case "deletion":
+				if err := b.db.GroupDelete(ctx, id); err != nil {
+					t.Fatal(err)
+				}
+				sync(b)
+				sync(a)
+				expect("", a, b)
+			case "restart":
+				restore()
+				b.engine = NewEngine(b.db, b.vault, nil)
+				sync(b)
+				expect("good", b)
+			case "an hour later":
+				userID := slices.Collect(maps.Keys(b.engine.failedApplies))[0]
+				b.engine.failedApplies[userID][id].retryAt = time.Now()
+				if report := sync(b); report.Pulled == 0 || report.Pushed != 0 {
+					t.Fatalf("the retry pulled %d and pushed %d", report.Pulled, report.Pushed)
+				}
+				if report := sync(b); report.Pulled != 0 {
+					t.Fatalf("pulled %d again at once", report.Pulled)
+				}
+				restore()
+				b.engine.failedApplies[userID][id].retryAt = time.Now()
+				if report := sync(b); len(report.Warnings) != 0 {
+					t.Fatalf("warnings %v", report.Warnings)
+				}
+				expect("good", b)
+			case "newer version":
+				putDeviceGroup(t, a, id, nil, "newer", 400)
+				sync(a)
+				if report := sync(b); len(report.Warnings) != 0 {
+					t.Fatalf("warnings %v", report.Warnings)
+				}
+				expect("newer", b)
+			}
+		})
 	}
 }
