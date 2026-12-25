@@ -16,6 +16,8 @@ const SCHEME = "nexterm";
 const APPROVALS = "com.apple.launchservices.schemeapproval";
 const APPROVAL_SENDER = "com.apple.CoreSimulator.CoreSimulatorBridge";
 
+const print = (line) => void process.stdout.write(`${line}\n`);
+
 const compareVersions = (a, b) => a.localeCompare(b, "en", { numeric: true });
 
 // pickSimulator returns the newest installed iOS runtime and the newest plain iPhone it supports.
@@ -64,7 +66,7 @@ export function processAlive(pid) {
 }
 
 // checkApp runs the whole check on a booted simulator. Times are seconds.
-export async function checkApp({ simctl, bundleID, screenshot, alive = processAlive, log = console.log, wait = 30, settle = 5, poll = 0.25 }) {
+export async function checkApp({ simctl, bundleID, screenshot, alive = processAlive, log = print, wait = 30, settle = 5, poll = 0.25 }) {
   const container = await simctl(["get_app_container", "UDID", bundleID, "data"], "find the data folder of the app", 30);
   const checkpoints = () => parseCheckpoints(readText(path.join(container, "tmp", "nexterm-checkpoints.log")));
   const appLog = path.join(container, "Library", "Application Support", "nexterm", "logs", "nexterm.log");
@@ -123,7 +125,7 @@ async function main([app, out]) {
   const step = async (text, action) => {
     const from = Date.now();
     const result = await action();
-    console.log(`${text} (${Math.round((Date.now() - from) / 1000)} s)`);
+    print(`${text} (${Math.round((Date.now() - from) / 1000)} s)`);
     return result;
   };
   let udid = "";
