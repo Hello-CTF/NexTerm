@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -157,5 +158,42 @@ func TestOpenCancelledContextReturnsError(t *testing.T) {
 	if err == nil {
 		_ = s.Close()
 		t.Fatal("cancelled open unexpectedly succeeded")
+	}
+}
+
+// AutoMigrate runs at every start and compares the models with what the driver says about the columns. A driver that
+// describes them in another way makes it rebuild tables, and dropping the old one deletes the rows that refer to it.
+func TestReopenLeavesTablesAndRowsAlone(t *testing.T) {
+	ctx := t.Context()
+	db, path := fileStore(t)
+	conversation, err := db.ConvCreate(ctx, "kept", map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RunInsert(ctx, RunRow{ID: "kept", ConversationID: conversation.ID, Status: RunStatusRunning}); err != nil {
+		t.Fatal(err)
+	}
+	// Every change of a table changes its text here or its place in the file.
+	schema := func(db *Store) (tables []string) {
+		t.Helper()
+		if err := db.GORM().Raw("SELECT name || rootpage || COALESCE(sql, '') FROM sqlite_master ORDER BY name").Scan(&tables).Error; err != nil || len(tables) == 0 {
+			t.Fatalf("read %d tables, %v", len(tables), err)
+		}
+		return tables
+	}
+	before := schema(db)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reopened.Close() })
+	if after := schema(reopened); !slices.Equal(before, after) {
+		t.Error("opening the database again changed its tables")
+	}
+	if _, err := reopened.RunGet(ctx, "kept"); err != nil {
+		t.Errorf("a row was lost: %v", err)
 	}
 }
