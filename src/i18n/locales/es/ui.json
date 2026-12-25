@@ -6959,6 +6959,7 @@
   "The fingerprint cannot be shown here, so this key cannot be trusted again from here.": "La huella no se puede mostrar aquí, por lo que no se puede volver a confiar en esta clave desde aquí.",
   "The first connection installs the persistent terminal component automatically and uses a temporary terminal in the meantime. Only newly opened terminals are affected.": "La primera conexión instala automáticamente el componente de terminal persistente y mientras tanto se usa un terminal temporal; solo afecta a los terminales que se abran de nuevo.",
   "The first connection may take a few seconds": "La primera conexión puede tardar unos segundos",
+  "The first key of {username} is saved, but the sign-in changed in the meantime. This recovery key belongs to that account.": "La primera clave de {username} está guardada, pero el inicio de sesión cambió mientras tanto. Esta clave de recuperación pertenece a esa cuenta.",
   "The folder has more than {limit} items; upload it in smaller parts": {
     "one": "La carpeta tiene más de {limit} elemento; súbala en partes más pequeñas",
     "other": "La carpeta tiene más de {limit} elementos; súbala en partes más pequeñas"
@@ -7090,6 +7091,8 @@
   "The new key takes the place of the old one now. Your devices stay approved and keep syncing.": "La nueva clave sustituye ahora a la antigua. Tus dispositivos siguen aprobados y sincronizándose.",
   "The new password is valid now. Close this window and sign in with it if you are asked to.": "La nueva contraseña ya es válida. Cierra esta ventana e inicia sesión con ella si se te pide.",
   "The new password must be at least 8 characters": "La contraseña nueva debe tener al menos 8 caracteres",
+  "The new password of {username} is saved, but the sign-in changed in the meantime. Sign in to that account with the new password.": "La nueva contraseña de {username} está guardada, pero el inicio de sesión cambió mientras tanto. Inicia sesión en esa cuenta con la contraseña nueva.",
+  "The new password of {username} is saved, but the sign-in changed in the meantime. This recovery key belongs to that account and replaces the old one.": "La nueva contraseña de {username} está guardada, pero el inicio de sesión cambió mientras tanto. Esta clave de recuperación pertenece a esa cuenta y sustituye a la anterior.",
   "The new terminal is not ready yet, so the directory cannot be changed": "El terminal nuevo aún no está listo, por lo que no se puede cambiar de directorio",
   "The new version {version} requires updating NexTerm first.": "La nueva versión {version} requiere actualizar NexTerm primero.",
   "The number of AI model profiles exceeds the read limit": "El número de perfiles de modelos de IA supera el límite de lectura",
@@ -7273,6 +7276,9 @@
   "The server deletes the data: {done} of {total}": "El servidor elimina los datos: {done} de {total}",
   "The server deletes this data for good. Nobody can bring it back.": "El servidor elimina estos datos definitivamente. Nadie puede recuperarlos.",
   "The server did not accept this. Check the server, the username and the account key. This way works only for accounts with end-to-end encryption.": "El servidor no lo aceptó. Comprueba el servidor, el nombre de usuario y la clave de la cuenta. Esta forma solo funciona con cuentas con cifrado de extremo a extremo.",
+  "The server did not answer, so it is not known whether the first key of this account was saved. Sign in again. If no recovery key appears then, change the password once to get one.": "El servidor no respondió, así que no se sabe si se guardó la primera clave de esta cuenta. Vuelve a iniciar sesión. Si entonces no aparece ninguna clave de recuperación, cambia una vez la contraseña para obtener una.",
+  "The server did not answer, so it is not known whether the password was changed. Sign in with the new password, or with the old one if that fails.": "El servidor no respondió, así que no se sabe si la contraseña se cambió. Inicia sesión con la contraseña nueva o, si no funciona, con la anterior.",
+  "The server did not answer, so it is not known whether the password was changed. Sign in with the new password, or with the old one if that fails. If the new password works, change the password again to get a valid recovery key.": "El servidor no respondió, así que no se sabe si la contraseña se cambió. Inicia sesión con la contraseña nueva o, si no funciona, con la anterior. Si la nueva funciona, cambia la contraseña otra vez para obtener una clave de recuperación válida.",
   "The server did not answer. Try again later.": "El servidor no respondió. Inténtelo de nuevo más tarde.",
   "The server did not confirm the action. Refresh the comparison.": "El servidor no confirmó la operación. Actualiza el resultado de la comparación.",
   "The server did not confirm the clear. Try reading the comparison again.": "El servidor no confirmó el borrado. Vuelve a leer el resultado de la comparación.",

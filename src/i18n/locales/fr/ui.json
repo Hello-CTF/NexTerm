@@ -6960,6 +6960,7 @@
   "The fingerprint cannot be shown here, so this key cannot be trusted again from here.": "L'empreinte ne peut pas être affichée ici, il n'est donc pas possible de faire de nouveau confiance à cette clé d'ici.",
   "The first connection installs the persistent terminal component automatically and uses a temporary terminal in the meantime. Only newly opened terminals are affected.": "La première connexion installe automatiquement le composant de terminal persistant et utilise un terminal temporaire pendant ce temps ; cela n'affecte que les nouveaux terminaux.",
   "The first connection may take a few seconds": "La première connexion peut prendre quelques secondes",
+  "The first key of {username} is saved, but the sign-in changed in the meantime. This recovery key belongs to that account.": "La première clé de {username} est enregistrée, mais la connexion a changé entre-temps. Cette clé de récupération appartient à ce compte.",
   "The folder has more than {limit} items; upload it in smaller parts": {
     "one": "Le dossier contient plus de {limit} élément ; envoyez-le en plusieurs parties",
     "other": "Le dossier contient plus de {limit} éléments ; envoyez-le en plusieurs parties"
@@ -7091,6 +7092,8 @@
   "The new key takes the place of the old one now. Your devices stay approved and keep syncing.": "La nouvelle clé remplace maintenant l'ancienne. Vos appareils restent approuvés et continuent de synchroniser.",
   "The new password is valid now. Close this window and sign in with it if you are asked to.": "Le nouveau mot de passe est maintenant valide. Fermez cette fenêtre et utilisez-le si l'on vous demande de vous connecter.",
   "The new password must be at least 8 characters": "Le nouveau mot de passe doit contenir au moins 8 caractères",
+  "The new password of {username} is saved, but the sign-in changed in the meantime. Sign in to that account with the new password.": "Le nouveau mot de passe de {username} est enregistré, mais la connexion a changé entre-temps. Connectez-vous à ce compte avec le nouveau mot de passe.",
+  "The new password of {username} is saved, but the sign-in changed in the meantime. This recovery key belongs to that account and replaces the old one.": "Le nouveau mot de passe de {username} est enregistré, mais la connexion a changé entre-temps. Cette clé de récupération appartient à ce compte et remplace l'ancienne.",
   "The new terminal is not ready yet, so the directory cannot be changed": "Le nouveau terminal n'est pas encore prêt ; impossible de changer de répertoire",
   "The new version {version} requires updating NexTerm first.": "La nouvelle version {version} nécessite d'abord une mise à jour de NexTerm.",
   "The number of AI model profiles exceeds the read limit": "Le nombre de profils de modèles IA dépasse la limite de lecture",
@@ -7274,6 +7277,9 @@
   "The server deletes the data: {done} of {total}": "Le serveur supprime les données : {done} sur {total}",
   "The server deletes this data for good. Nobody can bring it back.": "Le serveur supprime ces données définitivement. Personne ne peut les rétablir.",
   "The server did not accept this. Check the server, the username and the account key. This way works only for accounts with end-to-end encryption.": "Le serveur n'a pas accepté. Vérifiez le serveur, le nom d'utilisateur et la clé du compte. Cette méthode ne fonctionne que pour les comptes avec chiffrement de bout en bout.",
+  "The server did not answer, so it is not known whether the first key of this account was saved. Sign in again. If no recovery key appears then, change the password once to get one.": "Le serveur n'a pas répondu : on ne sait pas si la première clé de ce compte a été enregistrée. Reconnectez-vous. Si aucune clé de récupération n'apparaît alors, changez une fois le mot de passe pour en obtenir une.",
+  "The server did not answer, so it is not known whether the password was changed. Sign in with the new password, or with the old one if that fails.": "Le serveur n'a pas répondu : on ne sait pas si le mot de passe a été changé. Connectez-vous avec le nouveau mot de passe ou, en cas d'échec, avec l'ancien.",
+  "The server did not answer, so it is not known whether the password was changed. Sign in with the new password, or with the old one if that fails. If the new password works, change the password again to get a valid recovery key.": "Le serveur n'a pas répondu : on ne sait pas si le mot de passe a été changé. Connectez-vous avec le nouveau mot de passe ou, en cas d'échec, avec l'ancien. Si le nouveau fonctionne, changez encore une fois le mot de passe pour obtenir une clé de récupération valide.",
   "The server did not answer. Try again later.": "Le serveur n'a pas répondu. Réessayez plus tard.",
   "The server did not confirm the action. Refresh the comparison.": "Le serveur n'a pas confirmé l'opération. Actualisez le résultat de la comparaison.",
   "The server did not confirm the clear. Try reading the comparison again.": "Le serveur n'a pas confirmé la suppression. Relancez la lecture de la comparaison.",

@@ -59,6 +59,8 @@ export type AuthGateKind = "loading" | "ready" | "account" | "setup" | "login" |
 export interface RecoveryKeyIssue {
   formatted: string;
   canonical: string;
+  /** Says which account the key belongs to and what is saved, when the sign-in changed while the server saved it. */
+  note?: string;
 }
 
 export interface PendingMfa {
@@ -246,6 +248,35 @@ function sessionChangedError(get: AuthGet): AuthApiError {
   return new AuthApiError("account_changed", ownText(message), 0);
 }
 
+// savedDespite is what a request that saves key envelopes ended with: true when the server saved them although the
+// sign-in changed meanwhile, false for an ordinary success. Everything else is an error that says what is known.
+async function savedDespite(get: AuthGet, epoch: number, post: Promise<unknown>, unknownText: string): Promise<boolean> {
+  try {
+    await post;
+  } catch (e) {
+    // No answer, or one from a proxy in between: the server may have saved it.
+    if (e instanceof AuthApiError && (e.status < 400 || e.status >= 502)) throw new AuthApiError("disconnected", ownText(unknownText), 0);
+    if (currentAuthSessionEpoch() !== epoch) throw sessionChangedError(get);
+    throw e;
+  }
+  return currentAuthSessionEpoch() !== epoch;
+}
+
+function savePassword(get: AuthGet, epoch: number, input: Parameters<typeof authApi.changePassword>[0]): Promise<boolean> {
+  return savedDespite(get, epoch, authApi.changePassword(input), input.dekEnvelope
+    ? t("The server did not answer, so it is not known whether the password was changed. Sign in with the new password, or with the old one if that fails. If the new password works, change the password again to get a valid recovery key.")
+    : t("The server did not answer, so it is not known whether the password was changed. Sign in with the new password, or with the old one if that fails."));
+}
+
+function passwordSavedNote(username: string): string {
+  return t("The new password of {username} is saved, but the sign-in changed in the meantime. This recovery key belongs to that account and replaces the old one.", { username });
+}
+
+// passwordSavedError is for an end-to-end encrypted account, which has no recovery key to show.
+function passwordSavedError(username: string): AuthApiError {
+  return new AuthApiError("account_changed", ownText(t("The new password of {username} is saved, but the sign-in changed in the meantime. Sign in to that account with the new password.", { username })), 0);
+}
+
 type AuthSet = (partial: Partial<AuthState>) => void;
 type AuthGet = () => AuthState;
 
@@ -315,10 +346,21 @@ async function finishPasswordLogin(set: AuthSet, get: AuthGet, session: AccountS
   } catch (e) {
     if (!isNotFoundError(e)) throw e;
     dek = generateDEK();
-    const built = await buildEnvelopes(password, dek);
-    ensureSameSession(get, epoch, dek);
-    await authApi.dekUpload(built.fields);
-    recovery = built.recovery;
+    try {
+      const built = await buildEnvelopes(password, dek);
+      ensureSameSession(get, epoch, dek);
+      const changed = await savedDespite(get, epoch, authApi.dekUpload(built.fields),
+        t("The server did not answer, so it is not known whether the first key of this account was saved. Sign in again. If no recovery key appears then, change the password once to get one."));
+      recovery = built.recovery;
+      if (changed) {
+        const note = t("The first key of {username} is saved, but the sign-in changed in the meantime. This recovery key belongs to that account.", { username: session.user.username });
+        set({ pendingRecoveryKey: { ...recovery, note } });
+        throw sessionChangedError(get);
+      }
+    } catch (failure) {
+      zeroize(dek);
+      throw failure;
+    }
   }
   adoptDek(set, get, epoch, session.user.id, dek, { gate: "ready", ...(recovery ? { pendingRecoveryKey: recovery } : {}) });
   syncPreferenceStore(true);
@@ -471,6 +513,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     const logoutEpoch = currentAuthSessionEpoch();
     const logoutUserId = get().user?.id;
     const logoutDek = get().dek;
+    const logoutIssue = get().pendingRecoveryKey;
     const cleanupFailures = WEB && !get().encrypted ? await cleanupDeviceSessions() : [];
     if (currentAuthSessionEpoch() !== logoutEpoch) return;
     let revocationError: unknown = null;
@@ -491,7 +534,8 @@ export const useAuth = create<AuthState>((set, get) => ({
       encrypted: false,
       dek: null,
       gate: get().status?.auth === "on" ? "login" : "ready",
-      pendingRecoveryKey: null,
+      // A password change that finished meanwhile has just issued a key nobody has seen yet.
+      ...(get().pendingRecoveryKey === logoutIssue ? { pendingRecoveryKey: null } : {}),
       pendingMfa: null,
       mfaEnrollmentPassword: null,
       error,
@@ -552,9 +596,11 @@ export const useAuth = create<AuthState>((set, get) => ({
   // An end-to-end encrypted account keeps its data and has no envelope here: only the password changes.
   completeResetRequired: async (tempPassword, newPassword) => {
     set({ error: null });
+    const username = get().user?.username ?? "";
+    const epoch = currentAuthSessionEpoch();
     if (get().encrypted) {
       try {
-        await authApi.changePassword({ oldPassword: tempPassword, newPassword });
+        if (await savePassword(get, epoch, { oldPassword: tempPassword, newPassword })) throw passwordSavedError(username);
         const session = await authApi.me();
         if (!enterEncryptedAccount(set, get, session)) applySession(session);
       } catch (e) {
@@ -564,12 +610,14 @@ export const useAuth = create<AuthState>((set, get) => ({
       return;
     }
     const dek = generateDEK();
-    const epoch = currentAuthSessionEpoch();
     const userId = get().user?.id;
+    let saved: RecoveryKeyIssue | null = null;
     try {
       const { fields, recovery } = await buildEnvelopes(newPassword, dek);
       ensureSameSession(get, epoch, dek);
-      await authApi.changePassword({ oldPassword: tempPassword, newPassword, ...fields });
+      const changed = await savePassword(get, epoch, { oldPassword: tempPassword, newPassword, ...fields });
+      saved = { ...recovery, note: passwordSavedNote(username) };
+      if (changed) throw sessionChangedError(get);
       const session = await authApi.me();
       // The answer may name another account; its page has already taken over, and this key is not its key.
       if (session.user.id !== userId) throw sessionChangedError(get);
@@ -577,6 +625,7 @@ export const useAuth = create<AuthState>((set, get) => ({
         zeroize(dek);
         return;
       }
+      saved = null;
       set({ user: session.user, dek, pendingRecoveryKey: recovery });
       if (!session.user.mfa_enabled && session.mfa_required) {
         set({ gate: "mfa_enroll", mfaEnrollmentPassword: newPassword });
@@ -586,7 +635,8 @@ export const useAuth = create<AuthState>((set, get) => ({
       syncPreferenceStore(true);
     } catch (e) {
       zeroize(dek);
-      set({ error: toAppError(e) });
+      // The temporary password is used up once the new one is saved, and the recovery key is shown only here.
+      set({ error: toAppError(e), ...(saved ? { pendingRecoveryKey: saved } : {}) });
       throw e;
     }
   },
@@ -594,21 +644,34 @@ export const useAuth = create<AuthState>((set, get) => ({
   // Proactive password change: decrypt the DEK with the old password, re-wrap it with the new password and a new recovery key; ciphertext untouched.
   changePassword: async (oldPassword, newPassword) => {
     set({ error: null });
+    const epoch = currentAuthSessionEpoch();
+    const username = get().user?.username ?? "";
+    let dek: Uint8Array | null = null;
     try {
       if (get().encrypted) {
-        await authApi.changePassword({ oldPassword, newPassword });
+        if (await savePassword(get, epoch, { oldPassword, newPassword })) throw passwordSavedError(username);
         return null;
       }
-      const epoch = currentAuthSessionEpoch();
-      const dek = get().dek ?? (await fetchAndUnwrapDEK(get, oldPassword));
+      // A copy, because the key in use is wiped when it is locked or the session ends.
+      dek = get().dek?.slice() ?? (await fetchAndUnwrapDEK(get, oldPassword));
       const { fields, recovery } = await buildEnvelopes(newPassword, dek);
       ensureSameSession(get, epoch, dek);
-      await authApi.changePassword({ oldPassword, newPassword, ...fields });
-      adoptDek(set, get, epoch, get().user?.id, dek, { pendingRecoveryKey: recovery });
+      if (await savePassword(get, epoch, { oldPassword, newPassword, ...fields })) {
+        const issue = { ...recovery, note: passwordSavedNote(username) };
+        set({ pendingRecoveryKey: issue });
+        return issue;
+      }
+      set({ pendingRecoveryKey: recovery });
+      if (!get().dek) {
+        adoptDek(set, get, epoch, get().user?.id, dek);
+        dek = null;
+      }
       return recovery;
     } catch (e) {
       set({ error: toAppError(e) });
       throw e;
+    } finally {
+      zeroize(dek);
     }
   },
 
@@ -618,19 +681,22 @@ export const useAuth = create<AuthState>((set, get) => ({
   recoveryReset: async (username, recoveryKey, newPassword) => {
     set({ error: null });
     const dek = generateDEK();
+    let saved: RecoveryKeyIssue | null = null;
     try {
       const { fields, recovery } = await buildEnvelopes(newPassword, dek);
       await authApi.recoveryReset({ username, recoveryKey, newPassword, ...fields });
+      saved = recovery;
       await get().login(username, newPassword);
       if (!get().encrypted) set({ pendingRecoveryKey: recovery });
     } catch (cause) {
-      zeroize(dek);
       // The server's text asks for a newer app, which is not what helps here.
       const e = isEncryptedAccountRefusal(cause as AppError)
         ? ownError(t("This account is end-to-end encrypted. Set a new password in the NexTerm app with the account key."))
         : cause;
-      set({ error: toAppError(e) });
+      set({ error: toAppError(e), ...(saved ? { pendingRecoveryKey: saved } : {}) });
       throw e;
+    } finally {
+      zeroize(dek);
     }
   },
 

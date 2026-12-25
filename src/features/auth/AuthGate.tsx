@@ -662,6 +662,7 @@ function RecoveryKeyScreen({ issue, onDone }: { issue: RecoveryKeyIssue; onDone:
         <IconShield size={15} className="text-amber-300" />
         <span className="nx-card-title">{t("Recovery key (shown only once)")}</span>
       </div>
+      {issue.note && <p className="nx-alert nx-alert-info mb-2" role="status">{issue.note}</p>}
       <p className="nx-hint">{t("The only credential for recovering the account. You cannot view it again after closing, so store it in a password manager.")}</p>
       <div className="nx-alert nx-alert-danger mt-3 flex flex-col gap-2">
         <code className="nx-code break-all font-mono text-[13px]">{revealed ? issue.formatted : "•".repeat(39)}</code>
