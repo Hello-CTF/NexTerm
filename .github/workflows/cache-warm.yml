@@ -1,8 +1,8 @@
 name: Cache warm
 
 # Pull request and release-tag caches are scoped to their own ref, so the
-# composite actions save only on master and CI (which never runs on master)
-# only restores. This workflow is the one writer: it runs no quality gates
+# go-toolchain action saves only on master and only when asked, which CI (also
+# the nightly run on master) never does. This workflow is the one writer: it runs no quality gates
 # (failing warm steps continue, so the job still saves) and fills the
 # master-scoped caches that every pull request and tag can restore, using the
 # same composite actions, keys and commands as CI. Build caches are saved per commit, so it reruns when
@@ -72,6 +72,7 @@ jobs:
       - uses: ./.github/actions/go-toolchain
         with:
           build-cache: ${{ matrix.arch == 'amd64' && 'test' || '' }}
+          save-build-cache: "true"
       - name: Download Go modules
         run: go mod download
       # -exec=true builds, vets and links every test binary but runs none of them.
@@ -91,6 +92,11 @@ jobs:
       - name: Warm the pnpm store
         if: matrix.arch == 'amd64'
         run: pnpm install --frozen-lockfile
+      # Every warm starts from the previous entry, so without this a profile grows with each push (linux/amd64 native
+      # reached 4.5 GB) until the 10 GB quota evicts the others. Go renews the time of an entry it uses after an hour.
+      - name: Drop build cache entries this run did not use
+        if: matrix.arch == 'amd64'
+        run: find "$GOCACHE"/[0-9a-f][0-9a-f] -type f -mmin +120 -delete
 
   # The Go/Wails quality gates job has its own build cache profile. Its Go
   # compilation is go vet (host and Windows) plus the go run tools of
@@ -107,6 +113,7 @@ jobs:
       - uses: ./.github/actions/go-toolchain
         with:
           build-cache: quality
+          save-build-cache: "true"
       - name: Compile what the host vet compiles
         continue-on-error: true
         run: go vet ./...
@@ -118,6 +125,8 @@ jobs:
       - name: Compile the go run tools of the quality gates
         continue-on-error: true
         run: go build ./scripts/...
+      - name: Drop build cache entries this run did not use
+        run: find "$GOCACHE"/[0-9a-f][0-9a-f] -type f -mmin +120 -delete
 
   # Fills the "native" build cache profile of the smoke-target native jobs, the
   # slowest PR jobs. The cross-compiled Linux helper jobs restore no build cache
@@ -158,11 +167,12 @@ jobs:
       - uses: ./.github/actions/go-toolchain
         with:
           build-cache: native
+          save-build-cache: "true"
       # Only darwin/arm64 compiles every test package in CI (ci.yml native job).
-      - name: Compile native platform tests without running TestMain
+      - name: Compile every test binary without running it
         if: matrix.os == 'darwin'
         continue-on-error: true
-        run: go run -mod=readonly ./scripts/compile-only ./...
+        run: go test -count=1 -exec=true ./...
       # scripts/build.mjs needs the verified frontend for the desktop binary, but
       # only the main package embeds it, so a placeholder lets every other
       # package compile with the flags and environment of
@@ -197,6 +207,9 @@ jobs:
         run: |
           node scripts/build.mjs helper --release --os=${{ matrix.os }} --arch=${{ matrix.arch }}
           node scripts/build.mjs agent --release --os=${{ matrix.os }} --arch=${{ matrix.arch }}
+      - name: Drop build cache entries this run did not use
+        if: matrix.os != 'windows'
+        run: find "$GOCACHE"/[0-9a-f][0-9a-f] -type f -mmin +120 -delete
 
   # Fills the mobile-android and mobile-ios build cache profiles with the
   # production build and vet of the CI mobile compile job. A placeholder
@@ -228,6 +241,7 @@ jobs:
       - uses: ./.github/actions/go-toolchain
         with:
           build-cache: mobile-${{ matrix.platform }}
+          save-build-cache: "true"
       - uses: ./.github/actions/wails-cli
       - name: Stage a placeholder frontend and generate the overlay
         run: |
@@ -281,6 +295,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/go-toolchain
+        with:
+          save-build-cache: "true"
       - name: Download Go modules
         run: go mod download
       - name: Warm the Wails CLI cache
