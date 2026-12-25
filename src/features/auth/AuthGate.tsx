@@ -26,6 +26,8 @@ export function AuthGate() {
   const status = useAuth((s) => s.status);
   const pendingRecoveryKey = useAuth((s) => s.pendingRecoveryKey);
   const clearPendingRecoveryKey = useAuth((s) => s.clearPendingRecoveryKey);
+  const droppedKeyNotice = useAuth((s) => s.droppedKeyNotice);
+  const clearDroppedKeyNotice = useAuth((s) => s.clearDroppedKeyNotice);
   const pendingMfa = useAuth((s) => s.pendingMfa);
 
   const [screen, setScreen] = useState<Screen | null>(null);
@@ -41,7 +43,19 @@ export function AuthGate() {
     else if (gate === "reset_required") setScreen("reset_required");
     else if (gate === "mfa_enroll") setScreen("mfa_enroll");
     else setScreen(null);
-  }, [gate]);
+    // The second factor of a sign-in after a password recovery is asked for on the sign-in page.
+  }, [gate, pendingMfa]);
+
+  if (droppedKeyNotice) {
+    return (
+      <div className="nx-auth-gate fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/85 p-4 backdrop-blur-sm">
+        <div className="nx-card w-full max-w-[420px]">
+          <p className="nx-alert nx-alert-info" role="alert">{droppedKeyNotice}</p>
+          <button type="button" className="nx-btn nx-btn-primary mt-4 w-full" onClick={clearDroppedKeyNotice}>{t("OK")}</button>
+        </div>
+      </div>
+    );
+  }
 
   // The one-time recovery key issued after successful init/register/password change takes display precedence over the gate state
   const issue = recoveryIssue ?? pendingRecoveryKey;
@@ -615,7 +629,7 @@ function RecoveryForm({ onBack }: { onBack: () => void }) {
         <span className="nx-card-title">{t("Reset with recovery key")}</span>
       </div>
       <p className="nx-hint">
-        {t("After the reset, the old password, data key, all sessions, and the two-factor authentication binding become invalid. Resync the server ciphertext from a device that still holds the data.")}
+        {t("After the reset, the old password, the data key and all sessions become invalid. Two-factor authentication stays on. Resync the server ciphertext from a device that still holds the data.")}
       </p>
       <p className="nx-hint mt-2">
         {t("This does not work for an end-to-end encrypted account: set its new password in the NexTerm app with the account key.")}
@@ -662,6 +676,7 @@ function RecoveryKeyScreen({ issue, onDone }: { issue: RecoveryKeyIssue; onDone:
         <IconShield size={15} className="text-amber-300" />
         <span className="nx-card-title">{t("Recovery key (shown only once)")}</span>
       </div>
+      {issue.note && <p className="nx-alert nx-alert-info mb-2" role="status">{issue.note}</p>}
       <p className="nx-hint">{t("The only credential for recovering the account. You cannot view it again after closing, so store it in a password manager.")}</p>
       <div className="nx-alert nx-alert-danger mt-3 flex flex-col gap-2">
         <code className="nx-code break-all font-mono text-[13px]">{revealed ? issue.formatted : "•".repeat(39)}</code>

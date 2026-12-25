@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   watch: vi.fn(),
   access: vi.fn(),
   get: vi.fn(),
+  containers: vi.fn(),
+  logs: vi.fn(),
   events: vi.fn(),
   delete: vi.fn(),
   scale: vi.fn(),
@@ -48,6 +50,8 @@ vi.mock("../../ipc/kubeApi", async (importOriginal) => {
       watch: mocks.watch,
       access: mocks.access,
       get: mocks.get,
+      containers: mocks.containers,
+      logs: mocks.logs,
       events: mocks.events,
       delete: mocks.delete,
       scale: mocks.scale,
@@ -109,6 +113,7 @@ afterEach(() => {
 function mountPanel(visible = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mounted = mount(createElement(QueryClientProvider, { client }, createElement(KubePanel, { assetId: "k-1", visible })));
+  return client;
 }
 
 function tableText(): string {
@@ -275,6 +280,29 @@ describe("KubePanel", () => {
     expect(remove.disabled).toBe(true);
     expect(remove.dataset.disabledReason).toBe("Your cluster permissions do not allow this");
     expect(mocks.delete).not.toHaveBeenCalled();
+  });
+
+  it("moves over the detail tabs without opening them and keeps a tab stop when the open one is taken away", async () => {
+    mocks.containers.mockResolvedValue({ containers: ["app"] });
+    mocks.logs.mockResolvedValue({ streamId: "l1", close: vi.fn() });
+    const client = mountPanel();
+    await flushUntil(() => tableText().includes("web-1"));
+    selectRow("web-1");
+    await flushUntil(() => mounted!.container.textContent?.includes("kind: Pod") === true);
+    const tabs = () => [...mounted!.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].slice(-4);
+    const stops = () => tabs().filter((tab) => tab.tabIndex === 0).map((tab) => tab.textContent);
+    tabs()[0]!.focus();
+    for (const key of ["ArrowRight", "ArrowRight"]) act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+    expect(document.activeElement?.textContent).toBe("Logs");
+    expect(mocks.containers).not.toHaveBeenCalled();
+    expect(stops()).toEqual(["YAML"]);
+
+    click(tabs()[2]!);
+    expect(stops()).toEqual(["Logs"]);
+    mocks.access.mockResolvedValue({ delete: true, patch: true, scale: true, exec: true, logs: false, checked: true });
+    await act(async () => { await client.invalidateQueries({ queryKey: ["kube-access"] }); });
+    await flushUntil(() => tabs()[2]!.disabled);
+    expect(stops()).toEqual(["YAML"]);
   });
 
   it("scales a deployment to the entered replica count", async () => {

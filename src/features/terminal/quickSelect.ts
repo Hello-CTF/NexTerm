@@ -1,4 +1,4 @@
-import { buildLogicalLines, findLinksInRows, segmentsOf, type LinkRowSegment, type TextRow } from "./terminalLinkProvider";
+import { buildLogicalLines, findLinksInRows, matchesAfter, segmentsOf, type LinkRowSegment, type TextRow } from "./terminalLinkProvider";
 import { findPathLinksInRows, type PathDetectOptions } from "./terminalPathLinks";
 
 // Quick select: label every URL, path, hash, address and id on screen so one
@@ -16,11 +16,12 @@ export interface LabeledMatch extends QuickSelectMatch {
   label: string;
 }
 
-const UUID = /(?<![0-9A-Za-z-])[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9A-Za-z-])/g;
+// The first group is the character before the match, as in terminalLinkProvider.ts.
+const UUID = /(^|[^0-9A-Za-z-])[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9A-Za-z-])/g;
 // A hash needs a digit and a letter: words such as "deadline" or "facade" and plain numbers are not hashes.
-const HEX = /(?<![0-9A-Za-z_-])[0-9a-f]{7,64}(?![0-9A-Za-z_-])/g;
-const IPV4 = /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2})?(?![\w.]*\w)/g;
-const IPV6 = /(?<![\w:.])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?:%[\w.]+)?(?:\/\d{1,3})?(?![\w:])/g;
+const HEX = /(^|[^0-9A-Za-z_-])[0-9a-f]{7,64}(?![0-9A-Za-z_-])/g;
+const IPV4 = /(^|[^\w.])(?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2})?(?![\w.]*\w)/g;
+const IPV6 = /(^|[^\w:.])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?:%[\w.]+)?(?:\/\d{1,3})?(?![\w:])/g;
 
 function validIpv4(text: string): boolean {
   const [address, prefix] = text.split("/");
@@ -64,13 +65,13 @@ export function findQuickSelectMatches(rows: TextRow[], cols: number, paths: Pat
       const segments = segmentsOf(line, start, start + text.length, index);
       if (segments.length) candidates.push({ kind, text, segments });
     };
-    for (const m of line.text.matchAll(UUID)) add("uuid", m.index, m[0]);
-    for (const m of line.text.matchAll(HEX)) {
-      const kind = hexKind(m[0]);
-      if (kind) add(kind, m.index, m[0]);
+    for (const m of matchesAfter(line.text, UUID)) add("uuid", m.index, m.text);
+    for (const m of matchesAfter(line.text, HEX)) {
+      const kind = hexKind(m.text);
+      if (kind) add(kind, m.index, m.text);
     }
-    for (const m of line.text.matchAll(IPV4)) if (validIpv4(m[0])) add("ipv4", m.index, m[0]);
-    for (const m of line.text.matchAll(IPV6)) if (validIpv6(m[0])) add("ipv6", m.index, m[0]);
+    for (const m of matchesAfter(line.text, IPV4)) if (validIpv4(m.text)) add("ipv4", m.index, m.text);
+    for (const m of matchesAfter(line.text, IPV6)) if (validIpv6(m.text)) add("ipv6", m.index, m.text);
   });
   candidates.sort((a, b) => PRIORITY.indexOf(a.kind) - PRIORITY.indexOf(b.kind));
   const kept: QuickSelectMatch[] = [];

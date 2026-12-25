@@ -2,6 +2,8 @@ package guard
 
 import (
 	"context"
+	"time"
+
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
@@ -23,14 +25,37 @@ func WithUnattended(ctx context.Context) context.Context {
 	if EventTriggeredFrom(ctx) {
 		return ctx
 	}
-	return context.WithValue(ctx, unattendedKey{}, unattendedScheduled)
+	return context.WithValue(withRunDeadline(ctx), unattendedKey{}, unattendedScheduled)
+}
+
+type runDeadlineKey struct{}
+
+// withRunDeadline keeps the time limit of the run as a value: the runner
+// detaches a job from the context that started it, which drops the deadline
+// although the job is still canceled when it passes.
+func withRunDeadline(ctx context.Context) context.Context {
+	if deadline, ok := ctx.Deadline(); ok {
+		return context.WithValue(ctx, runDeadlineKey{}, deadline)
+	}
+	return ctx
+}
+
+// RunDeadline reports when the run of ctx reaches its own time limit: the
+// earlier of the deadline of ctx (a subagent) and the one of the unattended
+// run around it.
+func RunDeadline(ctx context.Context) (time.Time, bool) {
+	deadline, ok := ctx.Deadline()
+	if outer, found := ctx.Value(runDeadlineKey{}).(time.Time); found && (!ok || outer.Before(deadline)) {
+		return outer, true
+	}
+	return deadline, ok
 }
 
 // WithEventTriggered marks an unattended run that terminal output started.
 // Such a run never uses grant rules or device grants, including rules that
 // allow scheduled unattended runs.
 func WithEventTriggered(ctx context.Context) context.Context {
-	return context.WithValue(ctx, unattendedKey{}, unattendedEvent)
+	return context.WithValue(withRunDeadline(ctx), unattendedKey{}, unattendedEvent)
 }
 
 func UnattendedFrom(ctx context.Context) bool {

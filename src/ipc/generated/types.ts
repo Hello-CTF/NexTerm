@@ -87,6 +87,7 @@ export type ApplyObject = {
   id: string;
   kind: string;
   payload: unknown;
+  blobHash?: string;
 };
 
 export type ApplyObjectResult = {
@@ -3635,6 +3636,14 @@ export type ReclaimableProbe = {
   categories: DiskCategory[];
 };
 
+export type RecordBasesRequest = {
+  objects: ApplyObject[];
+};
+
+export type RecordBasesResult = {
+  recorded: number;
+};
+
 export type RedisCommandRequest = {
   connId: string;
   args: string[];
@@ -4672,6 +4681,8 @@ export type SyncBundleGroup = {
   defaultKeyPath?: string | null;
   defaultCredId?: string | null;
   defaultJumpAssetId?: string | null;
+  defaultCredOmitted?: boolean;
+  defaultJumpAssetOmitted?: boolean;
 };
 
 export type SyncBundleSnippet = {

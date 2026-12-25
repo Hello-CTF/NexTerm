@@ -261,19 +261,20 @@ describe("Markdown while it streams", () => {
     "Run:\n      ```bash\n      cd /tmp/x\n      ls\n      ```\nEnd\n\n      ```\n      a\n",
   ];
 
-  it("draws the same as the whole text at once, after every piece", () => {
-    // Neighbours in every order, because the start of one continues or ends the other.
-    for (const first of pieces) {
-      for (const second of pieces) {
-        const text = first + second;
-        const grown = mount(createElement(Markdown, { text: "", streaming: true }));
-        for (let end = text.indexOf("\n") + 1; end > 0; end = text.indexOf("\n", end) + 1) {
-          const now = text.slice(0, end);
-          act(() => grown.root.render(createElement(Markdown, { text: now, streaming: true })));
-          expect(grown.container.innerHTML, JSON.stringify(now)).toBe(render(now, true).outerHTML);
-        }
-        grown.unmount();
+  // Neighbours in every order, because the start of one continues or ends the other.
+  it.each(pieces)("draws the same as the whole text at once, after every piece that follows %j", (first) => {
+    // Every pair starts with the lines of the first piece, whose whole text is the same each time.
+    const whole = new Map<string, string>();
+    for (const second of pieces) {
+      const text = first + second;
+      const grown = mount(createElement(Markdown, { text: "", streaming: true }));
+      for (let end = text.indexOf("\n") + 1; end > 0; end = text.indexOf("\n", end) + 1) {
+        const now = text.slice(0, end);
+        if (!whole.has(now)) whole.set(now, render(now, true).outerHTML);
+        act(() => grown.root.render(createElement(Markdown, { text: now, streaming: true })));
+        expect(grown.container.innerHTML, JSON.stringify(now)).toBe(whole.get(now));
       }
+      grown.unmount();
     }
   });
 

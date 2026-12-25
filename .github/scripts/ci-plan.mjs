@@ -24,8 +24,8 @@ const FALLBACK_OS_FILE = /_(other|unsupported|default|stub)(_test)?\.go$/;
 // Node and shell tooling: script tests run in the quality job and native builds use the build scripts, so these
 // changes skip the Go, database and frontend test suites. Scripts that feed other suites say so here.
 const SCRIPT_FILE = /^(scripts|\.github\/scripts)\/.*\.(mjs|sh)$/;
-const FRONTEND_SCRIPT = /^scripts\/(i18n\.mjs|lib\/(vite-watch-ignores|vite-pdfjs-assets|store-subscription-rule)\.mjs)$/;
-const MOBILE_SCRIPT = /^scripts\/(mobile-source\.mjs|lib\/(mobile|mobile-helpers|semver)\.mjs)$/;
+const FRONTEND_SCRIPT = /^scripts\/(i18n\.mjs|lib\/(vite-watch-ignores|vite-pdfjs-assets|vite-older-engines|store-subscription-rule)\.mjs)$/;
+const MOBILE_SCRIPT = /^scripts\/(mobile-source\.mjs|lib\/(mobile|mobile-helpers|semver)\.mjs)$|^\.github\/scripts\/ios-simulator-check\.mjs$/;
 // The Android shell (Java, manifest, resources) is not Go, so changes to it assemble the debug app on PRs.
 const ANDROID_APP_FILES = /^build\/android\/|^\.github\/workflows\/ci\.yml$/;
 // The iOS compile runs on a macOS runner, so PRs run it only for changes that can break iOS specifically.
@@ -132,13 +132,13 @@ function planTrusted(files) {
 }
 
 // planComplete is the whole suite: once a night ("complete"), and for a release tag, where the packages themselves
-// replace the mobile compile checks. "task verify:pr" leaves the rest of every suite to it.
-function planComplete({ release, iosSigning }) {
+// replace the mobile compile checks and a green nightly run of the same commit (raced) the race detector. "task verify:pr" leaves the rest of every suite to it.
+function planComplete({ release, iosSigning, raced }) {
   return {
     scope: {
       quality: true,
       unit: true,
-      race: true,
+      race: !(release && raced),
       platformTests: true,
       database: true,
       frontend: true,
@@ -245,10 +245,10 @@ const JOB_SCOPES = {
 };
 
 // planCI selects the checks of one run. mode is "pull_request", "release" (a tag) or "complete" (nightly, by hand).
-export function planCI({ mode = "pull_request", files = [], labels = [], trusted = false, iosSigning = false }) {
+export function planCI({ mode = "pull_request", files = [], labels = [], trusted = false, iosSigning = false, raced = false }) {
   if (!["pull_request", "release", "complete"].includes(mode)) throw new Error(`unknown CI mode ${mode}`);
   const full = labels.includes("full-ci");
-  const plan = mode !== "pull_request" ? planComplete({ release: mode === "release", iosSigning })
+  const plan = mode !== "pull_request" ? planComplete({ release: mode === "release", iosSigning, raced })
     : trusted && !full && !files.some((file) => CI_SETUP_FILES.test(file)) ? planTrusted(files) : planPullRequest({ files, full });
   const { scope } = plan;
   const groups = new Map();
@@ -302,7 +302,7 @@ function main() {
   const trusted = isTrusted({
     headRepo: env.HEAD_REPO, baseRepo: env.BASE_REPO, association: env.AUTHOR_ASSOCIATION, authorType: env.AUTHOR_TYPE, senderType: env.SENDER_TYPE,
   });
-  const plan = planCI({ mode, files, labels: JSON.parse(env.PR_LABELS || "null") ?? [], trusted, iosSigning: env.IOS_SIGNING === "true" });
+  const plan = planCI({ mode, files, labels: JSON.parse(env.PR_LABELS || "null") ?? [], trusted, iosSigning: env.IOS_SIGNING === "true", raced: env.RACED === "true" });
   for (const [key, value] of Object.entries(plan)) fs.appendFileSync(env.GITHUB_OUTPUT, `${key}=${JSON.stringify(value)}\n`);
   const local = plan.scope.quality || mode !== "pull_request" ? "" : "\nChecks marked skip that this change can affect are run before the push with `task verify:pr`, and every night on master.\n";
   const summary = `## CI scope (${mode}${mode === "pull_request" ? `, maintainer branch: ${trusted ? "yes" : "no"}` : ""})\n\n${Object.entries(plan.scope).map(([key, value]) => `- ${key}: ${value ? "run" : "skip"}`).join("\n")}\n\nNative runner jobs: ${plan.matrix.include.length}\n${local}`;

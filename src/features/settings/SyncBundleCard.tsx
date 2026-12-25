@@ -560,7 +560,7 @@ export function SyncBundleCard() {
               <div className="nx-alert nx-alert-info flex items-start gap-2">
                 <IconInfo size={14} className="mt-0.5 shrink-0" />
                 <div>
-                  {t("Includes {tombstones} deleted records; the matching assets on this machine will be marked as deleted after import.", { tombstones: preview.tombstones })}
+                  {t("Includes {tombstones} deleted records; the matching assets will be marked as deleted after import, through sync on all devices of your account too.", { tombstones: preview.tombstones })}
                 </div>
               </div>
             )}
@@ -575,7 +575,7 @@ export function SyncBundleCard() {
               <span className="text-[12px] text-neutral-300">
                 {t("Overwrite newer local entries")}
                 <span className="nx-hint block">
-                  {t("When unchecked, newer local assets are skipped and not overwritten by older ones in the bundle.")}
+                  {t("When unchecked, newer entries are kept. When checked, the versions and deletions in the bundle replace newer ones, through sync on all devices of your account too.")}
                 </span>
               </span>
             </label>

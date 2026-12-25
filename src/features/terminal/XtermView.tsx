@@ -1415,6 +1415,7 @@ export function XtermView(props: XtermViewProps) {
         let initialGrid = dimensions;
         let id: string;
         let fallbackNotice: string | undefined;
+        let newPersistent = false;
         if (resume) {
           const info = await terminalApi.attachTab(
             resume,
@@ -1511,6 +1512,7 @@ export function XtermView(props: XtermViewProps) {
             : await terminalApi.attach(sessionId, dimensions.cols, dimensions.rows, channel);
           id = info.tabId;
           fallbackNotice = info.fallbackNotice;
+          newPersistent = info.durable === true;
           reportAttachInfo({
             tabId: info.tabId,
             sizeOwner: info.sizeOwner,
@@ -1531,7 +1533,9 @@ export function XtermView(props: XtermViewProps) {
           });
         }
         if (disposed) {
-          void terminalApi.detach(id, channelIdOf(channel)).catch(() => undefined);
+          // Nobody has seen this new shell, and no tab knows its id: a detach would leave a persistent one running.
+          if (newPersistent) void terminalApi.closeTab(id, "kill", sessionId).catch(() => undefined);
+          else void terminalApi.detach(id, channelIdOf(channel)).catch(() => undefined);
           return;
         }
         if (containerId) {

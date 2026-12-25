@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { planLocal } from "./ci-plan.mjs";
 import { DATABASES, databaseProblem } from "./dev-database.mjs";
@@ -76,7 +76,7 @@ export function selectGo({ files, all = false, packages, fixtures, weights, driv
     let dir = path.posix.dirname(file);
     while (dir !== "." && !known.has(dir)) dir = path.posix.dirname(dir);
     if (dir === ".") {
-      const found = file.endsWith(".go") ? [] : readers(file);
+      const found = /\.go$|^go\.(mod|sum)$/.test(file) ? [] : readers(file).filter((reader) => known.has(reader));
       for (const reader of found) changed.add(reader);
       everyPackage ||= found.length === 0;
       continue;
@@ -110,18 +110,19 @@ export function selectGo({ files, all = false, packages, fixtures, weights, driv
 // A change to the test setup, the i18n runtime or a shared test helper can affect every frontend test.
 const FRONTEND_SETUP = /^src\/(i18n\/[^/]+\.ts$|test\/(helpers|coverage)\/|test\/(?![^/]*\.test\.)[^/]+\.tsx?$)/;
 
-// selectFrontend returns the arguments for "vitest related", or "all". testsNaming returns the tests that contain a text.
-export function selectFrontend({ files, testsNaming }) {
+// selectFrontend returns the arguments for "vitest related", or "all". testsNaming returns the tests that name a path.
+export function selectFrontend({ files, testsNaming, exists = () => true }) {
   const related = new Set();
   for (const file of files) {
-    if (/^(internal|cmd)\//.test(file)) for (const test of testsNaming(`"${file}"`)) related.add(test);
-    else if (file.startsWith("src/i18n/locales/")) for (const test of testsNaming("i18n/locales")) related.add(test);
+    if (/^(internal|cmd)\//.test(file)) for (const test of testsNaming(file)) related.add(test);
+    else if (file.startsWith("src/i18n/locales/")) for (const test of testsNaming("src/i18n/locales")) related.add(test);
     else if (!planLocal([file]).frontend || file === "eslint.config.js") continue;
     else if (!file.startsWith("src/") || FRONTEND_SETUP.test(file)) return "all";
-    else if (/\.(tsx?|css)$/.test(file)) related.add(file);
-    else for (const test of testsNaming(path.posix.basename(file))) related.add(test);
+    else if (/\.(tsx?|css)$/.test(file) && exists(file)) related.add(file);
+    // Vitest does not see who reads a data file or imported a deleted one.
+    else for (const test of testsNaming(file.replace(/\.tsx?$/, ""))) related.add(test);
   }
-  return [...related].sort();
+  return [...related].filter(exists).sort();
 }
 
 // The production server and two of them that sync.
@@ -136,10 +137,16 @@ function output(command, ...args) {
 
 // changedFiles lists what differs from the merge base with origin/master, uncommitted and untracked files included.
 function changedFiles() {
+  // The shared remote ref can be old; without a network the comparison uses what is there.
+  const fetched = spawnSync("git", ["fetch", "--quiet", "origin", "master"], { cwd: ROOT, timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }).status === 0;
   const base = output("git", "merge-base", "HEAD", "origin/master").trim();
   // Without --no-renames a renamed file is listed only under its new name.
   const listed = output("git", "diff", "--name-only", "--no-renames", "-z", base) + output("git", "ls-files", "--others", "--exclude-standard", "-z");
-  return { base, files: [...new Set(listed.split("\0").filter(Boolean))] };
+  const behind = Number(output("git", "rev-list", "--count", "HEAD..origin/master"));
+  const notes = [];
+  if (!fetched) notes.push(`git fetch failed: compared with origin/master of ${output("git", "log", "-1", "--format=%cs", "origin/master").trim()}`);
+  if (behind > 0) notes.push(`${behind} commits behind origin/master: these results do not cover the merge with them`);
+  return { base, notes, files: [...new Set(listed.split("\0").filter(Boolean))] };
 }
 
 function goPackages() {
@@ -167,16 +174,31 @@ function ciNode() {
   return { wanted, binary, problem };
 }
 
-// The tracked files among the pathspecs that contain the text.
-function filesNaming(text, ...where) {
-  const result = spawnSync("git", ["grep", "-lF", "-e", text, "--", ...where], { cwd: ROOT, encoding: "utf8" });
-  return result.stdout.split("\n").filter(Boolean);
+// pathPatterns returns regular expressions that find a path in the source of a test: its last two
+// parts as one path or as arguments of filepath.Join, then the same for each folder above, because a test may name only
+// the folder of its data. A glob can stand for the upper part.
+export function pathPatterns(file) {
+  const parts = file.split("/").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const patterns = [];
+  for (let end = parts.length; end >= 2; end -= 1) patterns.push(`(^|[^A-Za-z0-9_.-])(${parts[end - 2]}|\\*)(/|", *")${parts[end - 1]}($|[^A-Za-z0-9_-])`);
+  return patterns;
+}
+
+// The tracked files among the pathspecs that match the pattern.
+function filesMatching(pattern, ...where) {
+  return spawnSync("git", ["grep", "-lE", "-e", pattern, "--", ...where], { cwd: ROOT, encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+}
+
+// goReaders returns the packages whose tests name the file or a folder above it. All of them count: the name alone can
+// belong to a temporary file of another test.
+export function goReaders(file) {
+  return [...new Set(pathPatterns(file).flatMap((pattern) => filesMatching(pattern, "*_test.go")).map((name) => path.posix.dirname(name)))];
 }
 
 const readText = (file) => (fs.existsSync(path.join(ROOT, file)) ? fs.readFileSync(path.join(ROOT, file), "utf8") : null);
 
 function plan({ all }) {
-  const { base, files } = changedFiles();
+  const { base, files, notes: baseNotes } = changedFiles();
   const any = all || planLocal(files).any;
   const present = files.filter((file) => fs.existsSync(path.join(ROOT, file)));
   const packages = goPackages();
@@ -188,9 +210,13 @@ function plan({ all }) {
     weights: JSON.parse(fs.readFileSync(path.join(ROOT, ".github/go-test-weights.json"), "utf8")),
     driverChanged: files.includes("go.mod") && /^[+-]\s.*(gorm\.io\/|go-sql-driver|jackc\/pgx)/m.test(output("git", "diff", base, "--", "go.mod")),
     read: readText,
-    readers: (file) => [...new Set(filesNaming(path.posix.basename(file), "*_test.go").map((name) => path.posix.dirname(name)))],
+    readers: goReaders,
   });
-  const related = all ? "all" : selectFrontend({ files, testsNaming: (text) => filesNaming(text, "src/test/*.test.ts", "src/test/*.test.tsx") });
+  const related = all ? "all" : selectFrontend({
+    files,
+    testsNaming: (file) => filesMatching(pathPatterns(file)[0], "src/test/*.test.ts", "src/test/*.test.tsx"),
+    exists: (file) => present.includes(file) || !files.includes(file),
+  });
   const server = all || files.some((file) => SERVER_FILES.test(file));
   const builds = all || files.some((file) => BUILD_FILES.test(file));
   const frontendBuild = all || builds || planLocal(files).frontend;
@@ -206,7 +232,7 @@ function plan({ all }) {
   const left = go.plain.length + go.race.length > 0 ? notCovered() : [];
   if (go.plain.length > plain.length) left.push({ name: "scripts/installer", why: installerProblem() });
   const lintable = present.filter((file) => /\.(tsx?|m?js)$/.test(file));
-  const lintAll = all || files.some((file) => /^(eslint\.config\.js|package\.json|pnpm-lock\.yaml|tsconfig.*)$/.test(file));
+  const lintAll = all || files.some((file) => /^(eslint\.config\.js|scripts\/lib\/store-subscription-rule\.mjs|package\.json|pnpm-lock\.yaml|tsconfig.*)$/.test(file));
 
   const nightly = [];
   if (any && !all) {
@@ -217,7 +243,8 @@ function plan({ all }) {
     if (!builds) nightly.push("the Linux production builds");
     if (related !== "all") nightly.push("the coverage gate and unrelated frontend tests");
   }
-  const notes = [`${files.length} changed files against ${base.slice(0, 9)}${all ? ", everything requested" : ""}`];
+  const notes = [`${files.length} changed files against ${base.slice(0, 9)}${all ? ", everything requested" : ""}`, ...baseNotes];
+  if (related.length === 0 && planLocal(files).frontend) notes.push("no frontend test names the changed files, 0 ran");
   if (go.race.length > 0 && !all) notes.push(`race detector: ${names(go.race)}`);
   if (servers.length > 0) notes.push(`database contracts: ${names(go.contracts)}; the containers keep running, another checkout may use them`);
 
@@ -246,7 +273,7 @@ function plan({ all }) {
       name: `frontend tests with Node ${frontend.wanted} (${related === "all" ? "everything, coverage gate" : `related to ${related.length} files`})`,
       needed: related === "all" || related.length > 0,
       problem: frontend.problem,
-      commands: [[frontend.binary, "node_modules/vitest/vitest.mjs", ...(related === "all" ? ["run", "--coverage"] : ["related", "--run", "--passWithNoTests", ...related.filter((file) => present.includes(file) || !files.includes(file))])]],
+      commands: [[frontend.binary, "node_modules/vitest/vitest.mjs", ...(related === "all" ? ["run", "--coverage"] : ["related", "--run", "--passWithNoTests", ...related])]],
     },
     { name: `Go tests (${plain.length} packages)`, needed: plain.length > 0, commands: [["go", "test", "-count=1", `-p=${small ? 3 : 4}`, ...paths(plain)]] },
     {
@@ -285,24 +312,51 @@ function installerProblem() {
   return /^(\/usr)?\/bin\/rm$/.test(rm) ? "" : `rm is the wrapper ${rm}; pull requests run it when an installer changes, or run "go test ./scripts/installer" in a plain shell`;
 }
 
-function runCommand([command, ...args]) {
-  const result = spawnSync(command, args, { cwd: ROOT, env: testEnvironment(process.env), stdio: "inherit" });
-  if (result.error) console.error(`verify:pr: ${command}: ${result.error.message}`);
-  return result.status === 0;
+// runCommand resolves to the exit code. The command gets a process group of its own, so that a signal to this process ends
+// all of it: a surviving test run would go on working and keep the lock.
+function runCommand([command, ...args], env = testEnvironment(process.env)) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { cwd: ROOT, env, stdio: ["ignore", "inherit", "inherit"], detached: true });
+    let stopped = 0;
+    const signalGroup = (signal) => {
+      try {
+        process.kill(-child.pid, signal);
+      } catch {
+        // The group is gone.
+      }
+    };
+    const handlers = Object.entries({ SIGINT: 130, SIGTERM: 143, SIGHUP: 129 }).map(([signal, code]) => [signal, () => {
+      stopped = code;
+      signalGroup("SIGTERM");
+      setTimeout(() => signalGroup("SIGKILL"), 10_000).unref();
+    }]);
+    for (const [signal, handler] of handlers) process.on(signal, handler);
+    const finish = (code) => {
+      for (const [signal, handler] of handlers) process.off(signal, handler);
+      if (!stopped) return resolve(code);
+      signalGroup("SIGKILL");
+      console.error("verify:pr: stopped");
+      process.exit(stopped);
+    };
+    child.on("error", (error) => {
+      console.error(`verify:pr: ${command}: ${error.message}`);
+      finish(1);
+    });
+    child.on("exit", (code) => finish(code ?? 1));
+  });
 }
 
 // lock keeps two runs of this command in any checkout of the repository from running at once. It starts the command
 // again below flock, whose lock ends with the process, and returns the exit code; null means go on in this process.
-function lock() {
+async function lock() {
   if (process.env.VERIFY_PR_LOCKED || !findCommand("flock")) return null;
   const file = path.join(path.resolve(ROOT, output("git", "rev-parse", "--git-common-dir").trim()), "verify-pr.lock");
   if (spawnSync("flock", ["--nonblock", file, "true"]).status !== 0) console.log("verify:pr: waiting for a run in another checkout");
-  const result = spawnSync("flock", [file, process.execPath, ...process.argv.slice(1)], { stdio: "inherit", env: { ...process.env, VERIFY_PR_LOCKED: "1" } });
-  return result.status ?? 1;
+  return runCommand(["flock", file, process.execPath, ...process.argv.slice(1)], { ...process.env, VERIFY_PR_LOCKED: "1" });
 }
 
 // runSteps runs the steps in order until one fails. A step with a problem does not run.
-export function runSteps(steps, run = runCommand, now = Date.now) {
+export async function runSteps(steps, run = runCommand, now = Date.now) {
   const results = [];
   let failed = false;
   for (const step of steps) {
@@ -315,7 +369,10 @@ export function runSteps(steps, run = runCommand, now = Date.now) {
     } else {
       console.log(`\nverify:pr: ${step.name}`);
       const start = now();
-      failed = !step.commands.every((command) => run(command));
+      for (const command of step.commands) {
+        failed = (await run(command)) !== 0;
+        if (failed) break;
+      }
       results.push({ name: step.name, status: failed ? "FAILED" : "passed", detail: `${Math.round((now() - start) / 1000)} s` });
     }
   }
@@ -355,7 +412,7 @@ function treeState() {
   return { name: `${git("rev-parse", "--short", "HEAD")}${changes || untracked.length > 0 ? " with uncommitted changes" : ""}`, hash: hash.digest("hex") };
 }
 
-function main() {
+async function main() {
   const missing = missingTools();
   if (missing) {
     console.error(`verify:pr: ${missing}`);
@@ -363,7 +420,7 @@ function main() {
     return;
   }
   const list = process.argv.includes("--list");
-  const locked = list ? null : lock();
+  const locked = list ? null : await lock();
   if (locked !== null) {
     process.exitCode = locked;
     return;
@@ -377,10 +434,10 @@ function main() {
     return;
   }
   const before = treeState();
-  const results = runSteps(steps);
+  const results = await runSteps(steps);
   const { text, exitCode } = summarize(results, { notes, left, nightly, before, after: treeState() });
   console.log(`\n${text}`);
   process.exitCode = exitCode;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => {
     kindOptInGet: vi.fn(),
     kindOptInSet: vi.fn(),
     applyObjects: vi.fn(),
+    recordBases: vi.fn(),
     syncIds: vi.fn(),
     syncPull: vi.fn(),
     syncPush: vi.fn(),
@@ -52,6 +53,7 @@ vi.mock("../ipc/commands", () => ({
   },
   syncApi: {
     applyObjects: mocks.applyObjects,
+    recordBases: mocks.recordBases,
     collectAssets: mocks.collectAssets,
     collectTombstones: mocks.collectTombstones,
     collectCredentials: mocks.collectCredentials,

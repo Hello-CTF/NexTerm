@@ -28,6 +28,7 @@ type PreferenceStore interface {
 type preferenceTombstoneRecorder interface {
 	SyncTombstoneRecord(ctx context.Context, id, kind string, deletedAt int64) error
 	PreferencesSyncOptIn(ctx context.Context, userID string) (bool, error)
+	SettingUpdatedAt(ctx context.Context, key string) (int64, bool, error)
 }
 
 // Preferences are stored in the setting table as namespaced keys: global defaults are writable only by the super admin, user overrides only by their owner.
@@ -651,11 +652,21 @@ func (p *Preferences) UpdateUserOverrides(ctx context.Context, userID string, se
 			return nil, err
 		}
 	}
+	recorder, ok := p.store.(preferenceTombstoneRecorder)
+	cleared := map[string]int64{}
+	if ok {
+		for _, key := range clear {
+			at, _, err := recorder.SettingUpdatedAt(ctx, preferenceUserKeyPrefix(userID)+key)
+			if err != nil {
+				return nil, err
+			}
+			cleared[key] = at
+		}
+	}
 	updated, err := p.preferenceUpdate(ctx, preferenceUserKeyPrefix(userID), replaced, clear)
 	if err != nil {
 		return nil, err
 	}
-	recorder, ok := p.store.(preferenceTombstoneRecorder)
 	if !ok {
 		return updated, nil
 	}
@@ -670,7 +681,7 @@ func (p *Preferences) UpdateUserOverrides(ctx context.Context, userID string, se
 		if !PreferenceKeySynced(key) {
 			continue
 		}
-		if err := recorder.SyncTombstoneRecord(ctx, PreferenceObjectID(key), "preference", ids.NowMS()); err != nil {
+		if err := recorder.SyncTombstoneRecord(ctx, PreferenceObjectID(key), "preference", max(ids.NowMS(), cleared[key]+1)); err != nil {
 			return nil, err
 		}
 	}

@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"html"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -87,5 +89,31 @@ func TestStartupErrorHTMLWithoutLogFilePointsToTerminalOutput(t *testing.T) {
 	}
 	if !strings.Contains(doc, html.EscapeString(text.StartupLogsConsole)) {
 		t.Fatal("startup error HTML does not explain where logs go without a log file")
+	}
+}
+
+func TestStartupErrorNamesTheOtherAppInTheSystemLanguage(t *testing.T) {
+	text := nativeTexts["de"]
+	doc := startupErrorHTML(platform.Paths{DataDir: "/data"}, "", errDataDirInUse, text)
+	if !strings.Contains(doc, html.EscapeString(text.StartupInUse)) || strings.Contains(doc, errDataDirInUse.Error()) {
+		t.Fatalf("page = %s", doc)
+	}
+}
+
+func TestDesktopFrontReplacesTheAppWithTheErrorPage(t *testing.T) {
+	front := &desktopFront{}
+	handler := front.guard(http.NotFoundHandler())
+	get := func() string {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+		return response.Body.String()
+	}
+	if got := get(); got == "failed start" {
+		t.Fatal("error page without an error")
+	}
+	page := "failed start"
+	front.errorPage.Store(&page)
+	if got := get(); got != page {
+		t.Fatalf("page = %q", got)
 	}
 }

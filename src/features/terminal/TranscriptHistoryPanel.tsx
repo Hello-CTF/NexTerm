@@ -44,6 +44,7 @@ import { t } from "../../i18n";
 import { isImeEnter } from "../../ui/imeEnter";
 import { withNote } from "../../ui/listText";
 import { formatBytes, formatTime } from "../../ui/format";
+import { tabListKeys } from "../../ui/rovingKeys";
 
 const POLL_MS = 5000;
 const TRANSCRIPT_LIST_WIDTH = { min: 200, max: 520, default: 300 };
@@ -915,12 +916,13 @@ export function TranscriptHistoryPanel({
               {t("Export text")}
             </button>
             {selected && <TranscriptShareMenu summary={selected} />}
-            <div className="flex overflow-hidden rounded border border-neutral-700/60" role="tablist" aria-label={t("Record view")}>
+            <div className="flex overflow-hidden rounded border border-neutral-700/60" role="tablist" aria-label={t("Record view")} onKeyDown={tabListKeys}>
               {(["text", "replay"] as const).map((mode) => (
                 <button
                   key={mode}
                   role="tab"
                   aria-selected={viewMode === mode}
+                  tabIndex={viewMode === mode ? 0 : -1}
                   className={`px-2 py-1 text-[11px] pointer-coarse:min-h-11 pointer-coarse:px-4 ${
                     viewMode === mode
                       ? "bg-neutral-700/70 text-neutral-100"

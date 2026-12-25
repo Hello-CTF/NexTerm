@@ -1,0 +1,74 @@
+/* The invisible text over a drawn PDF page. The names and the sizes of the parts come from pdf.js, which sets
+   --font-height, --scale-x and --rotate on each piece and --min-font-size on the layer (adapted from
+   web/pdf_viewer.css of pdfjs-dist, Apache-2.0, see THIRD_PARTY_NOTICES.txt). */
+.nx-pdf-text {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: initial;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+}
+
+.nx-pdf-text[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.nx-pdf-text[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.nx-pdf-text[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+.nx-pdf-text span,
+.nx-pdf-text br {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.nx-pdf-text .markedContent {
+  display: contents;
+}
+
+.nx-pdf-text span:not(.markedContent) {
+  z-index: 1;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size, 1) * var(--font-height, 0px));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size, 1)));
+}
+
+.nx-pdf-text ::selection {
+  color: transparent;
+  background: rgb(0 90 255 / 0.3);
+}
+
+.nx-pdf-text br::selection {
+  background: transparent;
+}
+
+/* Fills the space without text while a selection is dragged, so the pointer between two lines does not select up to
+   the end of the page. */
+.nx-pdf-text-end {
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.nx-pdf-text.is-selecting .nx-pdf-text-end {
+  top: 0;
+}

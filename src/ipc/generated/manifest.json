@@ -2739,6 +2739,12 @@
       "channel": false,
       "stream": "none"
     },
+    "sync_record_bases": {
+      "scope": "sync",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
     "sync_repair_undecryptable": {
       "scope": "sync",
       "nested": true,

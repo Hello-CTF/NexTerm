@@ -296,7 +296,7 @@ func (e *Engine) applyAIPermissionObject(ctx context.Context, plaintext []byte, 
 		if bytes.Equal(plaintext, localPlaintext) {
 			return false, true
 		}
-		if !remoteWins(payload.UpdatedAt, updatedAt, plaintext, localPlaintext) {
+		if !remoteTakes(ctx, payload.UpdatedAt, updatedAt, plaintext, localPlaintext) {
 			return false, false
 		}
 	}
@@ -355,6 +355,7 @@ func (e *Engine) applyAIGrantObject(ctx context.Context, objectID string, plaint
 	}
 	if err := unmarshalObject(plaintext, &clock); err == nil && clock.UpdatedAt > time.Now().Add(aiGrantFutureTolerance).UnixMilli() {
 		report.warnf(msg.T("The timestamp of AI authorization object %s is ahead of the local clock; rejected"), objectID)
+		report.markUnresolvedRef(objectID)
 		return false, false
 	}
 	switch {
@@ -907,7 +908,7 @@ func (e *Engine) applyPreferenceObject(ctx context.Context, plaintext []byte, re
 		if bytes.Equal(plaintext, localPlaintext) {
 			return false, true
 		}
-		if !remoteWins(payload.UpdatedAt, updatedAt, plaintext, localPlaintext) {
+		if !remoteTakes(ctx, payload.UpdatedAt, updatedAt, plaintext, localPlaintext) {
 			return false, false
 		}
 	}

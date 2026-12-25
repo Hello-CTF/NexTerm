@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   readRange: vi.fn(),
   openPdf: vi.fn(),
+  showPdfText: vi.fn(),
   toast: vi.fn(),
 }));
 
@@ -18,7 +19,7 @@ vi.mock("../../ipc/commands", () => ({
   vaultApi: {},
   terminalApi: {},
 }));
-vi.mock("../../features/files/pdfDocument", () => ({ openPdf: mocks.openPdf }));
+vi.mock("../../features/files/pdfDocument", () => ({ openPdf: mocks.openPdf, showPdfText: mocks.showPdfText }));
 
 import { FileViewer } from "../../features/files/FileViewer";
 import { useUi } from "../../app/store";
@@ -132,6 +133,8 @@ describe("FileViewer", () => {
       render: () => ({ promise: Promise.resolve(), cancel: () => undefined }),
     };
     const destroy = vi.fn();
+    const hideText = vi.fn();
+    mocks.showPdfText.mockReturnValue(hideText);
     mocks.openPdf.mockReturnValue({
       promise: Promise.resolve({ numPages: 2, getPage: () => Promise.resolve(page) }),
       destroy,
@@ -139,9 +142,12 @@ describe("FileViewer", () => {
     mounted = view("/srv/doc.pdf");
     await waitFor(() => expect(mounted!.container.querySelector('[data-testid="pdf-pages"]')?.textContent).toBe("2 pages"));
     expect(mounted.container.querySelectorAll('[data-testid="pdf-page"]')).toHaveLength(2);
+    const pages = [...mounted.container.querySelectorAll('[data-testid="pdf-page"]')];
+    await waitFor(() => expect(mocks.showPdfText.mock.calls.map((call) => call[1])).toEqual(pages));
     mounted.unmount();
     mounted = undefined;
     expect(destroy).toHaveBeenCalled();
+    expect(hideText).toHaveBeenCalledTimes(2);
   });
 
   it("reports a PDF that cannot be parsed", async () => {

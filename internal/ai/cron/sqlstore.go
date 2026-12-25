@@ -305,7 +305,7 @@ func (s *SQLStore) Delete(ctx context.Context, sessionID, jobID string, expected
 			return ErrConflict
 		}
 		// The tombstone lets the deletion reach the owner's other devices.
-		return store.RecordSyncTombstoneTx(ctx, tx, jobID, SyncTombstoneKind, ids.NowMS())
+		return store.RecordSyncTombstoneTx(ctx, tx, jobID, SyncTombstoneKind, max(ids.NowMS(), current.ConfigUpdatedAt+1))
 	})
 }
 

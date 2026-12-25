@@ -158,6 +158,8 @@ try {
     Invoke-TargetedGoTest -Package './internal/terminal/shellintegr' -Test 'TestWrappedPowerShellReportsCWDAndCommands' -RequiredSubtests @('pwsh', 'powershell')
     Invoke-TargetedGoTest -Package './internal/update' -Test 'TestOpenVerifiedCopyDeniesWritingAndReplacingTheCopy'
     Invoke-TargetedGoTest -Package './internal/update' -Test 'TestInstallerRunsFromTheLockedVerifiedCopy'
+    Invoke-TargetedGoTest -Package './cmd/nexterm-desktop' -Test 'TestClaimDataDirNeverErasesUnderARunningApp'
+    Invoke-TargetedGoTest -Package './cmd/nexterm-desktop' -Test 'TestClaimDataDirWaitsForAnAppThatQuits'
     Invoke-TargetedGoTest -Package './internal/kube' -Test 'TestWindowsBatchPluginGetsItsArgumentsUnchanged'
     Invoke-TargetedGoTest -Package './internal/kube' -Test 'TestWindowsRefusesUnsafeBatchPlugins'
     Invoke-TargetedGoTest -Package './internal/fleet/agent' -Test 'TestReplaceScriptWindowsExecutes' -RequiredSubtests @('successful_swap_restarts_and_cleans_up', 'failed_swap_rolls_back_without_restarting', 'real_restart_block_logs_schtasks_outcome')

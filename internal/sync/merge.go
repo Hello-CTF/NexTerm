@@ -82,9 +82,23 @@ func remoteWins(remoteRevision, localRevision int64, remotePlaintext, localPlain
 // (grant objects use the stricter aiGrantFutureTolerance).
 const remoteClockTolerance = 24 * time.Hour
 
-// flushClockSkewWarning turns the count of objects skipped for clock skew into one visible warning.
-// The wire format carries no originating device, so the warning cannot name it.
+// flushClockSkewWarning turns the counts of objects affected by clock skew into visible warnings.
+// Any warning comparing this device with the sync server names both clocks.
 func (report *SyncReport) flushClockSkewWarning() {
+	if report.clock.skewed() {
+		hours := max(int(report.clock.ahead.Abs().Round(time.Hour)/time.Hour), 1)
+		if report.clockHeld > 0 {
+			report.warnf(msg.T("The clock of this device and the sync server differ by about %d hours, so %d changes were held back. Check the clock on this device and on the sync server."), hours, report.clockHeld)
+		} else if report.clock.ahead.Abs() > remoteClockTolerance {
+			report.warnf(msg.T("The clock of this device and the sync server differ by about %d hours. Check the clock on this device and on the sync server."), hours)
+		}
+	} else if report.clockHeld > 0 {
+		report.futureSkipped += report.clockHeld
+	}
+	if report.redated > 0 {
+		report.warnf(msg.T("%d changes on this device were dated more than 24 hours ahead. They now have the current time and sync again."), report.redated)
+	}
+	report.clockHeld, report.redated = 0, 0
 	if report.futureSkipped == 0 {
 		return
 	}
@@ -100,7 +114,14 @@ func (report *SyncReport) flushNewerWarning() {
 	report.newerSkipped = 0
 }
 
+// warnf reports something that went wrong. While an object is applied it also means that nothing was decided about the
+// object; notef is for an outcome that is final.
 func (report *SyncReport) warnf(format string, args ...any) {
+	report.failures++
+	report.notef(format, args...)
+}
+
+func (report *SyncReport) notef(format string, args ...any) {
 	if len(report.Warnings) >= maxSyncWarnings {
 		return
 	}
@@ -425,7 +446,7 @@ func (e *Engine) transcriptChunksAll(ctx context.Context, transcriptID string) (
 // known_host/AI profiles (including their tombstones) with opt-in hard-off are only counted and skipped: not applied and not reconciled, staying unreconciled for a later re-pull once enabled.
 func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, object WireObjectSeq, report *SyncReport, optIn kindOptIn) error {
 	report.Pulled++
-	userID := session.userID
+	userID, pulled := session.userID, object
 	opened, err := session.open(object)
 	if err == nil && opened.id != object.ID {
 		if err := e.syncStateForget(ctx, userID, object.ID); err != nil {
@@ -436,7 +457,7 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 	if err == nil && opened.retired {
 		// Recorded as seen so it is not pulled again; nothing local is collected for it, so it is never pushed.
 		report.PullSkipped++
-		return e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob))
+		return e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob), nil)
 	}
 	if err != nil {
 		report.DecryptFailed++
@@ -450,9 +471,15 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 		return e.quarantineObject(ctx, userID, object.ID, hashBlob(object.Blob))
 	}
 	kind, plaintext := opened.kind, opened.plaintext
+	if !report.settling && isSnippetCompanion(kind, plaintext) {
+		report.Pulled--
+		report.companions = append(report.companions, pulled)
+		return nil
+	}
 	delete(report.ignored, object.ID)
 	if !optIn.allowsRemote(kind, plaintext) {
 		report.PullSkipped++
+		e.applySettled(userID, object.ID)
 		if spec, ok := lookupKind(kind); ok && kind != KindTombstone {
 			if report.ignored == nil {
 				report.ignored = map[string]optInID{}
@@ -490,14 +517,71 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 			}
 		}
 	}
-	payloadHash := objectPayloadHash(plaintext)
+	report.clock = session.client.clockReading()
+	if isFutureRevision(kind, plaintext, time.Now()) {
+		redated, handled, err := e.futureObject(ctx, userID, object, localObject{kind, plaintext}, report, optIn)
+		if err != nil {
+			return err
+		}
+		if handled {
+			report.PullSkipped++
+			return nil
+		}
+		plaintext = redated
+	}
+	payloadHash, blobHash := objectPayloadHash(plaintext), hashBlob(object.Blob)
+	merge, err := e.mergeRemote(ctx, userID, object.ID, kind, plaintext, report)
+	if err != nil {
+		return err
+	}
+	base := e.baseOf(ctx, object.ID, kind, plaintext, blobHash)
+	applyCtx := ctx
+	if merge != nil && merge.plaintext != nil {
+		plaintext, applyCtx = merge.plaintext, context.WithValue(ctx, mergedFromKey{}, merge.from)
+	}
 	delete(report.kept, object.ID)
 	if report.compared == nil {
 		report.compared = map[string]bool{}
 	}
 	report.compared[object.ID] = true
-	warningsBefore := len(report.Warnings)
-	applied, identical := e.applyDecryptedObject(ctx, object.ID, kind, plaintext, report, userID)
+	warningsBefore, failuresBefore := len(report.Warnings), report.failures
+	applied, identical := false, false
+	if merge == nil || !merge.kept {
+		applied, identical = e.applyDecryptedObject(applyCtx, object.ID, kind, plaintext, report, userID)
+	}
+	failed := !applied && !identical && report.failures > failuresBefore
+	if failed && !report.hasUnresolvedRef(object.ID) {
+		// The local copy did not win, the remote one could not be stored.
+		warning := ""
+		if len(report.Warnings) > warningsBefore {
+			warning = report.Warnings[len(report.Warnings)-1]
+		}
+		e.applyFailed(userID, object.ID, hashBlobHex(object.Blob), warning)
+		report.markUnresolvedRef(object.ID)
+	}
+	if merge != nil && merge.plaintext != nil && !applied && !identical {
+		report.markUnresolvedRef(object.ID) // edited here since; the next round merges again
+	} else if !applied && !identical && !failed && !report.hasUnresolvedRef(object.ID) {
+		yields, err := e.yieldFuture(ctx, userID, object.ID, localObject{kind, plaintext}, report, optIn)
+		if err != nil {
+			return err
+		}
+		if yields {
+			applied, identical = e.applyDecryptedObject(ctx, object.ID, kind, plaintext, report, userID)
+		}
+	}
+	if !report.hasUnresolvedRef(object.ID) {
+		e.applySettled(userID, object.ID)
+	}
+	if merge != nil && (applied || !report.hasUnresolvedRef(object.ID)) {
+		report.reportMerge(merge)
+		if applied && kind == KindSnippet {
+			if report.mergedRevisions == nil {
+				report.mergedRevisions = map[string]int64{}
+			}
+			report.mergedRevisions[object.ID] = merge.revision
+		}
+	}
 	report.PullSkipped++
 	if applied {
 		report.Applied++
@@ -505,9 +589,9 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 	}
 	switch {
 	case report.hasUnresolvedRef(object.ID):
-		// Reference-degraded apply: not reconciled. A group, asset or snippet is retried at the end of this pull in case a
+		// Reference-degraded or failed apply: not reconciled. A group, asset or snippet is retried at the end of this pull in case a
 		// later object supplies the reference; otherwise the next round re-pulls and recovers once the dependency arrives.
-		if kind == KindGroup || kind == KindAsset || kind == KindSnippet {
+		if (merge == nil || merge.plaintext == nil) && (kind == KindGroup || kind == KindAsset || kind == KindSnippet) {
 			if report.degraded == nil {
 				report.degraded = map[string]degradedObject{}
 			}
@@ -518,14 +602,18 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 				warnings: append(previous.warnings, report.Warnings[warningsBefore:]...),
 			}
 		}
+	case merge != nil && merge.plaintext != nil:
+		// The merged version is still to be sent.
+		e.syncStatePut(ctx, userID, object.ID, nil, blobHash, base)
 	case applied || identical:
 		if kept, ok := report.kept[object.ID]; ok {
-			payloadHash = kept
+			payloadHash, base = kept, nil
 			delete(report.compared, object.ID)
 		}
-		e.syncStatePut(ctx, userID, object.ID, &payloadHash, hashBlob(object.Blob))
+		storedHash := e.storedPayloadHash(ctx, object.ID, payloadHash)
+		e.syncStatePut(ctx, userID, object.ID, &storedHash, blobHash, base)
 	default:
-		e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob))
+		e.syncStatePut(ctx, userID, object.ID, nil, blobHash, base)
 	}
 	return nil
 }
@@ -548,6 +636,7 @@ func (e *Engine) settleDegradedRefs(ctx context.Context, userID string, report *
 			progress = true
 			delete(report.degraded, id)
 			delete(report.unresolvedRefs, id)
+			e.applySettled(userID, id)
 			for kind := range retry.changedKinds {
 				report.markChanged(kind)
 			}
@@ -563,8 +652,9 @@ func (e *Engine) settleDegradedRefs(ctx context.Context, userID string, report *
 			for _, warning := range retry.Warnings {
 				report.warnf("%s", warning)
 			}
-			payloadHash := objectPayloadHash(pending.plaintext)
-			e.syncStatePut(ctx, userID, id, &payloadHash, hashBlob(pending.object.Blob))
+			payloadHash := e.storedPayloadHash(ctx, id, objectPayloadHash(pending.plaintext))
+			blobHash := hashBlob(pending.object.Blob)
+			e.syncStatePut(ctx, userID, id, &payloadHash, blobHash, e.baseOf(ctx, id, pending.kind, pending.plaintext, blobHash))
 		}
 	}
 }
@@ -572,7 +662,7 @@ func (e *Engine) settleDegradedRefs(ctx context.Context, userID string, report *
 // quarantineObject records the blob hash of an undecryptable object to avoid re-pulling it every round and prevent an automatic local push from overwriting it.
 func (e *Engine) quarantineObject(ctx context.Context, userID, objectID string, blobHash [32]byte) error {
 	payloadHash := quarantineMarker()
-	if err := e.syncStatePut(ctx, userID, objectID, &payloadHash, blobHash); err != nil {
+	if err := e.syncStatePut(ctx, userID, objectID, &payloadHash, blobHash, nil); err != nil {
 		e.logger.Warn("sync quarantine record failed", "error", err)
 		return err
 	}
@@ -612,9 +702,9 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 			}
 			unresolvedParent = !found || deleted.Kind != KindGroup || deleted.DeletedAt < payload.UpdatedAt
 			if unresolvedParent {
-				report.warnf(msg.T("The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives"), *payload.ParentID, payload.ID)
+				report.notef(msg.T("The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives"), *payload.ParentID, payload.ID)
 			} else {
-				report.warnf(msg.T("The parent %s of group %s has been deleted; imported as a top-level group"), *payload.ParentID, payload.ID)
+				report.notef(msg.T("The parent %s of group %s has been deleted; imported as a top-level group"), *payload.ParentID, payload.ID)
 			}
 		} else if err != nil {
 			report.warnf(msg.T("Unable to check the parent of group %s: %v"), payload.ID, err)
@@ -626,7 +716,7 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 	if payload.DefaultCredID != nil {
 		if credential, err := e.arrivedCredential(ctx, payload.DefaultCredID, payload.UpdatedAt); err == nil && credential.id == nil {
 			missingCred, unresolvedCred = true, credential.pending != nil
-			report.warnf(msg.T("The default credential %s of group %s has not been synced to this machine yet; the reference was cleared temporarily and will be restored automatically after the credential syncs"), *payload.DefaultCredID, payload.ID)
+			report.notef(msg.T("The default credential %s of group %s has not been synced to this machine yet; the reference was cleared temporarily and will be restored automatically after the credential syncs"), *payload.DefaultCredID, payload.ID)
 		} else if err != nil {
 			report.warnf(msg.T("Unable to check the default credential of group %s: %v"), payload.ID, err)
 			return false, false
@@ -688,7 +778,7 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 				return e.groupUpsert(ctx, row, local.ParentID, &local)
 			})
 		}
-		if !degradedLocal && !remoteWins(payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
+		if !degradedLocal && !remoteTakes(ctx, payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
 			return false, false
 		}
 	}
@@ -935,7 +1025,7 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 		return false, false
 	}
 	if payload.ID == store.BuiltinLocalAssetID {
-		report.warnf("%s", msg.T("The built-in \"This device\" does not accept sync overwrites"))
+		report.notef("%s", msg.T("The built-in \"This device\" does not accept sync overwrites"))
 		return false, false
 	}
 	local, err := e.store.AssetGet(ctx, payload.ID)
@@ -985,7 +1075,7 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 					return err
 				})
 			}
-			if !remoteWins(objectRevision(payload.UpdatedAt, payload.DeletedAt), objectRevision(local.UpdatedAt, local.DeletedAt), plaintext, localPayload) {
+			if !remoteTakes(ctx, objectRevision(payload.UpdatedAt, payload.DeletedAt), objectRevision(local.UpdatedAt, local.DeletedAt), plaintext, localPayload) {
 				return false, false
 			}
 		}
@@ -1202,7 +1292,7 @@ func (e *Engine) applySnippetObject(ctx context.Context, plaintext []byte, repor
 				lost.add(localObject.GroupID, payload.GroupID, local.GroupID, false)
 				return e.keepReferences(payload.ID, localPayload, lost, report, func() error { return e.snippetUpsert(ctx, row, &local) })
 			}
-			if !remoteWins(payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
+			if !remoteTakes(ctx, payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
 				return false, false
 			}
 		}
@@ -1597,7 +1687,7 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 			return false, true
 		}
 		if !remoteWins(payload.UpdatedAt, local.revision(revision), plaintext, localPayload) {
-			report.warnf(msg.T("The local changes to AI model profile %s are newer; the local version was kept and will sync to other devices"), payload.ID)
+			report.notef(msg.T("The local changes to AI model profile %s are newer; the local version was kept and will sync to other devices"), payload.ID)
 			return false, false
 		}
 	}

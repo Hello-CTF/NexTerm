@@ -33,6 +33,7 @@ import { KubeSignIn } from "./KubeSignIn";
 import { clearKubeFocus, requestKubeConnect, takeKubeConnect, useKubeConnect, useKubeFocus, type KubeFocusTarget } from "./kubeFocus";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { formatClock } from "../../ui/format";
+import { tabListKeys } from "../../ui/rovingKeys";
 
 const SERVICES: KubeResourceRef = { group: "", version: "v1", resource: "services" };
 
@@ -470,15 +471,19 @@ function KubeDetail({
     ...(isPod ? [{ id: "logs" as const, label: t("Logs"), disabled: !canLogs }, { id: "shell" as const, label: t("Shell"), disabled: !canExec }] : []),
   ];
   const containerNames = containers.data?.containers ?? [];
+  // The permissions can take away the open tab; the list then stays reachable by its first tab that is left.
+  const tabStop = (tabs.find((item) => item.id === tab && !item.disabled) ?? tabs.find((item) => !item.disabled))?.id;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div role="tablist" className="flex gap-1">
+      {/* The arrows only move the focus: opening Logs starts a stream and leaving Shell ends it. */}
+      <div role="tablist" className="flex gap-1" onKeyDown={(event) => tabListKeys(event, { activate: false })}>
         {tabs.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
             aria-selected={tab === item.id}
+            tabIndex={tabStop === item.id ? 0 : -1}
             disabled={item.disabled}
             title={item.disabled ? t("Your cluster permissions do not allow this") : undefined}
             className={`nx-btn ${tab === item.id ? "nx-btn-primary" : "nx-btn-ghost"}`}

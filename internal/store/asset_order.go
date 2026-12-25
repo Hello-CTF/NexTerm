@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 
-	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 )
@@ -156,7 +155,6 @@ func (s *Store) GroupMove(ctx context.Context, id string, beforeID string) (Asse
 		ordered = append(ordered, siblings[:position]...)
 		ordered = append(ordered, *current)
 		ordered = append(ordered, siblings[position:]...)
-		now := ids.NowMS()
 		for index, row := range ordered {
 			if row.Sort == int64(index) {
 				continue
@@ -164,7 +162,7 @@ func (s *Store) GroupMove(ctx context.Context, id string, beforeID string) (Asse
 			if _, err := s.queryOn(tx, group.WithContext(ctx)).
 				Where(group.ID.Eq(row.ID)).
 				Where(ownerConditions(ctx, group.TableName())...).
-				UpdateColumns(map[string]any{"sort": int64(index), "updated_at": now}); err != nil {
+				UpdateColumns(map[string]any{"sort": int64(index), "updated_at": nextWriteVersion(row.UpdatedAt)}); err != nil {
 				return err
 			}
 		}

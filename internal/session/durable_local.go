@@ -24,8 +24,12 @@ type LocalDurableSource interface {
 
 const (
 	// localOpenWait bounds how long opening a new local terminal waits for a
-	// helper that is still starting before it opens a regular terminal.
-	localOpenWait = time.Second
+	// helper that is still starting before it opens a regular terminal, which
+	// ends with the app. The first terminal starts the helper, and on a busy
+	// machine (or while a virus scanner reads the executable) that takes
+	// seconds, so only a start that hangs may reach the limit; a helper that
+	// failed ends the wait at once.
+	localOpenWait = 15 * time.Second
 	// localRecoverWait bounds the wait when an existing durable terminal is
 	// listed, recovered or killed, which only a ready helper can do.
 	localRecoverWait = 5 * time.Second

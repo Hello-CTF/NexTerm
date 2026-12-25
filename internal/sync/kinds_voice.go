@@ -292,7 +292,7 @@ func (e *Engine) applyVoiceProfileObject(ctx context.Context, plaintext []byte, 
 			return false, true
 		}
 		if !remoteWins(payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
-			report.warnf(msg.T("The local changes to voice input profile %s are newer; the local version was kept and will sync to other devices"), payload.ID)
+			report.notef(msg.T("The local changes to voice input profile %s are newer; the local version was kept and will sync to other devices"), payload.ID)
 			return false, false
 		}
 	}

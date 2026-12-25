@@ -22,7 +22,12 @@ func (e *Engine) rememberAccount(ctx context.Context, key, userID string) {
 	if err != nil {
 		return
 	}
-	if current, found, err := e.store.SettingGet(ctx, settingLinkAccount); err == nil && found && current == string(encoded) {
+	current, found, err := e.store.SettingGet(ctx, settingLinkAccount)
+	if err == nil && found && current == string(encoded) {
+		return
+	}
+	if err := e.forgetOtherBases(ctx, userID); err != nil {
+		e.logger.Warn("sync bases of the other accounts not cleared", "error", err)
 		return
 	}
 	if err := e.store.SettingSet(ctx, settingLinkAccount, string(encoded)); err != nil {

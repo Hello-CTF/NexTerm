@@ -818,7 +818,7 @@ describe("DevicesView MetricsPanel reuse regression", () => {
     const card = [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("web-01"));
     const metricsButton = [...(card?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Details");
     click(metricsButton as HTMLButtonElement);
-    await flushUntil(() => card?.querySelector('svg[role="img"]') !== null);
+    await flushUntil(() => card?.querySelector('svg[role="slider"]') !== null);
 
     expect(card?.querySelector("polyline")).not.toBeNull();
     expect(card?.textContent).toContain("12.5%");

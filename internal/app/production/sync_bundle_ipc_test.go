@@ -406,8 +406,8 @@ func TestSyncBundleImportSkipsNewerUnlessForced(t *testing.T) {
 		t.Fatalf("forced report = %+v", forced)
 	}
 	row, err = database.AssetGet(ctx, assetID)
-	if err != nil || row.Host == nil || *row.Host != "10.0.0.1" || row.UpdatedAt != 100 {
-		t.Fatalf("forced import must overwrite: %+v err=%v", row, err)
+	if err != nil || row.Host == nil || *row.Host != "10.0.0.1" || row.UpdatedAt <= 200 {
+		t.Fatalf("forced import must overwrite and advance UpdatedAt: %+v err=%v", row, err)
 	}
 }
 
@@ -452,8 +452,8 @@ func TestSyncBundleImportCredentialTombstones(t *testing.T) {
 		t.Fatal("forced tombstone must delete the credential row")
 	}
 	tombstone, err := database.CredentialTombstoneGet(ctx, credID)
-	if err != nil || tombstone.DeletedAt != 100 {
-		t.Fatalf("credential tombstone = %+v err=%v", tombstone, err)
+	if err != nil || tombstone.DeletedAt <= 200 {
+		t.Fatalf("credential tombstone must advance DeletedAt = %+v err=%v", tombstone, err)
 	}
 
 	missing := decodeSyncBundleResponse[syncservice.ImportReport](t, dispatchSyncBundle(t, dispatcher, syncservice.CommandImport, map[string]any{

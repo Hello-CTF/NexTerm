@@ -134,6 +134,21 @@ describe("Desktop account sync card - automatic status refresh", () => {
     await flushUntil(() => document.body.textContent?.includes("Last failure: cannot reach remote sync service") ?? false);
     expect(document.body.textContent).not.toContain("Signed in alice");
   });
+
+  it("stops saying that the device is signed in when the saved password was refused without an event", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    try {
+      loggedIn = true;
+      mounted = mountCard();
+      await flushUntil(() => document.body.textContent?.includes("Signed in alice") ?? false);
+      mocks.status.mockImplementation(() => Promise.resolve({ ...statusPayload(), loggedIn: false, userId: "", signInAgain: true }));
+      await act(() => vi.advanceTimersByTimeAsync(31_000));
+      await flushUntil(() => document.querySelector('[data-testid="sign-in-again"]') !== null);
+      expect(document.body.textContent).not.toContain("Signed in alice");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 

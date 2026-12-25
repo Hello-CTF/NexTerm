@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync/atomic"
 
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -40,7 +42,11 @@ li { margin: 4px 0; }
 <p>` + html.EscapeString(text.StartupLead) + `</p>
 <h2>` + html.EscapeString(text.StartupError) + `</h2>
 <pre>`)
-	b.WriteString(html.EscapeString(startupErr.Error()))
+	message := startupErr.Error()
+	if errors.Is(startupErr, errDataDirInUse) {
+		message = text.StartupInUse
+	}
+	b.WriteString(html.EscapeString(message))
 	b.WriteString(`</pre>
 <h2>` + html.EscapeString(text.StartupDataDir) + `</h2>
 <pre>`)
@@ -65,14 +71,33 @@ li { margin: 4px 0; }
 	return b.String()
 }
 
-func startupErrorHandler(page string) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+// desktopFront is what a later launch or the web view meets: the window on screen, and the page of a failed start.
+type desktopFront struct {
+	window    atomic.Pointer[application.WebviewWindow]
+	errorPage atomic.Pointer[string]
+}
+
+func (f *desktopFront) show() {
+	if window := f.window.Load(); window != nil {
+		showWindow(window)
+	}
+}
+
+// guard serves the page of a failed start in place of the app.
+func (f *desktopFront) guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page := f.errorPage.Load()
+		if page == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, page)
+		_, _ = io.WriteString(w, *page)
 	})
 }
 
-func showStartupError(paths platform.Paths, logFile string, startupErr error, logger *slog.Logger, brandIcon []byte) int {
+// showStartupError uses the application that run has created already, or creates one when it failed before that.
+func showStartupError(front *desktopFront, paths platform.Paths, logFile string, startupErr error, logger *slog.Logger, brandIcon []byte) int {
 	logger.Error("startup failed", "error", startupErr)
 	options := application.Options{
 		Name:        "NexTerm",
@@ -88,7 +113,8 @@ func showStartupError(paths platform.Paths, logFile string, startupErr error, lo
 	page := startupErrorHTML(paths, logFile, startupErr, text)
 	if runtime.GOOS == "android" {
 		// The Android WebView loads the app address itself and ignores window HTML.
-		options.Assets.Handler = startupErrorHandler(page)
+		front.errorPage.Store(&page)
+		options.Assets.Handler = front.guard(http.NotFoundHandler())
 	}
 	app := application.New(options)
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -97,6 +123,7 @@ func showStartupError(paths platform.Paths, logFile string, startupErr error, lo
 		Width:  720,
 		Height: 560,
 	})
+	front.window.Store(window)
 	setWindowIconWhenReady(window, brandIcon, logger)
 	window.Show()
 	if err := app.Run(); err != nil {

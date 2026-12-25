@@ -30,6 +30,7 @@ const EMPTY_HEALTH: DesktopSyncHealth = {
 
 interface SyncAccessSnapshot {
   loggedIn: boolean;
+  signInAgain: boolean;
   scope: string | null;
   // checking masks the previous account's rows only until the first scope answer, or after a runtime reset.
   checking: boolean;
@@ -43,6 +44,7 @@ interface SyncAccessSnapshot {
 
 const EMPTY_SNAPSHOT: SyncAccessSnapshot = {
   loggedIn: false,
+  signInAgain: false,
   scope: null,
   checking: true,
   statusLoaded: false,
@@ -126,13 +128,13 @@ function refreshStatus(markDirty = false): Promise<void> {
   const read: Promise<void> = Promise.resolve()
     .then(() => syncApi.status())
     .then(
-      (status) => status?.loggedIn === true,
-      () => false,
+      (status) => ({ loggedIn: status?.loggedIn === true, signInAgain: status?.signInAgain === true }),
+      () => ({ loggedIn: false, signInAgain: false }),
     )
-    .then((loggedIn) => {
+    .then(({ loggedIn, signInAgain }) => {
       if (current !== generation) return;
-      if (snapshot.statusLoaded && snapshot.loggedIn === loggedIn) return;
-      snapshot = { ...snapshot, loggedIn, statusLoaded: true };
+      if (snapshot.statusLoaded && snapshot.loggedIn === loggedIn && snapshot.signInAgain === signInAgain) return;
+      snapshot = { ...snapshot, loggedIn, signInAgain, statusLoaded: true };
       notify(statusListeners);
     })
     .finally(() => {
@@ -166,7 +168,8 @@ function refreshFull(force = false, markDirty = false, fromEvent = false): Promi
       const currentEpoch = useUi.getState().workspaceRuntimeEpoch;
       const scope = scopeOf(status, link);
       const loggedIn = status?.loggedIn ?? false;
-      const statusChanged = !snapshot.statusLoaded || snapshot.loggedIn !== loggedIn;
+      const signInAgain = status?.signInAgain === true;
+      const statusChanged = !snapshot.statusLoaded || snapshot.loggedIn !== loggedIn || snapshot.signInAgain !== signInAgain;
       const scopeChanged = snapshot.epoch !== currentEpoch || snapshot.scope !== scope || snapshot.checking;
       const nextHealth: DesktopSyncHealth = {
         loaded: true,
@@ -186,6 +189,7 @@ function refreshFull(force = false, markDirty = false, fromEvent = false): Promi
       snapshot = {
         ...snapshot,
         loggedIn,
+        signInAgain,
         statusLoaded: true,
         health: healthChanged ? nextHealth : snapshot.health,
         identity,
@@ -293,6 +297,7 @@ function subscribeHealth(listener: () => void): () => void {
 }
 
 const getLoggedIn = () => snapshot.loggedIn;
+const getSignInAgain = () => snapshot.signInAgain;
 const getScope = () => snapshot.scope;
 const getEpoch = () => snapshot.epoch;
 const getChecking = () => snapshot.checking;
@@ -301,6 +306,10 @@ const getEmptyHealth = () => EMPTY_HEALTH;
 
 export function useDesktopSyncLoggedIn(): boolean {
   return useSyncExternalStore(subscribeStatus, getLoggedIn);
+}
+
+export function useDesktopSyncSignInAgain(): boolean {
+  return useSyncExternalStore(subscribeStatus, getSignInAgain);
 }
 
 export function useDesktopSyncScope(): { scope: string | null; checking: boolean } {

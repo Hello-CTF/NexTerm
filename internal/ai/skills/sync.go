@@ -138,8 +138,8 @@ func (m *Manager) RemoveSynced(ctx context.Context, name string, deletedAt int64
 
 // saveDeletion saves overrides without the removed name and, when the
 // settings store supports it, records the removal's sync tombstone in the
-// same transaction.
-func (m *Manager) saveDeletion(ctx context.Context, ownerID string, overrides map[string]Override, removed string) (map[string]Override, error) {
+// same transaction. The deletion is dated after the removed version, which a device with a faster clock may have dated.
+func (m *Manager) saveDeletion(ctx context.Context, ownerID string, overrides map[string]Override, removed Override) (map[string]Override, error) {
 	writer, ok := m.settings.(tombstoneSettings)
 	if !ok {
 		return save(ctx, m.settings, ownerID, overrides)
@@ -148,7 +148,7 @@ func (m *Manager) saveDeletion(ctx context.Context, ownerID string, overrides ma
 	if err != nil {
 		return nil, err
 	}
-	if err := writer.SettingSetWithTombstone(ctx, SettingKeyForUser(ownerID), encoded, SyncObjectID(removed), SyncTombstoneKind, ids.NowMS()); err != nil {
+	if err := writer.SettingSetWithTombstone(ctx, SettingKeyForUser(ownerID), encoded, SyncObjectID(removed.Name), SyncTombstoneKind, max(ids.NowMS(), removed.UpdatedAt+1)); err != nil {
 		return nil, err
 	}
 	return overrideMap(ordered), nil

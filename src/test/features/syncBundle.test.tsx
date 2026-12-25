@@ -347,7 +347,7 @@ describe("SyncBundleCard import", () => {
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("deleted record"));
-    expect(text()).toContain("the matching asset on this machine will be marked as deleted after import");
+    expect(text()).toContain("the matching asset will be marked as deleted after import");
   });
 });
 

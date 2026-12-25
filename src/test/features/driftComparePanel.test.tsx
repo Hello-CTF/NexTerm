@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import type { ExecBatch } from "../../ipc/execBatchApi";
-import { click, clickButton, flushMacrotask, flushUntil, mount, setInputValue, type MountedView } from "./reactTestUtils";
+import { click, clickButton, flushMacrotask, flushUntil, mount, setInputValue, waitUntil, type MountedView } from "./reactTestUtils";
 
 const mocks = vi.hoisted(() => ({ execute: vi.fn(), cancel: vi.fn(), createId: vi.fn() }));
 
@@ -77,7 +77,8 @@ describe("DriftComparePanel", () => {
     if (!input) throw new Error("drift path input not found");
     setInputValue(input, "/etc/a file");
     clickButton(mounted.container, "Run comparison");
-    await flushUntil(() => mounted?.container.querySelector('[data-testid="drift-diff"]') !== null);
+    // The groups are hashed with WebCrypto, on a thread that a busy machine delays past any number of ticks.
+    await waitUntil(() => mounted?.container.querySelector('[data-testid="drift-diff"]') !== null);
 
     expect(mocks.execute).toHaveBeenCalledWith({
       batchId: "drift-batch",

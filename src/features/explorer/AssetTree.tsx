@@ -27,6 +27,7 @@ import { ServerRestrictionNote } from "../auth/ServerRestrictionNote";
 import { Select } from "../../ui/Select";
 import { copyText } from "../../ui/clipboard";
 import { describeError } from "../../ui/errorText";
+import { treeRowKeys } from "../../ui/rovingKeys";
 import { LoadError } from "../../ui/LoadError";
 import { resolveInlineKeyContent, useInlineKeyPicker } from "../credentials/keyStaging";
 import { useVaultInitGate } from "../credentials/useVaultInitGate";
@@ -234,18 +235,6 @@ function parseEnvText(text: string): { ok: true; env: Record<string, string> } |
     env[match[1]] = match[2];
   }
   return { ok: true, env };
-}
-
-function treeRowKeyDown(event: React.KeyboardEvent<HTMLElement>): void {
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  const tree = event.currentTarget.closest("[role='tree']");
-  if (!tree) return;
-  const rows = [...tree.querySelectorAll<HTMLElement>("[role='treeitem']")];
-  const index = rows.indexOf(event.currentTarget);
-  const next = event.key === "ArrowDown" ? index + 1 : index - 1;
-  if (index < 0 || next < 0 || next >= rows.length) return;
-  event.preventDefault();
-  rows[next]?.focus();
 }
 
 const SKELETON_ROW_WIDTHS = ["w-3/5", "w-2/5", "w-1/2", "w-3/5", "w-2/5"];
@@ -1710,7 +1699,7 @@ function AssetRow({
           onMore(rect.left, rect.bottom);
           return;
         }
-        treeRowKeyDown(e);
+        treeRowKeys(e);
       }}
       title={tip}
     >
@@ -2013,7 +2002,7 @@ function GroupNode({
           }
           return;
         }
-        treeRowKeyDown(e);
+        treeRowKeys(e);
       }}
       onContextMenu={(e) => {
         if (e.target instanceof Element && e.target.closest("[role='treeitem']") !== e.currentTarget) return;

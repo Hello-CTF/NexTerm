@@ -5,9 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"testing"
-	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 )
@@ -99,40 +97,5 @@ func TestEraseSharedHelperDirIsEmptyForAnExplicitDataDir(t *testing.T) {
 func TestStopHelperForEraseWithoutAHelperIsNotAnError(t *testing.T) {
 	if err := stopHelperForErase(t.Context(), filepath.Join(t.TempDir(), "supervisor")); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// A second launch while the instance that asked for the erase still runs leaves the data and the marker for its
-// relaunch; the relaunch itself, and a launch after that instance ended, erase.
-func TestLocalEraseWaitsForRequesterRelaunch(t *testing.T) {
-	dataDir := t.TempDir()
-	marker := filepath.Join(dataDir, platform.LocalResetMarkerName)
-	if err := os.WriteFile(marker, []byte("pid=4242\ncreated="+strconv.FormatInt(time.Now().Unix(), 10)+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	alive := func(int) bool { return false }
-	ended := func(int) bool { return true }
-	if !localEraseRequesterRunning(dataDir, 0, alive) {
-		t.Fatal("a second launch while the requester runs must wait")
-	}
-	if localEraseRequesterRunning(dataDir, 4242, alive) {
-		t.Fatal("the requester's own relaunch must erase")
-	}
-	if localEraseRequesterRunning(dataDir, 0, ended) {
-		t.Fatal("a launch after the requester ended must erase")
-	}
-	// Long after the request a live process with that id is another program that reused it.
-	stale := time.Now().Add(-time.Hour).Unix()
-	if err := os.WriteFile(marker, []byte("pid=4242\ncreated="+strconv.FormatInt(stale, 10)+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if localEraseRequesterRunning(dataDir, 0, alive) {
-		t.Fatal("an old request must not be put off by a reused process id")
-	}
-	if err := os.WriteFile(marker, []byte("legacy\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if localEraseRequesterRunning(dataDir, 0, alive) {
-		t.Fatal("a marker without a pid must not block the erase")
 	}
 }

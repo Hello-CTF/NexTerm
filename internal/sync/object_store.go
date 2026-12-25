@@ -231,6 +231,17 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 			}).Create(&store.UserSyncHead{UserID: userID, HeadHash: current}).Error; err != nil {
 				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 			}
+			// Drop any server-side merge bases for the pushed IDs; a browser tab that supports
+			// field merge records the new bases right after push, while an older tab leaves none.
+			pushedIDs := make([]string, len(entries))
+			for i, entry := range entries {
+				pushedIDs[i] = entry.id
+			}
+			if err := tx.Model(&store.SyncState{}).
+				Where("user_id = ? AND object_id IN ? AND base IS NOT NULL", userID, pushedIDs).
+				UpdateColumn("base", nil).Error; err != nil {
+				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
+			}
 		}
 		applied = len(entries)
 		head = current

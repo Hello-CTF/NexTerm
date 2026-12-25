@@ -147,7 +147,16 @@ func (s *Store) CredentialDelete(ctx context.Context, id string) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		queries := s.q
 		credential := queries.CredentialRow
+		row, err := s.queryOn(tx, credential.WithContext(ctx)).
+			Where(credential.ID.Eq(id)).
+			Where(ownerConditions(ctx, credential.TableName())...).
+			First()
 		deletedAt := ids.NowMS()
+		if err == nil {
+			deletedAt = nextWriteVersion(row.UpdatedAt)
+		} else if !isNoRows(err) {
+			return err
+		}
 		if err := s.ClearCredentialReferencesTx(ctx, tx, id, deletedAt); err != nil {
 			return err
 		}

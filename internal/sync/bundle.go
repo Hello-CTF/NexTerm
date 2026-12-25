@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
@@ -56,6 +57,9 @@ type SyncBundleGroup struct {
 	DefaultKeyPath     *string `json:"defaultKeyPath,omitempty"`
 	DefaultCredID      *string `json:"defaultCredId,omitempty"`
 	DefaultJumpAssetID *string `json:"defaultJumpAssetId,omitempty"`
+	// The group has a default credential or jump host that the export left out.
+	DefaultCredOmitted      bool `json:"defaultCredOmitted,omitempty"`
+	DefaultJumpAssetOmitted bool `json:"defaultJumpAssetOmitted,omitempty"`
 }
 
 type SyncBundleAsset struct {
@@ -294,14 +298,14 @@ func (s *Service) ExportBundle(ctx context.Context, request ExportBundleRequest)
 		group := &bundle.Groups[index]
 		if group.DefaultJumpAssetID != nil && !bundledAssets[*group.DefaultJumpAssetID] {
 			bundle.Warnings = append(bundle.Warnings, msg.Sprintf("The default jump host of group \"%s\" is not in the export scope; the default was omitted", group.Name))
-			group.DefaultJumpAssetID = nil
+			group.DefaultJumpAssetID, group.DefaultJumpAssetOmitted = nil, true
 		}
 		if group.DefaultCredID == nil {
 			continue
 		}
 		if !request.WithCreds {
 			bundle.Warnings = append(bundle.Warnings, msg.Sprintf("The default credential of group \"%s\" was not included in the export; the default was omitted", group.Name))
-			group.DefaultCredID = nil
+			group.DefaultCredID, group.DefaultCredOmitted = nil, true
 			continue
 		}
 		if _, seen := credAssetRefs[*group.DefaultCredID]; !seen {
@@ -557,6 +561,18 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		if err != nil {
 			return ImportReport{}, err
 		}
+		if request.Force {
+			held := existing.UpdatedAt
+			if tombstone := priorCredTombstones[id]; tombstone != nil {
+				held = max(held, tombstone.DeletedAt)
+			}
+			updatedAt = forcedTime(held)
+			if exists && existing.Name == name && existing.Kind == kind {
+				if secret, err := s.vault.DecryptCredentialString(ctx, existing); err == nil && secret == payload.Secret {
+					nonce, blob, updatedAt = existing.Nonce, existing.Blob, existing.UpdatedAt
+				}
+			}
+		}
 		preparedCreds = append(preparedCreds, preparedCred{
 			id: id, name: name, kind: kind, updatedAt: updatedAt,
 			nonce: nonce, blob: blob, exists: exists || seenCredIDs[id],
@@ -666,6 +682,20 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				return ImportReport{}, err
 			}
 		}
+		if request.Force {
+			// The references above were judged by the time of the file.
+			row.UpdatedAt = forcedTime(objectRevision(existing.UpdatedAt, existing.DeletedAt))
+			if row.DeletedAt != nil {
+				row.DeletedAt = &row.UpdatedAt
+			}
+			if found && (row.DeletedAt == nil) == (existing.DeletedAt == nil) {
+				same := row
+				same.CreatedAt, same.UpdatedAt, same.DeletedAt = existing.CreatedAt, existing.UpdatedAt, existing.DeletedAt
+				if sameObject(assetObjectFromRow(same), assetObjectFromRow(existing)) {
+					row = same
+				}
+			}
+		}
 		entry.row = row
 		preparedAssets = append(preparedAssets, entry)
 	}
@@ -715,7 +745,11 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			warnf(msg.T("The local version of credential %s is newer; the remote deletion marker was ignored. Use force sync to overwrite it"), id)
 			continue
 		}
-		preparedTombstones = append(preparedTombstones, preparedCredTombstone{id: id, deletedAt: tombstone.DeletedAt})
+		deletedAt := tombstone.DeletedAt
+		if request.Force {
+			deletedAt = forcedTime(local.UpdatedAt)
+		}
+		preparedTombstones = append(preparedTombstones, preparedCredTombstone{id: id, deletedAt: deletedAt})
 		tombstonedCredIDs[id] = true
 	}
 	type preparedSnippet struct {
@@ -740,7 +774,8 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		if updatedAt <= 0 {
 			updatedAt = ids.NowMS()
 		}
-		if tombstone, found, err := s.engine.syncTombstoneGet(ctx, id); err != nil {
+		tombstone, found, err := s.engine.syncTombstoneGet(ctx, id)
+		if err != nil {
 			return ImportReport{}, err
 		} else if found && !request.Force && tombstone.DeletedAt >= updatedAt {
 			report.SkippedNewer++
@@ -791,7 +826,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			if groupPlanIDs[*groupID] {
 				// The group is written by this import's group transaction.
 			} else if _, err := s.store.GroupGet(ctx, *groupID); isNotFound(err) {
-				warnf(msg.T("Group %s referenced by snippet %s does not exist, so the reference was cleared"), id, *groupID)
+				warnf(msg.T("Group %s referenced by snippet %s does not exist, so the reference was cleared"), *groupID, id)
 				if pendingGroupID, err = s.expectedReference(ctx, KindGroup, *groupID, updatedAt); err != nil {
 					return ImportReport{}, err
 				}
@@ -799,6 +834,9 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			} else if err != nil {
 				return ImportReport{}, err
 			}
+		}
+		if request.Force {
+			updatedAt = forcedTime(max(existing.UpdatedAt, tombstone.DeletedAt))
 		}
 		prepared := preparedSnippet{
 			row: store.SnippetRow{
@@ -815,6 +853,12 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			prepared.exists = true
 		} else if exists {
 			prepared.snapshot = &existing
+			same := prepared.row
+			same.UpdatedAt, same.CreatedAt = existing.UpdatedAt, existing.CreatedAt
+			if request.Force && same.Description == existing.Description && same.Steps == existing.Steps &&
+				sameObject(snippetObjectFromRow(same), snippetObjectFromRow(existing)) {
+				prepared.row = same
+			}
 		}
 		seenSnippetIDs[id] = len(preparedSnippets)
 		preparedSnippets = append(preparedSnippets, prepared)
@@ -961,6 +1005,12 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		for _, snippet := range preparedSnippets {
 			if err := s.engine.snippetUpsertTxBound(ctx, tx, snippet.row, snippet.snapshot); err != nil {
 				return err
+			}
+			if request.Force && snippet.row.Steps == "" && snippet.snapshot != nil && snippet.snapshot.Steps != "" {
+				// A device keeps the steps of a snippet whose commands stay the same until a marker takes them away.
+				if err := store.RecordSyncTombstoneTx(ctx, tx, store.SnippetStepsObjectID(snippet.row.ID), store.SyncTombstoneKindSnippetSteps, snippet.row.UpdatedAt); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
@@ -1224,7 +1274,21 @@ func validJSONObject(raw string) bool {
 	return json.Unmarshal([]byte(trimmed), &decoded) == nil && decoded != nil
 }
 
+// forcedTime dates an object that is imported by force: now, and after the version it replaces. With the time of the file
+// every other device would take the import back.
+func forcedTime(held int64) int64 {
+	return max(ids.NowMS(), held+1)
+}
+
+// sameObject reports whether an import by force changes nothing. Then the local time stays: a new one would undo an edit
+// of another device that did not arrive here yet, and send the whole file.
+func sameObject(imported, held any) bool {
+	return reflect.DeepEqual(imported, held)
+}
+
 type bundleGroupPlan struct {
+	// forcedAt replaces updatedAt in an import by force.
+	forcedAt  int64
 	id        string
 	name      string
 	parentID  *string
@@ -1277,7 +1341,8 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 		if updatedAt <= 0 {
 			updatedAt = ids.NowMS()
 		}
-		if tombstone, found, err := s.engine.syncTombstoneGet(ctx, id); err != nil {
+		tombstone, found, err := s.engine.syncTombstoneGet(ctx, id)
+		if err != nil {
 			return nil, err
 		} else if found && !force && tombstone.DeletedAt >= updatedAt {
 			report.SkippedNewer++
@@ -1316,17 +1381,22 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 				pendingCredID: existing.PendingDefaultCredID, pendingJumpAssetID: existing.PendingDefaultJumpAssetID,
 			}
 		}
-		if exists && existing.UpdatedAt == updatedAt {
-			// The same version of the group: what the file lacks was left out of the export.
-			if plan.defaults.DefaultCredID == nil {
+		if exists {
+			// What the file lacks was left out of the export when it says so or holds the same version of the group. Files
+			// of earlier versions do not say it, so an import by force never takes a credential or a jump host away.
+			omitted := force || existing.UpdatedAt == updatedAt
+			if plan.defaults.DefaultCredID == nil && (omitted || payload.DefaultCredOmitted) {
 				plan.defaults.DefaultCredID, plan.defaults.pendingCredID = existing.DefaultCredID, existing.PendingDefaultCredID
 			}
-			if plan.defaults.DefaultJumpAssetID == nil {
+			if plan.defaults.DefaultJumpAssetID == nil && (omitted || payload.DefaultJumpAssetOmitted) {
 				plan.defaults.DefaultJumpAssetID, plan.defaults.pendingJumpAssetID = existing.DefaultJumpAssetID, existing.PendingDefaultJumpAssetID
 			}
 		}
 		if exists {
 			plan.snapshot = &existing
+		}
+		if force {
+			plan.forcedAt = forcedTime(max(existing.UpdatedAt, tombstone.DeletedAt))
 		}
 		plans = append(plans, plan)
 	}
@@ -1343,7 +1413,7 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 			continue
 		}
 		if _, err := s.store.GroupGet(ctx, *plan.parentID); isNotFound(err) {
-			warnf(msg.T("The parent %s of group %s does not exist; imported as a top-level group"), plan.id, *plan.parentID)
+			warnf(msg.T("The parent %s of group %s does not exist; imported as a top-level group"), *plan.parentID, plan.id)
 			if plan.defaults.pendingParentID, err = s.expectedReference(ctx, KindGroup, *plan.parentID, plan.updatedAt); err != nil {
 				return nil, err
 			}
@@ -1369,6 +1439,26 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 			warnf(msg.T("The merged ancestor chain of group %s exceeds 64 levels; imported as a top-level group"), plan.id)
 			plan.parentID = nil
 			parents[plan.id] = nil
+		}
+	}
+	for index := range plans {
+		// The references above were judged by the time of the file.
+		plan := &plans[index]
+		if plan.forcedAt == 0 {
+			continue
+		}
+		plan.updatedAt = plan.forcedAt
+		if plan.snapshot != nil {
+			row := plan.defaults
+			row.ID, row.Name, row.Sort, row.ParentID = plan.id, plan.name, plan.sort, cmp.Or(plan.parentID, plan.defaults.pendingParentID)
+			row.DefaultCredID = cmp.Or(row.DefaultCredID, row.pendingCredID)
+			row.DefaultJumpAssetID = cmp.Or(row.DefaultJumpAssetID, row.pendingJumpAssetID)
+			held := groupObjectFromRow(*plan.snapshot)
+			row.CreatedAt, row.UpdatedAt = held.CreatedAt, held.UpdatedAt
+			row.pendingParentID, row.pendingCredID, row.pendingJumpAssetID = nil, nil, nil
+			if sameObject(row, held) {
+				plan.updatedAt = held.UpdatedAt
+			}
 		}
 	}
 	return plans, nil

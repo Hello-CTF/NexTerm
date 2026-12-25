@@ -31,6 +31,7 @@ func mobileErasePaths(goos string, starting bool, androidFiles func() (string, b
 		return []string{
 			filepath.Join(filesDir, "tmp"),
 			filepath.Join(filesDir, "Download"),
+			androidCacheDir(filesDir),
 			// The ledger of unfinished saves before it moved below the data directory.
 			filepath.Join(filesDir, "pending-saves"),
 			filepath.Join(androidSharedStorageRoot, user, "Android", "data", pkg, "files", "Download"),

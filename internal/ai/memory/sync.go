@@ -131,10 +131,10 @@ func (s *Store) DeleteSynced(ctx context.Context, scope Scope, id string, delete
 }
 
 // recordDeleteTombstone lets a user deletion reach the owner's other
-// devices. A store with its own database has no sync tables.
-func (s *Store) recordDeleteTombstone(ctx context.Context, tx *gorm.DB, id string) error {
+// devices, dated after the deleted version. A store with its own database has no sync tables.
+func (s *Store) recordDeleteTombstone(ctx context.Context, tx *gorm.DB, deleted Entry) error {
 	if s.ownsDB {
 		return nil
 	}
-	return store.RecordSyncTombstoneTx(ctx, tx, id, SyncTombstoneKind, ids.NowMS())
+	return store.RecordSyncTombstoneTx(ctx, tx, deleted.ID, SyncTombstoneKind, max(ids.NowMS(), deleted.UpdatedAt+1))
 }

@@ -963,6 +963,16 @@ function mirrorAppearanceOverrides(): void {
 // already uses the synced accent.
 const ACCENT_STORAGE_KEY = "nexterm.accent.v1";
 
+// Engines without color-mix() add alpha to the channels of a color (scripts/lib/vite-older-engines.mjs).
+function applyAccentChannels(root: HTMLElement, vars: Record<string, string>): void {
+  if (typeof CSS === "undefined" || CSS.supports?.("color", "color-mix(in lab, red, red)") !== false) return;
+  for (const name of ACCENT_VARIABLE_NAMES) {
+    const hex = vars[name];
+    if (hex) root.style.setProperty(`${name}-rgb`, [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(" "));
+    else root.style.removeProperty(`${name}-rgb`);
+  }
+}
+
 function applyAccent(root: HTMLElement): void {
   const vars = accentVariables(appearance.accent);
   const names = Object.keys(vars);
@@ -970,6 +980,7 @@ function applyAccent(root: HTMLElement): void {
     if (!(name in vars)) root.style.removeProperty(name);
   }
   for (const name of names) root.style.setProperty(name, vars[name]);
+  applyAccentChannels(root, vars);
   if (names.length > 0) root.dataset.nxAccent = appearance.accent;
   else delete root.dataset.nxAccent;
   try {

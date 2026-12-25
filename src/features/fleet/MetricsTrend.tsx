@@ -1,7 +1,7 @@
 // Per-metric trend chart for the device metrics panel: hand-written SVG with a labelled y scale, round-number time
-// ticks and a hover readout. Gaps beyond the freshness threshold break the line instead of inventing continuity.
+// ticks and a readout for pointer, finger and arrow keys. Gaps beyond the freshness threshold break the line instead of inventing continuity.
 
-import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { uiTextFactor, useAppearancePrefs } from "../../app/preferences";
 import type { FleetMetricsSample } from "../../ipc/fleetApi";
 import { formatBytes } from "./format";
@@ -37,7 +37,7 @@ const TOP = 6;
 const FONT_PX = 10;
 const MIN_TICK_SPACING = 70;
 
-const TICK_STEPS_MS = [15, 30, 60, 120, 180, 360, 720, 1440].map((m) => m * 60_000);
+const TICK_STEPS_MS = [15, 30, 60, 120, 180, 360, 480, 720, 1440].map((m) => m * 60_000);
 
 // Round tick times aligned to local-clock multiples of a step, at most maxTicks of them inside [start, end].
 export function timeTicks(start: number, end: number, maxTicks = 5): number[] {
@@ -115,7 +115,10 @@ interface Props {
 }
 
 export function MetricTrendChart({ kind, samples, latest, windowStart, windowEnd, sampleIntervalMs }: Props) {
-  const [hover, setHover] = useState<number | null>(null);
+  // The time of the chosen sample: a refresh drops old samples, which would move an index to another one.
+  const [hoverTs, setHoverTs] = useState<number | null>(null);
+  const hoverIndex = hoverTs === null ? -1 : samples.findIndex((sample) => sample.ts === hoverTs);
+  const hover = hoverIndex < 0 ? null : hoverIndex;
   const svgRef = useRef<SVGSVGElement>(null);
   const [wrapRef, width] = useMeasuredWidth<HTMLDivElement>();
   const fontPx = FONT_PX * uiTextFactor(useAppearancePrefs());
@@ -152,7 +155,7 @@ export function MetricTrendChart({ kind, samples, latest, windowStart, windowEnd
     return x(tick) >= half && x(tick) <= width - half;
   });
 
-  const onMove = (event: MouseEvent<SVGRectElement>) => {
+  const onPoint = (event: PointerEvent<SVGRectElement>) => {
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return;
     const ts = start + ((event.clientX - rect.left - left) / plotW) * span;
@@ -160,20 +163,42 @@ export function MetricTrendChart({ kind, samples, latest, windowStart, windowEnd
     for (let i = 1; i < samples.length; i++) {
       if (Math.abs(samples[i].ts - ts) < Math.abs(samples[best].ts - ts)) best = i;
     }
-    setHover(best);
+    setHoverTs(samples[best].ts);
+  };
+  const onKeyDown = (event: KeyboardEvent<SVGSVGElement>) => {
+    const last = samples.length - 1;
+    const at = hover ?? last;
+    let next: number | null;
+    if (event.key === "ArrowLeft" || event.key === "ArrowDown") next = hover === null ? last : Math.max(0, at - 1);
+    else if (event.key === "ArrowRight" || event.key === "ArrowUp") next = Math.min(last, at + 1);
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = last;
+    else if (event.key === "Escape" && hover !== null) next = null;
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+    setHoverTs(next === null ? null : samples[next].ts);
   };
 
+  useEffect(() => {
+    if (hoverTs === null) return;
+    const onDown = (event: globalThis.PointerEvent) => {
+      if (!svgRef.current?.contains(event.target as Node)) setHoverTs(null);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [hoverTs]);
+
   const point = hover !== null ? samples[hover] : undefined;
-  let tip: { px: number; lines: [string, string] } | undefined;
-  if (point) {
-    const pct = metricPct(kind, point);
-    const when = formatTick(point.ts, span);
+  const readout = (sample: FleetMetricsSample): { px: number; lines: [string, string] } => {
+    const pct = metricPct(kind, sample);
     const value =
       kind === "cpu"
         ? `${pct.toFixed(1)}%`
-        : `${formatBytes(kind === "mem" ? point.mem_used : point.disk_used)} (${pct.toFixed(1)}%)`;
-    tip = { px: x(point.ts), lines: [when, `${meta.name} ${value}`] };
-  }
+        : `${formatBytes(kind === "mem" ? sample.mem_used : sample.disk_used)} (${pct.toFixed(1)}%)`;
+    return { px: x(sample.ts), lines: [formatTick(sample.ts, span), `${meta.name} ${value}`] };
+  };
+  const tip = point && readout(point);
   const lineH = Math.ceil(fontPx * 1.3);
   const tipW = tip ? Math.min(plotW, Math.ceil(Math.max(...tip.lines.map((l) => textWidth(l, fontPx)))) + 12) : 0;
   const tipH = 2 * lineH + 6;
@@ -184,13 +209,26 @@ export function MetricTrendChart({ kind, samples, latest, windowStart, windowEnd
     <div ref={wrapRef} className="relative mt-1 w-full min-w-0 overflow-hidden" style={{ height: HEIGHT }}>
       <svg
         ref={svgRef}
-        role="img"
+        // A slider without a value to set: the one role whose arrow keys a screen reader hands to the page and whose
+        // value it reads out after each.
+        role="slider"
+        aria-readonly="true"
+        tabIndex={0}
+        aria-valuemin={0}
+        aria-valuemax={samples.length - 1}
+        aria-valuenow={hover ?? samples.length - 1}
+        aria-valuetext={(tip ?? readout(latest)).lines.join(", ")}
         aria-label={tr("{name} trend, latest {toFixed}%", { name: meta.name, toFixed: metricPct(kind, latest).toFixed(1) })}
         width={width}
         height={HEIGHT}
         viewBox={`0 0 ${width} ${HEIGHT}`}
-        className="absolute inset-0 block"
-        onMouseLeave={() => setHover(null)}
+        className="absolute inset-0 block focus-visible:-outline-offset-2"
+        onKeyDown={onKeyDown}
+        onBlur={() => setHoverTs(null)}
+        onPointerLeave={(event) => {
+          // A finger that lifts leaves too; its value stays until a tap elsewhere.
+          if (event.pointerType === "mouse") setHoverTs(null);
+        }}
       >
         {yLabels.map(({ pct, text }) => (
           <g key={pct}>
@@ -245,7 +283,7 @@ export function MetricTrendChart({ kind, samples, latest, windowStart, windowEnd
             </text>
           </g>
         )}
-        <rect x={left} y={TOP} width={plotW} height={plotH} fill="transparent" onMouseMove={onMove} />
+        <rect x={left} y={TOP} width={plotW} height={plotH} fill="transparent" className="touch-pan-y" onPointerDown={onPoint} onPointerMove={onPoint} />
       </svg>
     </div>
   );

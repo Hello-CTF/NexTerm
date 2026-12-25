@@ -527,6 +527,8 @@ export interface UiState {
   migrateFileEditorLocators: (sessionId: string, from: string, to: string, kind: string) => void;
   resolveUnknownFileEditorRename: (sessionId: string, path: string, renamed: boolean) => void;
   moveTabInPane: (paneId: string, fromIndex: number, toIndex: number) => void;
+  /** The workspace moved last, a new object for each move, so that its new position is read out. */
+  movedWorkspace: { id: string } | null;
   moveWorkspace: (fromIndex: number, toIndex: number) => void;
   updateWorkspaceSession: (workspaceId: string, sessionId: string) => void;
 

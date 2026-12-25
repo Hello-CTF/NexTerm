@@ -10,6 +10,7 @@ import { HostSection } from "./HostSections";
 import { t } from "../../i18n";
 import { isImeEnter } from "../../ui/imeEnter";
 import { formatBytes, formatTime } from "../../ui/format";
+import { tabListKeys } from "../../ui/rovingKeys";
 
 const MAX_QUERY_BYTES = 256;
 const MATCH_CAP = 50;
@@ -31,13 +32,14 @@ export function HostDetailTabs({ assetId, overview }: { assetId: string; overvie
   ];
   return (
     <>
-      <div className="flex gap-1 border-b border-neutral-800/60" role="tablist" aria-label={t("Host details")}>
+      <div className="flex gap-1 border-b border-neutral-800/60" role="tablist" aria-label={t("Host details")} onKeyDown={tabListKeys}>
         {tabs.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
             aria-selected={tab === item.id}
+            tabIndex={tab === item.id ? 0 : -1}
             className={`px-3 py-1.5 text-[12.5px] pointer-coarse:min-h-11 ${
               tab === item.id
                 ? "border-b-2 border-blue-400 text-neutral-100"

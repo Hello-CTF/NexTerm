@@ -548,6 +548,21 @@ describe("local terminal hints", () => {
     act(() => setLocalHelperStatusForTest(null));
   });
 
+  it("says what a new local terminal waits for while the local helper starts", async () => {
+    setLocalHelperStatusForTest({ state: "starting" });
+    seed({}, "local");
+    mountPane();
+    await flush();
+    const waiting = () => document.querySelector('[data-testid="terminal-host-wait"]')?.textContent;
+    expect(harness.props?.requestRegular).toBe(false);
+    expect(waiting()).toBe("Preparing persistent terminal component");
+
+    reportAttach({ durable: true });
+    act(() => (harness.props?.onAttach as ((id: string) => void) | undefined)?.("kernel-1"));
+    await flush();
+    expect(waiting()).toBeUndefined();
+  });
+
   it("offers a ready local helper to a regular local tab", async () => {
     setLocalHelperStatusForTest({ state: "ready" });
     seed({ regularReason: "Preparing persistent terminal component" }, "local");

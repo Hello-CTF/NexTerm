@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 )
@@ -86,6 +87,37 @@ func durableWaitBudget(ctx context.Context, seam DurableTerminals, requestedMS *
 	return capped
 }
 
+const (
+	// unattendedLocalWait bounds the wait of a run nobody watches for the
+	// persistent terminal component of this computer; a temporary terminal
+	// serves such a run as well.
+	unattendedLocalWait = 3 * time.Second
+	// unattendedWaitShare is the part of the time a run has left that the
+	// wait may take, so a run with a short limit still does its work.
+	unattendedWaitShare = 10
+)
+
+// limitUnattendedWait shortens the wait of a scheduled, event-triggered or
+// subagent run on a local session.
+func (r *Registry) limitUnattendedWait(ctx context.Context, sessionID string, budget time.Duration) time.Duration {
+	deadline, limited := guard.RunDeadline(ctx)
+	if !limited && !guard.UnattendedFrom(ctx) {
+		return budget
+	}
+	terminal, ok := r.deps.Terminal.(AssetKindTerminal)
+	if !ok {
+		return budget
+	}
+	if kind, err := terminal.SessionAssetKind(ctx, sessionID); err != nil || kind != session.KindLocal {
+		return budget
+	}
+	budget = min(budget, unattendedLocalWait)
+	if limited {
+		budget = min(budget, max(0, deadline.Sub(r.deps.now()))/unattendedWaitShare)
+	}
+	return budget
+}
+
 // createWithDurable creates the terminal tab according to the durable mode:
 // off creates a regular terminal; prefer waits for durable readiness (at most
 // the per-user cap) and otherwise falls back to a regular terminal with a
@@ -121,6 +153,9 @@ func (r *Registry) createWithDurable(ctx context.Context, terminal CreateTermina
 		return durableCreation{created: created}, err
 	}
 	budget := durableWaitBudget(ctx, seam, requestedWaitMS)
+	if mode == DurableModePrefer {
+		budget = r.limitUnattendedWait(ctx, sessionID, budget)
+	}
 	started := r.deps.now()
 	readiness, err := seam.WaitDurable(ctx, sessionID, budget)
 	waited := r.deps.now().Sub(started)

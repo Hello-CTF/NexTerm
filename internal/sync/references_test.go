@@ -145,7 +145,7 @@ func (w *referenceWorld) stripAndPush(t *testing.T, device *testDevice, more ...
 		t.Fatal(err)
 	}
 	for _, row := range rows {
-		if err := device.engine.syncStatePut(context.Background(), row.UserID, row.ID, nil, hashBlob(row.Blob)); err != nil {
+		if err := device.engine.syncStatePut(context.Background(), row.UserID, row.ID, nil, hashBlob(row.Blob), nil); err != nil {
 			t.Fatal(err)
 		}
 	}

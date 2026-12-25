@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { beforeAll, describe, expect, it } from "vitest";
-import { openPdf } from "../../features/files/pdfDocument";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { openPdf, showPdfText } from "../../features/files/pdfDocument";
 
 // A one-page PDF with a line in the standard Helvetica font.
 function tinyPdf(): Uint8Array {
@@ -42,6 +42,56 @@ describe("openPdf", () => {
       const text = (await page.getTextContent()).items.map((item) => ("str" in item ? item.str : "")).join("");
       expect(text).toContain("Hello PDF");
     } finally {
+      await task.destroy();
+    }
+  });
+
+  it("puts the text of a page over it until it is taken away", async () => {
+    // jsdom has no canvas; pdf.js measures the width of the text with one.
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+      return { canvas: this, measureText: () => ({ width: 100, fontBoundingBoxAscent: 8, fontBoundingBoxDescent: 2 }) } as unknown as null;
+    });
+    const task = openPdf(tinyPdf());
+    const holder = document.body.appendChild(document.createElement("div"));
+    try {
+      const page = await (await task.promise).getPage(1);
+      const hide = showPdfText(page, holder, 2);
+      const layer = holder.querySelector<HTMLElement>(".nx-pdf-text")!;
+      await vi.waitFor(() => expect(layer.textContent).toBe("Hello PDF"));
+      expect([layer.style.width, layer.style.height]).toEqual(["600px", "400px"]);
+
+      // A drag from the text into empty space: the end element stands behind the selected piece until the release.
+      const piece = [...layer.querySelectorAll("span")].find((span) => span.textContent === "Hello PDF")!;
+      await vi.waitFor(() => expect(layer.lastElementChild?.className).toBe("nx-pdf-text-end"));
+      const end = layer.lastElementChild!;
+      const after = layer.insertBefore(document.createElement("span"), end);
+      after.textContent = "next piece";
+      document.dispatchEvent(new Event("pointerdown"));
+      document.getSelection()!.setBaseAndExtent(piece.firstChild!, 0, piece.firstChild!, 5);
+      document.dispatchEvent(new Event("selectionchange"));
+      expect(layer.classList).toContain("is-selecting");
+      expect(piece.nextSibling).toBe(end);
+      document.dispatchEvent(new Event("pointerup"));
+      expect(layer.classList).not.toContain("is-selecting");
+      expect(layer.lastElementChild).toBe(end);
+      expect(document.getSelection()!.toString()).toBe("Hello");
+
+      // Typing and selecting elsewhere leaves the pages alone, or a long document slows down every key.
+      const touched = vi.spyOn(Element.prototype, "append");
+      const outside = holder.appendChild(document.createElement("p"));
+      outside.textContent = "outside";
+      document.getSelection()!.selectAllChildren(outside);
+      document.dispatchEvent(new Event("selectionchange"));
+      document.dispatchEvent(new Event("keyup"));
+      document.dispatchEvent(new Event("pointerup"));
+      expect(touched).not.toHaveBeenCalled();
+      touched.mockRestore();
+      outside.remove();
+
+      hide();
+      expect(holder.childElementCount).toBe(0);
+    } finally {
+      holder.remove();
       await task.destroy();
     }
   });

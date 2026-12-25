@@ -244,12 +244,13 @@ func (m *Manager) DeleteOverride(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if _, ok := entry.overrides[name]; !ok {
+	removed, ok := entry.overrides[name]
+	if !ok {
 		return fmt.Errorf("%w: %s", ErrSkillNotFound, name)
 	}
 	next := cloneOverrides(entry.overrides)
 	delete(next, name)
-	saved, err := m.saveDeletion(ctx, ownerID, next, name)
+	saved, err := m.saveDeletion(ctx, ownerID, next, removed)
 	if err != nil {
 		return err
 	}

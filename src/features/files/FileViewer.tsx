@@ -366,6 +366,7 @@ function PdfPage({ doc, pageNumber, scale }: { doc: PDFDocumentProxy; pageNumber
   useEffect(() => {
     let cancelled = false;
     let task: RenderTask | null = null;
+    let hideText: (() => void) | null = null;
     void doc.getPage(pageNumber).then(
       (page) => {
         if (cancelled) return;
@@ -384,6 +385,9 @@ function PdfPage({ doc, pageNumber, scale }: { doc: PDFDocumentProxy; pageNumber
         task.promise.catch((e: unknown) => {
           if (!cancelled && (e as { name?: string })?.name !== "RenderingCancelledException") setFailed(true);
         });
+        void import("./pdfDocument").then(({ showPdfText }) => {
+          if (!cancelled && holderRef.current) hideText = showPdfText(page, holderRef.current, scale);
+        });
       },
       () => {
         if (!cancelled) setFailed(true);
@@ -392,6 +396,7 @@ function PdfPage({ doc, pageNumber, scale }: { doc: PDFDocumentProxy; pageNumber
     return () => {
       cancelled = true;
       task?.cancel();
+      hideText?.();
     };
   }, [doc, pageNumber, scale, visible]);
 

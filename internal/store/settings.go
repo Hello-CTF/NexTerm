@@ -36,6 +36,16 @@ func settingUpsert(ctx context.Context, db *gorm.DB, key, value string, updatedA
 	}).Create(&Setting{Key: key, Value: value, UpdatedAt: updatedAt}).Error
 }
 
+// settingWrite stores a change made here. Its time follows the one of the row it replaces: another device with a clock that
+// is ahead may have dated that, and the older time of the two loses in a sync.
+func (s *Store) settingWrite(ctx context.Context, db *gorm.DB, key, value string) error {
+	return db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "key"}},
+		DoUpdates: append(clause.AssignmentColumns([]string{"value"}),
+			clause.Assignments(map[string]any{"updated_at": laterExpression(db, "setting", "updated_at")})...),
+	}).Create(&Setting{Key: key, Value: value, UpdatedAt: ids.NowMS()}).Error
+}
+
 func (s *Store) SettingGet(ctx context.Context, key string) (string, bool, error) {
 	setting := s.q.Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).First()
@@ -62,7 +72,7 @@ func (s *Store) SettingUpdatedAt(ctx context.Context, key string) (int64, bool, 
 }
 
 func (s *Store) SettingSet(ctx context.Context, key, value string) error {
-	if err := settingUpsert(ctx, s.db, key, value, ids.NowMS()); err != nil {
+	if err := s.settingWrite(ctx, s.db, key, value); err != nil {
 		return dbError(err)
 	}
 	return nil
@@ -73,9 +83,8 @@ func (s *Store) SettingSetMany(ctx context.Context, values map[string]string) er
 		return nil
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := ids.NowMS()
 		for key, value := range values {
-			if err := settingUpsert(ctx, tx, key, value, now); err != nil {
+			if err := s.settingWrite(ctx, tx, key, value); err != nil {
 				return err
 			}
 		}
@@ -92,9 +101,8 @@ func (s *Store) SettingSetManyDelete(ctx context.Context, values map[string]stri
 		return nil
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := ids.NowMS()
 		for key, value := range values {
-			if err := settingUpsert(ctx, tx, key, value, now); err != nil {
+			if err := s.settingWrite(ctx, tx, key, value); err != nil {
 				return err
 			}
 		}
@@ -142,7 +150,7 @@ func (s *Store) SettingUpdateMarked(ctx context.Context, key, markKey string, ch
 		if err != nil {
 			return err
 		}
-		if err := settingUpsert(ctx, tx, key, next, ids.NowMS()); err != nil {
+		if err := s.settingWrite(ctx, tx, key, next); err != nil {
 			return dbError(err)
 		}
 		if !marked || nextMark == mark {
@@ -179,9 +187,8 @@ func (s *Store) SettingSetManyIf(ctx context.Context, guard, expected string, va
 		if current != expected {
 			return nil
 		}
-		now := ids.NowMS()
 		for key, value := range values {
-			if err := settingUpsert(ctx, tx, key, value, now); err != nil {
+			if err := s.settingWrite(ctx, tx, key, value); err != nil {
 				return err
 			}
 		}

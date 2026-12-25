@@ -77,8 +77,21 @@ type SyncReport struct {
 	leftPending bool
 	// futureSkipped counts remote objects skipped for a revision beyond remoteClockTolerance this round.
 	futureSkipped int
+	// clock is the server-vs-local clock reading of this round, locals the copies read by localForClock, clockHeld the
+	// objects held back while clocks disagree, and redated the local future-dated objects healed this round.
+	clock     clockReading
+	locals    map[string]localObject
+	clockHeld int
+	redated   int
 	// newerSkipped counts remote objects this build does not know this round.
 	newerSkipped int
+	// failures counts the warnf calls, so an apply that failed can be told from one the local copy won.
+	failures int
+	// companions are the steps of snippets and their markers, applied after the snippets of the same pull.
+	companions []WireObjectSeq
+	settling   bool
+	// mergedRevisions holds the time a snippet had here before it was merged.
+	mergedRevisions map[string]int64
 	// changedKinds names the kinds whose local copy this round changed,
 	// including the target kinds of applied tombstones.
 	changedKinds map[string]bool
@@ -239,9 +252,17 @@ type Engine struct {
 	// pendingRounds counts the rounds an object has waited for a dependency.
 	pendingMu     sync.Mutex
 	pendingRounds map[string]int
+	// failedApplies holds the remote objects that could not be stored, by user and object ID. pendingMu guards it.
+	failedApplies map[string]map[string]*failedApply
+
+	// mergeKey keys the fingerprints of the merge bases once the vault gave it out.
+	mergeKeyMu sync.Mutex
+	mergeKey   *mergeKey
 
 	// keptReferences paces the answers of keepReferences per object. opMu guards it.
 	keptReferences map[string]keptReference
+	// futureAnswers paces the answers pushing a sanely dated local copy back over a future-dated remote version. opMu guards it.
+	futureAnswers map[string]futureAnswer
 
 	// relay carries device streams over the server's multiplexed relay when it offers one.
 	relay *relayclient.Dialer
@@ -604,6 +625,7 @@ func (e *Engine) resetSessionLocked() {
 	}
 	e.pending = map[string]*pendingLinkLogin{}
 	e.relay.Reset()
+	e.forgetFailedApplies()
 }
 
 // remoteWaitTarget returns the logged-in session and the server position this
@@ -629,8 +651,13 @@ func (e *Engine) hasSession() bool {
 }
 
 // syncOnce runs a single sync round; conflict=true means the head diverged during push and reconciliation must rerun before retrying.
-func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *SyncReport) (bool, error) {
+func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *SyncReport) (conflict bool, returnErr error) {
 	userID := session.userID
+	defer func() {
+		if !conflict {
+			report.flushClockSkewWarning()
+		}
+	}()
 	if _, encrypted := session.accountProtocol.(*encryptedAccount); encrypted {
 		ctx = context.WithValue(ctx, receivesEncryptedKey{}, true)
 	}
@@ -640,6 +667,9 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	report.kept = nil
 	report.compared = nil
 	report.ignored = nil
+	report.companions = nil
+	report.locals = nil
+	report.futureSkipped, report.clockHeld = 0, 0
 	optIn, err := e.loadKindOptIn(ctx, userID)
 	if err != nil {
 		return false, err
@@ -651,7 +681,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	// A cursor saved by a fully reconciled round under the same opt-ins lets the
 	// server answer "unchanged" instead of listing every object ID again.
 	knownHead := ""
-	if cursor.ReconciledFor == optIn.key() && cursor.Ignored != nil {
+	if cursor.ReconciledFor == optIn.key() && cursor.Ignored != nil && !e.failedApplyDue(userID) {
 		knownHead = cursor.Head
 	}
 	cursor.ReconciledFor = ""
@@ -659,6 +689,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	if err != nil {
 		return false, err
 	}
+	report.clock = session.client.clockReading()
 	syncStates, err := e.syncStateMap(ctx, userID)
 	if err != nil {
 		return false, err
@@ -672,8 +703,12 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 			server[id] = IDEntry{ID: id, BlobHash: state.blobHash}
 		}
 	} else {
+		waiting := e.waitingBlobs(userID, idsResponse.Entries)
 		for _, entry := range idsResponse.Entries {
 			server[entry.ID] = entry
+			if waiting[entry.BlobHash] {
+				continue
+			}
 			state, found := syncStates[entry.ID]
 			if !found || state.blobHash != entry.BlobHash {
 				unreconciled = append(unreconciled, entry.ID)
@@ -709,6 +744,16 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	if err != nil {
 		return false, err
 	}
+	report.clock = session.client.clockReading()
+	report.locals = objects
+	if redated, err := e.redateLocal(ctx, userID, objects, report); err != nil {
+		return false, err
+	} else if redated {
+		// The first pass already reported what it could not read.
+		if objects, err = e.collectLocalObjects(ctx, &SyncReport{}, optIn, session.userID); err != nil {
+			return false, err
+		}
+	}
 	// Pull/apply updates reconciliation rows. Refresh them in one batch before deciding pushes;
 	// no per-object sync_state queries are needed in either reconciliation loop.
 	syncStates, err = e.syncStateMap(ctx, userID)
@@ -728,23 +773,41 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 			}
 		}
 	}
+	if !report.leftPending {
+		e.noteAbsentFailures(userID, objects)
+	}
 	pending := make([]WireObject, 0, len(objects))
 	pendingHashes := make([]string, 0, len(objects))
+	key, seeds, rekeys := e.loadMergeKey(ctx), []baseSeed{}, []payloadHashUpgrade{}
+	pushNow := time.Now()
 	for _, id := range sortObjectsForPush(objects) {
+		local := objects[id]
+		payloadHash := e.localPayloadHash(ctx, id, local)
+		state, found := syncStates[id]
+		if e.failedApplyHolds(userID, id, local, payloadHash, state, found, report) {
+			continue
+		}
 		if report.hasUnresolvedRef(id) {
 			// Local is the reference-degraded form of the remote payload: do not push it back over the cloud object with references; normal reconciliation resumes once the dependency arrives.
 			continue
 		}
-		local := objects[id]
-		payloadHash := e.localPayloadHash(ctx, id, local)
-		state, found := syncStates[id]
 		statePayloadHash, stateBlobHash := state.payloadHash, state.blobHash
 		serverEntry, onServer := server[id]
 		if found && isQuarantined(statePayloadHash) && onServer && stateBlobHash == serverEntry.BlobHash {
 			// A matching undecryptable cloud object needs an explicit repair decision. A changed blob is pulled and evaluated above.
 			continue
 		}
-		if found && statePayloadHash == payloadHash && onServer && stateBlobHash == serverEntry.BlobHash {
+		if found && e.payloadHashMatches(key, id, statePayloadHash, payloadHash) && onServer && stateBlobHash == serverEntry.BlobHash {
+			if key != nil && statePayloadHash != key.payloadHash(id, payloadHash) {
+				rekeys = append(rekeys, payloadHashUpgrade{objectID: id, blobHash: stateBlobHash, plainHash: payloadHash})
+			}
+			if key != nil && mergedTarget(local.kind, id) && !key.validHead(state) {
+				seeds = append(seeds, baseSeed{id, local.kind, stateBlobHash})
+			}
+			continue
+		}
+		if !report.clock.trusted() && isFutureRevision(local.kind, local.plaintext, pushNow) {
+			report.holdForClock(id)
 			continue
 		}
 		blob, err := session.seal(id, local, true)
@@ -753,6 +816,12 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 		}
 		pending = append(pending, WireObject{ID: id, Blob: blob})
 		pendingHashes = append(pendingHashes, payloadHash)
+	}
+	if err := e.rekeyPayloadHashes(ctx, userID, key, rekeys); err != nil {
+		return false, err
+	}
+	if err := e.seedBases(ctx, userID, seeds, objects); err != nil {
+		return false, err
 	}
 	for len(pending) > 0 {
 		batch, batchHashes, rest, restHashes := takePushBatch(pending, pendingHashes)
@@ -764,10 +833,12 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 			return false, err
 		}
 		for i, object := range batch {
-			payloadHash := batchHashes[i]
-			if err := e.syncStatePut(ctx, userID, object.ID, &payloadHash, hashBlob(object.Blob)); err != nil {
+			storedHash := e.storedPayloadHash(ctx, object.ID, batchHashes[i])
+			local, blobHash := objects[object.ID], hashBlob(object.Blob)
+			if err := e.syncStatePut(ctx, userID, object.ID, &storedHash, blobHash, e.baseOf(ctx, object.ID, local.kind, local.plaintext, blobHash)); err != nil {
 				return false, err
 			}
+			e.applySettled(userID, object.ID)
 		}
 		report.Pushed += len(batch)
 		cursor.Head = response.Head
@@ -781,6 +852,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 		report.warnf("%s", msg.T("The final pull exceeded the page limit; the remaining entries will be handled in the next sync"))
 		report.leftPending = true
 	}
+	report.clock = session.client.clockReading()
 	// Skipped objects are pulled again in every full listing, so that listing counts them all. One that arrived after
 	// an "unchanged" answer is counted by the listing it causes next round.
 	listed := !idsResponse.Unchanged || knownHead == ""
@@ -790,8 +862,19 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	if !report.pending() && (listed || len(report.ignored) == 0) {
 		cursor.ReconciledFor = optIn.key()
 	}
+	reconciledFor := cursor.ReconciledFor
+	if e.reportFailedApplies(userID, report) {
+		// Only this process knows what waits, so after a restart the first round lists every object again.
+		cursor.ReconciledFor = ""
+	}
 	if err := e.saveCursor(ctx, userID, cursor); err != nil {
 		return false, err
+	}
+	if cursor.ReconciledFor != reconciledFor {
+		cursor.ReconciledFor = reconciledFor
+		e.cursorMu.Lock()
+		e.cursors[userID] = cursor
+		e.cursorMu.Unlock()
 	}
 	report.Head = cursor.Head
 	report.Seq = cursor.Seq
@@ -803,11 +886,18 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 // the budget rule that the first object must be returned in full guarantees each page digests at least one object, so the loop always converges.
 // Returning completed=false means stall (reconciliation incomplete); the caller must not collect/push this round.
 func (e *Engine) pullAllAndApply(ctx context.Context, session *remoteSession, cursor *syncCursor, unreconciled []string, report *SyncReport, optIn kindOptIn) (bool, error) {
-	defer report.flushClockSkewWarning()
 	defer report.flushNewerWarning()
 	completed, err := e.pullPages(ctx, session, cursor, unreconciled, report, optIn)
 	if err != nil {
 		return false, err
+	}
+	companions := report.companions
+	report.companions, report.settling = nil, true
+	defer func() { report.settling = false }()
+	for _, companion := range companions {
+		if err := e.applyRemoteObject(ctx, session, companion, report, optIn); err != nil {
+			return false, err
+		}
 	}
 	// Objects arrive in server order, which need not put a credential before the group or asset referring to it.
 	if err := e.settlePendingReferences(ctx, report); err != nil {
@@ -965,24 +1055,23 @@ func (e *Engine) saveCursor(ctx context.Context, userID string, cursor syncCurso
 type syncStateSnapshot struct {
 	payloadHash string
 	blobHash    string
+	// baseHead tells whether the base is valid without reading all of it.
+	baseHead []byte
 }
 
 func (e *Engine) syncStateMap(ctx context.Context, userID string) (map[string]syncStateSnapshot, error) {
-	state := e.store.Query().SyncState
-	rows, err := state.WithContext(ctx).Where(state.UserID.Eq(userID)).Find()
-	if err != nil {
+	var rows []store.SyncState
+	if err := e.store.GORM().WithContext(ctx).Model(&store.SyncState{}).Where("user_id = ?", userID).
+		Select("object_id, payload_hash, blob_hash, substr(base, 1, ?) AS base", mergeBaseHeadSize).Find(&rows).Error; err != nil {
 		return nil, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	result := make(map[string]syncStateSnapshot, len(rows))
 	for _, row := range rows {
-		if row == nil {
-			continue
-		}
 		payloadHash := ""
 		if row.PayloadHash != nil {
 			payloadHash = string(row.PayloadHash)
 		}
-		result[row.ObjectID] = syncStateSnapshot{payloadHash: payloadHash, blobHash: hex.EncodeToString(row.BlobHash)}
+		result[row.ObjectID] = syncStateSnapshot{payloadHash: payloadHash, blobHash: hex.EncodeToString(row.BlobHash), baseHead: row.Base}
 	}
 	return result, nil
 }
@@ -1002,15 +1091,15 @@ func (e *Engine) syncStateGet(ctx context.Context, userID, objectID string) (pay
 	return payloadHash, hex.EncodeToString(row.BlobHash), true, nil
 }
 
-func (e *Engine) syncStatePut(ctx context.Context, userID, objectID string, payloadHash *string, blobHash [32]byte) error {
+func (e *Engine) syncStatePut(ctx context.Context, userID, objectID string, payloadHash *string, blobHash [32]byte, base []byte) error {
 	var payload []byte
 	if payloadHash != nil {
 		payload = []byte(*payloadHash)
 	}
 	if err := e.store.GORM().WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "user_id"}, {Name: "object_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"payload_hash", "blob_hash"}),
-	}).Create(&store.SyncState{UserID: userID, ObjectID: objectID, PayloadHash: payload, BlobHash: blobHash[:]}).Error; err != nil {
+		DoUpdates: clause.AssignmentColumns([]string{"payload_hash", "blob_hash", "base"}),
+	}).Create(&store.SyncState{UserID: userID, ObjectID: objectID, PayloadHash: payload, BlobHash: blobHash[:], Base: base}).Error; err != nil {
 		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil

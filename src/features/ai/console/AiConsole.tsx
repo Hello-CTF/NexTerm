@@ -9,6 +9,7 @@ import { closeAiTabGuarded } from "../aiTabClose";
 import { AiChatTab } from "../panel/AiChatTab";
 import { aiTabBusyIds, getAiTabBusyVersion, subscribeAiTabBusy } from "../runOwnership";
 import { t as tr } from "../../../i18n";
+import { tabListKeys } from "../../../ui/rovingKeys";
 
 const DRAG_AI_ASSISTANT = "application/x-nexterm-ai-assistant";
 const MAX_TITLE = 80;
@@ -342,6 +343,8 @@ export function AiConsole({ visible }: { visible: boolean }) {
           aria-orientation="vertical"
           aria-label={tr("AI assistant list")}
           className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5 outline-none"
+          // Opening an assistant closes the drawer, so there the arrows only move the focus.
+          onKeyDown={(e) => tabListKeys(e, { activate: !drawer })}
         >
           {tabs.map((tab) => (
             <AssistantRow

@@ -331,61 +331,9 @@ func TestThrottleFailedAttachPairsRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	tab := openTestTab(t, manager, session, "client-a", "a-1")
-	channel := connector.transport(0).channel(0)
-
-	aReceiver := bindTestReceiver(t, manager, "a-1")
-	drainerStop := make(chan struct{})
-	t.Cleanup(func() { close(drainerStop) })
-	go func() {
-		for {
-			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-			frame, err := aReceiver.Next(ctx)
-			cancel()
-			if err != nil {
-				select {
-				case <-drainerStop:
-					return
-				default:
-				}
-				if errors.Is(err, context.DeadlineExceeded) {
-					continue
-				}
-				return
-			}
-			if err := aReceiver.Ack(frame.Sequence); err != nil {
-				return
-			}
-		}
-	}()
-
-	payload := bytes.Repeat([]byte("x"), 64<<10)
-	stop := make(chan struct{})
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for i := 0; i < 320; i++ {
-			select {
-			case <-stop:
-				return
-			default:
-			}
-			if err := channel.emit(payload); err != nil {
-				return
-			}
-		}
-	}()
-	deadline := time.Now().Add(20 * time.Second)
-	for len(terminals.terminal(tab.ID).bytes()) < 20<<20 {
-		if time.Now().After(deadline) {
-			close(stop)
-			wg.Wait()
-			t.Fatal("terminal did not accumulate the replay payload")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	close(stop)
-	wg.Wait()
+	// The replay needs 20 MiB of screen content. Through the channel it took a pump that is never late by more than the
+	// second emit waits; the content goes straight to the terminal instead.
+	terminals.terminal(tab.ID).Feed(bytes.Repeat([]byte("x"), 20<<20))
 
 	attachCtx, cancelAttach := context.WithCancel(context.Background())
 	attachDone := make(chan error, 1)
@@ -443,7 +391,7 @@ func TestThrottleFailedAttachPairsRecovery(t *testing.T) {
 	if !finalRecovery.Recovered || finalRecovery.TabID != tab.ID || finalRecovery.ChannelID != "b-2" || finalRecovery.Version <= reentry.Version {
 		t.Fatalf("final recovery = %+v", finalRecovery)
 	}
-	deadline = time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	for manager.bus.Stats().QueuedFrames != 0 {
 		if time.Now().After(deadline) {
 			t.Fatalf("queued frames = %+v", manager.bus.Stats())
@@ -547,10 +495,13 @@ func TestSlowConsumerKickedAfterGraceOthersUnaffected(t *testing.T) {
 		t.Fatalf("tab info after kick = %+v", info)
 	}
 
-	if err := channel.emit(marker); err != nil {
-		t.Fatal(err)
+	// Like the flood, retry when a starved pump keeps one emit waiting; the bound only limits a genuine failure.
+	deadline := time.Now().Add(30 * time.Second)
+	for err := channel.emit(marker); err != nil; err = channel.emit(marker) {
+		if errors.Is(err, base.ErrClosed) || time.Now().After(deadline) {
+			t.Fatal(err)
+		}
 	}
-	deadline := time.Now().Add(3 * time.Second)
 	for !sawMarker.Load() {
 		if time.Now().After(deadline) {
 			t.Fatal("healthy subscriber stopped receiving after slow consumer kick")

@@ -111,7 +111,7 @@ var workspaceKinds = []workspaceKind{
 	// The user agreed that this stays.
 	{name: "ai_evidence_keys", fate: E2EEWorkspaceKeep, tables: []string{"ai_evidence_signer_key"}},
 	{name: "ai_evidence_checksums", fate: E2EEWorkspaceKeep, tables: []string{"ai_evidence_anchor"}},
-	{name: "sync_positions", fate: E2EEWorkspaceKeep, settings: []string{"sync.cursor.<id>", "sync.optin.*", "upgrade.*"}, tables: []string{"sync_state"}},
+	{name: "sync_positions", fate: E2EEWorkspaceKeep, settings: []string{"sync.cursor.<id>", "sync.optin.*", "upgrade.*"}, tables: []string{"sync_state"}}, // merge bases in sync_state are cleared by the switch itself
 	{name: "deletion_records", fate: E2EEWorkspaceKeep, tables: []string{"sync_tombstone", "credential_tombstone"},
 		settings: []string{"sync.kh_silent.<id>.*"}},
 	// Marks without content: the server starts strict once encryption is off again, see keepRestriction.

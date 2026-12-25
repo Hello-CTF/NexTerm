@@ -3558,6 +3558,14 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.PreferenceUpdate", ts: "PreferenceUpdate" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.PreferenceScopeView", ts: "PreferenceScopeView" },
     },
+    "sync_record_bases": {
+      scope: "sync",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.RecordBasesRequest", ts: "RecordBasesRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.RecordBasesResult", ts: "RecordBasesResult" },
+    },
     "sync_repair_undecryptable": {
       scope: "sync",
       nested: true,
@@ -6106,6 +6114,10 @@ export interface IPCCommandTypeMap {
   "sync_preferences_set": {
     input: contractTypes.PreferenceUpdate;
     output: contractTypes.PreferenceScopeView;
+  };
+  "sync_record_bases": {
+    input: contractTypes.RecordBasesRequest;
+    output: contractTypes.RecordBasesResult;
   };
   "sync_repair_undecryptable": {
     input: contractTypes.RepairUndecryptableRequest;

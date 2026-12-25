@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { databaseProblem } from "./dev-database.mjs";
-import { ciNodeVersion, missingTools, notCovered, runSteps, selectFrontend, selectGo, summarize, testEnvironment } from "./verify-pr.mjs";
+import { ciNodeVersion, goReaders, missingTools, notCovered, pathPatterns, runSteps, selectFrontend, selectGo, summarize, testEnvironment } from "./verify-pr.mjs";
 
 const tree = { name: "abc", hash: "1" };
 const step = (name, problem = "") => ({ name, problem, commands: [[name]] });
 
-test("the checks stop at the first failure and still name what cannot run", () => {
+test("the checks stop at the first failure and still name what cannot run", async () => {
   const ran = [];
-  const results = runSteps([step("a"), step("b"), step("c"), step("d", "no docker")], ([name]) => ran.push(name) && name !== "b", () => 0);
+  const results = await runSteps([step("a"), step("b"), step("c"), step("d", "no docker")], ([name]) => ran.push(name) && (name === "b" ? 1 : 0), () => 0);
   assert.deepEqual(ran, ["a", "b"]);
   assert.deepEqual(results.map((result) => result.status), ["passed", "FAILED", "not started", "CANNOT RUN HERE"]);
   const { text, exitCode } = summarize(results, { notes: ["zsh"], before: tree, after: tree });
@@ -19,16 +19,16 @@ test("the checks stop at the first failure and still name what cannot run", () =
   assert.match(text, /note: zsh/);
 });
 
-test("a suite that cannot run makes the result incomplete, not passed", () => {
-  const run = (...steps) => summarize(runSteps(steps, () => true, () => 0), { before: tree, after: tree });
-  assert.equal(run(step("a")).exitCode, 0);
-  assert.match(run(step("a")).text, /PASSED/);
-  assert.equal(run(step("a"), step("b", "missing")).exitCode, 2);
-  assert.match(run(step("a"), step("b", "missing")).text, /INCOMPLETE/);
+test("a suite that cannot run makes the result incomplete, not passed", async () => {
+  const run = async (...steps) => summarize(await runSteps(steps, () => 0, () => 0), { before: tree, after: tree });
+  assert.equal((await run(step("a"))).exitCode, 0);
+  assert.match((await run(step("a"))).text, /PASSED/);
+  assert.equal((await run(step("a"), step("b", "missing"))).exitCode, 2);
+  assert.match((await run(step("a"), step("b", "missing"))).text, /INCOMPLETE/);
 });
 
-test("a tree that changed during the run is incomplete, and the result line names what was left out", () => {
-  const results = runSteps([step("a")], () => true, () => 0);
+test("a tree that changed during the run is incomplete, and the result line names what was left out", async () => {
+  const results = await runSteps([step("a")], () => 0, () => 0);
   const left = [{ name: "scripts/installer", why: "rm" }, { name: "zsh tests", why: "none" }];
   const changed = summarize(results, { before: tree, after: { ...tree, hash: "2" } });
   assert.equal(changed.exitCode, 2);
@@ -47,8 +47,8 @@ test("the checks do not inherit the test servers of the caller", () => {
   assert.deepEqual(testEnvironment(env), { PATH: "/bin" });
 });
 
-test("a step the change does not need is neither run nor left out", () => {
-  const results = runSteps([{ ...step("a", "no docker"), needed: false }, step("b")], () => true, () => 0);
+test("a step the change does not need is neither run nor left out", async () => {
+  const results = await runSteps([{ ...step("a", "no docker"), needed: false }, step("b")], () => 0, () => 0);
   const { text, exitCode } = summarize(results, { nightly: ["race", "MySQL"], before: tree, after: tree });
   assert.match(text, /- left to the nightly run: race; MySQL$/);
   assert.equal(exitCode, 0);
@@ -85,8 +85,9 @@ test("the Go runs follow the changed packages", () => {
 
   assert.deepEqual(select(["internal/account/x.go", "internal/heavy/x.go"]).notRaced, ["internal/heavy"], "the budget ends");
 
-  const modules = select(["go.mod"]);
+  const modules = select(["go.mod"], { readers: goReaders });
   assert.deepEqual([modules.plain.length, modules.race.length, modules.servers], [packages.length, 0, "none"]);
+  assert.equal(select(["go.sum"], { readers: () => ["internal/msg"] }).plain.length, packages.length, "whoever names it");
   assert.equal(select(["go.mod"], { driverChanged: true }).servers, "all");
   assert.equal(select(["internal/deleted/x.go"]).plain.length, packages.length);
 
@@ -99,15 +100,33 @@ test("the Go runs follow the changed packages", () => {
 });
 
 test("the frontend runs the related tests, and all of them for the setup", () => {
-  const naming = { '"internal/account/preferences.go"': ["src/test/keys.test.ts"], "i18n/locales": ["src/test/i18n.test.ts"], "a.json": ["src/test/a.test.ts"] };
+  const naming = {
+    "internal/account/preferences.go": ["src/test/keys.test.ts"], "src/i18n/locales": ["src/test/i18n.test.ts"],
+    "src/test/fixtures/a.json": ["src/test/a.test.ts"], "src/app/gone": ["src/test/gone.test.ts", "src/test/deleted.test.ts"],
+  };
   const select = (...files) => selectFrontend({ files, testsNaming: (text) => naming[text] ?? [] });
   assert.deepEqual(select("src/app/x.tsx", "src/test/features/y.test.tsx"), ["src/app/x.tsx", "src/test/features/y.test.tsx"]);
   assert.deepEqual(select("internal/account/preferences.go", "internal/account/x.go"), ["src/test/keys.test.ts"]);
   assert.deepEqual(select("src/i18n/locales/ja/ui.json", "src/test/fixtures/a.json"), ["src/test/a.test.ts", "src/test/i18n.test.ts"]);
+  const gone = selectFrontend({ files: ["src/app/gone.tsx"], testsNaming: (file) => naming[file] ?? [], exists: (file) => !/gone.tsx|deleted/.test(file) });
+  assert.deepEqual(gone, ["src/test/gone.test.ts"], "a deleted file selects the tests that name it and still exist");
   assert.deepEqual(select("README.md", "eslint.config.js", "scripts/check-semver.mjs"), []);
   for (const file of ["package.json", "vite.config.ts", "src/i18n/index.ts", "src/test/setup.ts", "src/test/helpers/x.ts", "some-new-file"]) {
     assert.equal(select("src/app/x.tsx", file), "all", file);
   }
+});
+
+test("a path is found as one text, as joined parts, below a glob and by its folder", () => {
+  const matches = (file, text) => pathPatterns(file).findIndex((pattern) => new RegExp(pattern).test(text));
+  assert.equal(matches("src/ipc/generated/manifest.json", 'Join("..", "src", "ipc", "generated", "manifest.json")'), 0);
+  assert.equal(matches("src/i18n/locales/ja/server.json", '"../../src/i18n/locales/*/server.json"'), 0);
+  assert.equal(matches("testdata/sshconfig/conf.d/extra.conf", 'Join("..", "..", "testdata", "sshconfig")'), 2);
+  assert.equal(matches("build/config.yml", '//go:build linux\nwrite("config.yml")'), -1);
+});
+
+test("test data at the root selects the package that reads it", () => {
+  assert.ok(goReaders("testdata/sshconfig/conf.d/extra.conf").includes("internal/sshconfig"));
+  assert.ok(!goReaders("build/config.yml").includes("internal/fs/local"));
 });
 
 test("a missing command is explained", () => {

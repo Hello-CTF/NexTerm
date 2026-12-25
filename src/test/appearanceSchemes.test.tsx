@@ -157,6 +157,15 @@ describe("terminal scheme and accent preferences", () => {
     expect(localStorage.getItem(ACCENT_KEY)).toBeNull();
   });
 
+  it("gives engines without color-mix the channels of the accent, and takes them away with it", () => {
+    vi.stubGlobal("CSS", { supports: () => false });
+    setAccent("teal");
+    expect(root().style.getPropertyValue("--nx-accent-dark-accent-rgb")).toBe("20 184 166");
+    expect(JSON.parse(localStorage.getItem(ACCENT_KEY) ?? "{}")).not.toHaveProperty("--nx-accent-dark-accent-rgb");
+    setAccent("indigo");
+    expect(root().style.getPropertyValue("--nx-accent-dark-accent-rgb")).toBe("");
+  });
+
   it("syncs the new keys to the account store", async () => {
     const { store, overrides } = memoryStore();
     registerAccountPreferenceStore(store);
