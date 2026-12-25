@@ -138,8 +138,7 @@ func run(args []string) int {
 		return showStartupError(front, paths, "", err, wailsLog.toStderr(), brandIcon)
 	}
 	if err := paths.Prepare(); err != nil {
-		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
-		return failBeforeWindow(paths, err)
+		return showStartupError(front, paths, "", err, wailsLog.toStderr(), brandIcon)
 	}
 	// A GUI launch has no place to show a startup error, so invalid values fall back to defaults with a warning.
 	logOptions, logEnvErr := applog.ParseEnv(os.Getenv)
