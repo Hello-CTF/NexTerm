@@ -49,9 +49,11 @@ var DefaultThrottlePolicy = ThrottlePolicy{
 }
 
 // LoginThrottlePolicy bounds the password attempts for one username from one address. An app that signs in by itself with
-// an outdated password must not make its owner wait, so the first failure is free. A guesser gets one guess more for the
-// whole streak, which ends only with a sign-in, and nothing at one address or over many addresses: LoginIPThrottlePolicy
-// and LoginUserThrottlePolicy count every failure. Second factors and setup codes have no free failure.
+// an outdated password must not make its owner wait, so the first failure is free. A guesser who sends one guess after
+// another gets one more for the whole streak, which ends only with a sign-in: 31 in the first day instead of 30. Parallel
+// requests are bounded by the window, with and without the free failure: five for every wait, 125 in the first day.
+// LoginIPThrottlePolicy and LoginUserThrottlePolicy count every failure. Second factors and setup codes have no free
+// failure.
 var LoginThrottlePolicy = ThrottlePolicy{
 	Window: loginWindow, WindowLimit: loginWindowLimit,
 	FreeFailures: 1, BackoffBase: loginBackoffBase, BackoffMax: loginBackoffMax,
