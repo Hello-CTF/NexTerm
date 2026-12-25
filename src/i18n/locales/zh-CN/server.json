@@ -3673,6 +3673,7 @@
   "taskId and attemptId cannot be empty": "taskId 和 attemptId 不能为空",
   "taskId cannot be empty": "taskId 不能为空",
   "terminal_mode must be one of %s": "terminal_mode 必须是 %s 之一",
+  "the commands": "命令",
   "the connection defaults": "默认连接设置",
   "the connection settings": "连接设置",
   "the device agent": "设备代理",

@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -275,17 +276,27 @@ func TestAnInheritedSignInTiesTheGroupToTheAddress(t *testing.T) {
 	}
 }
 
-func TestEditsOfDifferentPartsOfAGroupAreBothKept(t *testing.T) {
+func TestEditsOfDifferentPartsOfAGroupAndASnippetAreBothKept(t *testing.T) {
 	ctx := context.Background()
 	w := newMergeWorld(t)
 	group, parent := ids.New(), ids.New()
 	putDeviceGroup(t, w.a, parent, nil, "parent", 100)
 	putDeviceGroup(t, w.a, group, nil, "group", 100)
+	snippet, err := w.a.db.SnippetCreate(ctx, "snippet", "ls", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	w.sync(w.a, w.b)
 	if _, err := w.a.db.GroupUpdate(ctx, group, store.GroupPatch{Name: new("renamed")}); err != nil {
 		t.Fatal(err)
 	}
+	if err := w.a.db.SnippetUpdateFields(ctx, snippet.ID, store.SnippetPatch{Name: "renamed", Body: "ls"}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := w.b.db.GroupUpdate(ctx, group, store.GroupPatch{ParentID: store.Value(parent), Defaults: &store.GroupDefaults{Username: "deploy"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.b.db.SnippetUpdateFields(ctx, snippet.ID, store.SnippetPatch{Name: "snippet", Body: "ls -l"}); err != nil {
 		t.Fatal(err)
 	}
 	w.sync(w.a, w.b, w.a)
@@ -294,8 +305,78 @@ func TestEditsOfDifferentPartsOfAGroupAreBothKept(t *testing.T) {
 		if err != nil || row.Name != "renamed" || text(row.ParentID) != parent || text(row.DefaultUsername) != "deploy" {
 			t.Errorf("device %d: %+v, %v", index, row, err)
 		}
+		got, err := device.db.SnippetGet(ctx, snippet.ID)
+		if err != nil || got.Name != "renamed" || got.Body != "ls -l" {
+			t.Errorf("device %d: %+v, %v", index, got, err)
+		}
 	}
 	w.settled(w.a, w.b)
+}
+
+func TestTheStepsOfASnippetMergeWithTheRestOfIt(t *testing.T) {
+	ctx := context.Background()
+	steps := []store.SnippetStep{{ID: "a", Name: "one", Command: "ls"}, {ID: "b", Name: "two", Command: "id"}}
+	confirm := slices.Clone(steps)
+	confirm[1].Confirm = true
+	command := slices.Clone(steps)
+	command[1].Command = "whoami"
+	body := store.SnippetStepsBody(steps)
+	patches := map[string]store.SnippetPatch{
+		"rename":  {Name: "renamed", Body: body, Steps: steps},
+		"option":  {Name: "snippet", Body: body, Steps: confirm},
+		"command": {Name: "snippet", Steps: command},
+		"remove":  {Name: "snippet", Body: body},
+	}
+	for _, test := range []struct {
+		first, last string
+		want        []store.SnippetStep
+	}{
+		{"rename", "option", confirm}, {"option", "rename", confirm},
+		{"rename", "command", command}, {"command", "rename", command},
+		{"rename", "remove", nil}, {"remove", "rename", nil},
+	} {
+		for _, aIsNewer := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s then %s, first newer %v", test.first, test.last, aIsNewer), func(t *testing.T) {
+				w := newMergeWorld(t)
+				row, err := w.a.db.SnippetCreateContent(ctx, "snippet", store.SnippetContent{Steps: steps}, nil, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				w.sync(w.a, w.b)
+				edits := []func(){
+					func() { err = w.a.db.SnippetUpdateFields(ctx, row.ID, patches[test.first]) },
+					func() { err = w.b.db.SnippetUpdateFields(ctx, row.ID, patches[test.last]) },
+				}
+				if aIsNewer {
+					slices.Reverse(edits)
+				}
+				for index, edit := range edits {
+					if index == 1 {
+						nextMillisecond()
+					}
+					if edit(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				w.sync(w.a)
+				if report := w.sync(w.b); len(report.Warnings) != 0 {
+					t.Errorf("warnings %v", report.Warnings)
+				}
+				w.sync(w.a, w.b)
+				for index, device := range []*testDevice{w.a, w.b} {
+					got, err := device.db.SnippetGet(ctx, row.ID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					held, err := store.DecodeSnippetSteps(got.Steps)
+					if err != nil || got.Name != "renamed" || !slices.Equal(held, test.want) {
+						t.Errorf("device %d: %q with %+v, %v", index, got.Name, held, err)
+					}
+				}
+				w.settled(w.a, w.b)
+			})
+		}
+	}
 }
 
 // Without the key there is nothing to compare with. This is also what a release without the merge does.
@@ -511,14 +592,19 @@ func TestDevicesThatEditAtRandomEndUpEqual(t *testing.T) {
 				for _, id := range hosts {
 					putDeviceAsset(t, w.a, newHost(id))
 				}
+				steps := []store.SnippetStep{{ID: "a", Name: "one", Command: "ls"}, {ID: "b", Name: "two", Command: "id"}}
+				snippet, err := w.a.db.SnippetCreateContent(ctx, "snippet", store.SnippetContent{Steps: steps}, nil, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
 				w.sync(devices...)
 				edits := hostEdits(groups[0])
-				now := int64(1000)
+				now := snippet.UpdatedAt
 				for step := range 60 {
 					which := random.IntN(len(devices))
 					device := devices[which]
 					at := now + int64(step*1000) + int64(which-1)*7_200_000
-					switch random.IntN(4) {
+					switch random.IntN(5) {
 					case 0, 1:
 						id := hosts[random.IntN(len(hosts))]
 						row := w.host(device, id)
@@ -533,6 +619,29 @@ func TestDevicesThatEditAtRandomEndUpEqual(t *testing.T) {
 							patch = store.GroupPatch{Sort: new(random.Int64N(9))}
 						}
 						if _, err := device.db.GroupUpdate(ctx, id, patch); err != nil {
+							t.Fatal(err)
+						}
+					case 3:
+						row, err := device.db.SnippetGet(ctx, snippet.ID)
+						if err != nil {
+							t.Fatal(err)
+						}
+						held, err := store.DecodeSnippetSteps(row.Steps)
+						if err != nil {
+							t.Fatal(err)
+						}
+						patch := store.SnippetPatch{Name: row.Name, Body: row.Body, Steps: held}
+						switch {
+						case random.IntN(2) == 0:
+							patch.Name = fmt.Sprint("snippet ", random.IntN(5))
+						case len(held) > 0 && random.IntN(3) > 0:
+							held[0].Confirm = !held[0].Confirm
+						case random.IntN(3) == 0:
+							patch.Steps = nil
+						default:
+							patch.Steps = steps
+						}
+						if err := device.db.SnippetUpdateFields(ctx, snippet.ID, patch); err != nil {
 							t.Fatal(err)
 						}
 					default:

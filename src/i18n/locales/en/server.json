@@ -3673,6 +3673,7 @@
   "taskId and attemptId cannot be empty": "taskId and attemptId cannot be empty",
   "taskId cannot be empty": "taskId cannot be empty",
   "terminal_mode must be one of %s": "terminal_mode must be one of %s",
+  "the commands": "the commands",
   "the connection defaults": "the connection defaults",
   "the connection settings": "the connection settings",
   "the device agent": "the device agent",

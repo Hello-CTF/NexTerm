@@ -3673,6 +3673,7 @@
   "taskId and attemptId cannot be empty": "taskId と attemptId を空にすることはできません",
   "taskId cannot be empty": "taskId を空にすることはできません",
   "terminal_mode must be one of %s": "terminal_mode は %s のいずれかである必要があります",
+  "the commands": "コマンド",
   "the connection defaults": "接続の既定値",
   "the connection settings": "接続設定",
   "the device agent": "デバイスエージェント",

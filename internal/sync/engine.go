@@ -81,6 +81,11 @@ type SyncReport struct {
 	newerSkipped int
 	// failures counts the warnf calls, so an apply that failed can be told from one the local copy won.
 	failures int
+	// companions are the steps of snippets and their markers, applied after the snippets of the same pull.
+	companions []WireObjectSeq
+	settling   bool
+	// mergedRevisions holds the time a snippet had here before it was merged.
+	mergedRevisions map[string]int64
 	// changedKinds names the kinds whose local copy this round changed,
 	// including the target kinds of applied tombstones.
 	changedKinds map[string]bool
@@ -649,6 +654,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	report.kept = nil
 	report.compared = nil
 	report.ignored = nil
+	report.companions = nil
 	optIn, err := e.loadKindOptIn(ctx, userID)
 	if err != nil {
 		return false, err
@@ -847,6 +853,14 @@ func (e *Engine) pullAllAndApply(ctx context.Context, session *remoteSession, cu
 	completed, err := e.pullPages(ctx, session, cursor, unreconciled, report, optIn)
 	if err != nil {
 		return false, err
+	}
+	companions := report.companions
+	report.companions, report.settling = nil, true
+	defer func() { report.settling = false }()
+	for _, companion := range companions {
+		if err := e.applyRemoteObject(ctx, session, companion, report, optIn); err != nil {
+			return false, err
+		}
 	}
 	// Objects arrive in server order, which need not put a credential before the group or asset referring to it.
 	if err := e.settlePendingReferences(ctx, report); err != nil {

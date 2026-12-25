@@ -432,7 +432,7 @@ func (e *Engine) transcriptChunksAll(ctx context.Context, transcriptID string) (
 // known_host/AI profiles (including their tombstones) with opt-in hard-off are only counted and skipped: not applied and not reconciled, staying unreconciled for a later re-pull once enabled.
 func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, object WireObjectSeq, report *SyncReport, optIn kindOptIn) error {
 	report.Pulled++
-	userID := session.userID
+	userID, pulled := session.userID, object
 	opened, err := session.open(object)
 	if err == nil && opened.id != object.ID {
 		if err := e.syncStateForget(ctx, userID, object.ID); err != nil {
@@ -457,6 +457,11 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 		return e.quarantineObject(ctx, userID, object.ID, hashBlob(object.Blob))
 	}
 	kind, plaintext := opened.kind, opened.plaintext
+	if !report.settling && isSnippetCompanion(kind, plaintext) {
+		report.Pulled--
+		report.companions = append(report.companions, pulled)
+		return nil
+	}
 	delete(report.ignored, object.ID)
 	if !optIn.allowsRemote(kind, plaintext) {
 		report.PullSkipped++
@@ -536,6 +541,12 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 	}
 	if merge != nil && (applied || !report.hasUnresolvedRef(object.ID)) {
 		report.reportMerge(merge)
+		if applied && kind == KindSnippet {
+			if report.mergedRevisions == nil {
+				report.mergedRevisions = map[string]int64{}
+			}
+			report.mergedRevisions[object.ID] = merge.revision
+		}
 	}
 	report.PullSkipped++
 	if applied {
@@ -1246,7 +1257,7 @@ func (e *Engine) applySnippetObject(ctx context.Context, plaintext []byte, repor
 				lost.add(localObject.GroupID, payload.GroupID, local.GroupID, false)
 				return e.keepReferences(payload.ID, localPayload, lost, report, func() error { return e.snippetUpsert(ctx, row, &local) })
 			}
-			if !remoteWins(payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
+			if !remoteTakes(ctx, payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
 				return false, false
 			}
 		}

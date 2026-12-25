@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -192,7 +193,12 @@ func (e *Engine) applySnippetStepsObject(ctx context.Context, plaintext []byte, 
 		if local.Description == payload.Description && sameSnippetSteps(localSteps, steps) {
 			return false, true
 		}
-		if payload.UpdatedAt < local.UpdatedAt {
+		if from, merged := ctx.Value(mergedFromKey{}).([]byte); merged {
+			current, _, err := snippetStepsObjectFromRow(local)
+			if err != nil || !sameJSON(from, current) {
+				return false, false
+			}
+		} else if payload.UpdatedAt < local.UpdatedAt {
 			return false, false
 		}
 	}
@@ -264,4 +270,13 @@ func (e *Engine) applySnippetStepsTombstone(ctx context.Context, objectID string
 	}
 	report.markChanged(KindSnippet)
 	return true, false
+}
+
+// isSnippetCompanion reports the steps of a snippet and the marker of their deletion.
+func isSnippetCompanion(kind string, plaintext []byte) bool {
+	if kind != KindTombstone {
+		return kind == KindSnippetSteps
+	}
+	var marker tombstoneObject
+	return json.Unmarshal(plaintext, &marker) == nil && marker.TargetKind == KindSnippetSteps
 }

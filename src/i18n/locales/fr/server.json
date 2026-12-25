@@ -3673,6 +3673,7 @@
   "taskId and attemptId cannot be empty": "taskId et attemptId ne peuvent pas être vides",
   "taskId cannot be empty": "taskId ne peut pas être vide",
   "terminal_mode must be one of %s": "terminal_mode doit être l'une des valeurs %s",
+  "the commands": "commandes",
   "the connection defaults": "valeurs de connexion par défaut",
   "the connection settings": "paramètres de connexion",
   "the device agent": "l'agent d'appareil",

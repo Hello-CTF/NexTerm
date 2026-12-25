@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"reflect"
 	"slices"
@@ -32,6 +33,7 @@ const (
 	unitGroup      = "group"
 	unitSort       = "sort"
 	unitDefaults   = "defaults"
+	unitCommands   = "commands"
 	unitOption     = "option:"
 	unitTag        = "tag:"
 )
@@ -59,7 +61,7 @@ var optionUnits = map[string]string{
 func optionUnit(key string) string { return cmp.Or(optionUnits[key], unitConnection) }
 
 func mergedKind(kind string) bool {
-	return kind == KindGroup || kind == KindAsset
+	return kind == KindGroup || kind == KindAsset || kind == KindSnippet || kind == KindSnippetSteps
 }
 
 func farFuture(revision int64) bool {
@@ -72,6 +74,8 @@ type mergedObject struct {
 	group   groupObject
 	asset   assetObject
 	options map[string]json.RawMessage
+	snippet snippetObject
+	steps   snippetStepsObject
 }
 
 // decodeMerged reads an object of a merged kind. It refuses one with content that this build does not know: a merge
@@ -83,6 +87,10 @@ func decodeMerged(kind string, plaintext []byte) (object mergedObject, ok bool) 
 		target = &object.group
 	case KindAsset:
 		target = &object.asset
+	case KindSnippet:
+		target = &object.snippet
+	case KindSnippetSteps:
+		target = &object.steps
 	default:
 		return object, false
 	}
@@ -100,6 +108,11 @@ func decodeMerged(kind string, plaintext []byte) (object mergedObject, ok bool) 
 			return object, false // its source owns the fields
 		}
 		object.units = assetUnits(object.asset, object.options)
+	case KindSnippet:
+		object.units = makeUnits(unitName, strings.TrimSpace(object.snippet.Name), unitGroup, text(object.snippet.GroupID),
+			unitSort, strconv.FormatInt(object.snippet.Sort, 10), unitCommands, object.snippet.Body)
+	case KindSnippetSteps:
+		object.units = makeUnits(unitCommands, canonicalJSON(object.steps.Description, object.steps.Steps))
 	}
 	return object, true
 }
@@ -252,6 +265,15 @@ func mergeGroups(local, remote groupObject, s sides) groupObject {
 	return merged
 }
 
+func mergeSnippets(local, remote snippetObject, s sides) snippetObject {
+	merged := pick(s.newer, remote, local)
+	merged.Name = pick(s.takesRemote(unitName), remote, local).Name
+	merged.GroupID = pick(s.takesRemote(unitGroup), remote, local).GroupID
+	merged.Sort = pick(s.takesRemote(unitSort), remote, local).Sort
+	merged.Body = pick(s.takesRemote(unitCommands), remote, local).Body
+	return merged
+}
+
 // keepInheritedTogether ties the group to the connection of a host that signs in with the defaults of its group: a new
 // address from one side in a new group from the other would send the credential of that group to an address that nobody
 // put into it.
@@ -350,6 +372,9 @@ func remoteTakes(ctx context.Context, remoteRevision, localRevision int64, remot
 // mergeRemote merges a pulled object with the local one. nil means that the ordinary rules decide: the object did not
 // change here, there is no valid base, or the pulled version is not newer than the base, like an old copy sent again.
 func (e *Engine) mergeRemote(ctx context.Context, userID, objectID, kind string, plaintext []byte, report *SyncReport) (*remoteMerge, error) {
+	if kind == KindTombstone {
+		return e.mergeStepsMarker(ctx, userID, objectID, plaintext)
+	}
 	if !mergedKind(kind) || farFuture(localRevision(kind, plaintext)) {
 		return nil, nil
 	}
@@ -360,6 +385,9 @@ func (e *Engine) mergeRemote(ctx context.Context, userID, objectID, kind string,
 	remote, ok := decodeMerged(kind, plaintext)
 	if !ok {
 		return nil, nil
+	}
+	if kind == KindSnippetSteps {
+		return e.mergeSteps(ctx, key, userID, remote, plaintext, report)
 	}
 	localPlaintext, err := e.localMerged(ctx, kind, objectID)
 	if err != nil || localPlaintext == nil {
@@ -385,6 +413,10 @@ func (e *Engine) mergeRemote(ctx context.Context, userID, objectID, kind string,
 		group := mergeGroups(local.group, remote.group, chosen)
 		result.name, group.UpdatedAt = group.Name, max(here, there)+1
 		merged = group
+	case KindSnippet:
+		snippet := mergeSnippets(local.snippet, remote.snippet, chosen)
+		result.name, snippet.UpdatedAt = snippet.Name, max(here, there)+1
+		merged = snippet
 	case KindAsset:
 		asset, err := mergeAssets(local, remote, chosen)
 		if err != nil {
@@ -403,7 +435,7 @@ func (e *Engine) mergeRemote(ctx context.Context, userID, objectID, kind string,
 	return result, nil
 }
 
-// localMerged returns the local form of a group or host, or nil when it is not here.
+// localMerged returns the local form of a group, host or snippet, or nil when it is not here.
 func (e *Engine) localMerged(ctx context.Context, kind, objectID string) ([]byte, error) {
 	var object any
 	var err error
@@ -419,6 +451,10 @@ func (e *Engine) localMerged(ctx context.Context, kind, objectID string) ([]byte
 			return nil, nil
 		}
 		object = assetObjectFromRow(row)
+	case KindSnippet:
+		var row store.SnippetRow
+		row, err = e.store.SnippetGet(ctx, objectID)
+		object = snippetObjectFromRow(row)
 	}
 	if isNotFound(err) {
 		return nil, nil
@@ -427,6 +463,123 @@ func (e *Engine) localMerged(ctx context.Context, kind, objectID string) ([]byte
 		return nil, err
 	}
 	return marshalObject(object)
+}
+
+// mergeSteps decides about the steps of a snippet, which travel beside it with the time of the snippet: a rename alone
+// gives them a new time, and the merge of the snippet has just done so here. They are compared after the snippet.
+func (e *Engine) mergeSteps(ctx context.Context, key *mergeKey, userID string, remote mergedObject, plaintext []byte, report *SyncReport) (*remoteMerge, error) {
+	steps := remote.steps
+	if _, err := steps.validated(); err != nil {
+		return nil, nil
+	}
+	row, err := e.store.SnippetGet(ctx, steps.SnippetID)
+	if isNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	object, multi, err := snippetStepsObjectFromRow(row)
+	if err != nil {
+		return nil, nil
+	}
+	if !multi {
+		marker, found, err := e.syncTombstoneGet(ctx, steps.ID)
+		if err != nil || !found || marker.Kind != KindSnippetSteps {
+			return nil, err
+		}
+		base, ok, err := e.mergeBaseRow(ctx, key, userID, steps.ID)
+		if err != nil || !ok || steps.UpdatedAt <= base.revision || key.changed(base, steps.ID, unitCommands, remote.units[unitCommands]) {
+			return nil, err
+		}
+		// The steps were taken away here and did not change elsewhere.
+		return &remoteMerge{kept: true}, e.syncTombstonePut(ctx, steps.ID, KindSnippetSteps, max(steps.UpdatedAt+1, row.UpdatedAt))
+	}
+	localPlaintext, err := marshalObject(object)
+	if err != nil {
+		return nil, err
+	}
+	local, ok := decodeMerged(KindSnippetSteps, localPlaintext)
+	if !ok || local.units[unitCommands] == remote.units[unitCommands] {
+		return nil, nil
+	}
+	base, ok, err := e.mergeBaseRow(ctx, key, userID, steps.ID)
+	if err != nil || !ok || steps.UpdatedAt <= base.revision {
+		return nil, err
+	}
+	here := key.changed(base, steps.ID, unitCommands, local.units[unitCommands])
+	there := key.changed(base, steps.ID, unitCommands, remote.units[unitCommands])
+	revision, known := report.mergedRevisions[row.ID]
+	if !known {
+		revision = row.UpdatedAt
+	}
+	result := &remoteMerge{name: row.Name, revision: revision, newer: remoteWins(steps.UpdatedAt, revision, plaintext, localPlaintext)}
+	if object.BodyHash != steps.BodyHash {
+		// Made for other commands: they wait for their snippet or are passed over.
+		if here && there && row.UpdatedAt >= steps.UpdatedAt {
+			result.lost, result.newer = []string{unitCommands}, false
+			return result, nil
+		}
+		return nil, nil
+	}
+	if here && there {
+		result.lost = []string{unitCommands}
+	}
+	if there && (!here || result.newer) {
+		result.plaintext, result.from = plaintext, localPlaintext
+		return result, nil
+	}
+	result.kept = true
+	if row.UpdatedAt <= steps.UpdatedAt {
+		next := row
+		next.UpdatedAt = steps.UpdatedAt + 1
+		if err := e.snippetUpsert(ctx, next, &row); errors.Is(err, store.ErrWriteConflict) {
+			report.markUnresolvedRef(steps.ID)
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
+}
+
+// mergeStepsMarker lets the steps of a snippet go that were taken away elsewhere and did not change here, although the
+// snippet itself got a newer time here.
+func (e *Engine) mergeStepsMarker(ctx context.Context, userID, objectID string, plaintext []byte) (*remoteMerge, error) {
+	var marker tombstoneObject
+	if json.Unmarshal(plaintext, &marker) != nil || marker.TargetKind != KindSnippetSteps || farFuture(marker.DeletedAt) {
+		return nil, nil
+	}
+	key := e.loadMergeKey(ctx)
+	if key == nil {
+		return nil, nil
+	}
+	base, ok, err := e.mergeBaseRow(ctx, key, userID, objectID)
+	if err != nil || !ok || marker.DeletedAt <= base.revision {
+		return nil, err
+	}
+	snippets, err := e.store.SnippetList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range snippets {
+		if row.Steps == "" || store.SnippetStepsObjectID(row.ID) != objectID {
+			continue
+		}
+		object, multi, err := snippetStepsObjectFromRow(row)
+		if err != nil || !multi {
+			return nil, nil
+		}
+		if key.changed(base, objectID, unitCommands, canonicalJSON(object.Description, object.Steps)) {
+			return nil, nil
+		}
+		if row.UpdatedAt <= marker.DeletedAt {
+			return nil, nil
+		}
+		marker.DeletedAt = row.UpdatedAt
+		moved, err := marshalObject(marker)
+		return &remoteMerge{plaintext: moved, from: []byte{}, revision: row.UpdatedAt}, err
+	}
+	return nil, nil
 }
 
 // reportMerge names what was given up in a merge: the host, the part and the side whose change stays, never a value.
@@ -461,6 +614,8 @@ func unitLabel(unit string) string {
 		return msg.T("the group")
 	case unit == unitDefaults:
 		return msg.T("the connection defaults")
+	case unit == unitCommands:
+		return msg.T("the commands")
 	case strings.HasPrefix(unit, unitOption):
 		return msg.T("the display and file options")
 	}
