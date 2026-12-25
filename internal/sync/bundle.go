@@ -810,7 +810,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			if groupPlanIDs[*groupID] {
 				// The group is written by this import's group transaction.
 			} else if _, err := s.store.GroupGet(ctx, *groupID); isNotFound(err) {
-				warnf(msg.T("Group %s referenced by snippet %s does not exist, so the reference was cleared"), id, *groupID)
+				warnf(msg.T("Group %s referenced by snippet %s does not exist, so the reference was cleared"), *groupID, id)
 				if pendingGroupID, err = s.expectedReference(ctx, KindGroup, *groupID, updatedAt); err != nil {
 					return ImportReport{}, err
 				}
@@ -1383,7 +1383,7 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 			continue
 		}
 		if _, err := s.store.GroupGet(ctx, *plan.parentID); isNotFound(err) {
-			warnf(msg.T("The parent %s of group %s does not exist; imported as a top-level group"), plan.id, *plan.parentID)
+			warnf(msg.T("The parent %s of group %s does not exist; imported as a top-level group"), *plan.parentID, plan.id)
 			if plan.defaults.pendingParentID, err = s.expectedReference(ctx, KindGroup, *plan.parentID, plan.updatedAt); err != nil {
 				return nil, err
 			}

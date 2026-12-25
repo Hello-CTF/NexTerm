@@ -1023,7 +1023,7 @@
   "Group": "Gruppe",
   "Group \"%s\": %w": "Gruppe „%s“: %w",
   "Group %s does not exist; the ancestor chain stops here": "Gruppe %s existiert nicht, die Vorfahrenkette endet hier",
-  "Group %s referenced by snippet %s does not exist, so the reference was cleared": "Die von Snippet %s referenzierte Gruppe %s existiert nicht; der Verweis wurde entfernt.",
+  "Group %s referenced by snippet %s does not exist, so the reference was cleared": "Die von Snippet %[2]s referenzierte Gruppe %[1]s existiert nicht; der Verweis wurde entfernt.",
   "Group data is corrupted: %v": "Daten der Gruppe sind beschädigt: %v",
   "Groups are nested more than %d levels deep; the inherited connection defaults cannot be resolved": "Die Gruppenverschachtelung überschreitet %d Ebenen, die geerbten Verbindungsstandards können nicht aufgelöst werden",
   "History %d lines (original window %d → %d, screen number %d)": "Verlauf %d Zeilen (ursprüngliches Fenster %d → %d, Bildschirmnummer %d)",

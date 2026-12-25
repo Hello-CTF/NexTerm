@@ -146,3 +146,22 @@ func TestOrdinaryImportKeepsTheTimeOfTheFile(t *testing.T) {
 		t.Errorf("snippet dated %d, %v", row.UpdatedAt, err)
 	}
 }
+
+func TestImportNamesTheMissingGroupAndWhatRefersToIt(t *testing.T) {
+	device := newTestDevice(t)
+	missing, group, snippet := ids.New(), ids.New(), ids.New()
+	report, err := New(device.db, device.vault).ImportBundle(context.Background(), ImportBundleRequest{Bundle: SyncBundle{
+		Protocol: BundleProtocolVersion,
+		Groups:   []SyncBundleGroup{{ID: group, Name: "group", ParentID: &missing, CreatedAt: 1, UpdatedAt: 1}},
+		Snippets: []SyncBundleSnippet{{ID: snippet, Name: "snippet", Body: "true", GroupID: &missing, CreatedAt: 1, UpdatedAt: 1}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(report.Warnings, "\n")
+	for _, want := range []string{"parent " + missing + " of group " + group, "Group " + missing + " referenced by snippet " + snippet} {
+		if !strings.Contains(text, want) {
+			t.Errorf("warnings %q lack %q", text, want)
+		}
+	}
+}
