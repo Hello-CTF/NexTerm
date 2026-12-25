@@ -51,6 +51,30 @@ describe("select controls", () => {
     expect(above.style.top).toBe("");
   });
 
+  it("is a combobox that goes to the option whose name is typed", () => {
+    const onChange = vi.fn();
+    mounted = mount(createElement(Select, {
+      ariaLabel: "Color", value: "red", onChange,
+      options: ["Red", "Blue", "Black", "Brown", "Dark red"].map((label) => ({ value: label.toLowerCase(), label, disabled: label === "Blue" })),
+    }));
+    const trigger = mounted.container.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    const key = (value: string) => act(() => { trigger.dispatchEvent(new KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true })); });
+    const active = () => document.getElementById(trigger.getAttribute("aria-activedescendant")!)?.textContent;
+    const later = vi.spyOn(Date, "now").mockReturnValue(10_000);
+    key("b");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(active()).toBe("Black");
+    key("b");
+    expect(active()).toBe("Brown");
+    later.mockReturnValue(20_000);
+    for (const letter of "dark r") key(letter);
+    expect(active()).toBe("Dark red");
+    expect(onChange).not.toHaveBeenCalled();
+    later.mockReturnValue(30_000);
+    key(" ");
+    expect(onChange).toHaveBeenCalledWith("dark red");
+  });
+
   it("does not reopen when it sits inside a label and an option is clicked", () => {
     const onChange = vi.fn();
     mounted = mount(createElement("label", null,

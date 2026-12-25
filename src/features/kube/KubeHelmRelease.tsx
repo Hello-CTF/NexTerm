@@ -6,6 +6,7 @@ import { kubeApi, type HelmRelease } from "../../ipc/kubeApi";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
 import { t } from "../../i18n";
+import { tabListKeys } from "../../ui/rovingKeys";
 
 type ReleaseTab = "values" | "computed" | "manifest" | "notes" | "history" | "diff";
 type DiffPart = "manifest" | "values" | "computedValues";
@@ -84,13 +85,14 @@ export function KubeHelmRelease({ assetId, release, onUninstall }: { assetId: st
           {t("The stored release names another release, namespace or revision than its storage object; the storage object's are shown, and it cannot be uninstalled here.")}
         </div>
       )}
-      <div role="tablist" className="flex gap-1">
+      <div role="tablist" className="flex gap-1" onKeyDown={tabListKeys}>
         {tabs.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
             aria-selected={tab === item.id}
+            tabIndex={tab === item.id ? 0 : -1}
             className={`nx-btn ${tab === item.id ? "nx-btn-primary" : "nx-btn-ghost"}`}
             onClick={() => setTab(item.id)}
           >

@@ -505,7 +505,7 @@ describe("Device management view - device list and metrics", () => {
     const container = mountMetrics();
     await flushUntil(() => container.querySelector("polyline") !== null);
 
-    const charts = container.querySelectorAll('svg[role="img"]');
+    const charts = container.querySelectorAll('svg[role="slider"]');
     expect(charts).toHaveLength(3);
     const yLabels = (svg: Element) => [...svg.querySelectorAll('text[data-axis="y"]')].map((t) => t.textContent);
     expect(yLabels(charts[0])).toEqual(["0%", "50%", "100%"]);
@@ -528,8 +528,8 @@ describe("Device management view - device list and metrics", () => {
       payload: { samples: [metricAt(start, 1), metricAt(end, 2)], latest: metricAt(end, 2), windowStart: start, windowEnd: end, sampleIntervalMs: 60_000 },
     }));
     const container = mountMetrics();
-    await flushUntil(() => container.querySelector('svg[role="img"]') !== null);
-    const svg = container.querySelector('svg[role="img"]')!;
+    await flushUntil(() => container.querySelector('svg[role="slider"]') !== null);
+    const svg = container.querySelector('svg[role="slider"]')!;
     expect(svg.getAttribute("width")).toBe("330");
     const labels = [...svg.querySelectorAll('text[data-axis="x"]')].map((label) => {
       const half = (label.textContent!.length * 0.6 * Number(label.getAttribute("font-size"))) / 2;
@@ -584,7 +584,7 @@ describe("Device management view - device list and metrics", () => {
     }));
     const container = mountMetrics();
     await flushUntil(() => container.querySelector("polyline") !== null);
-    const svg = container.querySelector('svg[role="img"]') as SVGSVGElement;
+    const svg = container.querySelector('svg[role="slider"]') as SVGSVGElement;
     const width = Number(svg.getAttribute("width"));
     const height = Number(svg.getAttribute("height"));
     svg.getBoundingClientRect = () => ({ left: 0, top: 0, width, height, right: width, bottom: height, x: 0, y: 0, toJSON: () => ({}) });
@@ -593,13 +593,48 @@ describe("Device management view - device list and metrics", () => {
     // The chart is drawn 1:1 in pixels, so the right edge of the hit area is the newest point.
     const plotRight = Number(hit.getAttribute("x")) + Number(hit.getAttribute("width"));
     act(() => {
-      hit.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: plotRight - 1 }));
+      hit.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: plotRight - 1 }));
     });
     const tooltip = svg.querySelector('[data-testid="metric-tooltip"]');
     expect(tooltip?.textContent).toContain("CPU 42.5%");
     const box = tooltip?.querySelector("rect") as SVGRectElement;
     expect(Number(box.getAttribute("x"))).toBeGreaterThanOrEqual(Number(hit.getAttribute("x")));
     expect(Number(box.getAttribute("x")) + Number(box.getAttribute("width"))).toBeLessThanOrEqual(plotRight);
+  });
+
+  it("reads a value with a finger and with the arrow keys", async () => {
+    const samples = [metricAt(NOW - 180_000, 10), metricAt(NOW - 120_000, 20), metricAt(NOW - 60_000, 30)];
+    route(() => ({ payload: { samples, latest: samples[2], windowStart: samples[0]!.ts, windowEnd: samples[2]!.ts, sampleIntervalMs: 60_000 } }));
+    const container = mountMetrics();
+    await flushUntil(() => container.querySelector("polyline") !== null);
+    const svg = container.querySelector('svg[role="slider"]') as SVGSVGElement;
+    const width = Number(svg.getAttribute("width"));
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, width, 120);
+    const readout = () => svg.querySelector('[data-testid="metric-tooltip"]')?.textContent ?? null;
+    const touch = (type: string, target: Element, clientX = 0) => act(() => {
+      const event = new MouseEvent(type, { bubbles: true, clientX });
+      Object.defineProperty(event, "pointerType", { value: "touch" });
+      target.dispatchEvent(event);
+    });
+    const hit = svg.querySelector("rect")!;
+    touch("pointerdown", hit, Number(hit.getAttribute("x")) + 1);
+    expect(readout()).toContain("CPU 10.0%");
+    touch("pointerout", hit);
+    expect(readout()).toContain("CPU 10.0%");
+    touch("pointerdown", document.body);
+    expect(readout()).toBeNull();
+
+    const press = (key: string) => {
+      act(() => { svg.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+      return svg.getAttribute("aria-valuetext");
+    };
+    expect(press("ArrowLeft")).toContain("CPU 30.0%");
+    expect(press("ArrowLeft")).toContain("CPU 20.0%");
+    expect(press("Home")).toContain("CPU 10.0%");
+    expect(press("ArrowLeft")).toContain("CPU 10.0%");
+    expect(press("End")).toContain("CPU 30.0%");
+    press("Escape");
+    expect(readout()).toBeNull();
   });
 
   it("draws the charts in pixels so text and height stay fixed as the card width changes", async () => {
@@ -630,7 +665,7 @@ describe("Device management view - device list and metrics", () => {
       }
     });
     const measure = () => {
-      const svg = container.querySelector('svg[role="img"]') as SVGSVGElement;
+      const svg = container.querySelector('svg[role="slider"]') as SVGSVGElement;
       const axisText = svg.querySelector('text[data-axis="y"]') as SVGTextElement;
       return {
         viewBox: svg.getAttribute("viewBox"),
@@ -724,7 +759,7 @@ describe("Device management view - device list and metrics", () => {
     await flushUntil(() => container.querySelector("circle") !== null);
 
     // The sample sits halfway through the requested two-hour window, so it is drawn at the middle of the plot.
-    const hit = container.querySelector('svg[role="img"] rect') as SVGRectElement;
+    const hit = container.querySelector('svg[role="slider"] rect') as SVGRectElement;
     const middle = Number(hit.getAttribute("x")) + Number(hit.getAttribute("width")) / 2;
     expect(Number(container.querySelector("circle")?.getAttribute("cx"))).toBeCloseTo(middle, 5);
   });

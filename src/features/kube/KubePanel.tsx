@@ -33,6 +33,7 @@ import { KubeSignIn } from "./KubeSignIn";
 import { clearKubeFocus, requestKubeConnect, takeKubeConnect, useKubeConnect, useKubeFocus, type KubeFocusTarget } from "./kubeFocus";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { formatClock } from "../../ui/format";
+import { tabListKeys } from "../../ui/rovingKeys";
 
 const SERVICES: KubeResourceRef = { group: "", version: "v1", resource: "services" };
 
@@ -472,13 +473,14 @@ function KubeDetail({
   const containerNames = containers.data?.containers ?? [];
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div role="tablist" className="flex gap-1">
+      <div role="tablist" className="flex gap-1" onKeyDown={tabListKeys}>
         {tabs.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
             aria-selected={tab === item.id}
+            tabIndex={tab === item.id ? 0 : -1}
             disabled={item.disabled}
             title={item.disabled ? t("Your cluster permissions do not allow this") : undefined}
             className={`nx-btn ${tab === item.id ? "nx-btn-primary" : "nx-btn-ghost"}`}

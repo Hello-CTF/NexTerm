@@ -10,6 +10,7 @@ import { IconChevronRight, IconClose, IconPlus } from "../../ui/icons";
 import { DRAG_AI_TAB, aiDatabaseScopeLabel } from "./panel/aiSidebarShared";
 import { AiChatTab } from "./panel/AiChatTab";
 import { t as tr } from "../../i18n";
+import { tabListKeys } from "../../ui/rovingKeys";
 
 export { AI_RESYNC_BACKOFF_MS, AI_RESYNC_MAX_ATTEMPTS, AI_SYNC_NOTICE_DISMISS_MS, AI_HITL_EXPIRY_GRACE_MS, aiCreatedTerminalOf, runStatusOf } from "./panel/aiSidebarShared";
 
@@ -219,6 +220,7 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
           role="tablist"
           aria-label={tr("Conversation tabs")}
           className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+          onKeyDown={tabListKeys}
         >
           {tabs.map((t) => {
             const isActive = t.id === activeTabId;

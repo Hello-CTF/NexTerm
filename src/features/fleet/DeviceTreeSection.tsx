@@ -19,6 +19,7 @@ import { connectDevice, deviceAssetId, useUi } from "../../app/store";
 import { hostWorkspaceOf, openHostDetail } from "../hosts/hostDetail";
 import { connectionModeMenu, ensureConnectionMode, useDevicePathNote, useDevicePathStore } from "./devicePath";
 import { ask } from "../../ui/dialogs";
+import { treeRowKeys } from "../../ui/rovingKeys";
 import { describeError } from "../../ui/errorText";
 import { ContextMenu, type MenuItem } from "../../ui/ContextMenu";
 import { IconInfo, IconMonitor, IconPlay, IconTerminal, IconTrash } from "../../ui/icons";
@@ -31,18 +32,6 @@ import { useFleetAccount } from "./useFleetAccount";
 import { isOnline, ONLINE_THRESHOLD_MS } from "./format";
 import { t } from "../../i18n";
 import { isTouchShell } from "../../app/shell";
-
-function deviceRowKeyDown(event: React.KeyboardEvent<HTMLElement>): void {
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  const tree = event.currentTarget.closest("[role='tree']");
-  if (!tree) return;
-  const rows = [...tree.querySelectorAll<HTMLElement>("[role='treeitem']")];
-  const index = rows.indexOf(event.currentTarget);
-  const next = event.key === "ArrowDown" ? index + 1 : index - 1;
-  if (index < 0 || next < 0 || next >= rows.length) return;
-  event.preventDefault();
-  rows[next]?.focus();
-}
 
 function openDevicesTab(): void {
   useUi.getState().addTab({ id: "devices", kind: "devices", title: t("Devices"), closable: true });
@@ -355,7 +344,7 @@ export function DeviceTreeRow({
             onMenu(rect.left, rect.bottom);
             return;
           }
-          deviceRowKeyDown(e);
+          treeRowKeys(e);
         }}
         title={tip}
       >

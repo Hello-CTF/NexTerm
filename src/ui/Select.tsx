@@ -3,6 +3,8 @@ import { isTouchShell } from "../app/shell";
 import { IconCheck, IconChevronDown } from "./icons";
 import { t } from "../i18n";
 
+const TYPE_AHEAD_MS = 600;
+
 export interface SelectOption {
   value: string;
   label: string;
@@ -104,6 +106,8 @@ export function Select({ id, ariaLabel, value, options, onChange, disabled, clas
   const [active, setActive] = useState(Math.max(0, selectedIndex));
   const selected = selectedIndex >= 0 ? options[selectedIndex] : undefined;
 
+  const typed = useRef({ text: "", at: 0 });
+
   const closeList = useCallback(() => setOpen(false), []);
   const placement = usePopupPlacement(open, listId, triggerRef, closeList);
 
@@ -137,8 +141,32 @@ export function Select({ id, ariaLabel, value, options, onChange, disabled, clas
     }
     setActive(next);
   };
+  // Typed letters go to the next option that starts with them; one letter again goes on to the following option.
+  const typeTo = (key: string) => {
+    const now = Date.now();
+    const text = (now - typed.current.at < TYPE_AHEAD_MS ? typed.current.text : "") + key.toLocaleLowerCase();
+    typed.current = { text, at: now };
+    const repeated = [...text].every((char) => char === text[0]);
+    const prefix = repeated ? text[0]! : text;
+    const from = Math.max(0, (open ? active : selectedIndex) + (repeated ? 1 : 0));
+    for (let step = 0; step < options.length; step += 1) {
+      const index = (from + step) % options.length;
+      const option = options[index];
+      if (option && !option.disabled && option.label.toLocaleLowerCase().startsWith(prefix)) {
+        setActive(index);
+        setOpen(true);
+        return;
+      }
+    }
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;
+    const typing = Date.now() - typed.current.at < TYPE_AHEAD_MS;
+    if (event.key.length === 1 && (event.key !== " " || typing) && !event.ctrlKey && !event.metaKey && !event.altKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      typeTo(event.key);
+      return;
+    }
     if (event.key === "Escape" && open) {
       event.preventDefault();
       setOpen(false);
@@ -180,7 +208,7 @@ export function Select({ id, ariaLabel, value, options, onChange, disabled, clas
 
   return (
     <div ref={rootRef} className={`nx-select-root ${className}`}>
-      <button ref={triggerRef} id={id} type="button" className={triggerClassName ?? "nx-input nx-select-trigger"} title={title}
+      <button ref={triggerRef} id={id} type="button" role="combobox" className={triggerClassName ?? "nx-input nx-select-trigger"} title={title}
         aria-label={ariaLabel} aria-invalid={ariaInvalid || undefined} aria-describedby={ariaDescribedBy} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
         aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
         disabled={disabled} onClick={() => {
