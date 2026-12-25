@@ -17,8 +17,9 @@ type failedApply struct {
 	blobHash string
 	rounds   int
 	retryAt  time.Time
-	// absent tells that there was no local copy.
-	absent bool
+	// localHash is the local copy at the failure, empty before the first look; absent tells that there was none.
+	localHash string
+	absent    bool
 	// warning is what went wrong. It is reported while the object is tried in every round; then the count of the waiting
 	// objects stands for it.
 	warning string
@@ -93,7 +94,7 @@ func (e *Engine) noteAbsentFailures(userID string, objects map[string]localObjec
 	e.pendingMu.Lock()
 	defer e.pendingMu.Unlock()
 	for id, failed := range e.failedApplies[userID] {
-		if _, exists := objects[id]; !exists {
+		if _, exists := objects[id]; !exists && failed.localHash == "" {
 			failed.absent = true
 		}
 	}
@@ -101,7 +102,8 @@ func (e *Engine) noteAbsentFailures(userID string, objects map[string]localObjec
 
 // failedApplyHolds reports whether the local copy of an object must stay here because the remote version could not be
 // stored: it is the one that was last sent or received, so it holds no change of this device. Without a record of that
-// nothing tells an edit from an old copy, and it stays as well.
+// nothing tells an edit from an old copy, and it stays as well. An edit that was not sent before the failure waits for the
+// retries, since the remote version may be the newer one; an edit made after the failure is sent at once.
 func (e *Engine) failedApplyHolds(userID, objectID string, local localObject, payloadHash string, state syncStateSnapshot, found bool, report *SyncReport) bool {
 	e.pendingMu.Lock()
 	defer e.pendingMu.Unlock()
@@ -109,10 +111,15 @@ func (e *Engine) failedApplyHolds(userID, objectID string, local localObject, pa
 	if failed == nil {
 		return false
 	}
+	if failed.localHash == "" && !failed.absent {
+		failed.localHash = payloadHash
+	}
 	if found && (state.payloadHash == payloadHash || isQuarantined(state.payloadHash)) || !found && !failed.absent {
 		return true
 	}
-	delete(e.failedApplies[userID], objectID)
+	if failed.localHash == payloadHash && failed.rounds <= maxPendingRounds {
+		return true
+	}
 	delete(report.unresolvedRefs, objectID)
 	note := msg.Sprintf("Your change of %s replaces a change of another device that could not be stored on this device.", compareName(objectID, local.kind, local.plaintext))
 	if !slices.Contains(report.Warnings, note) {

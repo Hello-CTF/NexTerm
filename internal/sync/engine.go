@@ -783,6 +783,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 			if err := e.syncStatePut(ctx, userID, object.ID, &payloadHash, hashBlob(object.Blob)); err != nil {
 				return false, err
 			}
+			e.applySettled(userID, object.ID)
 		}
 		report.Pushed += len(batch)
 		cursor.Head = response.Head

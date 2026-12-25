@@ -212,7 +212,8 @@ func TestLastingFailureNeverPushesTheOldCopy(t *testing.T) {
 	}
 }
 
-// Only a copy that was sent before is kept back. An edit that never left the device is sent, whenever it was made.
+// Only a copy that was sent before is kept back for good. An edit that never left the device is sent: at once when it was
+// made after the failure, and after the retries when it was made before.
 func TestAnUnsentEditIsNotKeptBack(t *testing.T) {
 	ctx := context.Background()
 	damaged := localObject{KindGroup, []byte(`{"id":7,"name":"x","updatedAt":300}`)}
@@ -263,7 +264,16 @@ func TestAnUnsentEditIsNotKeptBack(t *testing.T) {
 					}
 				}
 			}
-			sync(b)
+			if when == "before the failure" {
+				for round := range maxPendingRounds {
+					if report := sync(b); report.Pushed != 0 || len(report.Warnings) == 0 {
+						t.Fatalf("round %d pushed %d, warnings %v", round, report.Pushed, report.Warnings)
+					}
+				}
+			}
+			if report := sync(b); report.Pushed != 1 || !strings.Contains(strings.Join(report.Warnings, "\n"), "Your change of edited replaces") {
+				t.Fatalf("pushed %d, warnings %v", report.Pushed, report.Warnings)
+			}
 			sync(a)
 			if row, err := a.db.GroupGet(ctx, id); err != nil || row.Name != "edited" {
 				t.Fatalf("the other device has %q, %v", row.Name, err)
@@ -272,5 +282,46 @@ func TestAnUnsentEditIsNotKeptBack(t *testing.T) {
 				t.Fatalf("pushed %d, warnings %v", report.Pushed, report.Warnings)
 			}
 		})
+	}
+}
+
+// The remote version is the newer one and fails only for a moment: an older edit that was not sent does not replace it.
+func TestAShortFailureLetsTheNewerRemoteVersionWin(t *testing.T) {
+	ctx := context.Background()
+	for _, later := range []bool{false, true} {
+		server := newTestSyncServer(t)
+		server.createUser(t, "alice", "alice-pw-123")
+		a, b := newTestDevice(t), newTestDevice(t)
+		sync := func(device *testDevice) SyncReport {
+			t.Helper()
+			return syncDevice(t, device, server, "alice", "alice-pw-123")
+		}
+		id := ids.New()
+		putDeviceGroup(t, a, id, nil, "base", 100)
+		sync(a)
+		sync(b)
+		putDeviceGroup(t, a, id, nil, "good", 300)
+		sync(a)
+		putDeviceGroup(t, b, id, nil, "older edit", 200)
+		restore := failWrites(t, b, "BEFORE UPDATE ON asset_group WHEN NEW.name = 'good' BEGIN SELECT RAISE(ABORT, 'busy'); END")
+		if report := sync(b); report.Pushed != 0 {
+			t.Fatalf("pushed %d", report.Pushed)
+		}
+		want := "good"
+		if later {
+			want = "later edit"
+			putDeviceGroup(t, b, id, nil, want, 400)
+			if report := sync(b); report.Pushed != 1 {
+				t.Fatalf("the later edit: pushed %d", report.Pushed)
+			}
+		}
+		restore()
+		sync(b)
+		sync(a)
+		for index, device := range []*testDevice{a, b} {
+			if row, err := device.db.GroupGet(ctx, id); err != nil || row.Name != want {
+				t.Errorf("device %d has %q, %v, want %q", index, row.Name, err, want)
+			}
+		}
 	}
 }
