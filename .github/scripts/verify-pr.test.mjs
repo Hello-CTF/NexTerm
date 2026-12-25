@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { databaseProblem } from "./dev-database.mjs";
-import { ciNodeVersion, missingTools, notCovered, runSteps, selectGo, summarize, testEnvironment } from "./verify-pr.mjs";
+import { ciNodeVersion, missingTools, notCovered, runSteps, selectFrontend, selectGo, summarize, testEnvironment } from "./verify-pr.mjs";
 
 const tree = { name: "abc", hash: "1" };
 const step = (name, problem = "") => ({ name, problem, commands: [[name]] });
@@ -49,36 +49,65 @@ test("the checks do not inherit the test servers of the caller", () => {
 
 test("a step the change does not need is neither run nor left out", () => {
   const results = runSteps([{ ...step("a", "no docker"), needed: false }, step("b")], () => true, () => 0);
-  const { text, exitCode } = summarize(results, { before: tree, after: tree });
+  const { text, exitCode } = summarize(results, { nightly: ["race", "MySQL"], before: tree, after: tree });
+  assert.match(text, /- left to the nightly run: race; MySQL$/);
   assert.equal(exitCode, 0);
   assert.match(text, /PASSED at abc\n- a: not needed for this change/);
 });
 
 test("the Go runs follow the changed packages", () => {
   const packages = [
-    ["internal/store", []], ["internal/sync", ["internal/store"]], ["internal/account", ["internal/store"]], ["internal/app", ["internal/sync", "internal/msg"]],
-    ["internal/big", ["internal/sync"]], ["internal/msg", []], ["scripts/tool", ["internal/msg"]],
+    ["internal/store", []], ["internal/sync", ["internal/store"]], ["internal/account", ["internal/store"]], ["internal/app/production", ["internal/sync", "internal/msg"]],
+    ["internal/msg", []], ["internal/heavy", []], ["scripts/tool", ["internal/msg"]],
   ].map(([dir, imports]) => ({ dir, imports }));
-  const fixtures = ["internal/store", "internal/sync", "internal/account", "internal/app"];
-  const weights = { "internal/app": [1, 200], "internal/big": [1, 200], "internal/sync": [1, 1000] };
-  const select = (files, all = false) => selectGo({ files, all, packages, fixtures, weights });
+  const fixtures = ["internal/store", "internal/sync", "internal/account", "internal/app/production"];
+  const weights = { "internal/sync": [1, 1], "internal/account": [1, 200], "internal/heavy": [1, 200] };
+  const query = 'import "github.com/Hello-CTF/NexTerm/internal/store/query"';
+  const select = (files, more = {}) => selectGo({ files, packages, fixtures, weights, read: () => "", readers: () => [], ...more });
+
+  const leaf = select(["internal/msg/x.go"]);
+  assert.deepEqual([leaf.race, leaf.plain], [["internal/msg"], ["internal/app/production", "scripts/tool"]], "changed ones raced, importers not, none twice");
+  assert.equal(leaf.servers, "none");
 
   const sync = select(["internal/sync/testdata/a.json", "internal/sync/gone/x.go"]);
-  assert.deepEqual(sync.race, ["internal/app", "internal/sync"], "the changed package, whatever it costs, and an importer within the budget");
-  assert.deepEqual(sync.skippedImporters, ["internal/big"]);
-  assert.deepEqual(sync.plain, ["internal/store", "internal/account", "internal/big", "internal/msg", "scripts/tool"], "no package twice");
-  assert.deepEqual(sync.database, ["internal/app", "internal/sync"], "changed contracts and those of its importers");
+  assert.deepEqual([sync.race, sync.notRaced], [[], ["internal/sync"]]);
+  assert.deepEqual(sync.plain, ["internal/app/production", "internal/sync"], "what is not raced still runs");
+  assert.equal(sync.servers, "none", "no database code changed");
 
-  assert.deepEqual(select(["internal/msg/x.go"]).database, [], "a package without contracts needs no database");
-  assert.deepEqual(select(["scripts/tool/main.go"]).race, []);
-  for (const file of ["internal/store/model/x.go", "go.mod", "scripts/test-database/main.go", "deploy/dev/compose.yml", "internal/deleted/x.go"]) {
-    assert.deepEqual(select([file]).database, fixtures, file);
-  }
+  const queries = select(["internal/sync/x.go", "internal/msg/x.go"], { read: () => query });
+  assert.deepEqual([queries.contracts, queries.servers], [["internal/sync"], "postgres"]);
+  assert.deepEqual(select(["internal/sync/x.go"], { read: () => null }).contracts, ["internal/sync"], "a deleted file may have held queries");
+
+  assert.equal(select(["internal/store/assets.go"]).servers, "postgres");
+  for (const file of ["internal/store/model/x.go", "scripts/test-database/main.go", "deploy/dev/compose.yml"]) assert.equal(select([file]).servers, "all", file);
+  const migration = select(["internal/account/x.go"], { read: () => `${query}\ndb.AutoMigrate()` });
+  assert.deepEqual([migration.contracts, migration.servers], [["internal/account", "internal/store"], "all"]);
+
+  assert.deepEqual(select(["internal/account/x.go", "internal/heavy/x.go"]).notRaced, ["internal/heavy"], "the budget ends");
+
+  const modules = select(["go.mod"]);
+  assert.deepEqual([modules.plain.length, modules.race.length, modules.servers], [packages.length, 0, "none"]);
+  assert.equal(select(["go.mod"], { driverChanged: true }).servers, "all");
+  assert.equal(select(["internal/deleted/x.go"]).plain.length, packages.length);
+
   const frontend = select(["src/app/x.tsx"]);
-  assert.deepEqual([frontend.plain, frontend.race, frontend.database], [[], [], []]);
-  const everything = select(["src/app/x.tsx"], true);
-  assert.equal(everything.plain.length, packages.length);
-  assert.deepEqual(everything.database, fixtures);
+  assert.deepEqual([frontend.plain, frontend.race, frontend.servers], [[], [], "none"]);
+  assert.deepEqual(select(["src/i18n/locales/ja/server.json"], { readers: () => ["internal/msg"] }).race, ["internal/msg"], "the package that reads the file");
+
+  const everything = select(["src/app/x.tsx"], { all: true });
+  assert.deepEqual([everything.plain, everything.race.length, everything.servers, everything.contracts], [["scripts/tool"], 6, "all", fixtures]);
+});
+
+test("the frontend runs the related tests, and all of them for the setup", () => {
+  const naming = { '"internal/account/preferences.go"': ["src/test/keys.test.ts"], "i18n/locales": ["src/test/i18n.test.ts"], "a.json": ["src/test/a.test.ts"] };
+  const select = (...files) => selectFrontend({ files, testsNaming: (text) => naming[text] ?? [] });
+  assert.deepEqual(select("src/app/x.tsx", "src/test/features/y.test.tsx"), ["src/app/x.tsx", "src/test/features/y.test.tsx"]);
+  assert.deepEqual(select("internal/account/preferences.go", "internal/account/x.go"), ["src/test/keys.test.ts"]);
+  assert.deepEqual(select("src/i18n/locales/ja/ui.json", "src/test/fixtures/a.json"), ["src/test/a.test.ts", "src/test/i18n.test.ts"]);
+  assert.deepEqual(select("README.md", "eslint.config.js", "scripts/check-semver.mjs"), []);
+  for (const file of ["package.json", "vite.config.ts", "src/i18n/index.ts", "src/test/setup.ts", "src/test/helpers/x.ts", "some-new-file"]) {
+    assert.equal(select("src/app/x.tsx", file), "all", file);
+  }
 });
 
 test("a missing command is explained", () => {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// "task verify:pr": the suites that CI leaves out of a maintainer's pull request and the change can affect, by the
-// rules of ci-plan.mjs, cheapest first and one at a time. It stops at the first failure and ends with a summary for the
-// pull request. What this machine cannot run is named: a whole suite that cannot run makes the result INCOMPLETE and
-// the exit code 2. The Taskfile sets the Go environment, so start it with task:
+// "task verify:pr": the checks that CI leaves out of a maintainer's pull request, reduced to what the change can affect,
+// cheapest first and one at a time. It stops at the first failure and ends with a summary for the pull request, which
+// names what is left to the nightly run (nightly.yml runs everything). A selected suite that this machine cannot run
+// makes the result INCOMPLETE and the exit code 2. The Taskfile sets the Go environment, so start it with task:
 //
 //   task verify:pr [-- --all | --list]
 import { createHash } from "node:crypto";
@@ -44,45 +44,89 @@ export function notCovered(find = findCommand) {
   return left;
 }
 
-// Database contracts of every package: the storage layer, its test tools and the servers themselves changed.
-const DATABASE_FILES = /^(go\.(mod|sum)|Taskfile\.yml)$|^(internal\/(store|dbtest|db\/sqlitedriver)|scripts\/test-database|deploy\/dev)\/|^\.github\/scripts\/dev-database\.mjs$/;
-// Packages that import a changed one are raced as well while their weights (seconds in CI) fit into this, lightest first.
-const RACE_IMPORTER_BUDGET = 300;
+// Changes that the three servers can answer differently: tables, migrations, dialect code, the servers of the tests.
+const DIALECT_FILES = /^(internal\/(store\/model|dbtest)|scripts\/test-database)\/|^deploy\/dev\/compose\.yml$|^\.github\/scripts\/dev-database\.mjs$/;
+const DIALECT_CODE = /\b(Dialector|AutoMigrate|Migrator\(\))/;
+const DATABASE_CODE = /"(gorm\.io\/|[^"]*\/internal\/(store|dbtest)\b)/;
+// Their race runs take 10 minutes and more on a development machine.
+const RACE_AT_NIGHT = new Set(["internal/sync", "internal/server", "internal/app/production"]);
+// The other changed packages are raced lightest first until their weights (seconds in CI) reach this.
+const RACE_BUDGET = 300;
 
-// selectGo picks the Go packages of each run. packages is [{ dir, imports }] of the module, fixtures the packages with
-// database contracts. A raced package is not tested again without the race detector.
-export function selectGo({ files, all, packages, fixtures, weights }) {
-  const dirs = new Set(packages.map(({ dir }) => dir));
+// selectGo picks the Go packages of each run.
+//   packages      [{ dir, imports }] of the module, imports of its tests included
+//   fixtures      the packages with database contracts
+//   driverChanged a database driver or GORM changed in go.mod
+//   read          returns the text of a changed file, null when it is deleted
+//   readers       returns the packages whose tests read a file outside of the Go packages
+export function selectGo({ files, all = false, packages, fixtures, weights, driverChanged = false, read, readers }) {
+  const dirs = packages.map(({ dir }) => dir);
+  if (all) {
+    const race = dirs.filter((dir) => !runsWithoutRace(dir));
+    return { plain: dirs.filter(runsWithoutRace), race, notRaced: [], contracts: [...fixtures], servers: "all" };
+  }
+  const known = new Set(dirs);
   const changed = new Set();
-  let everyDatabase = all;
+  const contracts = new Set();
+  let everyPackage = false;
+  let dialect = driverChanged;
   for (const file of files) {
-    if (DATABASE_FILES.test(file)) everyDatabase = true;
-    if (!/^(internal|cmd|scripts|build)\//.test(file) || !planLocal([file]).go) continue;
+    if (DIALECT_FILES.test(file)) dialect = true;
+    if (!planLocal([file]).go) continue;
     let dir = path.posix.dirname(file);
-    while (dir !== "." && !dirs.has(dir)) dir = path.posix.dirname(dir);
-    if (dir !== ".") changed.add(dir);
-    // A deleted package, or one this system does not compile.
-    else if (file.startsWith("internal/")) everyDatabase = true;
+    while (dir !== "." && !known.has(dir)) dir = path.posix.dirname(dir);
+    if (dir === ".") {
+      const found = file.endsWith(".go") ? [] : readers(file);
+      for (const reader of found) changed.add(reader);
+      everyPackage ||= found.length === 0;
+      continue;
+    }
+    changed.add(dir);
+    if (!file.endsWith(".go")) continue;
+    const text = read(file);
+    if (text !== null && !file.endsWith("_test.go") && DIALECT_CODE.test(text)) dialect = true;
+    if (fixtures.includes(dir) && (dir === "internal/store" || text === null || DATABASE_CODE.test(text))) contracts.add(dir);
   }
-  const importers = (of) => packages.filter(({ dir, imports }) => !of.has(dir) && imports.some((name) => of.has(name))).map(({ dir }) => dir);
-  const race = [...changed].filter((dir) => !runsWithoutRace(dir));
-  const skippedImporters = [];
-  let budget = RACE_IMPORTER_BUDGET;
-  const weight = (dir) => weightOf(dir, weights, true);
-  for (const dir of importers(new Set(race)).filter((name) => !runsWithoutRace(name)).sort((a, b) => weight(a) - weight(b) || a.localeCompare(b))) {
-    budget -= weight(dir);
-    if (budget >= 0) race.push(dir);
-    else skippedImporters.push(dir);
+  if (dialect) contracts.add("internal/store");
+  const importers = packages.filter(({ dir, imports }) => !changed.has(dir) && imports.some((name) => changed.has(name))).map(({ dir }) => dir);
+  const race = [];
+  let budget = RACE_BUDGET;
+  const candidates = [...changed].filter((dir) => !runsWithoutRace(dir)).sort((a, b) => weightOf(a, weights, true) - weightOf(b, weights, true) || a.localeCompare(b));
+  for (const dir of candidates) {
+    if (RACE_AT_NIGHT.has(dir) || weightOf(dir, weights, true) > budget) continue;
+    budget -= weightOf(dir, weights, true);
+    race.push(dir);
   }
-  const contracts = new Set(fixtures.filter((dir) => changed.has(dir)));
-  for (const dir of importers(contracts)) if (fixtures.includes(dir)) contracts.add(dir);
+  const selected = everyPackage ? dirs : [...changed, ...importers].sort();
   return {
-    plain: planLocal(files).go || all ? [...dirs].filter((dir) => !race.includes(dir)) : [],
+    plain: selected.filter((dir) => !race.includes(dir)),
     race: race.sort(),
-    skippedImporters,
-    database: everyDatabase ? [...fixtures] : [...contracts].sort(),
+    notRaced: candidates.filter((dir) => !race.includes(dir)),
+    contracts: [...contracts].sort(),
+    servers: contracts.size === 0 ? "none" : dialect ? "all" : "postgres",
   };
 }
+
+// A change to the test setup, the i18n runtime or a shared test helper can affect every frontend test.
+const FRONTEND_SETUP = /^src\/(i18n\/[^/]+\.ts$|test\/(helpers|coverage)\/|test\/(?![^/]*\.test\.)[^/]+\.tsx?$)/;
+
+// selectFrontend returns the arguments for "vitest related", or "all". testsNaming returns the tests that contain a text.
+export function selectFrontend({ files, testsNaming }) {
+  const related = new Set();
+  for (const file of files) {
+    if (/^(internal|cmd)\//.test(file)) for (const test of testsNaming(`"${file}"`)) related.add(test);
+    else if (file.startsWith("src/i18n/locales/")) for (const test of testsNaming("i18n/locales")) related.add(test);
+    else if (!planLocal([file]).frontend || file === "eslint.config.js") continue;
+    else if (!file.startsWith("src/") || FRONTEND_SETUP.test(file)) return "all";
+    else if (/\.(tsx?|css)$/.test(file)) related.add(file);
+    else for (const test of testsNaming(path.posix.basename(file))) related.add(test);
+  }
+  return [...related].sort();
+}
+
+// The production server and two of them that sync.
+const SERVER_FILES = /^(internal\/(sync|server|account)|cmd\/nexterm-server|scripts\/(e2e-harness|syncv2-helper))\/|^go\.(mod|sum)$/;
+const BUILD_FILES = /^(scripts\/(build\.mjs|test-production\.mjs|lib\/build-[^/]+\.mjs)|build\/config\.yml|go\.(mod|sum))$/;
 
 function output(command, ...args) {
   const result = spawnSync(command, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 30, env: testEnvironment(process.env) });
@@ -99,7 +143,7 @@ function changedFiles() {
 }
 
 function goPackages() {
-  const listed = output("go", "list", "-f", '{{.ImportPath}}{{range .Imports}} {{.}}{{end}}', "./...").trim().split("\n");
+  const listed = output("go", "list", "-f", '{{.ImportPath}}{{range .Imports}} {{.}}{{end}}{{range .TestImports}} {{.}}{{end}}{{range .XTestImports}} {{.}}{{end}}', "./...").trim().split("\n");
   return listed.map((line) => {
     const [dir, ...imports] = line.split(" ").map(relative);
     return { dir, imports };
@@ -123,80 +167,116 @@ function ciNode() {
   return { wanted, binary, problem };
 }
 
+// The tracked files among the pathspecs that contain the text.
+function filesNaming(text, ...where) {
+  const result = spawnSync("git", ["grep", "-lF", "-e", text, "--", ...where], { cwd: ROOT, encoding: "utf8" });
+  return result.stdout.split("\n").filter(Boolean);
+}
+
+const readText = (file) => (fs.existsSync(path.join(ROOT, file)) ? fs.readFileSync(path.join(ROOT, file), "utf8") : null);
+
 function plan({ all }) {
   const { base, files } = changedFiles();
-  const suites = planLocal(files);
-  // Some frontend tests read Go files by their path.
-  suites.frontend ||= files.some((file) => /^(internal|cmd)\//.test(file) && spawnSync("git", ["grep", "-qF", `"${file}"`, "--", "src/test"], { cwd: ROOT }).status === 0);
-  if (all) for (const key of Object.keys(suites)) suites[key] = true;
-  const weights = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/go-test-weights.json"), "utf8"));
+  const any = all || planLocal(files).any;
+  const present = files.filter((file) => fs.existsSync(path.join(ROOT, file)));
   const packages = goPackages();
-  const fixtures = output("go", "run", "./scripts/test-database", "--list").trim().split("\n").map((name) => name.replace("./", ""));
-  const go = selectGo({ files, all, packages, fixtures, weights });
-  const notes = [`${files.length} changed files against ${base.slice(0, 9)}${all ? ", every suite requested" : ""}`];
-  const left = suites.go ? notCovered() : [];
+  const go = selectGo({
+    files,
+    all,
+    packages,
+    fixtures: output("go", "run", "./scripts/test-database", "--list").trim().split("\n").map((name) => name.replace("./", "")),
+    weights: JSON.parse(fs.readFileSync(path.join(ROOT, ".github/go-test-weights.json"), "utf8")),
+    driverChanged: files.includes("go.mod") && /^[+-]\s.*(gorm\.io\/|go-sql-driver|jackc\/pgx)/m.test(output("git", "diff", base, "--", "go.mod")),
+    read: readText,
+    readers: (file) => [...new Set(filesNaming(path.posix.basename(file), "*_test.go").map((name) => path.posix.dirname(name)))],
+  });
+  const related = all ? "all" : selectFrontend({ files, testsNaming: (text) => filesNaming(text, "src/test/*.test.ts", "src/test/*.test.tsx") });
+  const server = all || files.some((file) => SERVER_FILES.test(file));
+  const builds = all || files.some((file) => BUILD_FILES.test(file));
+  const frontendBuild = all || builds || planLocal(files).frontend;
+  const servers = Object.keys(DATABASES).filter((backend) => go.servers === "all" || go.servers === backend);
+
   const node = (...args) => [process.execPath, ...args];
   const names = (list) => list.map((dir) => dir.replace("internal/", "")).join(", ");
+  const paths = (list) => list.map((dir) => `./${dir}`);
   // Go links several test programs at the same time, about 1 GB each.
   const small = os.totalmem() < 16 * 2 ** 30;
-  const plain = go.plain.filter((dir) => dir !== "scripts/installer" || !installerProblem());
-  if (go.plain.length > plain.length) left.push({ name: "scripts/installer", why: installerProblem() });
-  if (go.race.length > 0) {
-    notes.push(`race detector: ${names(go.race)}${go.skippedImporters.length > 0 ? `; ${go.skippedImporters.length} more importers of the changed packages only without it (${names(go.skippedImporters)})` : ""}. The nightly run races every package`);
-  }
-  if (go.database.length > 0) notes.push(`database contracts: ${names(go.database)}. The containers keep running, another checkout may use them`);
   const frontend = ciNode();
-  const dist = "--consume-dist=dist";
-  const manifest = "--dist-manifest=target/dist-manifest.json";
-  const server = (arch) => node("scripts/build.mjs", "server", "--release", "--os=linux", `--arch=${arch}`);
+  const plain = go.plain.filter((dir) => dir !== "scripts/installer" || !installerProblem());
+  const left = go.plain.length + go.race.length > 0 ? notCovered() : [];
+  if (go.plain.length > plain.length) left.push({ name: "scripts/installer", why: installerProblem() });
+  const lintable = present.filter((file) => /\.(tsx?|m?js)$/.test(file));
+  const lintAll = all || files.some((file) => /^(eslint\.config\.js|package\.json|pnpm-lock\.yaml|tsconfig.*)$/.test(file));
+
+  const nightly = [];
+  if (any && !all) {
+    if (go.plain.length + go.race.length < packages.length) nightly.push("Go packages that do not import a changed one");
+    nightly.push(go.notRaced.length > 0 ? `the race detector for ${names(go.notRaced)} and all unchanged packages` : "the race detector for unchanged packages");
+    if (servers.length < 3) nightly.push(servers.length === 0 ? "the three real databases" : "MySQL and MariaDB");
+    if (!server) nightly.push("the sync between two servers");
+    if (!builds) nightly.push("the Linux production builds");
+    if (related !== "all") nightly.push("the coverage gate and unrelated frontend tests");
+  }
+  const notes = [`${files.length} changed files against ${base.slice(0, 9)}${all ? ", everything requested" : ""}`];
+  if (go.race.length > 0 && !all) notes.push(`race detector: ${names(go.race)}`);
+  if (servers.length > 0) notes.push(`database contracts: ${names(go.contracts)}; the containers keep running, another checkout may use them`);
+
+  const production = (kind, arch) => node("scripts/build.mjs", kind, "--release", "--os=linux", `--arch=${arch}`);
   // Every step runs alone: two suites at once slow each other into the time limits of the tests.
   const steps = [
     { name: "translations", needed: true, commands: [node("scripts/i18n.mjs", "check", "--strict")] },
-    { name: "static checks: format, vet, workflows, generated files, bindings, scripts", needed: suites.any, commands: [["task", "check:ci-quality"], ...(suites.go ? [["task", "vet:cross"]] : [])] },
-    { name: "lint", needed: suites.any, commands: [node("--max-old-space-size=4096", "node_modules/eslint/bin/eslint.js", ".", "--max-warnings", "0")] },
     {
-      name: "frontend build and its embedding into the desktop",
-      needed: suites.embed,
-      commands: [
-        node("scripts/build.mjs", "frontend", ...(suites.frontend ? ["--repro-check"] : [])),
-        ["task", "test:production", "DIST_SOURCE=dist", "DIST_MANIFEST=target/dist-manifest.json"],
-      ],
+      name: `lint (${lintAll ? "everything" : `${lintable.length} files`})`,
+      needed: lintAll || lintable.length > 0,
+      commands: [node("--max-old-space-size=4096", "node_modules/eslint/bin/eslint.js", "--max-warnings", "0", "--no-warn-ignored", ...(lintAll ? ["."] : lintable))],
     },
     {
-      name: "production server (amd64, arm64), agent, helpers and desktop, sync between two servers",
-      needed: suites.builds,
-      problem: process.platform === "linux" ? "" : "the built servers start only on Linux",
-      commands: [
-        server("amd64"), server("arm64"), node("scripts/build.mjs", "agent", "--release", "--os=linux", "--arch=amd64"),
-        ["go", "run", "./scripts/e2e-harness", "sync", "--bin", `target/go-build/nexterm-server-linux-${HOST_ARCH}`, "--no-build"],
-        node("scripts/build.mjs", "helpers", "--release"),
-        node("scripts/build.mjs", "desktop", "--release", "--repro-check", dist, manifest),
-      ],
+      name: "static checks: format, vet, workflows, generated files, bindings, scripts",
+      needed: any,
+      commands: [["task", "check:ci-quality"], ...(all || planLocal(files).go ? [["task", "vet:cross"]] : [])],
+    },
+    { name: "frontend type check and build", needed: frontendBuild, commands: [node("scripts/build.mjs", "frontend", ...(all ? ["--repro-check"] : []))] },
+    {
+      name: "production server and sync between two servers",
+      needed: server,
+      problem: process.platform === "linux" ? "" : "the built server starts only on Linux",
+      commands: [production("server", HOST_ARCH), ["go", "run", "./scripts/e2e-harness", "sync", "--bin", `target/go-build/nexterm-server-linux-${HOST_ARCH}`, "--no-build"]],
     },
     {
-      name: `frontend tests and coverage gate with Node ${frontend.wanted}`,
-      needed: suites.frontend,
+      name: `frontend tests with Node ${frontend.wanted} (${related === "all" ? "everything, coverage gate" : `related to ${related.length} files`})`,
+      needed: related === "all" || related.length > 0,
       problem: frontend.problem,
-      commands: [[frontend.binary, "node_modules/vitest/vitest.mjs", "run", "--coverage"]],
+      commands: [[frontend.binary, "node_modules/vitest/vitest.mjs", ...(related === "all" ? ["run", "--coverage"] : ["related", "--run", "--passWithNoTests", ...related.filter((file) => present.includes(file) || !files.includes(file))])]],
     },
-    { name: `Go tests (${plain.length} packages)`, needed: plain.length > 0, commands: [["go", "test", "-count=1", `-p=${small ? 3 : 4}`, ...plain.map((dir) => `./${dir}`)]] },
+    { name: `Go tests (${plain.length} packages)`, needed: plain.length > 0, commands: [["go", "test", "-count=1", `-p=${small ? 3 : 4}`, ...paths(plain)]] },
+    {
+      name: "Linux production builds: embedding, server, agent, helpers, desktop",
+      needed: builds,
+      problem: process.platform === "linux" ? "" : "the Linux desktop builds only on Linux",
+      commands: [
+        ["task", "test:production", "DIST_SOURCE=dist", "DIST_MANIFEST=target/dist-manifest.json"],
+        production("server", "amd64"), production("server", "arm64"), production("agent", "amd64"),
+        node("scripts/build.mjs", "helpers", "--release"),
+        node("scripts/build.mjs", "desktop", "--release", "--repro-check", "--consume-dist=dist", "--dist-manifest=target/dist-manifest.json"),
+      ],
+    },
     ...Object.keys(DATABASES).map((backend) => ({
-      name: `database contracts on ${backend} (${go.database.length} packages)`,
-      needed: go.database.length > 0,
-      problem: go.database.length > 0 ? databaseProblem(backend) : "",
-      commands: [["task", `test:database:${backend}`, "--", ...go.database.map((dir) => `./${dir}`)]],
+      name: `database contracts on ${backend} (${go.contracts.length} packages)`,
+      needed: servers.includes(backend),
+      problem: servers.includes(backend) ? databaseProblem(backend) : "",
+      commands: [["task", `test:database:${backend}`, "--", ...paths(go.contracts)]],
     })),
     {
       name: `Go tests with the race detector (${go.race.length} packages)`,
       needed: go.race.length > 0,
       commands: [
-        ["task", "test:race", `RACE_PACKAGES=${go.race.map((dir) => `./${dir}`).join(" ")}`, `RACE_PACKAGE_PARALLELISM=${small ? 2 : 4}`],
+        ["task", "test:race", `RACE_PACKAGES=${paths(go.race).join(" ")}`, `RACE_PACKAGE_PARALLELISM=${small ? 2 : 4}`],
         // These skip themselves under the race detector.
         ...(go.race.includes("internal/terminal") ? [["go", "test", "-count=1", "./internal/terminal", "-run", "^(TestThroughputAcceptanceWorkload|TestHighVolumeFeedMemoryBounded)$"]] : []),
       ],
     },
   ];
-  return { steps, notes, left };
+  return { steps, notes, left, nightly };
 }
 
 // The installer tests run the installers with stubs on PATH. A shell that wraps rm (some coding agents do) breaks them.
@@ -243,7 +323,7 @@ export function runSteps(steps, run = runCommand, now = Date.now) {
 }
 
 // before and after are the tree at the start and the end: { name, hash }. Checks of a tree that changed prove nothing.
-export function summarize(results, { notes = [], left = [], before, after }) {
+export function summarize(results, { notes = [], left = [], nightly = [], before, after }) {
   const failed = results.some((result) => result.status === "FAILED");
   const changed = before.hash !== after.hash;
   const incomplete = changed || results.some((result) => result.status === "CANNOT RUN HERE");
@@ -252,6 +332,7 @@ export function summarize(results, { notes = [], left = [], before, after }) {
   if (changed) lines.push(`- the tree changed during the run (now ${after.name}): run the checks again`);
   for (const { name, status, detail } of results) lines.push(`- ${name}: ${status}${detail ? ` (${detail})` : ""}`);
   for (const { name, why } of left) lines.push(`- left out: ${name} (${why})`);
+  if (nightly.length > 0) lines.push(`- left to the nightly run: ${nightly.join("; ")}`);
   for (const note of notes) lines.push(`- note: ${note}`);
   return { text: lines.join("\n"), exitCode: failed ? 1 : incomplete ? 2 : 0 };
 }
@@ -287,16 +368,17 @@ function main() {
     process.exitCode = locked;
     return;
   }
-  const { steps, notes, left } = plan({ all: process.argv.includes("--all") });
+  const { steps, notes, left, nightly } = plan({ all: process.argv.includes("--all") });
   if (list) {
     for (const { name, needed, problem } of steps) console.log(`${name}${!needed ? ": not needed for this change" : problem ? `: CANNOT RUN HERE (${problem})` : ""}`);
     for (const { name, why } of left) console.log(`left out: ${name} (${why})`);
+    if (nightly.length > 0) console.log(`left to the nightly run: ${nightly.join("; ")}`);
     for (const note of notes) console.log(`note: ${note}`);
     return;
   }
   const before = treeState();
   const results = runSteps(steps);
-  const { text, exitCode } = summarize(results, { notes, left, before, after: treeState() });
+  const { text, exitCode } = summarize(results, { notes, left, nightly, before, after: treeState() });
   console.log(`\n${text}`);
   process.exitCode = exitCode;
 }
