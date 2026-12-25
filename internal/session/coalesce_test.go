@@ -8,11 +8,19 @@ import (
 	"time"
 )
 
-// busyCoalescer returns a coalescer that flushed just now, so small chunks buffer behind the full window instead of leaving immediately.
-func busyCoalescer(onTimer func()) *outCoalescer {
+// clockedCoalescer returns a coalescer whose time moves only when the test advances the clock, so a slow machine cannot close a window.
+func clockedCoalescer(onTimer func()) (*outCoalescer, *fakeClock) {
+	clock := &fakeClock{now: time.Unix(1000, 0)}
 	c := newOutCoalescer(onTimer)
-	c.lastFlush = time.Now()
-	return c
+	c.now, c.afterFunc = clock.Now, clock.after
+	return c, clock
+}
+
+// busyCoalescer returns a coalescer that flushed just now, so small chunks buffer behind the full window instead of leaving immediately.
+func busyCoalescer(onTimer func()) (*outCoalescer, *fakeClock) {
+	c, clock := clockedCoalescer(onTimer)
+	c.lastFlush = clock.Now()
+	return c, clock
 }
 
 func TestCoalesceFirstLargeChunkSentDirectly(t *testing.T) {
@@ -28,18 +36,21 @@ func TestCoalesceFirstLargeChunkSentDirectly(t *testing.T) {
 }
 
 func TestCoalesceWindowAppends(t *testing.T) {
-	fired := make(chan struct{}, 1)
-	c := busyCoalescer(func() { fired <- struct{}{} })
+	fired := 0
+	c, clock := busyCoalescer(func() { fired++ })
 	if _, sendNow := c.add([]byte("a")); sendNow {
 		t.Fatal("small chunk must buffer")
 	}
 	if _, sendNow := c.add([]byte("b")); sendNow {
 		t.Fatal("chunk below cap must buffer")
 	}
-	select {
-	case <-fired:
-	case <-time.After(2 * time.Second):
-		t.Fatal("coalesce window did not fire")
+	clock.advance(outputCoalesceInterval - 1)
+	if fired != 0 {
+		t.Fatal("coalesce window fired early")
+	}
+	clock.advance(1)
+	if fired != 1 {
+		t.Fatalf("coalesce window fired %d times, want once", fired)
 	}
 	if got := c.take(); string(got) != "ab" {
 		t.Fatalf("window batch = %q", got)
@@ -50,7 +61,7 @@ func TestCoalesceWindowAppends(t *testing.T) {
 }
 
 func TestCoalesceCapDoesNotDrop(t *testing.T) {
-	c := busyCoalescer(func() { t.Error("window must not fire before the cap") })
+	c, clock := busyCoalescer(func() { t.Error("the cap flush must stop the window") })
 	first := bytes.Repeat([]byte("a"), outputCoalesceMax-1)
 	if _, sendNow := c.add(first); sendNow {
 		t.Fatal("chunk below cap must buffer")
@@ -62,10 +73,11 @@ func TestCoalesceCapDoesNotDrop(t *testing.T) {
 	if got := c.take(); got != nil {
 		t.Fatalf("cap flush left %d bytes", len(got))
 	}
+	clock.advance(outputCoalesceInterval)
 }
 
 func TestCoalesceTeardownDiscardsResidual(t *testing.T) {
-	c := busyCoalescer(func() { t.Error("teardown must stop the window") })
+	c, clock := busyCoalescer(func() { t.Error("teardown must stop the window") })
 	if _, sendNow := c.add([]byte("tail")); sendNow {
 		t.Fatal("small chunk must buffer")
 	}
@@ -77,6 +89,7 @@ func TestCoalesceTeardownDiscardsResidual(t *testing.T) {
 		t.Fatalf("torn down coalescer accepted %q", batch)
 	}
 	c.teardown()
+	clock.advance(outputCoalesceInterval)
 }
 
 func TestFeedCoalescedFramesKeepOrder(t *testing.T) {
@@ -148,8 +161,8 @@ func TestCoalesceIdleChunkSentImmediately(t *testing.T) {
 }
 
 func TestCoalesceFollowUpChunksShareOneGraceFrame(t *testing.T) {
-	fired := make(chan struct{}, 4)
-	c := newOutCoalescer(func() { fired <- struct{}{} })
+	fired := 0
+	c, clock := clockedCoalescer(func() { fired++ })
 	if _, sendNow := c.add([]byte("x")); !sendNow {
 		t.Fatal("idle chunk must leave immediately")
 	}
@@ -159,18 +172,16 @@ func TestCoalesceFollowUpChunksShareOneGraceFrame(t *testing.T) {
 			t.Fatal("follow-up chunk must buffer")
 		}
 	}
-	select {
-	case <-fired:
-	case <-time.After(2 * time.Second):
-		t.Fatal("grace window did not fire")
+	clock.advance(outputCoalesceIdleGrace)
+	if fired != 1 {
+		t.Fatalf("grace window fired %d times, want once", fired)
 	}
 	if got := c.take(); len(got) != 600 {
 		t.Fatalf("expected a single 600 byte frame, got %d", len(got))
 	}
-	select {
-	case <-fired:
+	clock.advance(outputCoalesceBulkInterval)
+	if fired != 1 {
 		t.Fatal("unexpected second flush")
-	case <-time.After(30 * time.Millisecond):
 	}
 }
 
