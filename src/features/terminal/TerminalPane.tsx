@@ -576,8 +576,13 @@ export function TerminalPane({
   // and the workspace is not still being restored; before that the record may simply not have arrived yet.
   const hostWaiting = sessionStatus === "reconnecting" || sessionStatus === "connecting" ||
     (sessionStatus === undefined && !sessionRecordSettled);
+  // The first local terminal starts the local helper and opens once it runs.
+  const readiness = useKnownDurableReadiness(sessionId);
+  const localHelperWaiting = sessionKind === "local" && sessionStatus === "connected" && !kernelTabId && !recovery &&
+    !containerId && !forceRegular && regularReason === undefined &&
+    (localHelper?.state === "starting" || readiness?.state === "preparing");
   const hostWaitText = containerId || control?.exited || recovery?.phase === "ended" || sessionStatus === "connected"
-    ? null
+    ? localHelperWaiting ? tr("Preparing persistent terminal component") : null
     : sessionStatus === "reconnecting"
       ? tr("Reconnecting to the host; this terminal resumes once it is back")
       : hostWaiting
@@ -1782,7 +1787,6 @@ export function TerminalPane({
     setHelperReady(true);
   }, [helperOperation?.operationId, helperOperation?.status, storeTabId, durable]);
 
-  const readiness = useKnownDurableReadiness(sessionId);
   const hint = persistenceHint({
     durable,
     eligible: (sessionKind === "ssh" || sessionKind === "local") && !containerId && !effectiveWinrm,
@@ -3368,7 +3372,7 @@ export function TerminalPane({
               data-testid="terminal-host-wait"
               className="pointer-events-none absolute left-1/2 top-3 z-20 flex max-w-[92%] -translate-x-1/2 items-center gap-2 rounded-md border border-neutral-600/60 bg-neutral-900/95 px-3 py-1.5 text-[12px] text-neutral-200 shadow-lg"
             >
-              {hostWaiting && <IconRefresh size={13} className="shrink-0 animate-spin" />}
+              {(hostWaiting || localHelperWaiting) && <IconRefresh size={13} className="shrink-0 animate-spin" />}
               <span className="min-w-0 break-words">{hostWaitText}</span>
             </div>
           )}

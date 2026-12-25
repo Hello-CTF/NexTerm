@@ -127,9 +127,9 @@ function sessionTerminalCount(sessionId: string): number {
 }
 
 // openTerminalTab is the explicit "new terminal" action. It opens a durable terminal when the session's durable
-// helper is ready; while the helper is still preparing or unavailable it opens a regular terminal without waiting for
-// the helper and records the reason on the tab, so the degradation is visible. The mode decision itself is bounded
-// (see regularTerminalReason). It resolves to the new tab's store id.
+// helper is ready; while the helper of a remote host is still preparing, or a helper is unavailable, it opens a regular
+// terminal without waiting for the helper and records the reason on the tab, so the degradation is visible. The mode
+// decision itself is bounded (see regularTerminalReason). It resolves to the new tab's store id.
 export async function openTerminalTab(
   session: SessionInfo,
   title?: string,

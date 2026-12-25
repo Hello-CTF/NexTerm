@@ -47,6 +47,7 @@ const harness = vi.hoisted(() => ({
   flush: vi.fn(),
   write: vi.fn(),
   detach: vi.fn(),
+  closeTab: vi.fn(),
   setVisible: vi.fn(),
   assetGet: vi.fn(),
   web: true,
@@ -184,6 +185,7 @@ vi.mock("../../ipc/commands", () => ({
     attach: harness.attach,
     attachTab: harness.attachTab,
     detach: harness.detach,
+    closeTab: harness.closeTab,
     setVisible: harness.setVisible,
     write: harness.write,
   },
@@ -310,6 +312,7 @@ beforeEach(() => {
   harness.flush.mockReset().mockResolvedValue(undefined);
   harness.write.mockReset().mockResolvedValue(undefined);
   harness.detach.mockReset().mockResolvedValue(undefined);
+  harness.closeTab.mockReset().mockResolvedValue(undefined);
   harness.setVisible.mockReset().mockResolvedValue(undefined);
   frameId = 0;
 
@@ -535,6 +538,22 @@ describe("XtermView production grid lifecycle", () => {
     harness.reopen?.();
     await flushWork();
     expect(harness.attachTab).toHaveBeenLastCalledWith("tab-existing", expect.anything(), -1, undefined, undefined, undefined);
+  });
+
+  it.each([
+    ["ends a new persistent terminal", true],
+    ["detaches a new temporary terminal", false],
+  ])("%s whose tab was closed before it opened", async (_, durable) => {
+    let finish: ((value: unknown) => void) | undefined;
+    harness.attach.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    await show(props());
+    await act(async () => root?.unmount());
+    root = null;
+    finish?.({ tabId: "tab-new", cols: 36, rows: 20, sizeOwner: "me", subscribers: 1, viewers: 1, exited: false, durable });
+    await flushWork();
+    if (durable) expect(harness.closeTab).toHaveBeenCalledWith("tab-new", "kill", "session");
+    else expect(harness.detach).toHaveBeenCalledWith("tab-new", "channel-1");
+    expect(durable ? harness.detach : harness.closeTab).not.toHaveBeenCalled();
   });
 
   it("detaches a reopened channel that finishes after unmount", async () => {
