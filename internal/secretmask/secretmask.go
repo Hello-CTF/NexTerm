@@ -15,8 +15,8 @@ type rule struct {
 	prefixes []string
 	// pattern has two groups: the text before the credential, which stays, and the credential.
 	pattern *regexp.Regexp
-	// accept, if set, has the last word on a match.
-	accept func(credential string) bool
+	// accept, if set, has the last word on a match. rest is the text after it.
+	accept func(credential, rest string) bool
 }
 
 // start is a word boundary, or what hides one because it ends in a letter, a digit or an underscore: an escape as in
@@ -43,18 +43,24 @@ var rules = []rule{
 		pattern: regexp.MustCompile(start + `(sk-[\w-]{20,})`), accept: randomKey},
 	{prefixes: []string{"eyJ"},
 		pattern: regexp.MustCompile(start + `(eyJ[\w-]{10,}\.[\w-]{10,}(?:\.[\w-]*)*)`)},
-	// A password may hold a slash before its first @, and further @ as long as the rest looks like one word.
+	// A password may hold slashes before its first @, but not ://, which starts another URL, and further @ as long as
+	// the rest looks like one word.
 	{prefixes: []string{"://"},
-		pattern: regexp.MustCompile("([A-Za-z][A-Za-z0-9+.-]*://[^\\s/:@'\"`[]*:)([^\\s/@\"](?:[^\\s/@\"]|/[^\\s/@\"])*/?(?:@[^\\s/@\",;<>()]+)*)@"), accept: password},
+		pattern: regexp.MustCompile("([A-Za-z][A-Za-z0-9+.-]*://[^\\s/:@'\"`[]*:)((?:[^\\s/@\":]/*|:/?)+(?:@[^\\s/@\",;<>()]+)*)@"), accept: password},
 }
 
 // port matches what follows the host of a URL without a password, up to an @ that belongs to something else.
 var port = regexp.MustCompile("^(?:[0-9]{1,5}[/,;?#)|<>'`\\]\\\\]|(?:[$<{%]|(?i:port))[^/]*/)")
 
-func password(credential string) bool { return !port.MatchString(credential) }
+// digest is what follows the @ of an image: docker://nginx:1.29@sha256:...
+var digest = regexp.MustCompile("^@sha(?:256|512):[0-9a-f]{32}")
+
+func password(credential, rest string) bool {
+	return !port.MatchString(credential) && !digest.MatchString(rest)
+}
 
 // randomKey tells a key from a name such as sk-learn-model-server-deployment.
-func randomKey(credential string) bool {
+func randomKey(credential, _ string) bool {
 	upper, digit, run := false, false, 0
 	for _, r := range credential[len("sk-"):] {
 		run++
@@ -248,7 +254,7 @@ func Text(text, mask string) string {
 		var out strings.Builder
 		end := 0
 		for _, at := range rule.pattern.FindAllStringSubmatchIndex(text, -1) {
-			if rule.accept != nil && !rule.accept(text[at[4]:at[5]]) {
+			if rule.accept != nil && !rule.accept(text[at[4]:at[5]], text[at[5]:]) {
 				continue
 			}
 			out.WriteString(text[end:at[4]])
