@@ -15,9 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"strings"
-	"syscall"
 
 	"github.com/ulikunitz/xz"
 
@@ -342,7 +340,8 @@ var linkFile = (*os.Root).Link
 // hardLinkInside links to files only: a symbolic link that stays inside the
 // extraction directory can lead out of it under a second name elsewhere.
 //
-// exFAT and the storage of Android have no hard links, so a link becomes a copy there. A link takes a few bytes of the
+// exFAT and the storage of Android have no hard links, and others allow only so many to one file (1024 on NTFS), so a
+// link that cannot be made becomes a copy. A link takes a few bytes of the
 // archive and its copy the size of a file, so copies may take no more than left. That is known only while extracting,
 // because a limit on links that do work would refuse archives that need no space.
 func hardLinkInside(root *os.Root, destination, source string, left *int64) error {
@@ -366,9 +365,8 @@ func hardLinkInside(root *os.Root, destination, source string, left *int64) erro
 	if err := removeOld(root, destination); err != nil {
 		return err
 	}
-	// A file with as many links as the storage allows (1024 on NTFS) is no reason for thousands of copies.
-	if err := linkFile(root, source, destination); err == nil || tooManyLinks(err) {
-		return err
+	if linkFile(root, source, destination) == nil {
+		return nil
 	}
 	if *left -= info.Size(); *left < 0 {
 		return errTooLarge
@@ -379,11 +377,6 @@ func hardLinkInside(root *os.Root, destination, source string, left *int64) erro
 	}
 	defer file.Close()
 	return writeInside(root, destination, info.Mode().Perm(), file)
-}
-
-func tooManyLinks(err error) bool {
-	const errorTooManyLinks = syscall.Errno(1142) // Windows; its syscall.EMLINK is a number made up by Go
-	return errors.Is(err, syscall.EMLINK) || runtime.GOOS == "windows" && errors.Is(err, errorTooManyLinks)
 }
 
 const (
