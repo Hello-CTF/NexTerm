@@ -14,6 +14,9 @@ export function releaseSigningKeyProblem({ kind, releaseVersion, publicKey }) {
   return KEYLESS_RELEASE_PROBLEMS[kind];
 }
 
+// minisign 2 marks its default SLH-DSA keys with "SL", in files of the same form and size.
+const ED25519_KEYS_ONLY = 'is an SLH-DSA key, which minisign 2 creates by default, but every updater and agent reads Ed25519 keys only; create the key pair with "minisign -G -E -W"';
+
 // Returns { key, problem }; empty input yields an empty key and no problem.
 export function normalizeMinisignPublicKey(raw) {
   const configured = (raw || "").trim();
@@ -24,10 +27,17 @@ export function normalizeMinisignPublicKey(raw) {
   const encoded = lines[0];
   if (!/^[A-Za-z0-9+/]{56}$/.test(encoded)) return { key: "", problem: "NEXTERM_MINISIGN_PUBLIC_KEY must contain one 56-character Base64 minisign public key" };
   const decoded = Buffer.from(encoded, "base64");
+  if (decoded.subarray(0, 2).toString() === "SL") return { key: "", problem: `NEXTERM_MINISIGN_PUBLIC_KEY ${ED25519_KEYS_ONLY}` };
   if (decoded.length !== 42 || decoded.subarray(0, 2).toString() !== "Ed" || decoded.toString("base64") !== encoded) {
     return { key: "", problem: "NEXTERM_MINISIGN_PUBLIC_KEY is not an Ed25519 minisign public key" };
   }
   return { key: encoded, problem: null };
+}
+
+// Finds only a key of the wrong kind; minisign itself judges the rest. The text never contains any part of the key.
+export function minisignSecretKeyProblem(raw) {
+  const encoded = (raw || "").trim().split(/\r?\n/).at(-1);
+  return Buffer.from(encoded, "base64").subarray(0, 2).toString() === "SL" ? `NEXTERM_MINISIGN_PRIVATE_KEY ${ED25519_KEYS_ONLY}` : null;
 }
 
 export function minisignPublicKeyDigest(key) {

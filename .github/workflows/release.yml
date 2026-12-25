@@ -56,6 +56,10 @@ jobs:
               exit 1
             fi
           done
+          # A new key pair comes from "minisign -G -E -W": minisign 2 creates SLH-DSA keys without -E, which no updater
+          # reads. Installed apps and agents trust only the key built into them, so releases signed with a new key do
+          # not reach them: they need a manual install once.
+          node scripts/build.mjs check-minisign-secret-key
       - name: Normalize the updater public key without build secrets
         env:
           NEXTERM_MINISIGN_PUBLIC_KEY: ${{ vars.NEXTERM_MINISIGN_PUBLIC_KEY }}
