@@ -25,10 +25,10 @@ export function ciNodeVersion(workflow) {
   return [...versions][0];
 }
 
-// testEnvironment drops the variables that point tests at a server, host, model or program of the caller, such as
-// NEXTERM_TEST_DB_DSN: a check must not work on them. The database tasks set their own fixed ones.
+// testEnvironment drops every NEXTERM_ variable of the caller: many point tests at a server, host, model or program, and
+// NEXTERM_RELEASE_VERSION changes the builds. The database tasks set their own fixed ones.
 export function testEnvironment(env) {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !/^NEXTERM_\w*TEST/.test(name)));
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith("NEXTERM_")));
 }
 
 // notCovered lists tests that skip on this machine although their suite runs.

@@ -42,8 +42,9 @@ test("the checks do not inherit the test servers of the caller", () => {
   const env = {
     PATH: "/bin", NEXTERM_CI_NODE: "/node", NEXTERM_TEST_DB_BACKEND: "mysql", NEXTERM_TEST_DB_DSN: "x", NEXTERM_TEST_POSTGRES_DSN: "x",
     NEXTERM_TEST_SERVER_BINARY: "x", NEXTERM_SSH_TEST_HOST: "x", NEXTERM_DOCKER_TEST_CONTAINER: "x",
+    NEXTERM_WINRM_INTEGRATION: "1", NEXTERM_K8S_E2E: "1", NEXTERM_RELEASE_VERSION: "v1.0.0",
   };
-  assert.deepEqual(testEnvironment(env), { PATH: "/bin", NEXTERM_CI_NODE: "/node" });
+  assert.deepEqual(testEnvironment(env), { PATH: "/bin" });
 });
 
 test("a database needs Docker and either Compose or its container", () => {
