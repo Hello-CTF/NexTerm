@@ -82,9 +82,23 @@ func remoteWins(remoteRevision, localRevision int64, remotePlaintext, localPlain
 // (grant objects use the stricter aiGrantFutureTolerance).
 const remoteClockTolerance = 24 * time.Hour
 
-// flushClockSkewWarning turns the count of objects skipped for clock skew into one visible warning.
-// The wire format carries no originating device, so the warning cannot name it.
+// flushClockSkewWarning turns the counts of objects affected by clock skew into visible warnings.
+// Any warning comparing this device with the sync server names both clocks.
 func (report *SyncReport) flushClockSkewWarning() {
+	if report.clock.skewed() {
+		hours := max(int(report.clock.ahead.Abs().Round(time.Hour)/time.Hour), 1)
+		if report.clockHeld > 0 {
+			report.warnf(msg.T("The clock of this device and the sync server differ by about %d hours, so %d changes were held back. Check the clock on this device and on the sync server."), hours, report.clockHeld)
+		} else if report.clock.ahead.Abs() > remoteClockTolerance {
+			report.warnf(msg.T("The clock of this device and the sync server differ by about %d hours. Check the clock on this device and on the sync server."), hours)
+		}
+	} else if report.clockHeld > 0 {
+		report.futureSkipped += report.clockHeld
+	}
+	if report.redated > 0 {
+		report.warnf(msg.T("%d changes on this device were dated more than 24 hours ahead. They now have the current time and sync again."), report.redated)
+	}
+	report.clockHeld, report.redated = 0, 0
 	if report.futureSkipped == 0 {
 		return
 	}
@@ -498,6 +512,18 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 			}
 		}
 	}
+	report.clock = session.client.clockReading()
+	if isFutureRevision(kind, plaintext, time.Now()) {
+		redated, handled, err := e.futureObject(ctx, userID, object, localObject{kind, plaintext}, report, optIn)
+		if err != nil {
+			return err
+		}
+		if handled {
+			report.PullSkipped++
+			return nil
+		}
+		plaintext = redated
+	}
 	payloadHash := objectPayloadHash(plaintext)
 	delete(report.kept, object.ID)
 	if report.compared == nil {
@@ -515,6 +541,15 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 		}
 		e.applyFailed(userID, object.ID, hashBlobHex(object.Blob), warning)
 		report.markUnresolvedRef(object.ID)
+	}
+	if !applied && !identical && !failed && !report.hasUnresolvedRef(object.ID) {
+		yields, err := e.yieldFuture(ctx, userID, object.ID, localObject{kind, plaintext}, report, optIn)
+		if err != nil {
+			return err
+		}
+		if yields {
+			applied, identical = e.applyDecryptedObject(ctx, object.ID, kind, plaintext, report, userID)
+		}
 	}
 	if !report.hasUnresolvedRef(object.ID) {
 		e.applySettled(userID, object.ID)

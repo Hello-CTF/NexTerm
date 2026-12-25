@@ -77,6 +77,12 @@ type SyncReport struct {
 	leftPending bool
 	// futureSkipped counts remote objects skipped for a revision beyond remoteClockTolerance this round.
 	futureSkipped int
+	// clock is the server-vs-local clock reading of this round, locals the copies read by localForClock, clockHeld the
+	// objects held back while clocks disagree, and redated the local future-dated objects healed this round.
+	clock     clockReading
+	locals    map[string]localObject
+	clockHeld int
+	redated   int
 	// newerSkipped counts remote objects this build does not know this round.
 	newerSkipped int
 	// failures counts the warnf calls, so an apply that failed can be told from one the local copy won.
@@ -246,6 +252,8 @@ type Engine struct {
 
 	// keptReferences paces the answers of keepReferences per object. opMu guards it.
 	keptReferences map[string]keptReference
+	// futureAnswers paces the answers pushing a sanely dated local copy back over a future-dated remote version. opMu guards it.
+	futureAnswers map[string]futureAnswer
 
 	// relay carries device streams over the server's multiplexed relay when it offers one.
 	relay *relayclient.Dialer
@@ -634,8 +642,13 @@ func (e *Engine) hasSession() bool {
 }
 
 // syncOnce runs a single sync round; conflict=true means the head diverged during push and reconciliation must rerun before retrying.
-func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *SyncReport) (bool, error) {
+func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *SyncReport) (conflict bool, returnErr error) {
 	userID := session.userID
+	defer func() {
+		if !conflict {
+			report.flushClockSkewWarning()
+		}
+	}()
 	if _, encrypted := session.accountProtocol.(*encryptedAccount); encrypted {
 		ctx = context.WithValue(ctx, receivesEncryptedKey{}, true)
 	}
@@ -645,6 +658,8 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	report.kept = nil
 	report.compared = nil
 	report.ignored = nil
+	report.locals = nil
+	report.futureSkipped, report.clockHeld = 0, 0
 	optIn, err := e.loadKindOptIn(ctx, userID)
 	if err != nil {
 		return false, err
@@ -664,6 +679,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	if err != nil {
 		return false, err
 	}
+	report.clock = session.client.clockReading()
 	syncStates, err := e.syncStateMap(ctx, userID)
 	if err != nil {
 		return false, err
@@ -718,6 +734,16 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	if err != nil {
 		return false, err
 	}
+	report.clock = session.client.clockReading()
+	report.locals = objects
+	if redated, err := e.redateLocal(ctx, userID, objects, report); err != nil {
+		return false, err
+	} else if redated {
+		// The first pass already reported what it could not read.
+		if objects, err = e.collectLocalObjects(ctx, &SyncReport{}, optIn, session.userID); err != nil {
+			return false, err
+		}
+	}
 	// Pull/apply updates reconciliation rows. Refresh them in one batch before deciding pushes;
 	// no per-object sync_state queries are needed in either reconciliation loop.
 	syncStates, err = e.syncStateMap(ctx, userID)
@@ -742,6 +768,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	}
 	pending := make([]WireObject, 0, len(objects))
 	pendingHashes := make([]string, 0, len(objects))
+	pushNow := time.Now()
 	for _, id := range sortObjectsForPush(objects) {
 		local := objects[id]
 		payloadHash := e.localPayloadHash(ctx, id, local)
@@ -760,6 +787,10 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 			continue
 		}
 		if found && statePayloadHash == payloadHash && onServer && stateBlobHash == serverEntry.BlobHash {
+			continue
+		}
+		if !report.clock.trusted() && isFutureRevision(local.kind, local.plaintext, pushNow) {
+			report.holdForClock(id)
 			continue
 		}
 		blob, err := session.seal(id, local, true)
@@ -797,6 +828,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 		report.warnf("%s", msg.T("The final pull exceeded the page limit; the remaining entries will be handled in the next sync"))
 		report.leftPending = true
 	}
+	report.clock = session.client.clockReading()
 	// Skipped objects are pulled again in every full listing, so that listing counts them all. One that arrived after
 	// an "unchanged" answer is counted by the listing it causes next round.
 	listed := !idsResponse.Unchanged || knownHead == ""
@@ -830,7 +862,6 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 // the budget rule that the first object must be returned in full guarantees each page digests at least one object, so the loop always converges.
 // Returning completed=false means stall (reconciliation incomplete); the caller must not collect/push this round.
 func (e *Engine) pullAllAndApply(ctx context.Context, session *remoteSession, cursor *syncCursor, unreconciled []string, report *SyncReport, optIn kindOptIn) (bool, error) {
-	defer report.flushClockSkewWarning()
 	defer report.flushNewerWarning()
 	completed, err := e.pullPages(ctx, session, cursor, unreconciled, report, optIn)
 	if err != nil {
