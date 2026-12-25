@@ -40,6 +40,7 @@ Needs version 2.1, at present available as a release candidate, but not yet for 
 
 - **Desktop**: before installing an update, the app verifies the Minisign signature of `SHA256SUMS` and checks the installer against it. Development builds without an embedded signing key still report new versions but refuse to install them.
 - **Device agent**: self-upgrade verifies the Minisign signature too; development builds without an embedded signing key refuse to self-upgrade.
+- **Key kind**: the updater and the agent read Ed25519 keys only. For builds you sign yourself, create the pair with `minisign -G -E -W`: without `-E`, minisign 2 creates SLH-DSA keys, which release builds refuse. Installed apps and agents trust only the key they were built with, so after a change of the key they need one manual installation.
 - **Windows**: installers carry no Authenticode signature.
 
 ## Server and remote desktops

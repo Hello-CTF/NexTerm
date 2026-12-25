@@ -2,7 +2,7 @@
 import { HOST_ARCH, HOST_OS, VERSION, command, die, flag, option, options, targetOS } from "./lib/build-context.mjs";
 import { buildFrontend, consumeDist } from "./lib/build-frontend.mjs";
 import { verifyBindings } from "./lib/build-wails.mjs";
-import { ldflags, writeMinisignPublicKey } from "./lib/build-ldflags.mjs";
+import { checkMinisignSecretKey, ldflags, writeMinisignPublicKey } from "./lib/build-ldflags.mjs";
 import { buildBinary, buildHelpers, reportOnly } from "./lib/build-binary.mjs";
 
 const HELP_TEXT = `#!/usr/bin/env node
@@ -24,6 +24,7 @@ const HELP_TEXT = `#!/usr/bin/env node
  *   node scripts/build.mjs bindings
  *   node scripts/build.mjs desktop-ldflags --os=linux
  *   node scripts/build.mjs write-minisign-public-key --out=PATH
+ *   node scripts/build.mjs check-minisign-secret-key
  *   node scripts/build.mjs desktop --release --os=darwin --arch=arm64 --package
  *   node scripts/build.mjs desktop --release --package --package-only --consume-dist=DIR \\
  *     --os=darwin --arch=arm64 --require-evidence
@@ -87,6 +88,9 @@ switch (command) {
   case "desktop-ldflags":
     console.log(ldflags("desktop", targetOS()));
     break;
+  case "check-minisign-secret-key":
+    checkMinisignSecretKey();
+    break;
   case "write-minisign-public-key":
     writeMinisignPublicKey();
     break;
@@ -95,5 +99,5 @@ switch (command) {
     console.log(HELP_TEXT);
     break;
   default:
-    die(`unknown command ${command}; use debug, release, frontend, bindings, desktop, server, agent, helper, helpers, report, desktop-ldflags, write-minisign-public-key, or help`);
+    die(`unknown command ${command}; use debug, release, frontend, bindings, desktop, server, agent, helper, helpers, report, desktop-ldflags, write-minisign-public-key, check-minisign-secret-key, or help`);
 }

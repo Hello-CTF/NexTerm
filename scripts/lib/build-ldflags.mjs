@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseReleaseVersion } from "./semver.mjs";
-import { minisignPublicKeyDigest, normalizeMinisignPublicKey, releaseSigningKeyProblem } from "./release-signing.mjs";
+import { minisignPublicKeyDigest, minisignSecretKeyProblem, normalizeMinisignPublicKey, releaseSigningKeyProblem } from "./release-signing.mjs";
 import { COMMIT, RELEASE_REF, ROOT, VERSION, die, log, option } from "./build-context.mjs";
 
 function desktopMinisignPublicKey() {
@@ -53,4 +53,9 @@ export function writeMinisignPublicKey() {
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   fs.writeFileSync(destination, `untrusted comment: NexTerm release minisign public key\n${publicKey}\n`, { mode: 0o644 });
   log(`minisign public key file: ${destination}`);
+}
+
+export function checkMinisignSecretKey() {
+  const problem = minisignSecretKeyProblem(process.env.NEXTERM_MINISIGN_PRIVATE_KEY);
+  if (problem) die(problem);
 }

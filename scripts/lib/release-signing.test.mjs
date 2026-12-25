@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import crypto from "node:crypto";
-import { agentManifestKeyProblems, minisignPublicKeyDigest, normalizeMinisignPublicKey, releaseSigningKeyProblem } from "./release-signing.mjs";
+import { agentManifestKeyProblems, minisignPublicKeyDigest, minisignSecretKeyProblem, normalizeMinisignPublicKey, releaseSigningKeyProblem } from "./release-signing.mjs";
 
 const KEY = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
 
@@ -49,6 +49,24 @@ test("normalizeMinisignPublicKey rejects malformed keys", () => {
     assert.equal(result.key, "");
     assert.ok(result.problem);
   }
+});
+
+test("a minisign 2 key pair of the default kind is refused with the command that creates the right one", () => {
+  // The public SLH-DSA key of minisign itself, from its README.
+  const publicKey = "U0ydTozIP3s57PgrY/1q9ZDA1h28+6Yg2Omth5KCXI18cSA/YcLZe3ks";
+  for (const raw of [publicKey, `untrusted comment: minisign2 public key\n${publicKey}\n`]) {
+    const { key, problem } = normalizeMinisignPublicKey(raw);
+    assert.equal(key, "");
+    assert.match(problem, /^NEXTERM_MINISIGN_PUBLIC_KEY is an SLH-DSA key.*minisign -G -E/);
+  }
+  const secretKey = (algorithm) => Buffer.concat([Buffer.from(algorithm), Buffer.alloc(156, 7)]).toString("base64");
+  const file = (algorithm) => `untrusted comment: minisign secret key\n${secretKey(algorithm)}\n`;
+  for (const raw of [secretKey("SL"), file("SL"), file("SL").replaceAll("\n", "\r\n")]) {
+    const problem = minisignSecretKeyProblem(raw);
+    assert.match(problem, /^NEXTERM_MINISIGN_PRIVATE_KEY is an SLH-DSA key.*minisign -G -E/);
+    assert.ok(!problem.includes(secretKey("SL").slice(0, 8)));
+  }
+  for (const raw of [undefined, "", "not a key", file("Ed")]) assert.equal(minisignSecretKeyProblem(raw), null);
 });
 
 test("minisignPublicKeyDigest hashes the key or returns empty", () => {
