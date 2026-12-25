@@ -11,6 +11,9 @@ import (
 const restartWaitHelperEnv = "NEXTERM_TEST_RESTART_WAIT_HELPER"
 
 func TestMain(m *testing.M) {
+	if dir := os.Getenv(dataDirHolderEnv); dir != "" {
+		os.Exit(runDataDirHolder(dir))
+	}
 	if duration := os.Getenv(restartWaitHelperEnv); duration != "" {
 		sleep, err := time.ParseDuration(duration)
 		if err != nil {

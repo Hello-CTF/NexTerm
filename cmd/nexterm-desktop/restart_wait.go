@@ -8,9 +8,9 @@ import (
 )
 
 // restartWaitFlag carries the PID of the instance that relaunched the app after
-// an update. The new process waits for it to exit before opening the data
-// directory: Wails gives up the single-instance lock when the shutdown begins,
-// while the exiting instance still closes its database and logs.
+// an update or an erase of local data. The new process waits for it to exit, or
+// it would only hand itself over to that instance. Versions before the lock of
+// the data directory (claimDataDir) are guarded by this wait alone.
 const restartWaitFlag = "--restart-wait-pid"
 
 const restartWaitTimeout = 15 * time.Second

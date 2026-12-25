@@ -18,7 +18,7 @@ func HostKeyFile(ownerID string) string {
 
 // serverDataEntries are the entries a server creates directly in its data directory, apart from LocalDataEntries.
 var serverDataEntries = []string{HostKeyDir, "files", "blobs", "transcript-shares", "fleet", "master.key", "totp.key", "relay-quic.key",
-	LocalResetMarkerName, "lost+found"}
+	LocalResetMarkerName, DesktopLockName, "lost+found"}
 
 // IsServerDataEntry reports whether NexTerm knows an entry of a server's data directory. What an account has in there is
 // listed by the code that deletes accounts or shows an account its data; any other entry could belong to anybody.

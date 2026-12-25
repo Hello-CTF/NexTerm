@@ -40,7 +40,7 @@ func main() {
 // Android has already put a WebView on screen, which would stay blank without a page.
 func failBeforeWindow(paths platform.Paths, err error) int {
 	if runtime.GOOS == "android" {
-		return showStartupError(paths, "", err, slog.New(slog.NewTextHandler(os.Stderr, nil)), nil)
+		return showStartupError(&desktopFront{}, paths, "", err, slog.New(slog.NewTextHandler(os.Stderr, nil)), nil)
 	}
 	return 1
 }
@@ -75,18 +75,67 @@ func run(args []string) int {
 		return 2
 	}
 
-	// Wait before opening the data directory, logs and the single-instance lock,
-	// all still held by the instance that relaunched us after an update.
+	// Wait before asking for the single-instance lock: the instance that relaunched us would take this launch for a
+	// second one and end it.
 	previousExited := restartWaitPID <= 0 || waitForProcessExit(restartWaitPID, restartWaitTimeout)
 	paths, err := platform.DesktopPaths(invocation.DataDir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
 		return failBeforeWindow(paths, err)
 	}
-	eraseRequester, err := finishPendingErase(paths.DataDir, invocation.DataDir, restartWaitPID, previousExited)
+	assets, err := newDesktopAssets(invocation.WebRoot)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
-		return showStartupError(paths, "", err, slog.New(slog.NewTextHandler(os.Stderr, nil)), desktopBrandIcon(invocation.WebRoot))
+		return failBeforeWindow(paths, err)
+	}
+	brandIcon := desktopBrandIcon(invocation.WebRoot)
+	streams := newDesktopStreamFactory()
+	var logger *applog.Logger
+	var logErr error
+	erase := newMobileErase(paths.DataDir, func() error { return logger.Close() })
+	service := &Service{streams: streams, erase: erase}
+	front := &desktopFront{}
+	wailsLog := &startupLog{}
+	appOptions := application.Options{
+		Name:        "NexTerm",
+		Description: "NexTerm desktop client",
+		Logger:      wailsLog.logger(),
+		ErrorHandler: func(err error) {
+			wailsLog.logger().Error("Wails error", "error", err)
+		},
+		WarningHandler: func(message string) {
+			wailsLog.logger().Warn("Wails warning", "message", message)
+		},
+		Services: []application.Service{
+			application.NewService(service),
+		},
+		Assets: application.AssetOptions{
+			Handler:    front.guard(erase.guard(assets, service.ServiceShutdown)),
+			Middleware: service.tunnel.middleware(runtimeRequestGuard),
+		},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+		Linux: application.LinuxOptions{ApplicationID: desktopAppID},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: desktopAppID,
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				front.show()
+				if url := findDeepLink(data.Args); url != "" {
+					service.links.deliver(url)
+				}
+			},
+		},
+	}
+	applyAppIcon(&appOptions, brandIcon)
+	// New hands a second launch over to the running app and ends the process. It comes before anything touches the data
+	// directory, so such a launch neither waits for the lock of that directory nor opens a file in it.
+	wailsApp := application.New(appOptions)
+	// Returning from New does not mean that no other app uses the directory: an app that quits gives up the
+	// single-instance lock first and closes its files later, and Linux without a session bus has no such lock.
+	lockErr, err := claimDataDir(paths.DataDir, invocation.DataDir, restartWaitPID, dataDirLockWait)
+	if err != nil {
+		return showStartupError(front, paths, "", err, wailsLog.toStderr(), brandIcon)
 	}
 	if err := paths.Prepare(); err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
@@ -94,7 +143,8 @@ func run(args []string) int {
 	}
 	// A GUI launch has no place to show a startup error, so invalid values fall back to defaults with a warning.
 	logOptions, logEnvErr := applog.ParseEnv(os.Getenv)
-	logger, logErr := applog.NewLoggerWithOptions(paths, os.Stderr, logOptions)
+	logger, logErr = applog.NewLoggerWithOptions(paths, os.Stderr, logOptions)
+	wailsLog.attach(logger.WailsLogger().Handler())
 	if logEnvErr != nil {
 		logger.Warn("ignoring invalid logging environment; using defaults for those values", "error", logEnvErr)
 	}
@@ -109,28 +159,19 @@ func run(args []string) int {
 	previousLogger := slog.Default()
 	slog.SetDefault(logger.Logger)
 	defer slog.SetDefault(previousLogger)
+	if lockErr != nil {
+		logger.Warn("the data directory cannot be locked; never run NexTerm twice on it", "error", lockErr)
+	}
 	if !previousExited {
 		logger.Warn("previous instance is still running after restart wait", "pid", restartWaitPID, "timeout", restartWaitTimeout)
 	}
 	if capture := diagcapture.StartIfRequested(context.Background(), paths, logger, diagcapture.Info{Mode: "desktop", Args: args}, invocation.DebugCapture); capture != nil {
 		defer capture.StopWithin(captureStopTimeout)
 	}
-	assets, err := newDesktopAssets(invocation.WebRoot)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
-		return failBeforeWindow(paths, err)
-	}
-	brandIcon := desktopBrandIcon(invocation.WebRoot)
-	streams := newDesktopStreamFactory()
-	var window *application.WebviewWindow
-	var wailsApp *application.App
 	var liveWork atomic.Pointer[backgroundWork]
 	events := ipc.EmitterFunc(func(ctx context.Context, event ipc.Event) error {
 		if err := ctx.Err(); err != nil {
 			return err
-		}
-		if wailsApp == nil {
-			return ipc.ErrEventsUnavailable
 		}
 		wailsApp.Event.Emit(string(event.Event), event.Payload)
 		if work := liveWork.Load(); work != nil && event.Event == ipc.TopicSessionStatus {
@@ -141,19 +182,14 @@ func run(args []string) int {
 	})
 	notificationBackend, notificationsUnsupported := newNotificationBackend()
 	notifier := newDesktopNotifier(notificationBackend, notificationsUnsupported, notificationMinInterval, func(click notificationClick) {
-		if window != nil {
-			showWindow(window)
-		}
-		if wailsApp != nil {
-			wailsApp.Event.Emit(notificationClickEvent, click)
-		}
+		front.show()
+		wailsApp.Event.Emit(notificationClickEvent, click)
 	})
 	// Kubeconfig exec plugins and local terminals use the login-shell environment; resolve it while the app starts
 	// so the first connection does not wait for a slow shell profile.
 	if runtime.GOOS != "android" && runtime.GOOS != "ios" {
 		shellenv.Default().Start()
 	}
-	erase := newMobileErase(paths.DataDir, logger.Close)
 	production, err := production.NewProduction(context.Background(), production.ProductionConfig{
 		Config: core.Config{
 			Logger:  logger.Logger,
@@ -173,7 +209,7 @@ func run(args []string) int {
 			return nil
 		},
 		ScreenInsets: func(context.Context) (production.ScreenInsets, error) {
-			return screenInsets(currentScreen(window)), nil
+			return screenInsets(currentScreen(front.window.Load())), nil
 		},
 		SystemNotifier:   notifier,
 		OpenExternalURL:  nativeURLOpener(runtime.GOOS),
@@ -181,57 +217,9 @@ func run(args []string) int {
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
-		return showStartupError(paths, logger.FilePath(), err, logger.Logger, brandIcon)
+		return showStartupError(front, paths, logger.FilePath(), err, logger.Logger, brandIcon)
 	}
-	service := &Service{app: production.Application, streams: streams, erase: erase, logger: logger.Logger}
-	assets = erase.guard(assets, service.ServiceShutdown)
-	appOptions := application.Options{
-		Name:        "NexTerm",
-		Description: "NexTerm desktop client",
-		Logger:      logger.WailsLogger(),
-		ErrorHandler: func(err error) {
-			logger.Error("Wails error", "error", err)
-		},
-		WarningHandler: func(message string) {
-			logger.Warn("Wails warning", "message", message)
-		},
-		Services: []application.Service{
-			application.NewService(service),
-		},
-		Assets: application.AssetOptions{Handler: assets, Middleware: service.tunnel.middleware(runtimeRequestGuard)},
-		Mac: application.MacOptions{
-			ApplicationShouldTerminateAfterLastWindowClosed: true,
-		},
-		Linux: application.LinuxOptions{ApplicationID: desktopAppID},
-		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: desktopAppID,
-			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
-				if window != nil {
-					showWindow(window)
-				}
-				if url := findDeepLink(data.Args); url != "" {
-					service.links.deliver(url)
-				}
-			},
-		},
-	}
-	applyAppIcon(&appOptions, brandIcon)
-	wailsApp = application.New(appOptions)
-	if eraseRequester > 0 {
-		// Returning from New means that the instance that asked for the erase gave up its lock: it is shutting down, and
-		// no app may run on the data directory before the erase. Start again once that instance has ended; it may have
-		// been closed by hand, without a relaunch of its own.
-		logger.Info("starting again after the erase of local data", "pid", eraseRequester)
-		executable, err := os.Executable()
-		if err == nil {
-			err = update.StartDetached(executable, restartArgs(args, eraseRequester))
-		}
-		if err != nil {
-			logger.Error("start again after the erase of local data", "error", err)
-			return 1
-		}
-		return 0
-	}
+	service.app, service.logger = production.Application, logger.Logger
 	liveWork.Store(newBackgroundWork(production.Services.Sessions))
 	if production.Services.RemoteDesktop != nil {
 		registerRemoteDesktopStream(wailsApp, production.Services.RemoteDesktop, liveWork.Load(), &service.relays)
@@ -260,9 +248,7 @@ func run(args []string) int {
 		if !strings.HasPrefix(url, deepLinkScheme) {
 			return
 		}
-		if window != nil {
-			showWindow(window)
-		}
+		front.show()
 		service.links.deliver(url)
 	})
 	windowOptions := application.WebviewWindowOptions{
@@ -279,7 +265,8 @@ func run(args []string) int {
 	if hasSavedWindow {
 		windowOptions = applyWindowState(windowOptions, savedWindow, screenBounds(wailsApp))
 	}
-	window = wailsApp.Window.NewWithOptions(windowOptions)
+	window := wailsApp.Window.NewWithOptions(windowOptions)
+	front.window.Store(window)
 	trackWindowState(wailsApp, window, paths.DataDir, savedWindow, func(err error) {
 		logger.Warn("window state not saved", "error", err)
 	})

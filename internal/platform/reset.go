@@ -14,8 +14,12 @@ import (
 // device's local data. Its content is informational; the entries to delete never come from it.
 const LocalResetMarkerName = "reset-pending"
 
+// DesktopLockName is the empty file a running desktop app keeps locked in its data directory. Nothing deletes it, an
+// erase included: a new file of that name would be a second lock, held by another process at the same time.
+const DesktopLockName = "app.lock"
+
 // LocalDataEntries is every entry the desktop app creates directly in its data directory, and so exactly
-// what an erase removes. The data directory can be chosen freely (--data-dir, NEXTERM_DATA_DIR), so an
+// what an erase removes, apart from DesktopLockName. The data directory can be chosen freely (--data-dir, NEXTERM_DATA_DIR), so an
 // erase never removes the directory itself or anything not listed here.
 var LocalDataEntries = []string{
 	"data.db",
