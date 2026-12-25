@@ -3244,9 +3244,9 @@
     "one": "Contient {length} identifiant",
     "other": "Contient {length} identifiants"
   },
-  "Includes {tombstones} deleted records; the matching assets on this machine will be marked as deleted after import.": {
-    "one": "Contient {tombstones} enregistrement supprimé ; après l'import, la ressource correspondante sur cet ordinateur sera aussi marquée comme supprimée.",
-    "other": "Contient {tombstones} enregistrements supprimés ; après l'import, les ressources correspondantes sur cet ordinateur seront aussi marquées comme supprimées."
+  "Includes {tombstones} deleted records; the matching assets will be marked as deleted after import, through sync on all devices of your account too.": {
+    "one": "Contient {tombstones} enregistrement supprimé ; après l'import, la ressource correspondante sera marquée comme supprimée, y compris, par la synchronisation, sur tous les appareils de votre compte.",
+    "other": "Contient {tombstones} enregistrements supprimés ; après l'import, les ressources correspondantes seront marquées comme supprimées, y compris, par la synchronisation, sur tous les appareils de votre compte."
   },
   "Including production hosts": "Inclure les hôtes de production",
   "Incomplete escape character at the end of the command": "Le caractère d'échappement à la fin de la commande est incomplet",
@@ -8237,7 +8237,7 @@
   "When the text on the left appears in the recognition result, it is replaced with the text on the right (English matches whole words, case-insensitive).": "Quand le texte de gauche apparaît dans le résultat de la reconnaissance, il est remplacé par celui de droite (en anglais, mot entier et sans distinction de casse).",
   "When this matches the output of a terminal, the rule takes effect, on every host it is for.": "Quand ce motif correspond à la sortie d'un terminal, la règle s'applique, sur chaque hôte concerné.",
   "When to use": "Cas d'usage",
-  "When unchecked, newer local assets are skipped and not overwritten by older ones in the bundle.": "Décoché, les ressources locales plus récentes sont ignorées et non écrasées par les versions plus anciennes du lot.",
+  "When unchecked, newer entries are kept. When checked, the versions and deletions in the bundle replace newer ones, through sync on all devices of your account too.": "Décoché, les entrées plus récentes sont conservées. Coché, les versions et suppressions du lot remplacent les plus récentes, y compris, par la synchronisation, sur tous les appareils de votre compte.",
   "Where do you want to open this link?": "Où ouvrir ce lien ?",
   "Where links open": "Emplacement d'ouverture des liens",
   "Whether the memory is on or off": "Si la mémoire est activée ou désactivée",

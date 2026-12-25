@@ -271,9 +271,9 @@
     "one": "Includes {length} credential",
     "other": "Includes {length} credentials"
   },
-  "Includes {tombstones} deleted records; the matching assets on this machine will be marked as deleted after import.": {
-    "one": "Includes {tombstones} deleted record; the matching asset on this machine will be marked as deleted after import.",
-    "other": "Includes {tombstones} deleted records; the matching assets on this machine will be marked as deleted after import."
+  "Includes {tombstones} deleted records; the matching assets will be marked as deleted after import, through sync on all devices of your account too.": {
+    "one": "Includes {tombstones} deleted record; the matching asset will be marked as deleted after import, through sync on all devices of your account too.",
+    "other": "Includes {tombstones} deleted records; the matching assets will be marked as deleted after import, through sync on all devices of your account too."
   },
   "Last {count} lines": {
     "one": "Last {count} line",

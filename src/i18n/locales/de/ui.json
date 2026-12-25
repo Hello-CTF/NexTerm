@@ -3217,9 +3217,9 @@
     "one": "Enthält {length} Anmeldedatensatz",
     "other": "Enthält {length} Anmeldedatensätze"
   },
-  "Includes {tombstones} deleted records; the matching assets on this machine will be marked as deleted after import.": {
-    "one": "Enthält {tombstones} gelöschten Eintrag; nach dem Import wird das entsprechende lokale Asset ebenfalls als gelöscht markiert.",
-    "other": "Enthält {tombstones} gelöschte Einträge; nach dem Import werden die entsprechenden lokalen Assets ebenfalls als gelöscht markiert."
+  "Includes {tombstones} deleted records; the matching assets will be marked as deleted after import, through sync on all devices of your account too.": {
+    "one": "Enthält {tombstones} gelöschten Eintrag; nach dem Import wird das entsprechende Asset als gelöscht markiert, durch die Synchronisierung auch auf allen Geräten Ihres Kontos.",
+    "other": "Enthält {tombstones} gelöschte Einträge; nach dem Import werden die entsprechenden Assets als gelöscht markiert, durch die Synchronisierung auch auf allen Geräten Ihres Kontos."
   },
   "Including production hosts": "Produktions-Hosts einschließen",
   "Incomplete escape character at the end of the command": "Unvollständiges Escape-Zeichen am Ende des Befehls",
@@ -8198,7 +8198,7 @@
   "When the text on the left appears in the recognition result, it is replaced with the text on the right (English matches whole words, case-insensitive).": "Erscheint der Text links im Erkennungsergebnis, wird er durch den Text rechts ersetzt (Englisch nach ganzen Wörtern, ohne Beachtung der Groß- und Kleinschreibung).",
   "When this matches the output of a terminal, the rule takes effect, on every host it is for.": "Wenn dies zur Ausgabe eines Terminals passt, greift die Regel, auf jedem Host, für den sie gilt.",
   "When to use": "Anwendungsfall",
-  "When unchecked, newer local assets are skipped and not overwritten by older ones in the bundle.": "Ohne Häkchen werden neuere lokale Assets übersprungen und nicht von älteren Versionen im Paket überschrieben.",
+  "When unchecked, newer entries are kept. When checked, the versions and deletions in the bundle replace newer ones, through sync on all devices of your account too.": "Ohne Häkchen bleiben neuere Einträge erhalten. Mit Häkchen ersetzen die Versionen und Löschungen im Paket neuere, durch die Synchronisierung auch auf allen Geräten Ihres Kontos.",
   "Where do you want to open this link?": "Wo soll dieser Link geöffnet werden?",
   "Where links open": "Öffnungsort für Links",
   "Whether the memory is on or off": "Ob das Gedächtnis ein- oder ausgeschaltet ist",

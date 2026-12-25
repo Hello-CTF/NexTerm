@@ -3265,11 +3265,11 @@
     "many": "Содержит {length} записей учётных данных",
     "other": "Содержит {length} записей учётных данных"
   },
-  "Includes {tombstones} deleted records; the matching assets on this machine will be marked as deleted after import.": {
-    "one": "Содержит {tombstones} запись об удалении; после импорта соответствующие ресурсы на этом компьютере будут также помечены как удалённые.",
-    "few": "Содержит {tombstones} записи об удалении; после импорта соответствующие ресурсы на этом компьютере будут также помечены как удалённые.",
-    "many": "Содержит {tombstones} записей об удалении; после импорта соответствующие ресурсы на этом компьютере будут также помечены как удалённые.",
-    "other": "Содержит {tombstones} записей об удалении; после импорта соответствующие ресурсы на этом компьютере будут также помечены как удалённые."
+  "Includes {tombstones} deleted records; the matching assets will be marked as deleted after import, through sync on all devices of your account too.": {
+    "one": "Содержит {tombstones} запись об удалении; после импорта соответствующие ресурсы будут помечены как удалённые, а через синхронизацию и на всех устройствах вашей учётной записи.",
+    "few": "Содержит {tombstones} записи об удалении; после импорта соответствующие ресурсы будут помечены как удалённые, а через синхронизацию и на всех устройствах вашей учётной записи.",
+    "many": "Содержит {tombstones} записей об удалении; после импорта соответствующие ресурсы будут помечены как удалённые, а через синхронизацию и на всех устройствах вашей учётной записи.",
+    "other": "Содержит {tombstones} записей об удалении; после импорта соответствующие ресурсы будут помечены как удалённые, а через синхронизацию и на всех устройствах вашей учётной записи."
   },
   "Including production hosts": "Включая продакшен-хосты",
   "Incomplete escape character at the end of the command": "Экранирующий символ в конце команды неполный",
@@ -8280,7 +8280,7 @@
   "When the text on the left appears in the recognition result, it is replaced with the text on the right (English matches whole words, case-insensitive).": "Если в результате распознавания встречается текст слева, он заменяется текстом справа (для английского по целым словам, без учёта регистра).",
   "When this matches the output of a terminal, the rule takes effect, on every host it is for.": "Когда это совпадает с выводом терминала, правило срабатывает на каждом хосте, к которому относится.",
   "When to use": "Когда применять",
-  "When unchecked, newer local assets are skipped and not overwritten by older ones in the bundle.": "Без флажка более новые локальные ресурсы пропускаются и не перезаписываются старыми версиями из пакета.",
+  "When unchecked, newer entries are kept. When checked, the versions and deletions in the bundle replace newer ones, through sync on all devices of your account too.": "Без флажка более новые записи сохраняются. С флажком версии и удаления из пакета заменяют более новые, а через синхронизацию и на всех устройствах вашей учётной записи.",
   "Where do you want to open this link?": "Где открыть эту ссылку?",
   "Where links open": "Где открывать ссылки",
   "Whether the memory is on or off": "Включена ли память",

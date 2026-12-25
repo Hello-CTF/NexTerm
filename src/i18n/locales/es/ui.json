@@ -3232,9 +3232,9 @@
     "one": "Incluye {length} credencial",
     "other": "Incluye {length} credenciales"
   },
-  "Includes {tombstones} deleted records; the matching assets on this machine will be marked as deleted after import.": {
-    "one": "Contiene {tombstones} registro eliminado; tras importar, el recurso correspondiente de este equipo se marcará también como eliminado.",
-    "other": "Contiene {tombstones} registros eliminados; tras importar, los recursos correspondientes de este equipo se marcarán también como eliminados."
+  "Includes {tombstones} deleted records; the matching assets will be marked as deleted after import, through sync on all devices of your account too.": {
+    "one": "Contiene {tombstones} registro eliminado; tras importar, el recurso correspondiente se marcará como eliminado, también en todos los dispositivos de tu cuenta mediante la sincronización.",
+    "other": "Contiene {tombstones} registros eliminados; tras importar, los recursos correspondientes se marcarán como eliminados, también en todos los dispositivos de tu cuenta mediante la sincronización."
   },
   "Including production hosts": "Incluir hosts de producción",
   "Incomplete escape character at the end of the command": "El carácter de escape al final del comando está incompleto",
@@ -8242,7 +8242,7 @@
   "When the text on the left appears in the recognition result, it is replaced with the text on the right (English matches whole words, case-insensitive).": "Cuando el texto de la izquierda aparece en el resultado del reconocimiento, se sustituye por el de la derecha (en inglés, por palabra completa y sin distinguir mayúsculas).",
   "When this matches the output of a terminal, the rule takes effect, on every host it is for.": "Cuando coincide con la salida de un terminal, la regla se aplica en todos los hosts a los que corresponde.",
   "When to use": "Cuándo se aplica",
-  "When unchecked, newer local assets are skipped and not overwritten by older ones in the bundle.": "Sin marcar, los recursos locales más recientes se omiten y no los sobrescriben las versiones antiguas del paquete.",
+  "When unchecked, newer entries are kept. When checked, the versions and deletions in the bundle replace newer ones, through sync on all devices of your account too.": "Sin marcar, se conservan los elementos más recientes. Marcado, las versiones y eliminaciones del paquete sustituyen a las más recientes, también en todos los dispositivos de tu cuenta mediante la sincronización.",
   "Where do you want to open this link?": "¿Dónde quiere abrir este enlace?",
   "Where links open": "Dónde abrir los enlaces",
   "Whether the memory is on or off": "Si la memoria está activada o desactivada",
