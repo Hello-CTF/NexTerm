@@ -123,7 +123,7 @@ func TestSignInRefusalNamesTheWait(t *testing.T) {
 // clocks moves the sign-in throttles of the server.
 func clocks(server *Server) *time.Time {
 	now := time.Now()
-	for _, throttle := range []*account.LoginThrottle{server.accountThrottle.login, server.accountThrottle.loginIP, server.accountThrottle.loginUser, server.accountThrottle.recovery} {
+	for _, throttle := range []*account.LoginThrottle{server.accountThrottle.login, server.accountThrottle.loginIP, server.accountThrottle.loginUser, server.accountThrottle.recovery, server.accountThrottle.recoveryIP} {
 		throttle.SetNowForTest(func() time.Time { return now })
 	}
 	return &now
@@ -609,5 +609,85 @@ func TestSpellingsOfANameShareTheirAttempts(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/", nil)
 	if loginUserThrottleKey("root") != loginUserThrottleKey("Root ") || recoveryThrottleKey(request, "root") != recoveryThrottleKey(request, "Root ") {
 		t.Fatal("another spelling has attempts of its own over all addresses or for recovery keys")
+	}
+}
+
+// Older versions let two accounts whose names differ only in case into a SQLite database.
+func TestAccountsThatDifferInCaseDoNotLiftEachOthersLimits(t *testing.T) {
+	fixture := newAccountFixture(t, AuthOn)
+	fixture.createUser(t, "Ünal", "password-a1")
+	fixture.createUser(t, "other", "password-b1")
+	if _, err := fixture.db.Exec("UPDATE app_user SET username = 'ünal' WHERE username = 'other'"); err != nil {
+		t.Fatal(err)
+	}
+	now := clocks(fixture.server)
+	checked := 0
+	for minute := range 120 { // of the owner of ünal, who signs in to clear the failures of the guesses at Ünal
+		*now = now.Add(time.Minute)
+		if status, _ := fixture.signIn(t, "Ünal", "guess-"+strconv.Itoa(minute)); status == http.StatusForbidden {
+			checked++
+		}
+		fixture.signIn(t, "ünal", "password-b1")
+	}
+	if checked > 12 {
+		t.Errorf("%d guesses were checked in two hours", checked)
+	}
+	*now = now.Add(time.Hour)
+	for range 2 {
+		if status, _ := fixture.signIn(t, "Ünal", "password-a1"); status != http.StatusOK {
+			t.Fatalf("the owner = %d", status)
+		}
+	}
+
+	login := fixture.call(t, http.MethodPost, "/auth/login", map[string]any{"username": "ünal", "password": "password-b1"}, nil, "", nil)
+	request := httptest.NewRequest(http.MethodPost, "/auth/login", nil)
+	for _, cookie := range login.cookies {
+		request.AddCookie(cookie)
+	}
+	if !fixture.server.loginDeviceKnown(request, "ünal") || fixture.server.loginDeviceKnown(request, "Ünal") {
+		t.Error("the device of one account must be known to that account only")
+	}
+}
+
+// The answers must not tell whether a name is an account.
+func TestSpellingsAreLimitedAlikeWithoutAnAccount(t *testing.T) {
+	fixture := newAccountFixture(t, AuthOn)
+	fixture.createUser(t, "Ünal", "password-a1")
+	clocks(fixture.server)
+	for _, spellings := range [][]string{{"Ünal", "ünal", "ÜNAL"}, {"Örs", "örs", "ÖRS"}} {
+		for i, want := range []int{http.StatusForbidden, http.StatusForbidden, http.StatusTooManyRequests} {
+			if status, _ := fixture.signIn(t, spellings[i], "guess-"+strconv.Itoa(i)); status != want {
+				t.Errorf("guess %d as %s = %d, want %d", i+1, spellings[i], status, want)
+			}
+		}
+	}
+}
+
+func TestRecoveryIsLimitedPerAddress(t *testing.T) {
+	for path, secret := range map[string]string{"/auth/recovery/reset": "recovery_key", "/auth/e2ee/reset": "reset_token"} {
+		t.Run(secret, func(t *testing.T) {
+			fixture := newAccountFixture(t, AuthOn)
+			now := clocks(fixture.server)
+			body := map[string]any{}
+			if secret == "recovery_key" {
+				body, _, _ = envelopeBody(t, "password-a2")
+			}
+			reset := func(i int) accountCall {
+				t.Helper()
+				return fixture.call(t, http.MethodPost, path, mergeBody(body, map[string]any{"username": "é" + strconv.Itoa(i), secret: "wrong", "new_password": "password-a2"}), nil, "", nil)
+			}
+			for i := range 31 { // several people behind one address
+				if call := reset(i); call.status != http.StatusForbidden {
+					t.Fatalf("reset %d = %d %v", i+1, call.status, call.body)
+				}
+			}
+			if call := reset(31); call.status != http.StatusTooManyRequests {
+				t.Fatalf("a new name from the same address = %d", call.status)
+			}
+			*now = now.Add(time.Minute)
+			if call := reset(32); call.status != http.StatusForbidden {
+				t.Fatalf("after the wait = %d", call.status)
+			}
+		})
 	}
 }

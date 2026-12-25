@@ -70,7 +70,7 @@ func (f *accountFixture) totpLogin(t *testing.T, ticket, code string) accountCal
 }
 
 func (f *accountFixture) freshTicket(userID string) string {
-	ticket, _ := f.server.mfaTickets.issue(userID, "", "", f.server.accounts.Epoch(userID))
+	ticket, _ := f.server.mfaTickets.issue(userID, "", nil, f.server.accounts.Epoch(userID))
 	return ticket
 }
 
@@ -252,11 +252,11 @@ func TestMFATicketCapRevokesOldestPerUser(t *testing.T) {
 	tickets := newMFATicketStore()
 	issued := make([]string, 0, mfaMaxTicketsPerUser+1)
 	for i := 0; i < mfaMaxTicketsPerUser; i++ {
-		ticket, _ := tickets.issue("u1", "", "", 0)
+		ticket, _ := tickets.issue("u1", "", nil, 0)
 		issued = append(issued, ticket)
 	}
-	other, _ := tickets.issue("u2", "", "", 0)
-	extra, _ := tickets.issue("u1", "", "", 0)
+	other, _ := tickets.issue("u2", "", nil, 0)
+	extra, _ := tickets.issue("u1", "", nil, 0)
 	issued = append(issued, extra)
 
 	if _, ok := tickets.get(issued[0]); ok {
