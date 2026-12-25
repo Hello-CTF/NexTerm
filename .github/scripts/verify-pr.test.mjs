@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { databaseProblem } from "./dev-database.mjs";
-import { ciNodeVersion, notCovered, runSteps, summarize } from "./verify-pr.mjs";
+import { ciNodeVersion, notCovered, runSteps, summarize, testEnvironment } from "./verify-pr.mjs";
 
+const tree = { name: "abc", hash: "1" };
 const step = (name, problem = "") => ({ name, problem, commands: [[name]] });
 
 test("the checks stop at the first failure and still name what cannot run", () => {
@@ -11,7 +12,7 @@ test("the checks stop at the first failure and still name what cannot run", () =
   const results = runSteps([step("a"), step("b"), step("c"), step("d", "no docker")], ([name]) => ran.push(name) && name !== "b", () => 0);
   assert.deepEqual(ran, ["a", "b"]);
   assert.deepEqual(results.map((result) => result.status), ["passed", "FAILED", "not started", "CANNOT RUN HERE"]);
-  const { text, exitCode } = summarize(results, ["zsh"], "abc");
+  const { text, exitCode } = summarize(results, { notes: ["zsh"], before: tree, after: tree });
   assert.equal(exitCode, 1);
   assert.match(text, /FAILED at abc/);
   assert.match(text, /no docker/);
@@ -19,11 +20,30 @@ test("the checks stop at the first failure and still name what cannot run", () =
 });
 
 test("a suite that cannot run makes the result incomplete, not passed", () => {
-  const run = (...steps) => summarize(runSteps(steps, () => true, () => 0), [], "abc");
+  const run = (...steps) => summarize(runSteps(steps, () => true, () => 0), { before: tree, after: tree });
   assert.equal(run(step("a")).exitCode, 0);
   assert.match(run(step("a")).text, /PASSED/);
   assert.equal(run(step("a"), step("b", "missing")).exitCode, 2);
   assert.match(run(step("a"), step("b", "missing")).text, /INCOMPLETE/);
+});
+
+test("a tree that changed during the run is incomplete, and the result line names what was left out", () => {
+  const results = runSteps([step("a")], () => true, () => 0);
+  const left = [{ name: "scripts/installer", why: "rm" }, { name: "zsh tests", why: "none" }];
+  const changed = summarize(results, { before: tree, after: { ...tree, hash: "2" } });
+  assert.equal(changed.exitCode, 2);
+  assert.match(changed.text, /^task verify:pr: INCOMPLETE at abc\n- the tree changed/);
+  const partial = summarize(results, { left, before: tree, after: tree });
+  assert.equal(partial.exitCode, 0);
+  assert.match(partial.text, /^task verify:pr: PASSED except scripts\/installer, zsh tests at abc\n/);
+});
+
+test("the checks do not inherit the test servers of the caller", () => {
+  const env = {
+    PATH: "/bin", NEXTERM_CI_NODE: "/node", NEXTERM_TEST_DB_BACKEND: "mysql", NEXTERM_TEST_DB_DSN: "x", NEXTERM_TEST_POSTGRES_DSN: "x",
+    NEXTERM_TEST_SERVER_BINARY: "x", NEXTERM_SSH_TEST_HOST: "x", NEXTERM_DOCKER_TEST_CONTAINER: "x",
+  };
+  assert.deepEqual(testEnvironment(env), { PATH: "/bin", NEXTERM_CI_NODE: "/node" });
 });
 
 test("a database needs Docker and either Compose or its container", () => {
