@@ -52,11 +52,12 @@ var rules = []rule{
 // port matches what follows the host of a URL without a password, up to an @ that belongs to something else.
 var port = regexp.MustCompile("^(?:[0-9]{1,5}[/,;?#)|<>'`\\]\\\\]|(?:[$<{%]|(?i:port))[^/]*/)")
 
-// digest is what follows the @ of an image: docker://nginx:1.29@sha256:...
+// digest is what follows the @ of an image: docker://nginx:1.29@sha256:... With a password before the image, as in
+// docker://user:password@nginx:1.29@sha256:..., the match holds an @ of its own.
 var digest = regexp.MustCompile("^@sha(?:256|512):[0-9a-f]{32}")
 
 func password(credential, rest string) bool {
-	return !port.MatchString(credential) && !digest.MatchString(rest)
+	return !port.MatchString(credential) && (strings.Contains(credential, "@") || !digest.MatchString(rest))
 }
 
 // randomKey tells a key from a name such as sk-learn-model-server-deployment.
