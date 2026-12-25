@@ -679,6 +679,72 @@ func TestTerminalCreateDurableModes(t *testing.T) {
 	}
 }
 
+type localKindTerminal struct{ *tabFakeTerminal }
+
+func (localKindTerminal) SessionAssetKind(_ context.Context, sessionID string) (string, error) {
+	if sessionID == "s1" {
+		return session.KindLocal, nil
+	}
+	return session.KindSSH, nil
+}
+
+// A scheduled or subagent run must reach its work: the wait for the component of this computer takes a small part of its time.
+func TestTerminalCreateLimitsTheWaitOfUnattendedRuns(t *testing.T) {
+	const cap = 15 * time.Second
+	cases := map[string]struct {
+		unattended bool
+		runLimit   time.Duration
+		session    string
+		mode       string
+		want       time.Duration
+	}{
+		"attended":                  {session: "s1", want: cap},
+		"scheduled":                 {unattended: true, runLimit: time.Minute, session: "s1", want: 3 * time.Second},
+		"scheduled, short limit":    {unattended: true, runLimit: 10 * time.Second, session: "s1", want: time.Second},
+		"event without a limit":     {unattended: true, session: "s1", want: 3 * time.Second},
+		"subagent":                  {runLimit: 10 * time.Second, session: "s1", want: time.Second},
+		"persistent required":       {unattended: true, runLimit: time.Minute, session: "s1", mode: DurableModeRequire, want: cap},
+		"remote host keeps its own": {unattended: true, runLimit: time.Minute, session: "s2", want: cap},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := newConsoleHarness(t, guard.ReadWrite)
+			start := time.Now()
+			h.clock.now = start
+			h.registry.deps.Terminal = localKindTerminal{h.terminal}
+			h.durable.readiness = DurableReadiness{State: DurableStatePreparing}
+			h.durable.spent = tc.want
+			ctx := t.Context()
+			if tc.runLimit > 0 {
+				limited, cancel := context.WithDeadline(ctx, start.Add(tc.runLimit))
+				defer cancel()
+				ctx = limited
+			}
+			if tc.unattended {
+				// The runner detaches the job from the context that started it.
+				ctx = context.WithoutCancel(guard.WithUnattended(ctx))
+			}
+			mode := tc.mode
+			if mode == "" {
+				mode = DurableModePrefer
+			}
+			result, err := h.registry.createWithDurable(ctx, h.terminal, tc.session, CreateTerminalOptions{}, mode, nil)
+			if len(h.durable.timeouts) != 1 || h.durable.timeouts[0] != tc.want {
+				t.Fatalf("wait = %v, want %v", h.durable.timeouts, tc.want)
+			}
+			if mode == DurableModeRequire {
+				if err == nil {
+					t.Fatal("a required persistent terminal fell back")
+				}
+				return
+			}
+			if err != nil || result.created.Durable || !strings.Contains(durableSummary(result), "fallback_reason=\"Timed out waiting") {
+				t.Fatalf("result = %+v (%s), err = %v; want a temporary terminal with its reason", result, durableSummary(result), err)
+			}
+		})
+	}
+}
+
 func itoa(value int64) string {
 	encoded, _ := json.Marshal(value)
 	return string(encoded)

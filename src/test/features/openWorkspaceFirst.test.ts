@@ -211,6 +211,24 @@ describe("explicitly opening a terminal", () => {
     expect(terminalTabs()[0]?.regularReason).toBeUndefined();
   });
 
+  it.each([
+    ["is still starting", () => Promise.resolve({ state: "preparing" })],
+    ["does not answer in time", () => new Promise(() => {})],
+  ])("leaves the wait to the backend when the local helper %s, so the terminal does not end with the app", async (_, answer) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      mocks.prepareDurable.mockImplementation(answer);
+      const opening = openTerminalTab(LOCAL_SESSION);
+      await vi.advanceTimersByTimeAsync(READINESS_QUERY_TIMEOUT_MS);
+      await opening;
+
+      expect(terminalTabs()).toHaveLength(1);
+      expect(terminalTabs()[0]?.regularReason).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("names why a local terminal opens regular while the local helper is unavailable", async () => {
     mocks.prepareDurable.mockResolvedValue({ state: "unavailable", reason: "本机持久终端组件为旧版本（协议 v2），有 2 个会话在运行" });
     await openTerminalTab(LOCAL_SESSION);

@@ -470,6 +470,8 @@ func (m *Manager) OpenTab(ctx context.Context, options OpenTabOptions) (TabInfo,
 			}
 		case kind == KindSSH && options.DurableFallback && !options.Durable.Recover:
 			provider, err = m.automaticDurableProvider(ctx, session, transport, generation)
+		case kind == KindLocal && options.durableCachedOnly:
+			provider, err = m.localDurableProvider(ctx, 0, false)
 		case kind == KindLocal:
 			// Only an existing terminal may live in a helper that takes no new ones.
 			provider, err = m.durableProviderFor(ctx, session, transport, kind, generation, options.Durable.Recover)
@@ -863,7 +865,7 @@ func (m *Manager) CreateTab(ctx context.Context, options CreateTabOptions) (TabI
 		open.Ephemeral = false
 		open.Durable = &DurableTabOptions{}
 		open.DurableFallback = false
-		open.durableCachedOnly = kind == KindSSH
+		open.durableCachedOnly = kind == KindSSH || kind == KindLocal
 	} else if kind == KindDevice || kind == KindSSH && mode != TerminalModeRegular && !options.ForceRegular {
 		open.Durable = &DurableTabOptions{}
 		open.DurableFallback = kind == KindSSH

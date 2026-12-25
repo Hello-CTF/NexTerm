@@ -72,7 +72,7 @@ func TestProductionLocalTerminalsAreDurableAndCloseToTheBackground(t *testing.T)
 		t.Fatal(err)
 	}
 	if info := tab.Info(); !info.Durable || info.Ephemeral || !info.Retainable {
-		t.Fatalf("local tab = %+v, want durable and retainable", info)
+		t.Fatalf("local tab = %+v (notice %q), want durable and retainable", info, attached.FallbackNotice)
 	}
 	waitLocalHelperState(t, production, "ready")
 

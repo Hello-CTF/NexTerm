@@ -580,7 +580,8 @@ type OpenTabOptions struct {
 	// DurableFallback permits a new SSH tab to use a regular PTY when the remote
 	// helper cannot be initialized. Recovered tabs never use this path.
 	DurableFallback bool
-	// durableCachedOnly makes a new SSH durable open use only the provider already stored for the session's current
+	// durableCachedOnly makes a new local durable open use only a helper that is ready, without waiting for one, and a
+	// new SSH durable open use only the provider already stored for the session's current
 	// transport and fail with ErrDurableUnavailable instead of starting or awaiting a deployment.
 	durableCachedOnly bool
 	// Detached opens the tab without attaching a channel: ChannelID must be

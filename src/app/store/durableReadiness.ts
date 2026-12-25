@@ -151,8 +151,9 @@ async function readinessWithin(sessionId: string, timeoutMs: number, kind?: stri
 
 // regularTerminalReason decides how an explicitly opened terminal starts. undefined keeps the default (durable when
 // the helper is ready, or regular because the user chose regular terminals); a string opens a regular terminal now
-// and is shown on the tab as the reason. A settled cached answer is used at once and refreshed in the background;
-// otherwise the backend is asked, and an answer slower than READINESS_QUERY_TIMEOUT_MS counts as "preparing".
+// and is shown on the tab as the reason. A local helper that is still starting is not a reason: the backend waits for it
+// when the terminal opens and reports a fallback itself. A settled cached answer is used at once and refreshed in the
+// background; otherwise the backend is asked, and an answer slower than READINESS_QUERY_TIMEOUT_MS counts as "preparing".
 export async function regularTerminalReason(session: ReadinessSession): Promise<string | undefined> {
   if (!durableKind(session.kind)) return undefined;
   if (await regularPreferred(session.kind)) return undefined;
@@ -162,7 +163,9 @@ export async function regularTerminalReason(session: ReadinessSession): Promise<
     return reasonFor(cached);
   }
   try {
-    return reasonFor(await readinessWithin(session.id, READINESS_QUERY_TIMEOUT_MS, session.kind));
+    const readiness = await readinessWithin(session.id, READINESS_QUERY_TIMEOUT_MS, session.kind);
+    if (session.kind === "local" && readiness.state === "preparing") return undefined;
+    return reasonFor(readiness);
   } catch (error) {
     return labeled(DURABLE_UNAVAILABLE_PREFIX, describeError(error));
   }

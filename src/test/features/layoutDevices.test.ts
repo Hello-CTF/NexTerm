@@ -63,6 +63,7 @@ interface LayoutModule {
   flushLayout: () => Promise<void>;
   onRemoteChange: (payload: { revision?: number } | null) => void;
   layoutBootstrapped: Promise<void>;
+  resetLayoutSyncForTest: () => void;
   sanitizeLayout: (raw: unknown) => PersistedLayout | null;
   serializeLayout: (s: UiState) => PersistedLayout | null;
 }
@@ -117,10 +118,13 @@ function findTab(state: UiState, id: string): AppTab | undefined {
   return undefined;
 }
 
+const openedLayouts: LayoutModule[] = [];
+
 async function openTab(): Promise<{ layout: LayoutModule; store: StoreModule["useUi"] }> {
   vi.resetModules();
   const layout = (await import("../../app/layout")) as unknown as LayoutModule;
   const store = (await import("../../app/store")) as unknown as StoreModule;
+  openedLayouts.push(layout);
   layout.startLayoutSync();
   await layout.layoutBootstrapped;
   return { layout, store: store.useUi };
@@ -135,6 +139,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // A layout saves some time after a change; without this the save of one test lands on the server of a later one.
+  for (const layout of openedLayouts) layout.resetLayoutSyncForTest();
+  openedLayouts.length = 0;
   vi.resetModules();
   vi.clearAllMocks();
 });

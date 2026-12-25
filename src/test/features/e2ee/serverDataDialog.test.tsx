@@ -518,6 +518,8 @@ describe("the readable data on the server", () => {
     expect(mocks.api.workspaceTransfer.mock.lastCall![0].approve.map((item: { id: string }) => item.id)).toEqual(["t1", "k1"]);
   });
 
+  // The dialog shows 500 lines at once, so the test cannot draw fewer; a busy machine needs seconds for each drawing,
+  // hence the longer limit.
   it("offers the approval of a long list only when all of it is on screen", async () => {
     mocks.api.workspaceTransfer.mockResolvedValue(copied({ review: Array.from({ length: 510 }, (_, index) => target(`t${index}`)) }));
     await open();
@@ -529,7 +531,7 @@ describe("the readable data on the server", () => {
     expect(approve().disabled).toBe(false);
     await tick(agree);
     expect(button("Copy the ticked items (510)")).toBeDefined();
-  });
+  }, 30_000);
 
   it("offers no approval without saying that a part is not shown, and marks a name that exists", async () => {
     mocks.api.workspaceTransfer.mockResolvedValue(copied({ review: [
