@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -34,6 +35,39 @@ func (s slowLocalSource) WaitReady(ctx context.Context, limit time.Duration) (ba
 
 func (s slowLocalSource) WaitExisting(ctx context.Context, limit time.Duration) (base.DurableProvider, error) {
 	return s.WaitReady(ctx, limit)
+}
+
+// restartingLocalSource is ready when asked, but its helper is starting again when the terminal opens.
+type restartingLocalSource struct {
+	slowLocalSource
+	asked *int
+}
+
+func (s restartingLocalSource) WaitReady(ctx context.Context, limit time.Duration) (base.DurableProvider, error) {
+	*s.asked++
+	if *s.asked == 1 {
+		return s.provider, nil
+	}
+	return s.slowLocalSource.WaitReady(ctx, limit)
+}
+
+func TestRequiredLocalTerminalDoesNotWaitForTheHelper(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		source := restartingLocalSource{slowLocalSource{startup: time.Hour, provider: newFakeDurableProvider()}, new(int)}
+		manager := NewManager(Config{Connector: newFakeConnector(), Terminals: newFakeTerminalFactory(), LocalDurable: source, OpenAccess: true})
+		defer func() { _ = manager.Close() }()
+		connected, err := manager.Connect(t.Context(), Asset{ID: "required-local", Kind: KindLocal})
+		if err != nil {
+			t.Fatal(err)
+		}
+		started := time.Now()
+		if _, err := manager.CreateTab(t.Context(), CreateTabOptions{SessionID: connected.ID, RequireDurable: true}); !errors.Is(err, ErrDurableUnavailable) {
+			t.Fatalf("err = %v, want ErrDurableUnavailable", err)
+		}
+		if waited := time.Since(started); waited != 0 {
+			t.Fatalf("waited %v; the caller has already waited", waited)
+		}
+	})
 }
 
 func TestLocalTerminalWaitsForASlowHelper(t *testing.T) {
