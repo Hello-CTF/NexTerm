@@ -220,8 +220,8 @@ func TestRefusalsDoNotTellAKnownPassword(t *testing.T) {
 	}
 }
 
-// An app that signed in with an outdated password does not make its owner wait, not even for a second. Guessing gets
-// one password more than without the free failure (31 in a day), and second factors, setup codes and registrations get none.
+// An app that signed in with an outdated password does not make its owner wait, not even for a second. Guessing one
+// password after another gets one more than without the free failure (31 in the first day), and second factors, setup codes and registrations get none.
 func TestFirstWrongPasswordIsFree(t *testing.T) {
 	fixture := newAccountFixture(t, AuthOn)
 	fixture.createUser(t, "root", "password-a1")
