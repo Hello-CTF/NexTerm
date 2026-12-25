@@ -5,7 +5,7 @@ import type { AccountLink, AccountLinkProxyPatch, AccountLinkProxyType, SyncColl
 import { AuthApiError, syncV2Api } from "../../ipc/authApi";
 import { remoteLinkApi, syncCompareApi, type SyncCompareRow } from "../../ipc/remoteApi";
 import { useAuth } from "../auth/store";
-import { refreshDesktopSyncAccess } from "../auth/syncStatusAccess";
+import { refreshDesktopSyncAccess, useDesktopSyncHealth } from "../auth/syncStatusAccess";
 import {
   base64ToBytes,
   bytesToBase64,
@@ -257,6 +257,12 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
       offs.forEach((off) => off());
     };
   }, [load]);
+
+  // A request of another view can meet the refusal of the saved password between two rounds, and no event follows then.
+  const refusedMeanwhile = !!useDesktopSyncHealth().status?.signInAgain;
+  useEffect(() => {
+    if (refusedMeanwhile) void load();
+  }, [refusedMeanwhile, load]);
 
   // The old session goes on syncing until the new one takes its place, so nothing is signed out here.
   const repeating = again && !!status?.loggedIn;
