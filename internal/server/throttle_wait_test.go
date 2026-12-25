@@ -592,3 +592,22 @@ func TestWrongAccountKeysForAReset(t *testing.T) {
 		t.Fatalf("after the wait = %+v", problem)
 	}
 }
+
+// MySQL and MariaDB find an account under its name with spaces at the end, which must not give fresh attempts.
+func TestSpellingsOfANameShareTheirAttempts(t *testing.T) {
+	fixture := newAccountFixture(t, AuthOn)
+	fixture.createUser(t, "root", "password-a1")
+	clocks(fixture.server)
+	for _, guess := range []string{"guess-1", "guess-2"} {
+		if status, _ := fixture.signIn(t, "root", guess); status != http.StatusForbidden {
+			t.Fatalf("%s = %d", guess, status)
+		}
+	}
+	if status, _ := fixture.signIn(t, "ROOT  ", "guess-3"); status != http.StatusTooManyRequests {
+		t.Fatalf("another spelling = %d", status)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/", nil)
+	if loginUserThrottleKey("root") != loginUserThrottleKey("Root ") || recoveryThrottleKey(request, "root") != recoveryThrottleKey(request, "Root ") {
+		t.Fatal("another spelling has attempts of its own over all addresses or for recovery keys")
+	}
+}
