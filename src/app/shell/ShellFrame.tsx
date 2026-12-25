@@ -3,6 +3,7 @@ import { DeviceSessionBoundary } from "../../features/fleet/DeviceSessionBoundar
 import { Lazy } from "../../ui/LazyBoundary";
 import { AutoSync, ForwardStartupRecovery } from "../lazyPanels";
 import { ProjectWorkspaceStrip } from "../ProjectWorkspaceStrip";
+import { WorkspaceMoveStatus } from "./WorkspaceMoveStatus";
 import { AppBanners, type AppBannersProps } from "./AppBanners";
 import { AppDialogs, type AppDialogsProps } from "./AppDialogs";
 import { AppHeader, type AppHeaderProps } from "./AppHeader";
@@ -86,6 +87,7 @@ export function ShellFrame({
         </div>
       </div>
 
+      <WorkspaceMoveStatus visibleWorkspaces={body.visibleWorkspaces} />
       <ToastStack />
       <AppDialogs {...dialogs} />
     </div>

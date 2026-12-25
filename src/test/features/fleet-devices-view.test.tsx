@@ -4,7 +4,7 @@
 // device://status online/offline events flip the online state in real time.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
-import { click, deferred, flush, flushUntil as flushUntilRaw, mountWithClient, setInputValue, chooseSelectOption, type MountedView } from "./reactTestUtils";
+import { click, deferred, flush, flushUntil as flushUntilRaw, mount, mountWithClient, setInputValue, chooseSelectOption, type MountedView } from "./reactTestUtils";
 
 async function flushUntil(predicate: () => boolean): Promise<void> {
   if (predicate()) {
@@ -50,7 +50,7 @@ vi.mock("@tanstack/react-virtual", () => ({
 
 import { DevicesView } from "../../features/fleet/DevicesView";
 import { MetricsPanel } from "../../features/fleet/MetricsPanel";
-import { metricsGapThreshold } from "../../features/fleet/MetricsTrend";
+import { MetricTrendChart, metricsGapThreshold } from "../../features/fleet/MetricsTrend";
 import { formatBytes, formatTime } from "../../features/fleet/format";
 import { useAuth } from "../../features/auth/store";
 
@@ -635,6 +635,25 @@ describe("Device management view - device list and metrics", () => {
     expect(press("End")).toContain("CPU 30.0%");
     press("Escape");
     expect(readout()).toBeNull();
+  });
+
+  it("keeps the chosen sample when a refresh drops older ones", () => {
+    const samples = [metricAt(NOW - 180_000, 10), metricAt(NOW - 120_000, 20), metricAt(NOW - 60_000, 30)];
+    const chart = (from: number) => createElement(MetricTrendChart, { kind: "cpu", samples: samples.slice(from), latest: samples[2]! });
+    const view = mount(chart(0));
+    try {
+      const svg = view.container.querySelector('svg[role="slider"]')!;
+      for (const key of ["ArrowLeft", "ArrowLeft"]) act(() => { svg.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+      const now = () => [svg.getAttribute("aria-valuenow"), svg.getAttribute("aria-valuemax"), svg.getAttribute("aria-valuetext")];
+      expect(now()).toEqual(["1", "2", expect.stringContaining("CPU 20.0%")]);
+      act(() => view.root.render(chart(1)));
+      expect(now()).toEqual(["0", "1", expect.stringContaining("CPU 20.0%")]);
+      act(() => view.root.render(chart(2)));
+      expect(now()).toEqual(["0", "0", expect.stringContaining("CPU 30.0%")]);
+      expect(svg.querySelector('[data-testid="metric-tooltip"]')).toBeNull();
+    } finally {
+      view.unmount();
+    }
   });
 
   it("draws the charts in pixels so text and height stay fixed as the card width changes", async () => {

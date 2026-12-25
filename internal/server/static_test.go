@@ -177,10 +177,10 @@ func TestStaticContentTypeServesInstallScriptsAsText(t *testing.T) {
 }
 
 func TestStaticContentTypeServesModulesAndWasmForThePDFViewer(t *testing.T) {
-	// The PDF viewer starts pdf.worker.*.mjs as a module worker (or imports it on the main thread) and loads its
+	// The PDF viewer starts pdfWorker-*.js as a module worker (or imports it on the main thread) and loads its
 	// image decoders as wasm; both are refused under nosniff with a generic type.
 	cases := map[string]string{
-		"assets/pdf.worker.min-abc.mjs":            "text/javascript; charset=utf-8",
+		"assets/pdfWorker-abc.js":                  "text/javascript; charset=utf-8",
 		"assets/pdfjs-6.5.438/wasm/openjpeg.wasm":  "application/wasm",
 		"assets/pdfjs-6.5.438/cmaps/UniGB-H.bcmap": "application/octet-stream",
 	}

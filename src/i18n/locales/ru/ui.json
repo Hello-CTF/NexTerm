@@ -9098,6 +9098,7 @@
   "{text} (reason: {trim})": "{text} (причина: {trim})",
   "{text} ({note})": "{text} ({note})",
   "{text} [no newline at end]": "{text} [нет перевода строки в конце]",
+  "{title}: position {position} of {total}": "{title}: позиция {position} из {total}",
   "{total} matches found": "Найдено {total} совпадений",
   "{total} matches found, showing only the first {returned}. Enter a more specific keyword.": "Найдено {total} совпадений, показаны только первые {returned}. Введите более точное ключевое слово",
   "{total} sessions · {size} · {starred} starred": "Сеансов: {total} · {size} · избранных: {starred}",

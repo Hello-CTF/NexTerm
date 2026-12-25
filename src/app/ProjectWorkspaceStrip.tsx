@@ -299,7 +299,8 @@ export function ProjectWorkspaceStrip({
                 workspace={workspace}
                 visibleWorkspaces={visible}
                 selected={workspace.id === activeWorkspaceId}
-                // Touch shells move workspaces from the menu a long press opens, which a drag would take away.
+                // Touch shells move workspaces from the menu a long press opens, which a drag would take away. The webview does
+                // not say which pointer starts a drag, so a mouse on an Android tablet uses the menu as well.
                 draggable={Boolean(onReorder) && !isTouchShell()}
                 onReorder={onReorder}
                 dropEdge={dropHint?.id === workspace.id ? dropHint.edge : null}

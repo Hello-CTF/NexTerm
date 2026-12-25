@@ -8988,6 +8988,7 @@
   "{text} (reason: {trim})": "{text} (motivo: {trim})",
   "{text} ({note})": "{text} ({note})",
   "{text} [no newline at end]": "{text} [sin salto de línea al final]",
+  "{title}: position {position} of {total}": "{title}: posición {position} de {total}",
   "{total} matches found": "{total} coincidencias encontradas",
   "{total} matches found, showing only the first {returned}. Enter a more specific keyword.": "{total} coincidencias encontradas. Solo se muestran los primeros {returned}; escriba una palabra clave más específica",
   "{total} sessions · {size} · {starred} starred": "{total} sesiones · {size} · {starred} destacadas",

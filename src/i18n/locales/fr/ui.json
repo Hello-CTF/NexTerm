@@ -8964,6 +8964,7 @@
   "{text} (reason: {trim})": "{text} (cause : {trim})",
   "{text} ({note})": "{text} ({note})",
   "{text} [no newline at end]": "{text} [pas de saut de ligne final]",
+  "{title}: position {position} of {total}": "{title} : position {position} sur {total}",
   "{total} matches found": "{total} correspondances trouvées",
   "{total} matches found, showing only the first {returned}. Enter a more specific keyword.": "{total} correspondances trouvées, seuls les {returned} premiers sont affichés. Saisissez un mot-clé plus précis",
   "{total} sessions · {size} · {starred} starred": "{total} sessions · {size} · {starred} favorites",

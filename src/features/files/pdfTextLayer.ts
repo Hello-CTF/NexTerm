@@ -4,12 +4,23 @@ import "./pdfTextLayer.css";
 
 // The layers on screen, each with the element that keeps a drag through empty space from selecting the whole page.
 const layers = new Map<HTMLElement, HTMLElement>();
+// The layers a selection has changed. A long document keeps hundreds, and every key typed anywhere in the app comes by
+// here, so only these are put back.
+const changed = new Set<HTMLElement>();
 let stopFollowing: (() => void) | null = null;
 
-function reset(layer: HTMLElement, end: HTMLElement): void {
+function select(layer: HTMLElement): void {
+  changed.add(layer);
+  layer.classList.add("is-selecting");
+}
+
+function reset(layer: HTMLElement): void {
+  changed.delete(layer);
+  layer.classList.remove("is-selecting");
+  const end = layers.get(layer);
+  if (!end) return;
   layer.append(end);
   end.removeAttribute("style");
-  layer.classList.remove("is-selecting");
 }
 
 // followSelection is the selection handling of the pdf.js viewer (web/text_layer_builder.js, Apache-2.0): the end
@@ -18,7 +29,7 @@ function reset(layer: HTMLElement, end: HTMLElement): void {
 function followSelection(): () => void {
   let pointerDown = false;
   let previous: Range | null = null;
-  const resetAll = () => layers.forEach((end, layer) => reset(layer, end));
+  const resetAll = () => changed.forEach(reset);
   const onDown = () => {
     pointerDown = true;
   };
@@ -36,14 +47,15 @@ function followSelection(): () => void {
       resetAll();
       return;
     }
-    layers.forEach((end, layer) => {
-      if (range.intersectsNode(layer)) layer.classList.add("is-selecting");
-      else reset(layer, end);
-    });
+    for (const layer of layers.keys()) {
+      if (range.intersectsNode(layer)) select(layer);
+      else if (changed.has(layer)) reset(layer);
+    }
     const movesStart =
       !!previous &&
       (range.compareBoundaryPoints(Range.END_TO_END, previous) === 0 || range.compareBoundaryPoints(Range.START_TO_END, previous) === 0);
     previous = range.cloneRange();
+    if (changed.size === 0) return;
     let anchor: Node | null = movesStart ? range.startContainer : range.endContainer;
     if (anchor.nodeType === Node.TEXT_NODE) anchor = anchor.parentNode;
     if (!movesStart && range.endOffset === 0) {
@@ -55,6 +67,7 @@ function followSelection(): () => void {
     const layer = anchor?.parentElement?.closest<HTMLElement>(".nx-pdf-text");
     const end = layer && layers.get(layer);
     if (!anchor || !end) return;
+    changed.add(layer);
     end.style.userSelect = "text";
     end.style.setProperty("-webkit-user-select", "text");
     anchor.parentElement?.insertBefore(end, movesStart ? anchor : anchor.nextSibling);
@@ -106,11 +119,12 @@ export function showPdfText(page: PDFPageProxy, holder: HTMLElement, scale: numb
     // The drawn page stays readable without its text.
     () => layer.remove(),
   );
-  layer.addEventListener("pointerdown", () => layer.classList.add("is-selecting"));
+  layer.addEventListener("pointerdown", () => select(layer));
   return () => {
     text.cancel();
     layer.remove();
     layers.delete(layer);
+    changed.delete(layer);
     if (layers.size === 0) {
       stopFollowing?.();
       stopFollowing = null;

@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { mount, type MountedView } from "./reactTestUtils";
 import { useWorkspaceSwitcher } from "../../app/shell/useWorkspaceSwitcher";
+import { WorkspaceMoveStatus } from "../../app/shell/WorkspaceMoveStatus";
 import { setShowWorkspaceTabBar } from "../../app/preferences";
-import { useUi, type SessionRuntimeInfo, type Workspace } from "../../app/store";
+import { useUi, useWorkspaceList, type SessionRuntimeInfo, type Workspace } from "../../app/store";
 import type { ContextMenuState, MenuItem } from "../../ui/ContextMenu";
 import { useHelperPanel } from "../../features/terminal/helperPanel";
 import { terminalApi } from "../../ipc/commands";
@@ -50,6 +51,24 @@ afterEach(() => {
   mounted = undefined;
   menu = null;
   vi.restoreAllMocks();
+});
+
+describe("workspace move status", () => {
+  it("reads out the new position among the visible workspaces after a move, and nothing else", () => {
+    const list = [workspace("a"), workspace("hidden"), workspace("b")];
+    useUi.setState({ workspaces: list, movedWorkspace: null });
+    function Status() {
+      const visible = useWorkspaceList().filter((item) => item.id !== "hidden");
+      return createElement(WorkspaceMoveStatus, { visibleWorkspaces: visible });
+    }
+    mounted = mount(createElement(Status));
+    const text = () => mounted!.container.querySelector('[role="status"]')!.textContent;
+    expect(text()).toBe("");
+    act(() => useUi.getState().moveWorkspace(0, 2));
+    expect(text()).toBe("host a: position 2 of 2");
+    act(() => useUi.setState((s) => ({ workspaces: s.workspaces.filter((item) => item.id !== "b") })));
+    expect(text()).toBe("host a: position 2 of 2");
+  });
 });
 
 describe("workspace switcher order", () => {

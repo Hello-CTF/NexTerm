@@ -8643,6 +8643,7 @@
   "{text} (reason: {trim})": "{text}（原因：{trim}）",
   "{text} ({note})": "{text}（{note}）",
   "{text} [no newline at end]": "{text} [末行無換行]",
+  "{title}: position {position} of {total}": "{title}：第 {position} 個，共 {total} 個",
   "{total} matches found": "找到 {total} 個符合項目",
   "{total} matches found, showing only the first {returned}. Enter a more specific keyword.": "找到 {total} 個符合項目，僅顯示前 {returned} 個。請輸入更具體的關鍵字",
   "{total} sessions · {size} · {starred} starred": "{total} 筆 · {size} · {starred} 筆星號",

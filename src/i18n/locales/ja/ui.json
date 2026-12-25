@@ -8645,6 +8645,7 @@
   "{text} (reason: {trim})": "{text}（原因：{trim}）",
   "{text} ({note})": "{text}（{note}）",
   "{text} [no newline at end]": "{text} [最終行に改行なし]",
+  "{title}: position {position} of {total}": "{title}: {total} 個中 {position} 番目",
   "{total} matches found": "{total} 件の一致が見つかりました",
   "{total} matches found, showing only the first {returned}. Enter a more specific keyword.": "{total} 件の一致が見つかりました、先頭の {returned} 件のみ表示しています。より具体的なキーワードを入力してください",
   "{total} sessions · {size} · {starred} starred": "{total} 件 · {size} · スター {starred} 件",

@@ -8645,6 +8645,7 @@
   "{text} (reason: {trim})": "{text} (원인: {trim})",
   "{text} ({note})": "{text}({note})",
   "{text} [no newline at end]": "{text} [마지막 줄에 줄바꿈 없음]",
+  "{title}: position {position} of {total}": "{title}: {total}개 중 {position}번째",
   "{total} matches found": "일치 항목 {total}개 발견",
   "{total} matches found, showing only the first {returned}. Enter a more specific keyword.": "일치 항목 {total}개 발견, 처음 {returned}개만 표시합니다. 더 구체적인 키워드를 입력하세요",
   "{total} sessions · {size} · {starred} starred": "{total}개 · {size} · 별표 {starred}개",

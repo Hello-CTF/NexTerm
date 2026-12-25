@@ -8904,6 +8904,7 @@
   "{text} (reason: {trim})": "{text} (Grund: {trim})",
   "{text} ({note})": "{text} ({note})",
   "{text} [no newline at end]": "{text} [kein Zeilenumbruch in der letzten Zeile]",
+  "{title}: position {position} of {total}": "{title}: Position {position} von {total}",
   "{total} matches found": "{total} Treffer gefunden",
   "{total} matches found, showing only the first {returned}. Enter a more specific keyword.": "{total} Treffer gefunden, es werden nur die ersten {returned} angezeigt. Bitte ein genaueres Stichwort eingeben",
   "{total} sessions · {size} · {starred} starred": "{total} Sitzungen · {size} · {starred} markiert",

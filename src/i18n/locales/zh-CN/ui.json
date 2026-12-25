@@ -8643,6 +8643,7 @@
   "{text} (reason: {trim})": "{text}（原因：{trim}）",
   "{text} ({note})": "{text}（{note}）",
   "{text} [no newline at end]": "{text} [末行无换行]",
+  "{title}: position {position} of {total}": "{title}：第 {position} 个，共 {total} 个",
   "{total} matches found": "找到 {total} 个匹配",
   "{total} matches found, showing only the first {returned}. Enter a more specific keyword.": "找到 {total} 个匹配，仅显示前 {returned} 个。请输入更具体的关键字",
   "{total} sessions · {size} · {starred} starred": "{total} 条 · {size} · {starred} 条星标",

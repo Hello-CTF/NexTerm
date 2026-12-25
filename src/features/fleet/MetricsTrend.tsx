@@ -115,7 +115,10 @@ interface Props {
 }
 
 export function MetricTrendChart({ kind, samples, latest, windowStart, windowEnd, sampleIntervalMs }: Props) {
-  const [hover, setHover] = useState<number | null>(null);
+  // The time of the chosen sample: a refresh drops old samples, which would move an index to another one.
+  const [hoverTs, setHoverTs] = useState<number | null>(null);
+  const hoverIndex = hoverTs === null ? -1 : samples.findIndex((sample) => sample.ts === hoverTs);
+  const hover = hoverIndex < 0 ? null : hoverIndex;
   const svgRef = useRef<SVGSVGElement>(null);
   const [wrapRef, width] = useMeasuredWidth<HTMLDivElement>();
   const fontPx = FONT_PX * uiTextFactor(useAppearancePrefs());
@@ -160,7 +163,7 @@ export function MetricTrendChart({ kind, samples, latest, windowStart, windowEnd
     for (let i = 1; i < samples.length; i++) {
       if (Math.abs(samples[i].ts - ts) < Math.abs(samples[best].ts - ts)) best = i;
     }
-    setHover(best);
+    setHoverTs(samples[best].ts);
   };
   const onKeyDown = (event: KeyboardEvent<SVGSVGElement>) => {
     const last = samples.length - 1;
@@ -174,17 +177,17 @@ export function MetricTrendChart({ kind, samples, latest, windowStart, windowEnd
     else return;
     event.preventDefault();
     event.stopPropagation();
-    setHover(next);
+    setHoverTs(next === null ? null : samples[next].ts);
   };
 
   useEffect(() => {
-    if (hover === null) return;
+    if (hoverTs === null) return;
     const onDown = (event: globalThis.PointerEvent) => {
-      if (!svgRef.current?.contains(event.target as Node)) setHover(null);
+      if (!svgRef.current?.contains(event.target as Node)) setHoverTs(null);
     };
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
-  }, [hover]);
+  }, [hoverTs]);
 
   const point = hover !== null ? samples[hover] : undefined;
   const readout = (sample: FleetMetricsSample): { px: number; lines: [string, string] } => {
@@ -221,10 +224,10 @@ export function MetricTrendChart({ kind, samples, latest, windowStart, windowEnd
         viewBox={`0 0 ${width} ${HEIGHT}`}
         className="absolute inset-0 block focus-visible:-outline-offset-2"
         onKeyDown={onKeyDown}
-        onBlur={() => setHover(null)}
+        onBlur={() => setHoverTs(null)}
         onPointerLeave={(event) => {
           // A finger that lifts leaves too; its value stays until a tap elsewhere.
-          if (event.pointerType === "mouse") setHover(null);
+          if (event.pointerType === "mouse") setHoverTs(null);
         }}
       >
         {yLabels.map(({ pct, text }) => (

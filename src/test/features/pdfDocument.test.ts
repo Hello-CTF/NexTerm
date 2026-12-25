@@ -76,6 +76,18 @@ describe("openPdf", () => {
       expect(layer.lastElementChild).toBe(end);
       expect(document.getSelection()!.toString()).toBe("Hello");
 
+      // Typing and selecting elsewhere leaves the pages alone, or a long document slows down every key.
+      const touched = vi.spyOn(Element.prototype, "append");
+      const outside = holder.appendChild(document.createElement("p"));
+      outside.textContent = "outside";
+      document.getSelection()!.selectAllChildren(outside);
+      document.dispatchEvent(new Event("selectionchange"));
+      document.dispatchEvent(new Event("keyup"));
+      document.dispatchEvent(new Event("pointerup"));
+      expect(touched).not.toHaveBeenCalled();
+      touched.mockRestore();
+      outside.remove();
+
       hide();
       expect(holder.childElementCount).toBe(0);
     } finally {
