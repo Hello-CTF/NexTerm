@@ -79,21 +79,22 @@ func TestTextMasksCredentialsBehindEscapes(t *testing.T) {
 
 func TestTextPasswordsInURLs(t *testing.T) {
 	for text, want := range map[string]string{
-		"postgres://u:p@ss@db/app":                         "postgres://u:<masked>@db/app",
-		"postgres://u:p/x@db/app":                          "postgres://u:<masked>@db/app",
-		"postgres://u:12345@db/app":                        "postgres://u:<masked>@db/app",
-		"postgres://u:a//b+c//@db/app":                     "postgres://u:<masked>@db/app",
-		"redis://:x//y@cache redis://:z@cache":             "redis://:<masked>@cache redis://:<masked>@cache",
-		"http://h:80//a@b kafka://a:x,kafka://u:pw@b":      "http://h:80//a@b kafka://a:x,kafka://u:<masked>@b",
-		"https://u:pw@example.com/@scope/pkg@1.0":          "https://u:<masked>@example.com/@scope/pkg@1.0",
-		"a://u:pw@h,ann@example.com":                       "a://u:<masked>@h,ann@example.com",
-		"kafka://a:9092,kafka://u:pw@b":                    "kafka://a:9092,kafka://u:<masked>@b",
-		"http://h:80/?to=amqp://u:pw@b":                    "http://h:80/?to=amqp://u:<masked>@b",
-		"http://proxy:3128,admin@example.com":              "http://proxy:3128,admin@example.com",
-		"['http://proxy:3128','ann@example.com']":          "['http://proxy:3128','ann@example.com']",
-		"http://h:80?mail=ann@example.com":                 "http://h:80?mail=ann@example.com",
-		"http://h:4873/@scope/pkg@1.0 http://[::1]:80/a@b": "http://h:4873/@scope/pkg@1.0 http://[::1]:80/a@b",
-		"http://h:$PORT/a@b http://HOST:PORT/a@b":          "http://h:$PORT/a@b http://HOST:PORT/a@b",
+		"docker://u:pw@nginx:1.29@sha256:" + strings.Repeat("9f", 32): "docker://u:<masked>@sha256:" + strings.Repeat("9f", 32),
+		"postgres://u:p@ss@db/app":                                    "postgres://u:<masked>@db/app",
+		"postgres://u:p/x@db/app":                                     "postgres://u:<masked>@db/app",
+		"postgres://u:12345@db/app":                                   "postgres://u:<masked>@db/app",
+		"postgres://u:a//b+c//@db/app":                                "postgres://u:<masked>@db/app",
+		"redis://:x//y@cache redis://:z@cache":                        "redis://:<masked>@cache redis://:<masked>@cache",
+		"http://h:80//a@b kafka://a:x,kafka://u:pw@b":                 "http://h:80//a@b kafka://a:x,kafka://u:<masked>@b",
+		"https://u:pw@example.com/@scope/pkg@1.0":                     "https://u:<masked>@example.com/@scope/pkg@1.0",
+		"a://u:pw@h,ann@example.com":                                  "a://u:<masked>@h,ann@example.com",
+		"kafka://a:9092,kafka://u:pw@b":                               "kafka://a:9092,kafka://u:<masked>@b",
+		"http://h:80/?to=amqp://u:pw@b":                               "http://h:80/?to=amqp://u:<masked>@b",
+		"http://proxy:3128,admin@example.com":                         "http://proxy:3128,admin@example.com",
+		"['http://proxy:3128','ann@example.com']":                     "['http://proxy:3128','ann@example.com']",
+		"http://h:80?mail=ann@example.com":                            "http://h:80?mail=ann@example.com",
+		"http://h:4873/@scope/pkg@1.0 http://[::1]:80/a@b":            "http://h:4873/@scope/pkg@1.0 http://[::1]:80/a@b",
+		"http://h:$PORT/a@b http://HOST:PORT/a@b":                     "http://h:$PORT/a@b http://HOST:PORT/a@b",
 	} {
 		if got := Text(text, mask); got != want {
 			t.Errorf("Text(%q)\n got %q\nwant %q", text, got, want)
