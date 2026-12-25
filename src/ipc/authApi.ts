@@ -235,14 +235,18 @@ function browserClientKind(): "browser" | "mobile" {
   return typeof navigator !== "undefined" && isMobileDevice(currentDeviceSignals()) ? "mobile" : "browser";
 }
 
-function ensureAuthEpoch(startedEpoch: number): void {
+function ensureSessionEpoch(startedEpoch: number): void {
   if (currentAuthSessionEpoch() !== startedEpoch) {
     throw new AuthApiError("account_changed", ownText(t("The account was switched and the old request was canceled")), 0);
   }
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, options: { csrf?: boolean; client?: boolean; signIn?: boolean } = {}): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, options: { csrf?: boolean; client?: boolean; signIn?: boolean; keepAnswer?: boolean } = {}): Promise<T> {
   const startedEpoch = currentAuthSessionEpoch();
+  // keepAnswer is for a request whose caller must learn what the server saved, also after the session changed.
+  const ensureAuthEpoch = (epoch: number) => {
+    if (!options.keepAnswer) ensureSessionEpoch(epoch);
+  };
   const headers: Record<string, string> = { accept: "application/json" };
   if (body !== undefined) headers["content-type"] = "application/json";
   if (options.csrf && csrfToken) headers["X-NexTerm-CSRF"] = csrfToken;
@@ -275,6 +279,8 @@ export async function request<T>(method: string, path: string, body?: unknown, o
     const failure = payload as { error?: { code?: string; message?: string } } | null;
     const code = failure?.error?.code ?? "internal";
     const message = failure?.error?.message ?? ownText(t("The request did not succeed. Try again later."));
+    // A late refusal is about the session it was sent with, not about the present one.
+    if (currentAuthSessionEpoch() !== startedEpoch) throw new AuthApiError(code, message, response.status);
     if (response.status === 401) {
       window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
     }
@@ -310,7 +316,7 @@ function b64(data: Uint8Array): string {
 }
 
 function rememberSession(session: AccountSession, sequence: number, startedEpoch: number): AccountSession {
-  ensureAuthEpoch(startedEpoch);
+  ensureSessionEpoch(startedEpoch);
   if (sequence !== sessionResponseSequence) return session;
   setCsrfToken(session.csrf_token, session.session_tag);
   if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
@@ -380,7 +386,7 @@ export const authApi = {
       old_password: input.oldPassword,
       new_password: input.newPassword,
       ...(input.dekEnvelope ? envelopesBody(input) : {}),
-    }, { csrf: true }),
+    }, { csrf: true, keepAnswer: true }),
 
   recoveryReset: (input: { username: string; recoveryKey: string; newPassword: string } & Parameters<typeof envelopesBody>[0]) =>
     request<{ ok: boolean }>("POST", "/auth/recovery/reset", {
@@ -393,7 +399,7 @@ export const authApi = {
   dekGet: () => request<DekEnvelopesView>("GET", "/auth/dek"),
 
   dekUpload: (fields: Parameters<typeof envelopesBody>[0]) =>
-    request<{ ok: boolean }>("POST", "/auth/dek", envelopesBody(fields), { csrf: true }),
+    request<{ ok: boolean }>("POST", "/auth/dek", envelopesBody(fields), { csrf: true, keepAnswer: true }),
 
   devices: () => request<{ devices: AccountDevice[] }>("GET", "/auth/devices"),
 

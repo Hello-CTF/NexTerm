@@ -182,6 +182,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
   return {
     workspaces: [],
     zoomedPanes: {},
+    movedWorkspace: null,
     activeWorkspaceId: null,
     activeProject: ALL_PROJECTS,
     projectInventory: null,
@@ -717,7 +718,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
     moveWorkspace: (fromIndex, toIndex) =>
       set((st) => {
         const workspaces = reorderWorkspaces(st.workspaces, fromIndex, toIndex);
-        return workspaces === st.workspaces ? {} : { workspaces };
+        return workspaces === st.workspaces ? {} : { workspaces, movedWorkspace: { id: st.workspaces[fromIndex]!.id } };
       }),
 
     updateWorkspaceSession: (workspaceId, sessionId) =>

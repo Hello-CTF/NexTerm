@@ -47,6 +47,8 @@ beforeEach(() => {
 		gate: "ready",
 		error: null,
 		cleanupError: null,
+		pendingRecoveryKey: null,
+		droppedKeyNotice: null,
 	});
 	setCsrfToken("csrf-a", "tag-a");
 	useUi.setState({ workspaces: [], sessions: [], activeWorkspaceId: null, toasts: [] });
@@ -262,7 +264,9 @@ describe("a session that changes while a key is derived", () => {
 		serve();
 		vi.mocked(wrapDEKWithPassword).mockResolvedValueOnce({ envelope: new Uint8Array(1), salt: new Uint8Array(1), params: "{}" });
 		await expect(useAuth.getState().completeResetRequired("temp", "next")).rejects.toMatchObject({ code: "account_changed" });
-		expect(useAuth.getState()).toMatchObject({ user: USER_B, dek: null, pendingRecoveryKey: null });
+		expect(useAuth.getState()).toMatchObject({ user: USER_B, dek: null });
+		expect(useAuth.getState().pendingRecoveryKey).toBeNull();
+		expect(useAuth.getState().droppedKeyNotice).toContain("password last set for alice");
 	});
 
 	it("keeps the key in use when the same account only got a new session", async () => {
@@ -279,5 +283,228 @@ describe("a session that changes while a key is derived", () => {
 		finish();
 		await failed;
 		expect(useAuth.getState().dek).toEqual(new Uint8Array(32).fill(5));
+	});
+});
+
+describe("a session that changes while the server saves a password or a first key", () => {
+	const sessionOf = (user: AccountUser, tag: string) => ({ user, csrf_token: `csrf-${tag}`, session_tag: tag, mfa_required: false });
+	const envelope = { envelope: new Uint8Array(1), salt: new Uint8Array(1), params: "{}" };
+	const ends: [string, () => Promise<unknown>][] = [
+		["ends", async () => window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT))],
+		["becomes the one of B", () => authApi.me()],
+		["is signed out", () => useAuth.getState().logout()],
+	];
+	const dropped = (name = "alice") => ({ pendingRecoveryKey: null, droppedKeyNotice: expect.stringContaining(`password last set for ${name}`) });
+
+	// The saving request waits for answer(); everything else is answered at once.
+	function serve(saving: string) {
+		let answer!: (response: Response) => void;
+		let lose!: () => void;
+		const saved = new Promise<Response>((resolve, reject) => { answer = resolve; lose = () => reject(new TypeError("Failed to fetch")); });
+		let sent = false;
+		vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+			const request = `${init?.method} ${String(input)}`;
+			if (request === saving) { sent = true; return saved; }
+			if (request === "GET /auth/me") return jsonResponse(200, sessionOf(USER_B, "tag-b"));
+			if (request === "POST /auth/login") return jsonResponse(200, sessionOf(USER_A, "tag-a2"));
+			if (request === "GET /auth/dek") return saving === "POST /auth/dek"
+				? jsonResponse(404, { error: { code: "not_found", message: "none" } })
+				: jsonResponse(200, { dek_envelope: "", kdf_salt: "", kdf_params: "{}", recovery_envelope: "", recovery_hash: "" });
+			return jsonResponse(200, { ok: true });
+		}));
+		return { answer, lose, waiting: () => vi.waitFor(() => expect(sent).toBe(true)) };
+	}
+
+	beforeEach(() => {
+		useAuth.setState({ encrypted: false, pendingRecoveryKey: null, pendingMfa: null });
+		vi.mocked(wrapDEKWithPassword).mockResolvedValue(envelope);
+	});
+	const wrappedKey = () => vi.mocked(wrapDEKWithPassword).mock.lastCall![1];
+	const wiped = (key: Uint8Array) => key.every((byte) => byte === 0);
+
+	it.each(ends)("drops the new recovery key when the session %s during a password change", async (_name, end) => {
+		const server = serve("POST /auth/password");
+		vi.mocked(unwrapDEKWithPassword).mockResolvedValueOnce(new Uint8Array(32).fill(9));
+		const running = useAuth.getState().changePassword("pw", "next");
+		await server.waiting();
+		await end();
+		const user = useAuth.getState().user;
+		server.answer(jsonResponse(200, { ok: true }));
+		expect(await running).toBeNull();
+		expect(useAuth.getState()).toMatchObject({ user, dek: null, error: null, ...dropped() });
+		expect(wiped(wrappedKey())).toBe(true);
+	});
+
+	it.each(ends)("drops the recovery key when the session %s while the first key is saved", async (_name, end) => {
+		useAuth.setState({ user: null, gate: "login" });
+		const server = serve("POST /auth/dek");
+		const failed = expect(useAuth.getState().login("alice", "pw")).rejects.toMatchObject({ code: "account_changed" });
+		await server.waiting();
+		await end();
+		server.answer(jsonResponse(200, { ok: true }));
+		await failed;
+		expect(useAuth.getState()).toMatchObject({ dek: null, ...dropped() });
+		expect(wiped(wrappedKey())).toBe(true);
+	});
+
+	it.each(ends)("says that nothing is saved when the server refused and the session %s", async (_name, end) => {
+		const server = serve("POST /auth/password");
+		const failed = expect(useAuth.getState().changePassword("pw", "next")).rejects.toMatchObject({ code: "account_changed" });
+		await server.waiting();
+		await end();
+		const user = useAuth.getState().user;
+		expired.mockClear();
+		server.answer(jsonResponse(401, { error: { code: "forbidden", message: "session expired" } }));
+		await failed;
+		expect(expired).not.toHaveBeenCalled();
+		expect(useAuth.getState()).toMatchObject({ user, pendingRecoveryKey: null });
+		expect(wiped(wrappedKey())).toBe(true);
+	});
+
+	it.each([
+		["the connection breaks", (server: ReturnType<typeof serve>) => server.lose()],
+		["a proxy answers", (server: ReturnType<typeof serve>) => server.answer({ ok: false, status: 502, text: async () => "<html>" } as Response)],
+		["the answer is empty", (server: ReturnType<typeof serve>) => server.answer({ ok: true, status: 200, text: async () => "" } as Response)],
+		["the answer breaks off", (server: ReturnType<typeof serve>) => server.answer({ ok: true, status: 200, text: async () => { throw new TypeError("network error"); } } as unknown as Response)],
+		["the server lost the result", (server: ReturnType<typeof serve>) => server.answer(jsonResponse(500, { error: { code: "internal", message: "commit" } }))],
+	])("says that the outcome is unknown when %s", async (_name, breakOff) => {
+		const server = serve("POST /auth/password");
+		const failed = expect(useAuth.getState().changePassword("pw", "next")).rejects.toMatchObject({ message: expect.stringContaining("not known whether the password was changed") });
+		await server.waiting();
+		breakOff(server);
+		await failed;
+		expect(useAuth.getState()).toMatchObject({ user: USER_A, pendingRecoveryKey: null });
+		expect(wiped(wrappedKey())).toBe(true);
+	});
+
+	it("tells an encrypted account that its new password is saved", async () => {
+		useAuth.setState({ encrypted: true });
+		const server = serve("POST /auth/password");
+		const failed = expect(useAuth.getState().changePassword("pw", "next")).rejects.toMatchObject({ message: expect.stringContaining("password of alice is saved") });
+		await server.waiting();
+		await ends[0]![1]();
+		server.answer(jsonResponse(200, { ok: true }));
+		await failed;
+	});
+
+	it("keeps the key in use, and wraps it even when it is locked meanwhile", async () => {
+		useAuth.setState({ dek: new Uint8Array(32).fill(5) });
+		let finish!: () => void;
+		vi.mocked(wrapDEKWithPassword).mockImplementationOnce(async () => { await new Promise<void>((resolve) => { finish = resolve; }); return envelope; });
+		const server = serve("POST /auth/password");
+		const running = useAuth.getState().changePassword("pw", "next");
+		await vi.waitFor(() => expect(wrapDEKWithPassword).toHaveBeenCalled());
+		useAuth.getState().lockDEK();
+		expect(wrappedKey()).toEqual(new Uint8Array(32).fill(5));
+		finish();
+		await server.waiting();
+		server.answer(jsonResponse(200, { ok: true }));
+		expect((await running)!.note).toBeUndefined();
+	});
+
+	it("drops the recovery key of a password change that finishes during a sign-out", async () => {
+		const server = serve("POST /auth/logout");
+		const leaving = useAuth.getState().logout();
+		await server.waiting();
+		await useAuth.getState().changePassword("pw", "next");
+		server.answer(jsonResponse(200, { ok: true }));
+		await leaving;
+		expect(useAuth.getState()).toMatchObject({ user: null, dek: null, ...dropped() });
+	});
+
+	it.each(ends)("takes a key off the screen when the session %s", async (_name, end) => {
+		const server = serve("POST /auth/password");
+		const running = useAuth.getState().changePassword("pw", "next");
+		await server.waiting();
+		server.answer(jsonResponse(200, { ok: true }));
+		await running;
+		expect(useAuth.getState().pendingRecoveryKey).not.toBeNull();
+		await end();
+		expect(useAuth.getState()).toMatchObject(dropped());
+	});
+
+	it("shows the key when the same account only got a new session", async () => {
+		const server = serve("POST /auth/password");
+		const running = useAuth.getState().changePassword("pw", "next");
+		await server.waiting();
+		setCsrfToken("csrf-a9", "tag-a9");
+		server.answer(jsonResponse(200, { ok: true }));
+		const issue = await running;
+		expect(issue).not.toBeNull();
+		expect(useAuth.getState()).toMatchObject({ user: USER_A, dek: null, pendingRecoveryKey: issue, droppedKeyNotice: null });
+	});
+
+	it.each([false, true])("says where the new password goes when only the page fails after a reset (encrypted: %s)", async (encrypted) => {
+		useAuth.setState({ user: { ...USER_A, state: "reset_required" }, gate: "reset_required", encrypted });
+		vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+			if (String(input).endsWith("/auth/me")) throw new TypeError("Failed to fetch");
+			return jsonResponse(200, { ok: true });
+		}));
+		await expect(useAuth.getState().completeResetRequired("temp", "next")).rejects.toThrow("enter the new password there");
+		const state = useAuth.getState();
+		expect(state.error?.message).toContain("enter the new password there");
+		if (encrypted) expect(state.pendingRecoveryKey).toBeNull();
+		else expect(state.pendingRecoveryKey?.note).toBe(state.error?.message);
+		expect(state.droppedKeyNotice).toBeNull();
+	});
+
+	it.each(["given", "cancelled"])("shows the key of a recovery only after the second factor (%s)", async (factor) => {
+		useAuth.setState({ user: null, gate: "login", pendingMfa: null });
+		vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+			const url = String(input);
+			if (url.endsWith("/auth/login")) return jsonResponse(200, { mfa_required: true, ticket: "t" });
+			if (url.includes("totp")) return jsonResponse(200, { user: USER_A, csrf_token: "csrf-a2", session_tag: "tag-a2" });
+			if (url.endsWith("/auth/dek")) return jsonResponse(200, { dek_envelope: "", kdf_salt: "", kdf_params: "", recovery_envelope: "", recovery_hash: "" });
+			return jsonResponse(200, { ok: true });
+		}));
+		await useAuth.getState().recoveryReset("alice", "AAAA", "next");
+		expect(useAuth.getState()).toMatchObject({ user: null, pendingRecoveryKey: null, droppedKeyNotice: null });
+		expect(useAuth.getState().pendingMfa).not.toBeNull();
+		if (factor === "given") {
+			await useAuth.getState().verifyMfa("123456");
+			const state = useAuth.getState();
+			expect(state).toMatchObject({ user: USER_A, pendingMfa: null, droppedKeyNotice: null });
+			expect(state.pendingRecoveryKey).not.toBeNull();
+		} else {
+			useAuth.getState().cancelMfa();
+			expect(useAuth.getState()).toMatchObject({ pendingMfa: null, ...dropped() });
+		}
+	});
+
+	const afterRecovery = async (session: object) => {
+		useAuth.setState({ user: null, gate: "login", pendingMfa: null });
+		vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+			const url = String(input);
+			if (url.endsWith("/auth/login") && !String(init?.body).includes("bob")) return jsonResponse(200, { mfa_required: true, ticket: "t" });
+			if (url.endsWith("/auth/login") || url.endsWith("/auth/me")) return jsonResponse(200, { user: USER_B, csrf_token: "csrf-b", session_tag: "tag-b", ...session });
+			if (url.endsWith("/auth/dek")) return jsonResponse(200, { dek_envelope: "", kdf_salt: "", kdf_params: "", recovery_envelope: "", recovery_hash: "" });
+			return jsonResponse(200, { ok: true });
+		}));
+		await useAuth.getState().recoveryReset("alice", "AAAA", "next");
+		expect(useAuth.getState().pendingMfa?.recovery).toBeDefined();
+	};
+
+	it("shows B the key of a recovery of B while the one of A waits for its second factor", async () => {
+		await afterRecovery({});
+		await useAuth.getState().recoveryReset("bob", "BBBB", "next");
+		const state = useAuth.getState();
+		expect(state).toMatchObject({ user: USER_B, pendingMfa: null, droppedKeyNotice: dropped().droppedKeyNotice });
+		expect(state.pendingRecoveryKey).not.toBeNull();
+	});
+
+	it("says so when an encrypted account of another tab takes the place of a waiting key", async () => {
+		await afterRecovery({ e2ee_mode: "e2ee" });
+		await authApi.me();
+		expect(useAuth.getState()).toMatchObject({ user: USER_B, encrypted: true, pendingMfa: null, ...dropped() });
+	});
+
+	it("does not leave a key on the sign-in page when the sign-in after a recovery fails", async () => {
+		useAuth.setState({ user: null, gate: "login" });
+		vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+			if (String(input).endsWith("/auth/login")) throw new TypeError("Failed to fetch");
+			return jsonResponse(200, { ok: true });
+		}));
+		await expect(useAuth.getState().recoveryReset("alice", "AAAA", "next")).rejects.toThrow();
+		expect(useAuth.getState()).toMatchObject({ user: null, ...dropped() });
 	});
 });

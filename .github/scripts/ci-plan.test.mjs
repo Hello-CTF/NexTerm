@@ -83,6 +83,7 @@ test("scripts that feed other suites keep those suites", () => {
   assert.equal(pr("scripts/i18n.mjs").frontendTests, true);
   assert.equal(pr("scripts/lib/store-subscription-rule.mjs").frontendTests, true);
   assert.equal(pr("scripts/lib/vite-pdfjs-assets.mjs").frontendTests, true);
+  assert.equal(pr("scripts/lib/vite-older-engines.mjs").frontendTests, true);
   assert.deepEqual(mobilePlatforms("scripts/mobile-source.mjs"), ["android", "ios"]);
   assert.deepEqual(mobilePlatforms(".github/scripts/ios-simulator-check.mjs"), ["android", "ios"]);
   assert.equal(pr("scripts/lib/mobile.mjs").mobile, true);

@@ -287,6 +287,18 @@ describe("ProjectWorkspaceStrip close menu", () => {
     expect(closeWorkspace.mock.calls).toEqual([["ws-root"], ["ws-child"]]);
   });
 
+  it("moves a workspace past its visible neighbour from the menu and disables the ends", () => {
+    const onReorder = vi.fn();
+    renderStrip(projectFocusForGroup("p1"), vi.fn(), onReorder);
+    openMenu("ws-root");
+    expect(menuItem("Move leftCtrl+Shift+←").disabled).toBe(true);
+    click(menuItem("Move rightCtrl+Shift+→"));
+    openMenu("ws-child");
+    expect(menuItem("Move rightCtrl+Shift+→").disabled).toBe(true);
+    click(menuItem("Move leftCtrl+Shift+←"));
+    expect(onReorder.mock.calls).toEqual([["ws-root", "ws-child", false], ["ws-child", "ws-root", true]]);
+  });
+
   it("closes the whole side as one batch in strip order", async () => {
     const closeWorkspace = vi.fn().mockResolvedValue(true);
     renderBatch(closeWorkspace);

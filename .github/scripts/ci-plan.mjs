@@ -24,7 +24,7 @@ const FALLBACK_OS_FILE = /_(other|unsupported|default|stub)(_test)?\.go$/;
 // Node and shell tooling: script tests run in the quality job and native builds use the build scripts, so these
 // changes skip the Go, database and frontend test suites. Scripts that feed other suites say so here.
 const SCRIPT_FILE = /^(scripts|\.github\/scripts)\/.*\.(mjs|sh)$/;
-const FRONTEND_SCRIPT = /^scripts\/(i18n\.mjs|lib\/(vite-watch-ignores|vite-pdfjs-assets|store-subscription-rule)\.mjs)$/;
+const FRONTEND_SCRIPT = /^scripts\/(i18n\.mjs|lib\/(vite-watch-ignores|vite-pdfjs-assets|vite-older-engines|store-subscription-rule)\.mjs)$/;
 const MOBILE_SCRIPT = /^scripts\/(mobile-source\.mjs|lib\/(mobile|mobile-helpers|semver)\.mjs)$|^\.github\/scripts\/ios-simulator-check\.mjs$/;
 // The Android shell (Java, manifest, resources) is not Go, so changes to it assemble the debug app on PRs.
 const ANDROID_APP_FILES = /^build\/android\/|^\.github\/workflows\/ci\.yml$/;

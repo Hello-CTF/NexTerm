@@ -87,6 +87,8 @@ function resetStore() {
     dek: null,
     gate: "loading",
     pendingRecoveryKey: null,
+    pendingMfa: null,
+    droppedKeyNotice: null,
     error: null,
   });
 }
@@ -309,6 +311,15 @@ describe("AuthGate fullscreen recovery-key gate", () => {
     expect(doneBtn2?.disabled).toBe(false);
   });
 
+  it("shows the notice about a dropped key once, then the gate behind it", async () => {
+    useAuth.setState({ gate: "login", droppedKeyNotice: "The password of root is saved" });
+    mounted = mountGate();
+    await flushUntil(() => mounted!.container.querySelector("[role=alert]")?.textContent === "The password of root is saved");
+    clickButton(mounted.container, "OK");
+    await flushUntil(() => mounted!.container.querySelector("input[autocomplete=username]") !== null);
+    expect(mounted.container.textContent).not.toContain("The password of root is saved");
+  });
+
   it("shows a manual-copy path when recovery-key copying fails and still allows entry after confirmation", async () => {
     const formatted = "X3QS-WQP4-PY4P-VVAY-PH7R-NDV2-CUAI-QUKU";
     mocks.writeText.mockRejectedValue(new Error("denied"));
@@ -512,7 +523,7 @@ describe("AuthGate recovery-key reset", () => {
 
     clickButton(mounted.container, "Reset password with recovery key");
     await flushUntil(() => mounted!.container.textContent?.includes("Reset with recovery key"));
-    expect(mounted.container.textContent).toContain("After the reset, the old password, data key, all sessions, and the two-factor authentication binding become invalid.");
+    expect(mounted.container.textContent).toContain("Two-factor authentication stays on.");
 
     const inputs = mounted.container.querySelectorAll("input");
     setInputValue(inputs[0], "root");
@@ -532,5 +543,24 @@ describe("AuthGate recovery-key reset", () => {
     );
     await flushUntil(() => mocks.login.mock.calls.length > 0);
     expect(mocks.login).toHaveBeenCalledWith("root", "new-pw-123", undefined);
+  });
+
+  it("asks for the second factor after the reset, and goes to the sign-in form when that is cancelled", async () => {
+    mocks.login.mockResolvedValue({ mfa_required: true, ticket: "t" });
+    mounted = mountGate();
+    await flushUntil(() => mounted!.container.textContent?.includes("Sign in"));
+    clickButton(mounted.container, "Reset password with recovery key");
+    await flushUntil(() => mounted!.container.textContent?.includes("Reset with recovery key"));
+    const inputs = mounted.container.querySelectorAll("input");
+    ["root", "X3QSWQP4PY4PVVAYPH7RNDV2CUAIQUKU", "new-pw-123", "new-pw-123"].forEach((value, i) => setInputValue(inputs[i], value));
+    await flush();
+    clickButton(mounted.container, "Reset password and sign in");
+    await flushUntil(() => mounted!.container.textContent?.includes("Two-factor authentication"));
+    expect(useAuth.getState().pendingMfa?.recovery).toBeDefined();
+
+    act(() => useAuth.getState().cancelMfa());
+    await flushUntil(() => mounted!.container.querySelector("[role=alert]") !== null);
+    clickButton(mounted.container, "OK");
+    await flushUntil(() => mounted!.container.textContent?.includes("Reset password with recovery key"));
   });
 });
