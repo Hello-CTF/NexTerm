@@ -22,6 +22,9 @@ func newNotificationBackend() (notificationBackend, string) {
 }
 
 func (w *wailsNotifications) Start(ctx context.Context) error {
+	if err := notificationServiceError(); err != nil {
+		return err
+	}
 	return w.service.ServiceStartup(ctx, application.ServiceOptions{})
 }
 

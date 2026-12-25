@@ -17,3 +17,6 @@ func platformNotification(notification production.SystemNotification) production
 	notification.Body = escapeToastScript(notification.Body)
 	return notification
 }
+
+// notificationServiceError is nil: the service reports its own start error here.
+func notificationServiceError() error { return nil }
