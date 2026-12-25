@@ -227,8 +227,10 @@ func TestAccountHTTPLoginThrottle(t *testing.T) {
 	fixture := newAccountFixture(t, AuthOn)
 	fixture.initSuperadmin(t, "root", "password-a1")
 
-	if call := fixture.call(t, http.MethodPost, "/auth/login", map[string]any{"username": "root", "password": "wrong"}, nil, "", nil); call.status != http.StatusForbidden {
-		t.Fatalf("wrong password status=%d", call.status)
+	for _, password := range []string{"wrong", "wrong-2"} { // the first failure is free
+		if call := fixture.call(t, http.MethodPost, "/auth/login", map[string]any{"username": "root", "password": password}, nil, "", nil); call.status != http.StatusForbidden {
+			t.Fatalf("%s password status=%d", password, call.status)
+		}
 	}
 	if call := fixture.call(t, http.MethodPost, "/auth/login", map[string]any{"username": "root", "password": "password-a1"}, nil, "", nil); call.status != http.StatusTooManyRequests {
 		t.Fatalf("throttled login status=%d", call.status)

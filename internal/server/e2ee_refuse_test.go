@@ -233,6 +233,7 @@ func TestE2EERefusedLoginsNeitherLockOutNorUnlock(t *testing.T) {
 
 	// An old device's correct password does not shorten the backoff of somebody guessing from its address.
 	login("wrong", nil)
+	login("wrong-1", nil) // the first failure is free
 	if status := login(e2eePassword, nil); status != http.StatusTooManyRequests {
 		t.Fatalf("login during the backoff = %d, want 429", status)
 	}

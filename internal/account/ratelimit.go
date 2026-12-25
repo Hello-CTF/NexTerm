@@ -48,6 +48,15 @@ var DefaultThrottlePolicy = ThrottlePolicy{
 	BackoffBase: loginBackoffBase, BackoffMax: loginBackoffMax,
 }
 
+// LoginThrottlePolicy bounds the password attempts for one username from one address. An app that signs in by itself with
+// an outdated password must not make its owner wait, so the first failure is free. A guesser gets one guess more for the
+// whole streak, which ends only with a sign-in, and nothing at one address or over many addresses: LoginIPThrottlePolicy
+// and LoginUserThrottlePolicy count every failure. Second factors and setup codes have no free failure.
+var LoginThrottlePolicy = ThrottlePolicy{
+	Window: loginWindow, WindowLimit: loginWindowLimit,
+	FreeFailures: 1, BackoffBase: loginBackoffBase, BackoffMax: loginBackoffMax,
+}
+
 // LoginIPThrottlePolicy bounds password attempts from one client address
 // across all usernames. It admits more than the per-credential bucket so
 // users behind one NAT can still log in, and its streak decays.
@@ -89,11 +98,7 @@ type loginGuard struct {
 	lastFailure      time.Time
 	blockedUntil     time.Time
 	wrong            [][sha256.Size]byte // salted hashes of refused passwords, in memory only, the latest first
-	// spare admits one other password: the only one that failed was repeated during the wait it caused.
-	spare bool
-	// others is set when another password was refused or checked during the current wait.
-	others   bool
-	lastSeen time.Time
+	lastSeen         time.Time
 }
 
 // LoginThrottle tracks attempts per key in a bounded table. Guards serving a
@@ -157,7 +162,7 @@ func (t *LoginThrottle) AllowOwn(key string) bool {
 	return t.allow(key, true)
 }
 
-// Wait returns how long key is refused from now on, or 0 when it is admitted. It ignores the exception of WaitsAgain.
+// Wait returns how long key is refused from now on, or 0 when it is admitted.
 func (t *LoginThrottle) Wait(key string) time.Duration {
 	return t.wait(key, false)
 }
@@ -175,8 +180,7 @@ func (t *LoginThrottle) wait(key string, own bool) time.Duration {
 	if guard == nil || overflow && own {
 		return 0
 	}
-	plain := loginGuard{windowStart: guard.windowStart, windowCount: guard.windowCount, blockedUntil: guard.blockedUntil}
-	if t.admits(&plain, now) {
+	if t.admits(guard, now) {
 		return 0
 	}
 	wait := guard.blockedUntil.Sub(now)
@@ -213,9 +217,6 @@ func (t *LoginThrottle) allow(key string, own bool) bool {
 	}
 	if !t.admits(guard, now) {
 		return false
-	}
-	if guard.spare {
-		guard.spare, guard.others = false, true
 	}
 	if t.policy.WindowLimit > 0 {
 		if now.Sub(guard.windowStart) >= t.policy.Window {
@@ -258,7 +259,6 @@ func (t *LoginThrottle) RecordFailure(key string) {
 		}
 	}
 	guard.consecutiveFails++
-	guard.spare, guard.others = false, false
 	guard.lastFailure = now
 	over := guard.consecutiveFails - t.policy.FreeFailures
 	if over <= 0 {
@@ -271,37 +271,9 @@ func (t *LoginThrottle) RecordFailure(key string) {
 	guard.blockedUntil = now.Add(backoff)
 }
 
-// An app that keeps signing in with an outdated password must not lock its owner out. So a repeated wrong password does
-// not count, and while it alone has caused the wait and is being repeated, one other password is checked. That is one
-// guess more for the whole streak. A refused request is answered in the same way whether its password is known or not,
-// and an unknown one that was refused ends the exception for that wait: otherwise a list of passwords could be asked for
-// the one the owner's app uses.
-
-// WaitsAgain is asked before the lookups of an attempt. It reports whether password is known as wrong and key waits: the
-// attempt is then refused like every other one of that wait, also when another password would be admitted.
-func (t *LoginThrottle) WaitsAgain(key, password string) bool {
-	digest := t.digest(password)
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	guard, index := t.findWrong(key, digest)
-	if index < 0 || !t.now().Before(guard.blockedUntil) {
-		return false
-	}
-	guard.spare = guard.spare || guard.consecutiveFails == 1 && !guard.others
-	return true
-}
-
-// RefusedPassword records that an attempt with password was refused without a check.
-func (t *LoginThrottle) RefusedPassword(key, password string) {
-	digest := t.digest(password)
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if guard, index := t.findWrong(key, digest); guard != nil && index < 0 {
-		guard.others, guard.spare = true, false
-	}
-}
-
-// RecordWrongPassword is RecordFailure for a refused password. It reports false for a repeated one, which does not count.
+// RecordWrongPassword is RecordFailure for a refused password. It reports false for a repeated one, which does not count:
+// an app that keeps signing in with an outdated password must not lock its owner out. During a wait a password is refused
+// before anything looks at whether it is known, so the answers do not tell which one the app uses.
 func (t *LoginThrottle) RecordWrongPassword(key, password string) bool {
 	digest := t.digest(password)
 	t.mu.Lock()
@@ -346,7 +318,7 @@ func (t *LoginThrottle) RecordSuccess(key string) {
 }
 
 func (t *LoginThrottle) admits(guard *loginGuard, now time.Time) bool {
-	if now.Before(guard.blockedUntil) && !guard.spare {
+	if now.Before(guard.blockedUntil) {
 		return false
 	}
 	if t.policy.WindowLimit <= 0 {
