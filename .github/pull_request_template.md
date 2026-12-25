@@ -13,7 +13,13 @@
 
 ## Verification
 
-<!-- Commands run, and checks that could not run. -->
+<!-- CI skips the Go, database, frontend and quality suites for maintainers' branches (AGENTS.md, Validation). Paste the summary that `task verify:pr` prints, with its commit. Forks: CI runs these suites, name the focused tests you ran. -->
+
+```text
+task verify:pr:
+```
+
+- Other checks, and checks that could not run:
 
 ## Pre-release checks (release PRs and anything touching signing, packaging, the updater, privacy runtime or UI layout)
 

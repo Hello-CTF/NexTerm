@@ -1,0 +1,52 @@
+name: Nightly
+
+# The complete suite on master: every Go test with the race detector, the three databases, the frontend, the quality
+# gates, the mobile compiles and every native target twice (reproducible). Pull requests of maintainers skip most of it.
+# It runs once a night when master changed since the last green run, and by hand at any time:
+#   gh workflow run nightly.yml
+# GitHub mails a failed scheduled run to the user who last changed the cron line below (the author of the file at
+# first), if that user has mails for failed workflow runs switched on.
+on:
+  schedule:
+    - cron: "41 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Look for a green run of this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.green.outputs.run }}
+    steps:
+      # Only a run whose own ci-ok succeeded counts: a night without a change is green too, but checked nothing.
+      # A failed request means run.
+      - name: Compare with the green runs
+        id: green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            ids="$(gh api "repos/$GH_REPO/actions/workflows/nightly.yml/runs?branch=master&status=success&head_sha=$GITHUB_SHA" --jq '.workflow_runs[].id')" || ids=""
+            for id in $ids; do
+              result="$(gh api --paginate "repos/$GH_REPO/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | select(.name | endswith("ci-ok")) | .conclusion')" || result=""
+              if [ "$result" = success ]; then
+                echo "Run $id already checked $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+                run=false
+              fi
+            done
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  suite:
+    name: Complete suite
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    uses: ./.github/workflows/ci.yml
