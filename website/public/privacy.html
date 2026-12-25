@@ -51,7 +51,7 @@
     <li><strong>资产与凭据</strong>：你添加的 SSH/WinRM 主机、保存的密码与私钥。仅用于建立你发起的连接。</li>
     <li><strong>终端历史</strong>：会话的输出与键盘输入记录，用于回放与搜索功能。注意：其中可能包含你输入过的密码或令牌。</li>
     <li><strong>设备信息</strong>（设备管理功能）：设备名、系统版本、在线状态，用于远程打开设备终端。</li>
-    <li><strong>麦克风</strong>（语音输入）：只在你录音时使用。音频发送给你选择的语音识别服务；内置识别由浏览器、Apple 或 Android 的语音服务处理。NexTerm 不保存录音。</li>
+    <li><strong>麦克风</strong>（语音输入）：只在你录音时使用。音频发送给你选择的语音识别服务；内置识别由浏览器、Apple 或 Android 的语音服务处理。浏览器模式下，其他识别服务的音频经你部署的服务端转发。NexTerm 不保存录音。</li>
     <li><strong>相机</strong>（移动端）：用于扫描二维码。扫描画面只在本机处理，不会保存。</li>
   </ul>
 
@@ -68,7 +68,7 @@
   <p>生物识别解锁仅在移动端（Android、iOS、iPadOS）提供：Face ID、Touch ID 或指纹等系统生物识别仅用于在本机解锁凭据库，验证由系统完成，结果不会离开设备，我们也不会收集任何生物特征数据。桌面端和浏览器模式不提供生物识别解锁。</p>
 
   <h2>4. AI 助手功能</h2>
-  <p>AI 功能使用你配置的 OpenAI 兼容接口或 Anthropic Messages API，可以是本地模型或第三方端点。请求由运行 AI 功能的 NexTerm 实例发送：桌面端由本机发送，浏览器模式由你部署的服务端发送。发送给模型的对话、终端或文件内容受该端点的隐私规则约束；AI 对话和运行记录也会保存在相应 NexTerm 实例的数据存储中。若你启用可选的 AI 信息脱敏，应用会在你主动下载时从 Hugging Face 获取本地检测模型，该请求由 Hugging Face 按其隐私政策处理；检测本身在本地运行，模型权重不随应用分发。</p>
+  <p>AI 功能使用你配置的 OpenAI 兼容接口或 Anthropic Messages API，可以是本地模型或第三方端点。请求由运行 AI 功能的 NexTerm 实例发送：桌面端由本机发送，浏览器模式由你部署的服务端发送。发送给模型的对话、终端或文件内容受该端点的隐私规则约束；AI 对话和运行记录也会保存在相应 NexTerm 实例的数据存储中。若你开启可选的 AI 信息脱敏，应用会在你主动下载时从 Hugging Face 获取本地检测模型，该请求由 Hugging Face 按其隐私政策处理；检测本身在本地运行，模型权重不随应用分发。</p>
 
   <h2>5. 分享链接</h2>
   <p>你可以主动为已有终端会话创建限时公开预览链接。链接默认只读，可显式授权写入（桌面中继创建的预览需服务器支持，且仅在分享端在线时有效；设备代理托管的持久终端由服务器直接连接设备提供预览，分享端离线后仍然有效，此时无人在场收回控制，可写链接的访客可直接输入），均可随时吊销。获得链接的人在有效期内无需登录即可访问，请仅授予可信对象。访客可自行填写显示名称，分享者和同一终端的其他访客可以看到；可写预览的输入审计记录会包含访客标识和该名称。</p>
@@ -95,7 +95,7 @@
       <li><strong>Assets and credentials</strong>: SSH/WinRM hosts you add, saved passwords and private keys, used only to establish connections you initiate.</li>
       <li><strong>Terminal history</strong>: recordings of session output and keystrokes, used for replay and search. Note: these may include passwords or tokens you typed.</li>
       <li><strong>Device information</strong> (device management): device name, OS version, and online status, used to open remote terminals on enrolled devices.</li>
-      <li><strong>Microphone</strong> (voice input): used only while you record. The audio goes to the speech recognition service you choose; built-in recognition is handled by the speech service of the browser, Apple, or Android. NexTerm does not save recordings.</li>
+      <li><strong>Microphone</strong> (voice input): used only while you record. The audio goes to the speech recognition service you choose; built-in recognition is handled by the speech service of the browser, Apple, or Android. In browser mode, audio for the other services is relayed through the server you deploy. NexTerm does not save recordings.</li>
       <li><strong>Camera</strong> (mobile): used to scan QR codes. The camera image is processed on the device and not saved.</li>
     </ul>
 
