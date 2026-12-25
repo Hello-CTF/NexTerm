@@ -25,6 +25,7 @@ func TestMobileErasePathsAndroid(t *testing.T) {
 		filepath.Join(filepath.Dir(filesDir), "cache", "wails-picker"),
 		filepath.Join(filepath.Dir(filesDir), "cache", "captures"),
 		filepath.Join(filesDir, "pending-saves"),
+		filepath.Join(filesDir, ".cache"),
 	} {
 		if !slices.Contains(paths, want) {
 			t.Errorf("%s is not erased: %v", want, paths)

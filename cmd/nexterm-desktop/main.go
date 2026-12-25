@@ -49,6 +49,7 @@ func run(args []string) int {
 	if len(args) > 0 && args[0] == supervisor.HelperCommand {
 		return supervisor.RunHelperCLI(args[1:])
 	}
+	platform.KeepUserHome()
 	args, launchLink := extractDeepLink(args)
 	args, toastActivation := stripToastActivationArgs(args)
 	args, restartWaitPID, err := stripRestartWaitPID(args)
