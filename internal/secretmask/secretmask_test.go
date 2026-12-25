@@ -82,6 +82,9 @@ func TestTextPasswordsInURLs(t *testing.T) {
 		"postgres://u:p@ss@db/app":                         "postgres://u:<masked>@db/app",
 		"postgres://u:p/x@db/app":                          "postgres://u:<masked>@db/app",
 		"postgres://u:12345@db/app":                        "postgres://u:<masked>@db/app",
+		"postgres://u:a//b+c//@db/app":                     "postgres://u:<masked>@db/app",
+		"redis://:x//y@cache redis://:z@cache":             "redis://:<masked>@cache redis://:<masked>@cache",
+		"http://h:80//a@b kafka://a:x,kafka://u:pw@b":      "http://h:80//a@b kafka://a:x,kafka://u:<masked>@b",
 		"https://u:pw@example.com/@scope/pkg@1.0":          "https://u:<masked>@example.com/@scope/pkg@1.0",
 		"a://u:pw@h,ann@example.com":                       "a://u:<masked>@h,ann@example.com",
 		"kafka://a:9092,kafka://u:pw@b":                    "kafka://a:9092,kafka://u:<masked>@b",
@@ -144,6 +147,7 @@ func TestTextLeavesOrdinaryOutputReadable(t *testing.T) {
 		"commit 66a1e48a1f0b3c5d7e9f1a2b3c4d5e6f708192a3",
 		"550e8400-e29b-41d4-a716-446655440000 01J9ZK3V7M8Q2W4X6Y8Z0A1B2C 01AKIA7M8Q2W4X6Y8Z0A1B2C3D",
 		"docker://sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+		"docker://nginx:1.29-alpine@sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
 		"nginx@sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
 		"SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU",
 		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -193,7 +197,7 @@ func BenchmarkTextWithoutCredentials(b *testing.B) {
 // Neither many keys without an end nor many URLs may take more than linear time.
 func TestTextTakesLinearTime(t *testing.T) {
 	begin, _, _ := fakeKey("")
-	for _, unit := range []string{begin + "\n", begin + "\n" + fake(64) + "\n", "a://b:1,", "a://b:c/", "a://b:c@", "\\"} {
+	for _, unit := range []string{begin + "\n", begin + "\n" + fake(64) + "\n", "a://b:1,", "a://b:c/", "a://b:c@", "a://b:c//", "a://b:////", "\\"} {
 		text := begin + "\n" + strings.Repeat(unit, (1<<20)/len(unit)) + "@"
 		started := time.Now()
 		Text(text, mask)
