@@ -10,6 +10,10 @@ Run `task doctor` after cloning to check Go, Node, pnpm, Task, the pinned Wails 
 - **cgo**: the Linux server and the Windows desktop are `CGO_ENABLED=0` binaries built with the plain Go toolchain, so `task server:build GOARCH=arm64` works from any host. The build asserts that the Linux server is static or links only glibc (libc, libdl, libpthread; no GLIBC_ version requirement). Only the Linux and macOS desktops use cgo (Wails).
 - **AI privacy engine**: pure Go (onnx-gomlx on gomlx's Go backend), compiled into the desktop, server and mobile binaries; no native runtime library is staged, and model weights (fp32, about 147 MB) are downloaded from application settings. Builds use `GOEXPERIMENT=simd` (Go 1.27) for gomlx's NEON/AVX2/AVX-512 kernels: `Taskfile.yml` and the CI workflows set it, `scripts/build.mjs` appends it to every build it runs, the Android and iOS Go builds add it themselves, and release evidence checks it in `go version -m` of the desktop and server binaries and the Android library.
 
+## Before a pull request
+
+`task verify:pr` runs what CI skips for maintainers' branches and prints a summary for the pull request; `task verify:pr -- --list` shows the steps and what this machine cannot run. Set `NEXTERM_CI_NODE` to a Node binary of the version in `.github/workflows/ci.yml` when yours differs. Start it with `nice -n 15` on a shared machine and set `TMPDIR` and `GOTMPDIR` as AGENTS.md describes.
+
 ## Browser frontend against a local server
 
 `nexterm-server` accepts browser requests only from its own origin. To run the Vite dev server (`pnpm dev`, port 1420) against a local server, allow that origin explicitly and point the page at the server:
@@ -37,7 +41,7 @@ task test:database:mysql
 task test:database:mariadb
 ```
 
-The backend tasks start their selected Compose service and leave it running for subsequent test runs. They use these loopback host ports, separate from other local integration instances:
+The backend tasks start their selected Compose service and leave it running for subsequent test runs. Without the Compose plugin they start the existing container `nexterm-dev-<backend>`. They use these loopback host ports, separate from other local integration instances:
 
 | Backend | Host port |
 | --- | --- |
