@@ -214,6 +214,12 @@ func (a *Accounts) GetUser(ctx context.Context, id string) (*User, error) {
 	return userFromModel(row), nil
 }
 
+// LoginName maps the spellings of a name that find one account to one text, for limits on attempts by name. Every lookup
+// compares lower case, and MySQL and MariaDB ignore spaces at the end, which no stored name has.
+func LoginName(username string) string {
+	return strings.TrimRight(strings.ToLower(username), " ")
+}
+
 func (a *Accounts) GetUserByUsername(ctx context.Context, username string) (*User, error) {
 	appUser := a.q.AppUser
 	row, err := appUser.WithContext(ctx).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()

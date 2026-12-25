@@ -230,15 +230,15 @@ func throttleAddress(r *http.Request) string {
 }
 
 func loginThrottleKey(r *http.Request, username string) string {
-	return "login|" + strings.ToLower(username) + "|" + throttleAddress(r)
+	return "login|" + account.LoginName(username) + "|" + throttleAddress(r)
 }
 
 func loginUserThrottleKey(username string) string {
-	return "login-user|" + strings.ToLower(username)
+	return "login-user|" + account.LoginName(username)
 }
 
 func recoveryThrottleKey(r *http.Request, username string) string {
-	return "recovery|" + strings.ToLower(username) + "|" + throttleAddress(r)
+	return "recovery|" + account.LoginName(username) + "|" + throttleAddress(r)
 }
 
 func ipThrottleKey(r *http.Request, scope string) string {

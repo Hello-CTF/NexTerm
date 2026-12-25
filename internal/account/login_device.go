@@ -26,7 +26,7 @@ type loginDeviceClaims struct {
 // LoginDeviceToken issues a signed token for a browser or client that
 // completed a full login to the account. The token only marks the client as
 // known to the login throttle; it authenticates nothing. It binds the user ID,
-// the lowercase username, a random device ID and an expiry under a server key
+// the LoginName, a random device ID and an expiry under a server key
 // separate from the CSRF key.
 func (a *Accounts) LoginDeviceToken(user *User, ttl time.Duration) (string, error) {
 	key, err := a.serverKey(loginDeviceKeyDerivation)
@@ -38,7 +38,7 @@ func (a *Accounts) LoginDeviceToken(user *User, ttl time.Duration) (string, erro
 		return "", err
 	}
 	payload, err := json.Marshal(loginDeviceClaims{
-		UserID: user.ID, Username: strings.ToLower(user.Username),
+		UserID: user.ID, Username: LoginName(user.Username),
 		DeviceID: base64.RawURLEncoding.EncodeToString(deviceID),
 		Expires:  time.UnixMilli(a.now()).Add(ttl).Unix(),
 	})
@@ -72,7 +72,7 @@ func (a *Accounts) LoginDeviceKnown(token, username string) bool {
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		return false
 	}
-	return claims.UserID != "" && claims.Username == strings.ToLower(username) &&
+	return claims.UserID != "" && claims.Username == LoginName(username) &&
 		time.UnixMilli(a.now()).Unix() < claims.Expires
 }
 

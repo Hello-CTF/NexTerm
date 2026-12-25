@@ -16,7 +16,7 @@ func TestLoginDeviceTokenBindsUsernameKeyAndExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !a.LoginDeviceKnown(token, "alice") || !a.LoginDeviceKnown(token, "ALICE") {
+	if !a.LoginDeviceKnown(token, "alice") || !a.LoginDeviceKnown(token, "ALICE ") {
 		t.Fatal("token not accepted for its username")
 	}
 	restarted := New(nil, WithTOTPKeyFile(keyFile), WithNow(func() int64 { return now }))
