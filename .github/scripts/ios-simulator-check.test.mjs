@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { checkApp, execCommand, parseCheckpoints, pickSimulator } from "./ios-simulator-check.mjs";
+import { approveScheme, checkApp, execCommand, parseCheckpoints, pickDevice, pickSimulator, timed } from "./ios-simulator-check.mjs";
 
 const phone = (name) => ({ name, identifier: `type.${name}` });
 
@@ -18,6 +18,43 @@ test("the newest usable runtime and the newest plain iPhone are taken", () => {
   assert.equal(choice.version, "27.1");
   assert.equal(choice.name, "iPhone 18");
   assert.throws(() => pickSimulator([]), /no installed iOS simulator runtime/);
+});
+
+test("an existing iPhone is taken before a new one is created", () => {
+  const choice = { runtime: "iOS-27-1", device: "type.iPhone 18" };
+  const device = (name, more = {}) => ({ name, udid: name, isAvailable: true, deviceTypeIdentifier: `type.${name}`, ...more });
+  assert.equal(pickDevice({ "iOS-27-1": [device("iPhone 17"), device("iPhone 18")] }, choice).udid, "iPhone 18");
+  assert.equal(pickDevice({ "iOS-27-1": [device("iPad Air"), device("iPhone 17"), device("iPhone 18", { isAvailable: false })] }, choice).udid, "iPhone 17");
+  assert.equal(pickDevice({ "iOS-27-1": [device("iPad Air")], "iOS-26-0": [device("iPhone 18")] }, choice), undefined);
+  assert.equal(pickDevice({}, choice), undefined);
+});
+
+test("a link scheme that cannot be approved is tried twice and only warned about", async () => {
+  const limits = [];
+  const warnings = [];
+  const simctl = (failures) => async (_args, label, seconds) => {
+    limits.push(seconds);
+    if (limits.length <= failures) throw new Error(`${label}: no answer`);
+  };
+  assert.equal(await approveScheme({ simctl: simctl(1), bundleID: "app", warn: (text) => warnings.push(text) }), true);
+  assert.equal(limits.length, 2);
+  assert.ok(limits[1] > limits[0]);
+  limits.length = 0;
+  warnings.length = 0;
+  assert.equal(await approveScheme({ simctl: simctl(9), bundleID: "app", warn: (text) => warnings.push(text) }), false);
+  assert.equal(limits.length, 2);
+  assert.match(warnings.at(-1), /not approved/);
+});
+
+test("every command prints its time and none starts after the deadline", async () => {
+  const lines = [];
+  const seen = [];
+  const run = timed(async (_command, _args, { seconds }) => { seen.push(seconds); return "ok"; }, { deadline: Date.now() + 5000, log: (line) => lines.push(line) });
+  assert.equal(await run("x", [], { label: "boot", seconds: 60 }), "ok");
+  assert.ok(seen[0] <= 5);
+  assert.match(lines[0], /^boot: took [\d.]+ s$/);
+  const late = timed(async () => assert.fail("started"), { deadline: Date.now() - 1, log: () => {} });
+  await assert.rejects(late("x", [], { label: "boot", seconds: 60 }), /boot: no time left/);
 });
 
 test("only complete checkpoint lines count", () => {

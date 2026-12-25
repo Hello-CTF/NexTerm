@@ -576,6 +576,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.15.1
+      # The first boot takes minutes, so it runs beside the Go build; the check below waits for it.
+      - name: Start to boot a simulator in the background
+        if: matrix.platform == 'ios'
+        run: |
+          mkdir -p target/ios-simulator-check
+          nohup node .github/scripts/ios-simulator-check.mjs boot target/ios-simulator-check > target/ios-simulator-check/boot.log 2>&1 < /dev/null &
       - uses: ./.github/actions/go-toolchain
         with:
           build-cache: mobile-${{ matrix.platform }}
@@ -639,7 +645,7 @@ jobs:
         run: wails3 task ios:package
       - name: Start the app in a simulator and open links
         if: matrix.platform == 'ios'
-        timeout-minutes: 12
+        timeout-minutes: 17
         run: node .github/scripts/ios-simulator-check.mjs bin/nexterm.app target/ios-simulator-check
       - name: Upload the simulator screenshots and logs
         if: always() && matrix.platform == 'ios'
