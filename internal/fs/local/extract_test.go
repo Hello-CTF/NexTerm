@@ -480,13 +480,21 @@ func TestCopiesOfHardLinksAreLimited(t *testing.T) {
 	if names, err := extract(499); !errors.Is(err, errTooLarge) || len(names) != 4 {
 		t.Fatalf("beyond the limit: %d copies, %v", len(names), err)
 	}
-	full := syscall.EMLINK
-	if runtime.GOOS == "windows" {
-		full = 1142
+	// A file has all the links the storage allows after the third.
+	made := 0
+	full := func(root *os.Root, source, destination string) error {
+		if made++; made > 3 {
+			return &os.LinkError{Op: "linkat", Err: syscall.EMLINK}
+		}
+		return link(root, source, destination)
 	}
-	linkFile = func(*os.Root, string, string) error { return &os.LinkError{Op: "linkat", Err: full} }
-	if names, err := extract(500); !errors.Is(err, full) || len(names) != 0 {
-		t.Fatalf("a file with all the links it can have: %d copies, %v", len(names), err)
+	linkFile = full
+	if names, err := extract(200); err != nil || len(names) != 5 {
+		t.Fatalf("more links than the storage allows: %d files, %v", len(names), err)
+	}
+	made, linkFile = 0, full
+	if names, err := extract(199); !errors.Is(err, errTooLarge) || len(names) != 4 {
+		t.Fatalf("copies beyond the limit after the links: %d files, %v", len(names), err)
 	}
 	linkFile = link
 	if names, err := extract(0); err != nil || len(names) != 5 {
