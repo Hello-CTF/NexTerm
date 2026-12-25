@@ -1,6 +1,7 @@
 // Loaded on demand by the PDF viewer, so pdf.js stays out of every other chunk.
+import "./pdfPolyfills";
 import { GlobalWorkerOptions, getDocument, version, type PDFDocumentLoadingTask } from "pdfjs-dist/legacy/build/pdf.mjs";
-import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import workerUrl from "./pdfWorker?worker&url";
 
 export type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
 

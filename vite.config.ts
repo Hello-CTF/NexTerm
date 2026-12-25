@@ -4,12 +4,14 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acceptanceWatchIgnored } from "./scripts/lib/vite-watch-ignores.mjs";
+import { olderEnginesCss } from "./scripts/lib/vite-older-engines.mjs";
 import { pdfjsAssetsPlugin } from "./scripts/lib/vite-pdfjs-assets.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
 const config = defineConfig({
   plugins: [react(), tailwindcss(), pdfjsAssetsPlugin(root)],
+  css: { postcss: { plugins: [olderEnginesCss()] } },
   clearScreen: false,
   server: {
     port: 1420,
@@ -27,8 +29,17 @@ const config = defineConfig({
   // unaffected.
   optimizeDeps: { entries: ["index.html"] },
   envPrefix: ["VITE_"],
+  // pdf.js starts its worker as a module and, where a worker cannot start, imports the same file for its export,
+  // which Vite drops from a worker.
+  worker: {
+    format: "es",
+    plugins: () => [{ name: "nexterm-worker-exports", options: (options) => ({ ...options, preserveEntrySignatures: "strict" }) }],
+  },
   build: {
-    target: "chrome105",
+    // The oldest engines the apps start on: Android WebView 105 and the WebKit of iOS 15 and macOS 12. The target
+    // rewrites syntax only; what else those engines lack is in scripts/lib/vite-older-engines.mjs, and
+    // src/main.tsx says so where the interface cannot be shown at all.
+    target: ["chrome105", "safari15"],
     sourcemap: false,
     // Default limit: the entry and every lazy chunk stay under it, so size regressions show up in the build log.
     chunkSizeWarningLimit: 500,

@@ -359,9 +359,21 @@ function finishLink(lines: LogicalLine[], pieces: Piece[]): StitchedLink | null 
 const FILE_EXTENSIONS = new Set(
   "go ts tsx js jsx mjs cjs py rs c h cc cpp hpp cs java kt swift rb php vue css scss html xml json yaml yml toml ini conf md txt log sh sql lock".split(" "),
 );
-const IPV4 = /(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?(?!\w|\.\d)/g;
+
+// matchesAfter gives the matches of a pattern whose first group is the character before the match (or nothing at the
+// start). A lookbehind would say the same, but WebKit before 16.4 (iOS 15, macOS 12) cannot parse one, and the whole
+// file would then fail to load.
+export function matchesAfter(text: string, pattern: RegExp): { index: number; text: string; groups: string[] }[] {
+  return [...text.matchAll(pattern)].map((m) => ({
+    index: m.index + m[1].length,
+    text: m[0].slice(m[1].length),
+    groups: m.slice(2),
+  }));
+}
+
+const IPV4 = /(^|[^\w.])(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?(?!\w|\.\d)/g;
 const IPV6_PORT = /\[([0-9a-fA-F:.]*:[0-9a-fA-F:.]*)\]:(\d{1,5})(?!\w)/g;
-const HOST_PORT = /(?<![\w.@/:-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}|localhost):(\d{1,5})(?!\w)/gi;
+const HOST_PORT = /(^|[^\w.@/:-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}|localhost):(\d{1,5})(?!\w)/gi;
 
 function validPort(text: string | undefined): number | undefined {
   if (!text) return undefined;
@@ -389,31 +401,26 @@ export function findTargetsInRows(rows: TextRow[], cols: number, links?: Stitche
   for (const line of buildLogicalLines(rows)) {
     const t = line.text;
     if (!/[:.]/.test(t)) continue;
-    for (const m of t.matchAll(IPV4)) {
-      const octets = m[1].split(".");
-      if (octets.some((o) => Number(o) > 255)) continue;
-      const port = validPort(m[2]);
-      if (m[2] && port === undefined) {
-        add(line, m.index, m[1], "ip", m[1]);
-      } else if (port !== undefined) {
-        add(line, m.index, m[0], "hostport", m[1], port);
-      } else {
-        add(line, m.index, m[1], "ip", m[1]);
-      }
+    for (const m of matchesAfter(t, IPV4)) {
+      const [host, portText] = m.groups;
+      if (host.split(".").some((o) => Number(o) > 255)) continue;
+      const port = validPort(portText);
+      if (port === undefined) add(line, m.index, host, "ip", host);
+      else add(line, m.index, m.text, "hostport", host, port);
     }
     for (const m of t.matchAll(IPV6_PORT)) {
       const port = validPort(m[2]);
       if (port !== undefined) add(line, m.index, m[0], "hostport", m[1], port);
     }
-    for (const m of t.matchAll(HOST_PORT)) {
-      const port = validPort(m[2]);
+    for (const m of matchesAfter(t, HOST_PORT)) {
+      const [host, portText] = m.groups;
+      const port = validPort(portText);
       if (port === undefined) continue;
-      const host = m[1];
       if (host.toLowerCase() !== "localhost") {
         const ext = host.slice(host.lastIndexOf(".") + 1).toLowerCase();
         if (FILE_EXTENSIONS.has(ext)) continue;
       }
-      add(line, m.index, m[0], "hostport", host, port);
+      add(line, m.index, m.text, "hostport", host, port);
     }
   }
   return found.sort((a, b) => a.segment.row - b.segment.row || a.segment.start - b.segment.start);
