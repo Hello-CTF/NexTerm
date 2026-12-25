@@ -8,6 +8,12 @@
 // yet reports success. modernc.org/sqlite fixed this upstream by checking the
 // context before the call and reporting ctx.Err() once the watcher fired; this
 // wrapper restores that contract on top of the fork GORM's dialector uses.
+//
+// Do not open modernc.org/sqlite with the dialector instead, or with the one
+// of libtnb: modernc reports a length for text columns of tables with rows,
+// which the fork does not, so AutoMigrate rebuilds those tables at every start.
+// With foreign keys on, that deletes the rows that refer to them (see
+// TestReopenLeavesTablesAndRowsAlone in internal/store).
 package sqlitedriver
 
 import (
