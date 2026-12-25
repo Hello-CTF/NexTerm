@@ -165,3 +165,102 @@ func TestImportNamesTheMissingGroupAndWhatRefersToIt(t *testing.T) {
 		}
 	}
 }
+
+// A file without credentials says nothing about the default credential and jump host of a group.
+func TestImportKeepsTheDefaultsThatTheFileLeftOut(t *testing.T) {
+	ctx := context.Background()
+	user, kind := "root", "password"
+	for _, test := range []struct {
+		name          string
+		force, marked bool
+		at            int64
+		kept          bool
+	}{
+		{"an old file by force", true, false, 300, true},
+		{"a newer file with the mark", false, true, 900, true},
+		{"a newer old file", false, false, 900, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			w := newForcedImportWorld(t)
+			if err := w.a.db.GORM().Table("asset_group").Where("id = ?", w.group).Updates(map[string]any{
+				"default_username": user, "default_auth_kind": kind, "default_cred_id": w.cred, "default_jump_asset_id": w.asset, "updated_at": 600}).Error; err != nil {
+				t.Fatal(err)
+			}
+			w.sync(w.a, w.b)
+			if _, err := New(w.a.db, w.a.vault).ImportBundle(ctx, ImportBundleRequest{Force: test.force, Bundle: SyncBundle{Protocol: BundleProtocolVersion,
+				Groups: []SyncBundleGroup{{ID: w.group, Name: "file", CreatedAt: 1, UpdatedAt: test.at, DefaultUsername: &user, DefaultAuthKind: &kind,
+					DefaultCredOmitted: test.marked, DefaultJumpAssetOmitted: test.marked}}}}); err != nil {
+				t.Fatal(err)
+			}
+			w.sync(w.a, w.b)
+			for index, device := range []*testDevice{w.a, w.b} {
+				row, err := device.db.GroupGet(ctx, w.group)
+				if err != nil || row.Name != "file" || (row.DefaultCredID != nil) != test.kept || (row.DefaultJumpAssetID != nil) != test.kept {
+					t.Errorf("device %d: %+v, %v", index, row, err)
+				}
+			}
+		})
+	}
+}
+
+func TestExportMarksTheDefaultsItLeavesOut(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	cred, jump, host, group := ids.New(), ids.New(), ids.New(), ids.New()
+	putDeviceCredential(t, device, cred, "credential", "secret", 100)
+	putDeviceAsset(t, device, store.AssetRow{ID: jump, Kind: "ssh", Name: "jump", OptionsJSON: "{}", CreatedAt: 1, UpdatedAt: 100})
+	putDeviceGroup(t, device, group, nil, "group", 100)
+	putDeviceAsset(t, device, store.AssetRow{ID: host, GroupID: &group, Kind: "ssh", Name: "host", OptionsJSON: "{}", CreatedAt: 1, UpdatedAt: 100})
+	if err := device.db.GORM().Table("asset_group").Where("id = ?", group).Updates(map[string]any{"default_cred_id": cred, "default_jump_asset_id": jump}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, all := range []bool{false, true} {
+		assets := []string{host}
+		if all {
+			assets = append(assets, jump)
+		}
+		bundle, err := New(device.db, device.vault).ExportBundle(ctx, ExportBundleRequest{AssetIDs: assets, WithCreds: all})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := bundle.Groups[0]
+		if got.DefaultCredOmitted == all || got.DefaultJumpAssetOmitted == all || (got.DefaultCredID != nil) != all || (got.DefaultJumpAssetID != nil) != all {
+			t.Errorf("everything exported %v: %+v", all, got)
+		}
+	}
+}
+
+// What the file does not change keeps its time: it is not sent, and an edit of another device that did not arrive yet
+// is not undone.
+func TestForcedImportOfTheSameContentChangesNothing(t *testing.T) {
+	ctx := context.Background()
+	w := newForcedImportWorld(t)
+	parent := ids.New()
+	putDeviceGroup(t, w.a, parent, nil, "parent", 500)
+	putDeviceGroup(t, w.a, w.group, &parent, "new", 550)
+	putDeviceAsset(t, w.a, store.AssetRow{ID: w.asset, GroupID: &w.group, Kind: "ssh", Name: "new", CredID: &w.cred, OptionsJSON: `{"encoding":"utf-8"}`, Tags: "a, b", CreatedAt: 1, UpdatedAt: 550})
+	if _, err := w.a.db.SnippetCreateContent(ctx, "steps", store.SnippetContent{Description: "d", Steps: []store.SnippetStep{{ID: "a", Name: "one", Command: "ls"}, {ID: "b", Name: "two", Command: "id"}}}, &w.group, 0); err != nil {
+		t.Fatal(err)
+	}
+	w.sync(w.a, w.b)
+	service := New(w.a.db, w.a.vault)
+	bundle, err := service.ExportBundle(ctx, ExportBundleRequest{AssetIDs: []string{w.asset}, WithCreds: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	putDeviceGroup(t, w.b, w.group, &parent, "edit on b", 600)
+	w.sync(w.b)
+	report, err := service.ImportBundle(ctx, ImportBundleRequest{Force: true, Bundle: bundle})
+	if err != nil || len(report.Warnings) != 0 || report.Conflicts != 0 {
+		t.Fatalf("%+v, %v", report, err)
+	}
+	if report := syncDevice(t, w.a, w.server, "alice", "alice-pw-123"); report.Pushed != 0 {
+		t.Errorf("pushed %d unchanged objects", report.Pushed)
+	}
+	w.sync(w.b)
+	for index, device := range []*testDevice{w.a, w.b} {
+		if row, err := device.db.GroupGet(ctx, w.group); err != nil || row.Name != "edit on b" {
+			t.Errorf("device %d has %q, %v", index, row.Name, err)
+		}
+	}
+}

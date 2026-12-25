@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
@@ -56,6 +57,9 @@ type SyncBundleGroup struct {
 	DefaultKeyPath     *string `json:"defaultKeyPath,omitempty"`
 	DefaultCredID      *string `json:"defaultCredId,omitempty"`
 	DefaultJumpAssetID *string `json:"defaultJumpAssetId,omitempty"`
+	// The group has a default credential or jump host that the export left out.
+	DefaultCredOmitted      bool `json:"defaultCredOmitted,omitempty"`
+	DefaultJumpAssetOmitted bool `json:"defaultJumpAssetOmitted,omitempty"`
 }
 
 type SyncBundleAsset struct {
@@ -294,14 +298,14 @@ func (s *Service) ExportBundle(ctx context.Context, request ExportBundleRequest)
 		group := &bundle.Groups[index]
 		if group.DefaultJumpAssetID != nil && !bundledAssets[*group.DefaultJumpAssetID] {
 			bundle.Warnings = append(bundle.Warnings, msg.Sprintf("The default jump host of group \"%s\" is not in the export scope; the default was omitted", group.Name))
-			group.DefaultJumpAssetID = nil
+			group.DefaultJumpAssetID, group.DefaultJumpAssetOmitted = nil, true
 		}
 		if group.DefaultCredID == nil {
 			continue
 		}
 		if !request.WithCreds {
 			bundle.Warnings = append(bundle.Warnings, msg.Sprintf("The default credential of group \"%s\" was not included in the export; the default was omitted", group.Name))
-			group.DefaultCredID = nil
+			group.DefaultCredID, group.DefaultCredOmitted = nil, true
 			continue
 		}
 		if _, seen := credAssetRefs[*group.DefaultCredID]; !seen {
@@ -563,6 +567,11 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				held = max(held, tombstone.DeletedAt)
 			}
 			updatedAt = forcedTime(held)
+			if exists && existing.Name == name && existing.Kind == kind {
+				if secret, err := s.vault.DecryptCredentialString(ctx, existing); err == nil && secret == payload.Secret {
+					nonce, blob, updatedAt = existing.Nonce, existing.Blob, existing.UpdatedAt
+				}
+			}
 		}
 		preparedCreds = append(preparedCreds, preparedCred{
 			id: id, name: name, kind: kind, updatedAt: updatedAt,
@@ -678,6 +687,13 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			row.UpdatedAt = forcedTime(objectRevision(existing.UpdatedAt, existing.DeletedAt))
 			if row.DeletedAt != nil {
 				row.DeletedAt = &row.UpdatedAt
+			}
+			if found && (row.DeletedAt == nil) == (existing.DeletedAt == nil) {
+				same := row
+				same.CreatedAt, same.UpdatedAt, same.DeletedAt = existing.CreatedAt, existing.UpdatedAt, existing.DeletedAt
+				if sameObject(assetObjectFromRow(same), assetObjectFromRow(existing)) {
+					row = same
+				}
 			}
 		}
 		entry.row = row
@@ -837,6 +853,12 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			prepared.exists = true
 		} else if exists {
 			prepared.snapshot = &existing
+			same := prepared.row
+			same.UpdatedAt, same.CreatedAt = existing.UpdatedAt, existing.CreatedAt
+			if request.Force && same.Description == existing.Description && same.Steps == existing.Steps &&
+				sameObject(snippetObjectFromRow(same), snippetObjectFromRow(existing)) {
+				prepared.row = same
+			}
 		}
 		seenSnippetIDs[id] = len(preparedSnippets)
 		preparedSnippets = append(preparedSnippets, prepared)
@@ -1258,6 +1280,12 @@ func forcedTime(held int64) int64 {
 	return max(ids.NowMS(), held+1)
 }
 
+// sameObject reports whether an import by force changes nothing. Then the local time stays: a new one would undo an edit
+// of another device that did not arrive here yet, and send the whole file.
+func sameObject(imported, held any) bool {
+	return reflect.DeepEqual(imported, held)
+}
+
 type bundleGroupPlan struct {
 	// forcedAt replaces updatedAt in an import by force.
 	forcedAt  int64
@@ -1353,12 +1381,14 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 				pendingCredID: existing.PendingDefaultCredID, pendingJumpAssetID: existing.PendingDefaultJumpAssetID,
 			}
 		}
-		if exists && existing.UpdatedAt == updatedAt {
-			// The same version of the group: what the file lacks was left out of the export.
-			if plan.defaults.DefaultCredID == nil {
+		if exists {
+			// What the file lacks was left out of the export when it says so or holds the same version of the group. Files
+			// of earlier versions do not say it, so an import by force never takes a credential or a jump host away.
+			omitted := force || existing.UpdatedAt == updatedAt
+			if plan.defaults.DefaultCredID == nil && (omitted || payload.DefaultCredOmitted) {
 				plan.defaults.DefaultCredID, plan.defaults.pendingCredID = existing.DefaultCredID, existing.PendingDefaultCredID
 			}
-			if plan.defaults.DefaultJumpAssetID == nil {
+			if plan.defaults.DefaultJumpAssetID == nil && (omitted || payload.DefaultJumpAssetOmitted) {
 				plan.defaults.DefaultJumpAssetID, plan.defaults.pendingJumpAssetID = existing.DefaultJumpAssetID, existing.PendingDefaultJumpAssetID
 			}
 		}
@@ -1413,8 +1443,22 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 	}
 	for index := range plans {
 		// The references above were judged by the time of the file.
-		if plans[index].forcedAt > 0 {
-			plans[index].updatedAt = plans[index].forcedAt
+		plan := &plans[index]
+		if plan.forcedAt == 0 {
+			continue
+		}
+		plan.updatedAt = plan.forcedAt
+		if plan.snapshot != nil {
+			row := plan.defaults
+			row.ID, row.Name, row.Sort, row.ParentID = plan.id, plan.name, plan.sort, cmp.Or(plan.parentID, plan.defaults.pendingParentID)
+			row.DefaultCredID = cmp.Or(row.DefaultCredID, row.pendingCredID)
+			row.DefaultJumpAssetID = cmp.Or(row.DefaultJumpAssetID, row.pendingJumpAssetID)
+			held := groupObjectFromRow(*plan.snapshot)
+			row.CreatedAt, row.UpdatedAt = held.CreatedAt, held.UpdatedAt
+			row.pendingParentID, row.pendingCredID, row.pendingJumpAssetID = nil, nil, nil
+			if sameObject(row, held) {
+				plan.updatedAt = held.UpdatedAt
+			}
 		}
 	}
 	return plans, nil

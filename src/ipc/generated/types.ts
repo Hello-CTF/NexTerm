@@ -4672,6 +4672,8 @@ export type SyncBundleGroup = {
   defaultKeyPath?: string | null;
   defaultCredId?: string | null;
   defaultJumpAssetId?: string | null;
+  defaultCredOmitted?: boolean;
+  defaultJumpAssetOmitted?: boolean;
 };
 
 export type SyncBundleSnippet = {
