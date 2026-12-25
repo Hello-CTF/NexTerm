@@ -83,7 +83,8 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
 		return failBeforeWindow(paths, err)
 	}
-	if err := finishPendingErase(paths.DataDir, invocation.DataDir, restartWaitPID, previousExited); err != nil {
+	eraseRequester, err := finishPendingErase(paths.DataDir, invocation.DataDir, restartWaitPID, previousExited)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
 		return showStartupError(paths, "", err, slog.New(slog.NewTextHandler(os.Stderr, nil)), desktopBrandIcon(invocation.WebRoot))
 	}
@@ -216,6 +217,21 @@ func run(args []string) int {
 	}
 	applyAppIcon(&appOptions, brandIcon)
 	wailsApp = application.New(appOptions)
+	if eraseRequester > 0 {
+		// Returning from New means that the instance that asked for the erase gave up its lock: it is shutting down, and
+		// no app may run on the data directory before the erase. Start again once that instance has ended; it may have
+		// been closed by hand, without a relaunch of its own.
+		logger.Info("starting again after the erase of local data", "pid", eraseRequester)
+		executable, err := os.Executable()
+		if err == nil {
+			err = update.StartDetached(executable, restartArgs(args, eraseRequester))
+		}
+		if err != nil {
+			logger.Error("start again after the erase of local data", "error", err)
+			return 1
+		}
+		return 0
+	}
 	liveWork.Store(newBackgroundWork(production.Services.Sessions))
 	if production.Services.RemoteDesktop != nil {
 		registerRemoteDesktopStream(wailsApp, production.Services.RemoteDesktop, liveWork.Load(), &service.relays)
