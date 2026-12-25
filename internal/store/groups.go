@@ -125,7 +125,7 @@ func (s *Store) GroupUpdate(ctx context.Context, id string, patch GroupPatch) (A
 			cursor = *parent.ParentID
 		}
 	}
-	values := map[string]any{"name": row.Name, "parent_id": row.ParentID, "sort": row.Sort, "updated_at": ids.NowMS()}
+	values := map[string]any{"name": row.Name, "parent_id": row.ParentID, "sort": row.Sort, "updated_at": nextWriteVersion(original.UpdatedAt)}
 	if row.ParentID != nil {
 		values["pending_parent_id"] = nil
 	}

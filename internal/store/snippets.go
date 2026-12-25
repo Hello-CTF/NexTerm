@@ -7,7 +7,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 func (s *Store) SnippetList(ctx context.Context) ([]SnippetRow, error) {
@@ -65,12 +64,12 @@ func (s *Store) SnippetGet(ctx context.Context, id string) (SnippetRow, error) {
 
 func (s *Store) SnippetUpdate(ctx context.Context, id, name, body string) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := ids.NowMS()
-		if err := s.recordSnippetStepsRemoved(ctx, tx, id, false, now); err != nil {
+		now, err := s.recordSnippetStepsRemoved(ctx, tx, id, false)
+		if err != nil {
 			return err
 		}
 		snippet := s.q.SnippetRow
-		_, err := s.queryOn(tx, snippet.WithContext(ctx)).
+		_, err = s.queryOn(tx, snippet.WithContext(ctx)).
 			Where(snippet.ID.Eq(id)).
 			Where(ownerConditions(ctx, snippet.TableName())...).
 			UpdateColumns(map[string]any{"name": name, "body": body, "steps": "", "updated_at": now})
@@ -85,25 +84,23 @@ func (s *Store) SnippetUpdate(ctx context.Context, id, name, body string) error 
 // recordSnippetStepsRemoved writes the deletion marker of a snippet's steps companion
 // when the snippet currently has steps and keepsSteps is false. Sync pushes the
 // marker so other devices drop steps that would otherwise survive a same-body edit.
-func (s *Store) recordSnippetStepsRemoved(ctx context.Context, tx *gorm.DB, snippetID string, keepsSteps bool, at int64) error {
-	if keepsSteps {
-		return nil
-	}
+func (s *Store) recordSnippetStepsRemoved(ctx context.Context, tx *gorm.DB, snippetID string, keepsSteps bool) (int64, error) {
 	snippet := s.q.SnippetRow
 	row, err := s.queryOn(tx, snippet.WithContext(ctx)).
 		Where(snippet.ID.Eq(snippetID)).
 		Where(ownerConditions(ctx, snippet.TableName())...).
 		First()
 	if isNoRows(err) {
-		return nil
+		return ids.NowMS(), nil
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if row.Steps == "" {
-		return nil
+	at := nextWriteVersion(row.UpdatedAt)
+	if keepsSteps || row.Steps == "" {
+		return at, nil
 	}
-	return s.syncTombstonePut(ctx, tx, SnippetStepsObjectID(snippetID), SyncTombstoneKindSnippetSteps, at)
+	return at, s.syncTombstonePut(ctx, tx, SnippetStepsObjectID(snippetID), SyncTombstoneKindSnippetSteps, at)
 }
 
 // SnippetPatch is a full replacement of the snippet content plus optional
@@ -141,8 +138,8 @@ func (s *Store) SnippetUpdateFields(ctx context.Context, id string, patch Snippe
 		row.Sort = *patch.Sort
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := ids.NowMS()
-		if err := s.recordSnippetStepsRemoved(ctx, tx, id, steps != "", now); err != nil {
+		now, err := s.recordSnippetStepsRemoved(ctx, tx, id, steps != "")
+		if err != nil {
 			return err
 		}
 		values := map[string]any{"name": row.Name, "body": row.Body, "description": row.Description, "steps": row.Steps, "group_id": row.GroupID, "sort": row.Sort, "updated_at": now}
@@ -150,7 +147,7 @@ func (s *Store) SnippetUpdateFields(ctx context.Context, id string, patch Snippe
 			values["pending_group_id"] = nil
 		}
 		snippet := s.q.SnippetRow
-		_, err := s.queryOn(tx, snippet.WithContext(ctx)).
+		_, err = s.queryOn(tx, snippet.WithContext(ctx)).
 			Where(snippet.ID.Eq(id)).
 			Where(ownerConditions(ctx, snippet.TableName())...).
 			UpdateColumns(values)
@@ -167,18 +164,18 @@ func (s *Store) SnippetDelete(ctx context.Context, id string) error {
 	return s.snippetDelete(ctx, id, true)
 }
 
-// SnippetDeleteSynced applies a deletion that arrived from another device; the steps
-// companion marker is that device's to push, so none is created here.
+// SnippetDeleteSynced applies a deletion that arrived from another device. The caller recorded its marker, and the one
+// of the steps companion is that device's to push, so none is created here.
 func (s *Store) SnippetDeleteSynced(ctx context.Context, id string) error {
 	return s.snippetDelete(ctx, id, false)
 }
 
-func (s *Store) snippetDelete(ctx context.Context, id string, markSteps bool) error {
+func (s *Store) snippetDelete(ctx context.Context, id string, marked bool) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		queries := s.q
 		snippet := queries.SnippetRow
-		now := ids.NowMS()
-		if err := s.recordSnippetStepsRemoved(ctx, tx, id, !markSteps, now); err != nil {
+		now, err := s.recordSnippetStepsRemoved(ctx, tx, id, !marked)
+		if err != nil {
 			return err
 		}
 		if _, err := s.queryOn(tx, snippet.WithContext(ctx)).
@@ -187,10 +184,10 @@ func (s *Store) snippetDelete(ctx context.Context, id string, markSteps bool) er
 			Delete(); err != nil {
 			return err
 		}
-		tombstone := queries.SyncTombstone
-		return s.queryOn(tx, tombstone.WithContext(ctx)).
-			Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "owner_id"}, {Name: "id"}}, DoNothing: true}).
-			Create(&SyncTombstone{ID: id, Kind: "snippet", DeletedAt: now, OwnerID: ipc.OwnerID(ctx)})
+		if !marked {
+			return nil
+		}
+		return s.syncTombstonePut(ctx, tx, id, "snippet", now)
 	})
 	if err != nil {
 		return dbError(err)

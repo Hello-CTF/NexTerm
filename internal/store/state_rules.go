@@ -419,18 +419,23 @@ func (s *Store) StateRuleDelete(ctx context.Context, id string) error {
 	id = strings.TrimSpace(id)
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		rule := s.q.StateRuleRow
-		result, err := s.queryOn(tx, rule.WithContext(ctx)).
+		row, err := s.queryOn(tx, rule.WithContext(ctx)).
 			Where(rule.ID.Eq(id)).
 			Where(ownerConditions(ctx, rule.TableName())...).
-			Delete()
+			First()
+		if isNoRows(err) {
+			return notFound(msg.T("Status rules"))
+		}
 		if err != nil {
 			return err
 		}
-		if result.RowsAffected == 0 {
-			return notFound(msg.T("Status rules"))
+		if _, err := s.queryOn(tx, rule.WithContext(ctx)).
+			Where(rule.ID.Eq(id), rule.OwnerID.Eq(row.OwnerID)).
+			Delete(); err != nil {
+			return err
 		}
 		// The tombstone lets the deletion reach the owner's other devices.
-		return s.recordSyncTombstoneNow(ctx, tx, id, SyncTombstoneKindStateRule)
+		return s.syncTombstonePut(ctx, tx, id, SyncTombstoneKindStateRule, nextWriteVersion(row.UpdatedAt))
 	})
 	if err != nil {
 		return dbError(err)

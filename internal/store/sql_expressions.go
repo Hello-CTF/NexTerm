@@ -18,14 +18,23 @@ func (v incomingValue) Build(builder clause.Builder) {
 }
 
 func MaxExpression(db *gorm.DB, table, column string, incoming any) clause.Expr {
-	name := "max"
-	if db.Dialector.Name() != "sqlite" {
-		name = "GREATEST"
-	}
+	name := maxFunction(db)
 	if incoming == nil {
 		incoming = incomingValue{name: column}
 	}
 	return gorm.Expr(name+"(?, ?)", clause.Column{Table: table, Name: column}, incoming)
+}
+
+// laterExpression is the inserted time, or the next one after the stored time where that is not older.
+func laterExpression(db *gorm.DB, table, column string) clause.Expr {
+	return gorm.Expr(maxFunction(db)+"(? + 1, ?)", clause.Column{Table: table, Name: column}, incomingValue{name: column})
+}
+
+func maxFunction(db *gorm.DB) string {
+	if db.Dialector.Name() == "sqlite" {
+		return "max"
+	}
+	return "GREATEST"
 }
 
 type conditionalAssignment struct {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
@@ -187,9 +186,4 @@ func (s *Store) deleteSyncTombstone(ctx context.Context, tx *gorm.DB, id string)
 // tx, for stores that keep their own rows in the application database.
 func RecordSyncTombstoneTx(ctx context.Context, tx *gorm.DB, id, kind string, deletedAt int64) error {
 	return (*Store)(nil).syncTombstonePut(ctx, tx, id, kind, deletedAt)
-}
-
-// recordSyncTombstoneNow records a user deletion of id at the current time.
-func (s *Store) recordSyncTombstoneNow(ctx context.Context, tx *gorm.DB, id, kind string) error {
-	return s.syncTombstonePut(ctx, tx, id, kind, ids.NowMS())
 }
