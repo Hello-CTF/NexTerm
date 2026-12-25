@@ -44,13 +44,13 @@ const copy = {
     connections: ["SSH", "WinRM", "Telnet", "本机终端", "Docker", "Kubernetes", "受管设备", "RDP", "VNC"],
     featuresKicker: "功能", featuresTitle: "常用的运维工具，都在这里",
     features: {
-      persistent: ["持久终端", "关掉标签、退出 App、断网，终端都照常运行。回来在「后台会话」接管，离开期间的输出一行不少；换一台已登录的设备也能接着用。"],
+      persistent: ["持久终端", "关掉标签、退出 App、断网，终端都照常运行。回来在「后台会话」接管，补上离开期间的输出；换一台已登录的设备也能接着用。"],
       ai: ["AI 助手", "读终端、文件、容器和集群的上下文来排查问题。要执行命令或改文件时，先把命令或 diff 给你看，你点头才动手。"],
       tools: ["终端工具与回放", "命令块、历史搜索、时间轴回放、命令广播、分屏与布局模板。已同步的历史可以生成限时回放链接，对方不用登录（需要自托管服务端和 HTTPS）。"],
-      ops: ["文件、容器与数据库", "远程文件直接编辑，图片、PDF、音视频、Markdown 就地预览。Docker 与 Compose、MySQL / PostgreSQL / Redis、端口转发和主机诊断都不用另开工具。"],
+      ops: ["文件、容器与数据库", "远程文件直接编辑和预览，文件和文件夹都能上传、下载。Docker 与 Compose、MySQL / PostgreSQL / Redis、端口转发和主机诊断都不用另开工具。"],
       kube: ["Kubernetes", "k9s 风格的集群标签页：看 YAML、事件和 Pod 日志，进 exec Shell，扩缩容、滚动重启。一个总览看全所有集群，Helm release 可查看和卸载。"],
-      devices: ["设备与分享", "一行命令接入设备，CPU、内存、磁盘超阈值或离线时提醒你。终端可以多端同时操作，也可以分享成限时链接，默认只读，随时吊销。"],
-      selfhost: ["自托管", "一条命令部署到自己的服务器：多用户、TOTP 双因素认证、审计日志、加密同步。数据库用 SQLite、PostgreSQL、MySQL 或 MariaDB。"],
+      devices: ["设备与分享", "一行命令接入 Linux、macOS 或 Windows 设备，CPU、内存、磁盘超阈值或离线时提醒你。终端可以多端同时操作，也可以分享成限时链接，默认只读，随时吊销。"],
+      selfhost: ["自托管", "一条命令部署到自己的服务器：多用户、两步验证（TOTP）、审计日志、加密同步。数据库用 SQLite、PostgreSQL、MySQL 或 MariaDB。"],
     } as Record<FeatureId, Item>,
     seeDemo: "看演示",
     aiKicker: "AI 助手", aiTitle: "先问你，再动手", aiText: "AI 助手在当前主机上实际排查，而不是只贴一段建议。每一步执行了什么，都看得到。",
@@ -59,7 +59,7 @@ const copy = {
       ["计划、定时、记忆", "计划模式先出方案再执行；定时任务按计划巡检；长期记忆记住你的环境约定。"],
       ["模型自选", "任意 OpenAI 兼容接口，或通过 Anthropic Messages API 接入 Claude。内置 DeepSeek、Kimi、GLM、Ollama 预设。"],
       ["MCP 服务器", "让 Claude Code 等 MCP 客户端调用 NexTerm 的工具。默认关闭，每个令牌限定范围，需要确认的操作仍在 NexTerm 里等你点头。"],
-      ["语音输入", "在 AI 输入框或终端里直接说。支持 OpenAI 兼容转写接口、Qwen3-ASR、豆包、Deepgram、AssemblyAI；在终端里只插入文字，默认不执行。"],
+      ["语音输入", "在 AI 输入框或终端里点麦克风说话；用快捷键还可以写入 App 内的其他文本框。支持 OpenAI 兼容转写接口、Qwen3-ASR、豆包、Deepgram、AssemblyAI；在终端里只插入文字，默认不执行。"],
       ["信息脱敏", "可选的本地模型在内容发给 AI 服务前替换敏感信息。默认关闭，需先下载模型（约 147 MB）；图片不脱敏。"],
     ] as Item[],
     mcpCaption: "在「设置 → MCP 服务器」创建令牌后，Claude Code 一条命令即可接入：",
@@ -74,23 +74,23 @@ const copy = {
     securityKicker: "安全", securityTitle: "做了什么，没做什么，都写清楚",
     security: [
       ["凭据", "桌面和移动端用保护密码或系统级保护（DPAPI / Keychain）加密保存，移动端支持生物识别。保护密码忘了，已保存的凭据无法恢复。"],
-      ["同步", "数据在客户端加密，服务端只存密文。但默认不是端到端加密：登录时密码会发给服务端，请只登录你信任的服务端，并使用 HTTPS。2.1 版的账号可在 App 中开启端到端加密（预览，默认关闭）；2.1 版目前是候选版本，尚未提供 iPhone 和 iPad 版。"],
+      ["同步", "默认不是端到端加密：服务端只存密文，但运营者可以解密。请只登录你信任的服务端，并使用 HTTPS。账号可以在 App 中开启端到端加密（预览）。"],
       ["更新", "桌面版安装更新前验证 Minisign 签名。Windows 安装包没有 Authenticode 代码签名，首次运行会提示未知发布者。"],
       ["服务端出站", "多用户服务端替账号发起的连接会逐个检查地址：云元数据地址始终拒绝，服务器本机默认拒绝，由管理员放行。"],
     ] as Item[],
-    securityMore: "完整的安全说明",
+    securityMore: "完整的安全说明", e2eeMore: "端到端加密账号",
     platformKicker: "下载", platformTitle: "装在电脑上，带在手机里，或部署到自己的服务器",
     faqKicker: "FAQ", faqTitle: "常见问题",
     faq: [
       ["关掉 App，终端还在吗？", "持久终端还在。桌面的本机终端，以及开启了持久终端的 SSH 主机和受管设备，都会在后台继续运行，回来在「后台会话」接管即可。\n临时终端断开就结束：Telnet 始终是临时终端；持久终端组件没就绪时新开的也是，标签上会注明。WinRM 终端随关闭结束。"],
       ["AI 会自己改我的服务器吗？", "默认不会。执行命令、写文件之前会先展示命令或 diff，等你允许。只有你按主机和路径授予的权限，或你自己调高的权限模式，才会跳过确认。"],
       ["发给模型的内容能脱敏吗？", "能，但需要自己开启：在「设置 → AI 信息脱敏」下载本地模型（约 147 MB）后启用。识别可能有遗漏，图片不会脱敏。"],
-      ["同步是端到端加密吗？", "默认不是。数据在客户端加密，服务端只存密文；但登录时密码会发给服务端，运营者可以据此解密。请只登录你信任的服务端，并使用 HTTPS。\n2.1 版的账号可以在 App 中开启端到端加密。2.1 版目前以候选版本提供（RC 更新通道），iPhone 和 iPad 暂无候选版本；稳定的 2.0 版没有这项功能。这是预览功能，尚未经过外部密码学专家审查，请先用测试账号试用。开启后服务端无法读取同步数据，浏览器只能管理账号；账号密钥和所有设备都丢失时，数据无法恢复。"],
+      ["同步是端到端加密吗？", "默认不是：登录时密码会发给服务端，运营者可以据此解密数据，所以请只登录你信任的服务端，并使用 HTTPS。\n从 2.1 版起，可以在 App 中为账号开启端到端加密，之后服务端无法读取同步数据。代价是浏览器只能管理账号；账号密钥和所有设备都丢失时，数据无法恢复。这是预览功能，尚未经过外部密码学专家审查，请先用测试账号试用。"],
       ["一定要部署服务端吗？", "不用，桌面 App 单独就能用。多设备同步、受管设备、分享和回放链接、浏览器访问，才需要自托管服务端。"],
-      ["手机和平板上能用吗？", "iOS / iPadOS 版已上架 App Store；Android 版（arm64，Android 8.0 及以上）可直接下载 APK 安装。移动端没有本机终端，可以连接 SSH 主机和受管设备，同样支持持久终端。在终端里长按即可选择文字，复制、粘贴或交给 AI；其他操作在终端工具栏的「⋯」菜单里。"],
-      ["App Store 版和 TestFlight 版装哪个？", "日常使用装 App Store 版。想提前用上新功能、愿意反馈问题，再加入 TestFlight。"],
+      ["手机和平板上能用吗？", "可以。iPhone 和 iPad 版在 App Store；Android 版（arm64，Android 8.0 及以上）下载 APK 安装。平板和展开的折叠屏可以分屏。\n移动端没有本机终端，可以连接 SSH 主机和受管设备，同样支持持久终端。在终端里长按选择文字，其他操作在终端工具栏的「⋯」菜单里。"],
+      ["怎么清除这台设备上的数据？", "在「设置 → 账号与同步 → 清除本机数据」退出登录并删除本机保存的内容，服务端上的数据保留。只卸载桌面版时，本机数据默认保留。"],
       ["怎么让 Claude Code 用上 NexTerm？", "在「设置 → MCP 服务器」开启并创建令牌，把卡片里的命令或配置复制到客户端。令牌范围可选「只读」「操作（始终确认）」或「完整（遵循 AI 权限）」。"],
-      ["升级 2.0 后，服务端连不上 localhost 的 Ollama 了？", "多用户服务端现在默认拒绝连接服务器本机。请超级管理员开启「允许连接服务器主机」。桌面和移动 App 不受影响。"],
+      ["服务端连不上 localhost 的 Ollama？", "多用户服务端默认不连接服务器本机。请超级管理员开启「允许连接服务器主机」。桌面和移动 App 不受影响。"],
     ] as Item[],
     footer: {
       product: "产品", docs: "文档", project: "项目",
@@ -119,9 +119,9 @@ const copy = {
       persistent: ["Persistent terminals", "Close the tab, quit the app, or lose the network, and the terminal keeps running. Take it over from Background sessions with the output you missed, or pick it up on another signed-in device."],
       ai: ["AI assistant", "Reads terminal, file, container, and cluster context to track a problem down. Before it runs a command or edits a file, it shows you the command or diff and waits for your approval."],
       tools: ["Terminal tools and replay", "Command blocks, history search, timeline replay, broadcast, splits, and layout templates. Synced history can become an expiring replay link that needs no sign-in (requires a self-hosted server over HTTPS)."],
-      ops: ["Files, containers, databases", "Edit remote files in place and preview images, PDF, audio/video, and Markdown. Docker and Compose, MySQL / PostgreSQL / Redis, port forwarding, and host diagnostics need no extra tool."],
+      ops: ["Files, containers, databases", "Edit and preview remote files in place, and upload or download files and whole folders. Docker and Compose, MySQL / PostgreSQL / Redis, port forwarding, and host diagnostics need no extra tool."],
       kube: ["Kubernetes", "A k9s-style cluster tab: YAML, events, Pod logs, exec shells, scaling, and rolling restarts. One overview covers every cluster, and Helm releases can be inspected and uninstalled."],
-      devices: ["Devices and sharing", "Enroll a device with one command and get alerted on CPU, memory, disk, or downtime. Several devices can work in one terminal, or share it as an expiring link that is read-only by default and revocable."],
+      devices: ["Devices and sharing", "Enroll a Linux, macOS, or Windows device with one command and get alerted on CPU, memory, disk, or downtime. Several devices can work in one terminal, or share it as an expiring link that is read-only by default and revocable."],
       selfhost: ["Self-hosted", "One command puts it on your own server: multi-user accounts, TOTP, audit logs, and encrypted sync, on SQLite, PostgreSQL, MySQL, or MariaDB."],
     } as Record<FeatureId, Item>,
     seeDemo: "See the demo",
@@ -131,7 +131,7 @@ const copy = {
       ["Plans, schedules, memory", "Plan mode proposes before it acts, scheduled tasks run routine checks, and long-term memory keeps your conventions."],
       ["Bring your own model", "Any OpenAI-compatible endpoint, or Claude through the Anthropic Messages API, with DeepSeek, Kimi, GLM, and Ollama presets."],
       ["MCP server", "Let MCP clients such as Claude Code call NexTerm's tools. Off by default, each token is scoped, and actions that need approval still wait for you in NexTerm."],
-      ["Voice input", "Speak into the AI input box or a terminal. Works with OpenAI-compatible transcription, Qwen3-ASR, Doubao, Deepgram, and AssemblyAI; in a terminal the text is inserted, not run, by default."],
+      ["Voice input", "Tap the microphone in the AI input box or a terminal and speak; the shortcut also writes into other text fields in the app. Works with OpenAI-compatible transcription, Qwen3-ASR, Doubao, Deepgram, and AssemblyAI; in a terminal the text is inserted, not run, by default."],
       ["Data masking", "An optional local model replaces sensitive text before it reaches the AI service. Off by default, needs a model download (about 147 MB), and images are not masked."],
     ] as Item[],
     mcpCaption: "Create a token in Settings → MCP server, then add NexTerm to Claude Code with one command:",
@@ -146,23 +146,23 @@ const copy = {
     securityKicker: "Security", securityTitle: "What it does, and what it doesn't",
     security: [
       ["Credentials", "Desktop and mobile store credentials under a protection password or OS protection (DPAPI / Keychain), with biometrics on mobile. A forgotten protection password cannot be recovered."],
-      ["Sync", "Data is encrypted on the client and the server stores only ciphertext. By default it is not end-to-end encrypted: your password reaches the server at sign-in, so use only a server you trust, over HTTPS. With version 2.1, at present a release candidate and not yet available for iPhone and iPad, an account can turn on end-to-end encryption in the app (Preview, off by default)."],
+      ["Sync", "Not end-to-end encrypted by default: the server stores only ciphertext, but its operator can decrypt it. Use only a server you trust, over HTTPS. An account can turn on end-to-end encryption in the app (Preview)."],
       ["Updates", "Desktop updates are verified against a Minisign signature before install. The Windows installer has no Authenticode signature, so the first run shows an unknown-publisher prompt."],
       ["Server egress", "A multi-user server checks every address it connects to for an account: cloud metadata addresses are always refused, and the server host itself is refused until an administrator allows it."],
     ] as Item[],
-    securityMore: "Full security notes",
+    securityMore: "Full security notes", e2eeMore: "End-to-end encrypted accounts",
     platformKicker: "Download", platformTitle: "On your desktop, on your phone, or on your own server",
     faqKicker: "FAQ", faqTitle: "Frequently asked questions",
     faq: [
       ["Do terminals survive closing the app?", "Persistent terminals do. Desktop local terminals, plus SSH hosts and managed devices with persistent terminals enabled, keep running in the background; take them over from Background sessions.\nTemporary terminals end on disconnect: Telnet is always temporary, and so is a tab opened while the persistent terminal component is not ready (the tab says so). WinRM terminals end when closed."],
       ["Will the AI change my servers on its own?", "Not by default. Before running a command or writing a file it shows the command or diff and waits. Only grants you give per host and path, or a higher permission mode you choose, skip that prompt."],
       ["Can content be masked before it reaches the model?", "Yes, once you turn it on: download the local model in Settings → AI data masking (about 147 MB) and enable it. Detection can miss things, and images are not masked."],
-      ["Is sync end-to-end encrypted?", "Not by default. Data is encrypted on the client and the server stores only ciphertext, but your password reaches the server at sign-in, so its operator could decrypt. Use only a server you trust, over HTTPS.\nWith version 2.1, an account can turn on end-to-end encryption in the app. Version 2.1 is at present available as a release candidate (RC update channel), but not yet for iPhone and iPad; the stable 2.0 does not have it. This is a preview without a review by outside cryptography experts, so try it with a test account first. The server can then no longer read the synced data, the browser can only manage the account, and if you lose the account key and all your devices, the data cannot be recovered."],
+      ["Is sync end-to-end encrypted?", "Not by default: your password reaches the server at sign-in, and its operator could decrypt your data with it, so use only a server you trust, over HTTPS.\nFrom version 2.1, you can turn on end-to-end encryption for an account in the app; the server can then no longer read the synced data. In return, the browser can only manage the account, and if you lose the account key and all your devices, the data is gone. This is a preview that outside cryptography experts have not reviewed, so try it with a test account first."],
       ["Do I have to run a server?", "No. The desktop app works on its own. You need the self-hosted server for sync across devices, managed devices, share and replay links, and browser access."],
-      ["Does it run on phones and tablets?", "The iOS / iPadOS app is on the App Store; Android (arm64, Android 8.0 or later) installs from an APK. The mobile apps have no local terminals; they connect to SSH hosts and managed devices, with persistent terminals as on the desktop. Long-press in a terminal to select text, then copy, paste or ask AI; the other actions are in the ⋯ menu of the terminal toolbar."],
-      ["App Store or TestFlight?", "Use the App Store version day to day. Join TestFlight if you want new features early and are willing to report problems."],
+      ["Does it run on phones and tablets?", "Yes. The iPhone and iPad app is on the App Store; Android (arm64, Android 8.0 or later) installs from an APK. Tablets and unfolded foldables can show split panes.\nThe mobile apps have no local terminals; they connect to SSH hosts and managed devices, with persistent terminals as on the desktop. Long-press in a terminal to select text; the other actions are in the ⋯ menu of the terminal toolbar."],
+      ["How do I erase the data on this device?", "Settings → Account and sync → Erase this device signs you out and deletes what the app stored here; data on the server is kept. Uninstalling the desktop app alone keeps this data by default."],
       ["How do I use NexTerm from Claude Code?", "Turn on Settings → MCP server, create a token, and copy the command or configuration from the card into your client. A token's scope is Read-only, Operate (always ask), or Full (follow AI permissions)."],
-      ["After upgrading to 2.0, the server can't reach Ollama on localhost?", "Multi-user servers now refuse connections to the server host by default. Have a super administrator turn on \"Allow connections to the server host\". Desktop and mobile apps are unaffected."],
+      ["The server can't reach Ollama on localhost?", "By default, a multi-user server does not connect to its own host. Have a super administrator turn on \"Allow connections to the server host\". Desktop and mobile apps are unaffected."],
     ] as Item[],
     footer: {
       product: "Product", docs: "Docs", project: "Project",
@@ -176,8 +176,8 @@ const copy = {
 
 // docs links the Chinese page to the Chinese documents and the English page to their English versions where they exist.
 const docs = {
-  zh: { features: `${blob}/docs/features.md`, security: `${blob}/docs/security.md`, agent: `${blob}/docs/device-agent.md`, server: `${blob}/deploy/systemd/README.md` },
-  en: { features: `${blob}/docs/features.en.md`, security: `${blob}/docs/security.en.md`, agent: `${blob}/docs/device-agent.en.md`, server: `${blob}/deploy/systemd/README.md` },
+  zh: { features: `${blob}/docs/features.md`, security: `${blob}/docs/security.md`, e2ee: `${blob}/docs/e2ee.md`, agent: `${blob}/docs/device-agent.md`, server: `${blob}/deploy/systemd/README.md` },
+  en: { features: `${blob}/docs/features.en.md`, security: `${blob}/docs/security.en.md`, e2ee: `${blob}/docs/e2ee.en.md`, agent: `${blob}/docs/device-agent.en.md`, server: `${blob}/deploy/systemd/README.md` },
 };
 
 function GithubIcon({ size = 19 }: { size?: number }) {
@@ -336,7 +336,7 @@ function App() {
               return <article className="security-card" key={title}>{Icon && <Icon size={18} aria-hidden="true" />}<h3>{title}</h3><p>{text}</p></article>;
             })}
           </div>
-          <p className="section-more"><a href={links.security} target="_blank" rel="noreferrer">{t.securityMore} →</a></p>
+          <p className="section-more"><a href={links.security} target="_blank" rel="noreferrer">{t.securityMore} →</a><a href={links.e2ee} target="_blank" rel="noreferrer">{t.e2eeMore} →</a></p>
         </div>
       </section>
 

@@ -214,7 +214,7 @@ h3 { color: var(--text); font-size: 15px; font-weight: 700; letter-spacing: -.01
 .security-card > svg { margin-bottom: 14px; color: var(--accent); }
 .security-card p { margin-top: 8px; font-size: 14px; line-height: 1.7; }
 :root:lang(zh-CN) .security-card p { font-size: 14.5px; line-height: 1.75; }
-.section-more { margin-top: 24px; text-align: center; }
+.section-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; margin-top: 24px; }
 .section-more a, .download-releases { color: var(--link); font-size: 14px; font-weight: 650; }
 .section-more a:hover, .download-releases:hover { text-decoration: underline; }
 
