@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isTrusted, planCI, rejectedJobs } from "./ci-plan.mjs";
+import { isTrusted, planCI, planLocal, rejectedJobs } from "./ci-plan.mjs";
 
 // Without trusted: the complete pull request set of forks, bots and "full-ci".
 const pr = (...files) => planCI({ files }).scope;
@@ -181,6 +181,22 @@ test("full-ci and changes to the CI setup give maintainers the complete pull req
     const files = ["src/app/foo.tsx", file];
     assert.deepEqual(planCI({ files, trusted: true }), planCI({ files }), file);
   }
+});
+
+test("task verify:pr selects by the rules of the complete pull request set", () => {
+  const all = { any: true, go: true, frontend: true, builds: true, embed: true };
+  for (const [file, expected] of [
+    ["README.md", { any: false, go: false, frontend: false, builds: false, embed: false }],
+    [".github/workflows/release.yml", { any: true, go: false, frontend: false, builds: false, embed: false }],
+    ["internal/server/x.go", { ...all, frontend: false }],
+    ["go.mod", { ...all, frontend: false }],
+    ["src/app/foo.tsx", { ...all, go: false, builds: false }],
+    ["src/i18n/locales/ja/ui.json", { ...all, go: false, builds: false }],
+    ["src/i18n/locales/ja/server.json", { ...all, builds: false }],
+    ["scripts/build.mjs", { ...all, go: false, frontend: false }],
+    ["internal/sync/testdata/a.json", all],
+    ["some-new-file", all],
+  ]) assert.deepEqual(planLocal([file]), expected, file);
 });
 
 const SUITES = ["frontend", "frontend-lint", "frontend-test", "frontend-coverage", "quality", "unit", "database", "native"];

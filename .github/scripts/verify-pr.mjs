@@ -1,15 +1,19 @@
 #!/usr/bin/env node
-// "task verify:pr": everything that CI leaves out of a maintainer's pull request (see ci-plan.mjs), cheapest first. It
-// stops at the first failure and ends with a summary for the pull request. What this machine cannot run is named: a
-// whole suite that cannot run makes the result INCOMPLETE and the exit code 2.
+// "task verify:pr": the suites that CI leaves out of a maintainer's pull request and the change can affect, by the
+// rules of ci-plan.mjs, cheapest first and one at a time. It stops at the first failure and ends with a summary for the
+// pull request. What this machine cannot run is named: a whole suite that cannot run makes the result INCOMPLETE and
+// the exit code 2. The Taskfile sets the Go environment, so start it with task:
 //
-//   node .github/scripts/verify-pr.mjs [--list]
+//   task verify:pr [-- --all | --list]
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { planLocal } from "./ci-plan.mjs";
 import { DATABASES, databaseProblem } from "./dev-database.mjs";
+import { relative, runsWithoutRace, weightOf } from "./go-shards.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const HOST_ARCH = process.arch === "x64" ? "amd64" : process.arch;
@@ -40,55 +44,181 @@ export function notCovered(find = findCommand) {
   return left;
 }
 
-function plan() {
-  const steps = [];
-  const notes = [];
-  const left = notCovered();
-  const node = (...args) => [process.execPath, ...args];
-  const env = {};
-  // The installer tests run the installers with stubs on PATH. A shell that wraps rm (some coding agents do) breaks them.
-  const rm = findCommand("rm");
-  if (!/^(\/usr)?\/bin\/rm$/.test(rm)) {
-    env.SKIP_INSTALLER_TESTS = "true";
-    left.push({ name: "scripts/installer", why: `rm is the wrapper ${rm}; pull requests run it when an installer changes, or run "go test ./scripts/installer" in a plain shell` });
-  }
-  steps.push({ name: "formatting, workflows and translations", commands: [["task", "fmt:check"], ["task", "check:workflows"], node("scripts/i18n.mjs", "check", "--strict")] });
+// Database contracts of every package: the storage layer, its test tools and the servers themselves changed.
+const DATABASE_FILES = /^(go\.(mod|sum)|Taskfile\.yml)$|^(internal\/(store|dbtest|db\/sqlitedriver)|scripts\/test-database|deploy\/dev)\/|^\.github\/scripts\/dev-database\.mjs$/;
+// Packages that import a changed one are raced as well while their weights (seconds in CI) fit into this, lightest first.
+const RACE_IMPORTER_BUDGET = 300;
 
-  const wanted = ciNodeVersion(fs.readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8"));
-  if (process.versions.node === wanted) {
-    notes.push(`no separate frontend run: this is the Node of CI (${wanted}), task verify covers it`);
-  } else {
-    const binary = process.env.NEXTERM_CI_NODE ?? "";
-    const version = binary ? spawnSync(binary, ["--version"], { encoding: "utf8" }).stdout?.trim() : "";
-    steps.push({
-      name: `frontend tests with the Node of CI (${wanted}, here ${process.versions.node})`,
-      problem: version === `v${wanted}` ? "" : `set NEXTERM_CI_NODE to a Node ${wanted} binary (https://nodejs.org/dist/v${wanted}/)${binary ? `; ${binary} is ${version || "not runnable"}` : ""}`,
-      commands: [[binary, "node_modules/vitest/vitest.mjs", "run"]],
-    });
+// selectGo picks the Go packages of each run. packages is [{ dir, imports }] of the module, fixtures the packages with
+// database contracts. A raced package is not tested again without the race detector.
+export function selectGo({ files, all, packages, fixtures, weights }) {
+  const dirs = new Set(packages.map(({ dir }) => dir));
+  const changed = new Set();
+  let everyDatabase = all;
+  for (const file of files) {
+    if (DATABASE_FILES.test(file)) everyDatabase = true;
+    if (!/^(internal|cmd|scripts|build)\//.test(file) || !planLocal([file]).go) continue;
+    let dir = path.posix.dirname(file);
+    while (dir !== "." && !dirs.has(dir)) dir = path.posix.dirname(dir);
+    if (dir !== ".") changed.add(dir);
+    // A deleted package, or one this system does not compile.
+    else if (file.startsWith("internal/")) everyDatabase = true;
   }
+  const importers = (of) => packages.filter(({ dir, imports }) => !of.has(dir) && imports.some((name) => of.has(name))).map(({ dir }) => dir);
+  const race = [...changed].filter((dir) => !runsWithoutRace(dir));
+  const skippedImporters = [];
+  let budget = RACE_IMPORTER_BUDGET;
+  const weight = (dir) => weightOf(dir, weights, true);
+  for (const dir of importers(new Set(race)).filter((name) => !runsWithoutRace(name)).sort((a, b) => weight(a) - weight(b) || a.localeCompare(b))) {
+    budget -= weight(dir);
+    if (budget >= 0) race.push(dir);
+    else skippedImporters.push(dir);
+  }
+  const contracts = new Set(fixtures.filter((dir) => changed.has(dir)));
+  for (const dir of importers(contracts)) if (fixtures.includes(dir)) contracts.add(dir);
+  return {
+    plain: planLocal(files).go || all ? [...dirs].filter((dir) => !race.includes(dir)) : [],
+    race: race.sort(),
+    skippedImporters,
+    database: everyDatabase ? [...fixtures] : [...contracts].sort(),
+  };
+}
 
-  const server = (arch) => node("scripts/build.mjs", "server", "--release", "--os=linux", `--arch=${arch}`);
-  steps.push({
-    name: "production server (amd64, arm64) and agent, sync between two servers",
-    commands: [
-      server("amd64"), server("arm64"), node("scripts/build.mjs", "agent", "--release", "--os=linux", "--arch=amd64"),
-      ["go", "run", "./scripts/e2e-harness", "sync", "--bin", `target/go-build/nexterm-server-linux-${HOST_ARCH}`, "--no-build"],
-    ],
-    problem: process.platform === "linux" ? "" : "the built servers start only on Linux",
+function output(command, ...args) {
+  const result = spawnSync(command, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 30, env: testEnvironment(process.env) });
+  if (result.error || result.status !== 0) throw new Error(`${command} ${args.join(" ")}: ${result.error?.message ?? result.stderr.trim()}`);
+  return result.stdout;
+}
+
+// changedFiles lists what differs from the merge base with origin/master, uncommitted and untracked files included.
+function changedFiles() {
+  const base = output("git", "merge-base", "HEAD", "origin/master").trim();
+  // Without --no-renames a renamed file is listed only under its new name.
+  const listed = output("git", "diff", "--name-only", "--no-renames", "-z", base) + output("git", "ls-files", "--others", "--exclude-standard", "-z");
+  return { base, files: [...new Set(listed.split("\0").filter(Boolean))] };
+}
+
+function goPackages() {
+  const listed = output("go", "list", "-f", '{{.ImportPath}}{{range .Imports}} {{.}}{{end}}', "./...").trim().split("\n");
+  return listed.map((line) => {
+    const [dir, ...imports] = line.split(" ").map(relative);
+    return { dir, imports };
   });
+}
 
-  for (const backend of Object.keys(DATABASES)) {
-    steps.push({ name: `database contracts on ${backend}`, problem: databaseProblem(backend), commands: [["task", `test:database:${backend}`]] });
+// missingTools says what to do about the commands every run needs, or returns "".
+export function missingTools(find = findCommand) {
+  const missing = ["task", "go", "git", "pnpm"].filter((name) => !find(name));
+  if (missing.length === 0) return "";
+  return `${missing.join(", ")} not found on PATH; task doctor lists the versions${missing.includes("task") ? ', and "go install github.com/go-task/task/v3/cmd/task@v3.45.5" puts task into the Go bin folder: export PATH="$PATH:$(go env GOPATH)/bin"' : ""}`;
+}
+
+// The Node binary of CI's version: this one, or the one NEXTERM_CI_NODE names.
+function ciNode() {
+  const wanted = ciNodeVersion(fs.readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8"));
+  if (process.versions.node === wanted) return { wanted, binary: process.execPath, problem: "" };
+  const binary = process.env.NEXTERM_CI_NODE ?? "";
+  const version = binary ? spawnSync(binary, ["--version"], { encoding: "utf8" }).stdout?.trim() : "";
+  const problem = version === `v${wanted}` ? "" : `set NEXTERM_CI_NODE to a Node ${wanted} binary (https://nodejs.org/dist/v${wanted}/)${binary ? `; ${binary} is ${version || "not runnable"}` : ""}`;
+  return { wanted, binary, problem };
+}
+
+function plan({ all }) {
+  const { base, files } = changedFiles();
+  const suites = planLocal(files);
+  // Some frontend tests read Go files by their path.
+  suites.frontend ||= files.some((file) => /^(internal|cmd)\//.test(file) && spawnSync("git", ["grep", "-qF", `"${file}"`, "--", "src/test"], { cwd: ROOT }).status === 0);
+  if (all) for (const key of Object.keys(suites)) suites[key] = true;
+  const weights = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/go-test-weights.json"), "utf8"));
+  const packages = goPackages();
+  const fixtures = output("go", "run", "./scripts/test-database", "--list").trim().split("\n").map((name) => name.replace("./", ""));
+  const go = selectGo({ files, all, packages, fixtures, weights });
+  const notes = [`${files.length} changed files against ${base.slice(0, 9)}${all ? ", every suite requested" : ""}`];
+  const left = suites.go ? notCovered() : [];
+  const node = (...args) => [process.execPath, ...args];
+  const names = (list) => list.map((dir) => dir.replace("internal/", "")).join(", ");
+  // Go links several test programs at the same time, about 1 GB each.
+  const small = os.totalmem() < 16 * 2 ** 30;
+  const plain = go.plain.filter((dir) => dir !== "scripts/installer" || !installerProblem());
+  if (go.plain.length > plain.length) left.push({ name: "scripts/installer", why: installerProblem() });
+  if (go.race.length > 0) {
+    notes.push(`race detector: ${names(go.race)}${go.skippedImporters.length > 0 ? `; ${go.skippedImporters.length} more importers of the changed packages only without it (${names(go.skippedImporters)})` : ""}. The nightly run races every package`);
   }
-  notes.push("nothing stops the database containers afterwards: another checkout on this machine may use them");
-  steps.push({ name: "task verify", commands: [["task", "verify"]], env });
+  if (go.database.length > 0) notes.push(`database contracts: ${names(go.database)}. The containers keep running, another checkout may use them`);
+  const frontend = ciNode();
+  const dist = "--consume-dist=dist";
+  const manifest = "--dist-manifest=target/dist-manifest.json";
+  const server = (arch) => node("scripts/build.mjs", "server", "--release", "--os=linux", `--arch=${arch}`);
+  // Every step runs alone: two suites at once slow each other into the time limits of the tests.
+  const steps = [
+    { name: "translations", needed: true, commands: [node("scripts/i18n.mjs", "check", "--strict")] },
+    { name: "static checks: format, vet, workflows, generated files, bindings, scripts", needed: suites.any, commands: [["task", "check:ci-quality"], ...(suites.go ? [["task", "vet:cross"]] : [])] },
+    { name: "lint", needed: suites.any, commands: [node("--max-old-space-size=4096", "node_modules/eslint/bin/eslint.js", ".", "--max-warnings", "0")] },
+    {
+      name: "frontend build and its embedding into the desktop",
+      needed: suites.embed,
+      commands: [
+        node("scripts/build.mjs", "frontend", ...(suites.frontend ? ["--repro-check"] : [])),
+        ["task", "test:production", "DIST_SOURCE=dist", "DIST_MANIFEST=target/dist-manifest.json"],
+      ],
+    },
+    {
+      name: "production server (amd64, arm64), agent, helpers and desktop, sync between two servers",
+      needed: suites.builds,
+      problem: process.platform === "linux" ? "" : "the built servers start only on Linux",
+      commands: [
+        server("amd64"), server("arm64"), node("scripts/build.mjs", "agent", "--release", "--os=linux", "--arch=amd64"),
+        ["go", "run", "./scripts/e2e-harness", "sync", "--bin", `target/go-build/nexterm-server-linux-${HOST_ARCH}`, "--no-build"],
+        node("scripts/build.mjs", "helpers", "--release"),
+        node("scripts/build.mjs", "desktop", "--release", "--repro-check", dist, manifest),
+      ],
+    },
+    {
+      name: `frontend tests and coverage gate with Node ${frontend.wanted}`,
+      needed: suites.frontend,
+      problem: frontend.problem,
+      commands: [[frontend.binary, "node_modules/vitest/vitest.mjs", "run", "--coverage"]],
+    },
+    { name: `Go tests (${plain.length} packages)`, needed: plain.length > 0, commands: [["go", "test", "-count=1", `-p=${small ? 3 : 4}`, ...plain.map((dir) => `./${dir}`)]] },
+    ...Object.keys(DATABASES).map((backend) => ({
+      name: `database contracts on ${backend} (${go.database.length} packages)`,
+      needed: go.database.length > 0,
+      problem: go.database.length > 0 ? databaseProblem(backend) : "",
+      commands: [["task", `test:database:${backend}`, "--", ...go.database.map((dir) => `./${dir}`)]],
+    })),
+    {
+      name: `Go tests with the race detector (${go.race.length} packages)`,
+      needed: go.race.length > 0,
+      commands: [
+        ["task", "test:race", `RACE_PACKAGES=${go.race.map((dir) => `./${dir}`).join(" ")}`, `RACE_PACKAGE_PARALLELISM=${small ? 2 : 4}`],
+        // These skip themselves under the race detector.
+        ...(go.race.includes("internal/terminal") ? [["go", "test", "-count=1", "./internal/terminal", "-run", "^(TestThroughputAcceptanceWorkload|TestHighVolumeFeedMemoryBounded)$"]] : []),
+      ],
+    },
+  ];
   return { steps, notes, left };
 }
 
-function runCommand([command, ...args], env) {
-  const result = spawnSync(command, args, { cwd: ROOT, env: { ...testEnvironment(process.env), ...env }, stdio: "inherit" });
+// The installer tests run the installers with stubs on PATH. A shell that wraps rm (some coding agents do) breaks them.
+function installerProblem() {
+  const rm = findCommand("rm");
+  return /^(\/usr)?\/bin\/rm$/.test(rm) ? "" : `rm is the wrapper ${rm}; pull requests run it when an installer changes, or run "go test ./scripts/installer" in a plain shell`;
+}
+
+function runCommand([command, ...args]) {
+  const result = spawnSync(command, args, { cwd: ROOT, env: testEnvironment(process.env), stdio: "inherit" });
   if (result.error) console.error(`verify:pr: ${command}: ${result.error.message}`);
   return result.status === 0;
+}
+
+// lock keeps two runs of this command in any checkout of the repository from running at once. It starts the command
+// again below flock, whose lock ends with the process, and returns the exit code; null means go on in this process.
+function lock() {
+  if (process.env.VERIFY_PR_LOCKED || !findCommand("flock")) return null;
+  const file = path.join(path.resolve(ROOT, output("git", "rev-parse", "--git-common-dir").trim()), "verify-pr.lock");
+  if (spawnSync("flock", ["--nonblock", file, "true"]).status !== 0) console.log("verify:pr: waiting for a run in another checkout");
+  const result = spawnSync("flock", [file, process.execPath, ...process.argv.slice(1)], { stdio: "inherit", env: { ...process.env, VERIFY_PR_LOCKED: "1" } });
+  return result.status ?? 1;
 }
 
 // runSteps runs the steps in order until one fails. A step with a problem does not run.
@@ -96,14 +226,16 @@ export function runSteps(steps, run = runCommand, now = Date.now) {
   const results = [];
   let failed = false;
   for (const step of steps) {
-    if (step.problem) {
+    if (step.needed === false) {
+      results.push({ name: step.name, status: "not needed for this change" });
+    } else if (step.problem) {
       results.push({ name: step.name, status: "CANNOT RUN HERE", detail: step.problem });
     } else if (failed) {
       results.push({ name: step.name, status: "not started" });
     } else {
       console.log(`\nverify:pr: ${step.name}`);
       const start = now();
-      failed = !step.commands.every((command) => run(command, step.env));
+      failed = !step.commands.every((command) => run(command));
       results.push({ name: step.name, status: failed ? "FAILED" : "passed", detail: `${Math.round((now() - start) / 1000)} s` });
     }
   }
@@ -143,9 +275,21 @@ function treeState() {
 }
 
 function main() {
-  const { steps, notes, left } = plan();
-  if (process.argv.includes("--list")) {
-    for (const { name, problem } of steps) console.log(`${name}${problem ? `: CANNOT RUN HERE (${problem})` : ""}`);
+  const missing = missingTools();
+  if (missing) {
+    console.error(`verify:pr: ${missing}`);
+    process.exitCode = 1;
+    return;
+  }
+  const list = process.argv.includes("--list");
+  const locked = list ? null : lock();
+  if (locked !== null) {
+    process.exitCode = locked;
+    return;
+  }
+  const { steps, notes, left } = plan({ all: process.argv.includes("--all") });
+  if (list) {
+    for (const { name, needed, problem } of steps) console.log(`${name}${!needed ? ": not needed for this change" : problem ? `: CANNOT RUN HERE (${problem})` : ""}`);
     for (const { name, why } of left) console.log(`left out: ${name} (${why})`);
     for (const note of notes) console.log(`note: ${note}`);
     return;

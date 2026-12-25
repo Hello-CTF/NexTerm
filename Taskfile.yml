@@ -68,7 +68,7 @@ tasks:
         export NEXTERM_TEST_DB_BACKEND='{{.DBTEST_BACKEND}}'
         export NEXTERM_TEST_DB_DSN='{{.DBTEST_DSN}}'
         {{end}}
-        go run ./scripts/test-database
+        go run ./scripts/test-database {{.CLI_ARGS}}
 
   test:database:sqlite:
     summary: Run database fixture contracts explicitly against SQLite
@@ -295,8 +295,7 @@ tasks:
       - task: test:race
         vars:
           RACE_PACKAGES: '$(go list ./... | grep -v -e "/NexTerm/scripts$" -e "/NexTerm/scripts/")'
-      # verify:pr leaves the installer tests out where the shell wraps rm, and says so.
-      - go test -count=1 $(go list ./scripts/... {{if .SKIP_INSTALLER_TESTS}}| grep -v "/scripts/installer$"{{end}})
+      - go test -count=1 ./scripts/...
       - go test -count=1 ./internal/terminal -run '^(TestThroughputAcceptanceWorkload|TestHighVolumeFeedMemoryBounded)$'
 
   verify:frontend:
@@ -350,6 +349,6 @@ tasks:
       - node scripts/build.mjs desktop --release --repro-check --consume-dist=dist --dist-manifest=target/dist-manifest.json
 
   verify:pr:
-    summary: Run everything CI leaves out of a maintainer's pull request, cheapest first, and print a summary for it
+    summary: Run what CI leaves out of a maintainer's pull request and the change can affect; "-- --all" runs every suite, "-- --list" only shows the plan
     cmds:
       - node .github/scripts/verify-pr.mjs {{.CLI_ARGS}}

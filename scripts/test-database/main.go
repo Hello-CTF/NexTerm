@@ -89,9 +89,28 @@ func main() {
 		}
 		return
 	}
+	if packages, err = selectPackages(packages, flag.Args()); err != nil {
+		fatalf("%v", err)
+	}
 	if err := runFixtureTests(packages); err != nil {
 		fatalf("%v", err)
 	}
+}
+
+// selectPackages keeps the named packages (./internal/store or internal/store), or all without a name.
+func selectPackages(packages []fixturePackage, names []string) ([]fixturePackage, error) {
+	if len(names) == 0 {
+		return packages, nil
+	}
+	var selected []fixturePackage
+	for _, name := range names {
+		index := slices.IndexFunc(packages, func(pkg fixturePackage) bool { return pkg.ImportPath == strings.TrimPrefix(name, "./") })
+		if index < 0 {
+			return nil, fmt.Errorf("%s has no dbtest fixture tests; --list names the packages", name)
+		}
+		selected = append(selected, packages[index])
+	}
+	return selected, nil
 }
 
 func fatalf(format string, args ...any) {
