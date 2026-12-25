@@ -266,7 +266,7 @@ describe("a session that changes while a key is derived", () => {
 		await expect(useAuth.getState().completeResetRequired("temp", "next")).rejects.toMatchObject({ code: "account_changed" });
 		expect(useAuth.getState()).toMatchObject({ user: USER_B, dek: null });
 		expect(useAuth.getState().pendingRecoveryKey).toBeNull();
-		expect(useAuth.getState().droppedKeyNotice).toContain("password of alice is saved");
+		expect(useAuth.getState().droppedKeyNotice).toContain("password last set for alice");
 	});
 
 	it("keeps the key in use when the same account only got a new session", async () => {
@@ -294,7 +294,7 @@ describe("a session that changes while the server saves a password or a first ke
 		["becomes the one of B", () => authApi.me()],
 		["is signed out", () => useAuth.getState().logout()],
 	];
-	const dropped = (name = "alice") => ({ pendingRecoveryKey: null, droppedKeyNotice: expect.stringContaining(`password of ${name} is saved`) });
+	const dropped = (name = "alice") => ({ pendingRecoveryKey: null, droppedKeyNotice: expect.stringContaining(`password last set for ${name}`) });
 
 	// The saving request waits for answer(); everything else is answered at once.
 	function serve(saving: string) {
@@ -469,6 +469,33 @@ describe("a session that changes while the server saves a password or a first ke
 			useAuth.getState().cancelMfa();
 			expect(useAuth.getState()).toMatchObject({ pendingMfa: null, ...dropped() });
 		}
+	});
+
+	const afterRecovery = async (session: object) => {
+		useAuth.setState({ user: null, gate: "login", pendingMfa: null });
+		vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+			const url = String(input);
+			if (url.endsWith("/auth/login") && !String(init?.body).includes("bob")) return jsonResponse(200, { mfa_required: true, ticket: "t" });
+			if (url.endsWith("/auth/login") || url.endsWith("/auth/me")) return jsonResponse(200, { user: USER_B, csrf_token: "csrf-b", session_tag: "tag-b", ...session });
+			if (url.endsWith("/auth/dek")) return jsonResponse(200, { dek_envelope: "", kdf_salt: "", kdf_params: "", recovery_envelope: "", recovery_hash: "" });
+			return jsonResponse(200, { ok: true });
+		}));
+		await useAuth.getState().recoveryReset("alice", "AAAA", "next");
+		expect(useAuth.getState().pendingMfa?.recovery).toBeDefined();
+	};
+
+	it("shows B the key of a recovery of B while the one of A waits for its second factor", async () => {
+		await afterRecovery({});
+		await useAuth.getState().recoveryReset("bob", "BBBB", "next");
+		const state = useAuth.getState();
+		expect(state).toMatchObject({ user: USER_B, pendingMfa: null, droppedKeyNotice: dropped().droppedKeyNotice });
+		expect(state.pendingRecoveryKey).not.toBeNull();
+	});
+
+	it("says so when an encrypted account of another tab takes the place of a waiting key", async () => {
+		await afterRecovery({ e2ee_mode: "e2ee" });
+		await authApi.me();
+		expect(useAuth.getState()).toMatchObject({ user: USER_B, encrypted: true, pendingMfa: null, ...dropped() });
 	});
 
 	it("does not leave a key on the sign-in page when the sign-in after a recovery fails", async () => {

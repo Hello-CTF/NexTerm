@@ -297,7 +297,7 @@ function passwordSavedNote(): string {
 function keyDropped(username: string): Partial<AuthState> {
   return {
     pendingRecoveryKey: null,
-    droppedKeyNotice: t("The password of {username} is saved, but the sign-in changed, so the new recovery key is no longer shown. If you did not store it, sign in to that account and change the password again to get a new one.", { username }),
+    droppedKeyNotice: t("The password last set for {username} is valid, but the sign-in changed, so the new recovery key is no longer shown. If you did not store it, sign in to that account and change the password to get a new one.", { username }),
   };
 }
 
@@ -485,7 +485,8 @@ export const useAuth = create<AuthState>((set, get) => ({
 
   login: async (username, password, deviceId) => {
     if (get().user) await get().logout();
-    set({ error: null });
+    // A second factor still waiting belongs to an earlier sign-in, and so does its key.
+    set({ ...dropPendingKey(get()), pendingMfa: null, error: null });
     try {
       const result = await authApi.login(username, password, deviceId);
       if (isMfaChallenge(result)) {
@@ -789,7 +790,7 @@ function applySession(session: AccountSession): void {
   const sameUser = state.user?.id === session.user.id;
   if (sameUser && state.encrypted === encrypted) return;
   if (state.user && !sameUser) clearPersistedDek(state.user.id);
-  if (state.user && !sameUser) useAuth.setState(dropPendingKey(state));
+  if (state.user ? !sameUser : encrypted) useAuth.setState(dropPendingKey(state));
   if (encrypted) {
     enterEncryptedAccount(useAuth.setState, useAuth.getState, session);
     useAuth.setState({ pendingMfa: null, error: state.cleanupError });

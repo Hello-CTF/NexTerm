@@ -43,7 +43,8 @@ export function AuthGate() {
     else if (gate === "reset_required") setScreen("reset_required");
     else if (gate === "mfa_enroll") setScreen("mfa_enroll");
     else setScreen(null);
-  }, [gate]);
+    // The second factor of a sign-in after a password recovery is asked for on the sign-in page.
+  }, [gate, pendingMfa]);
 
   if (droppedKeyNotice) {
     return (
@@ -628,7 +629,7 @@ function RecoveryForm({ onBack }: { onBack: () => void }) {
         <span className="nx-card-title">{t("Reset with recovery key")}</span>
       </div>
       <p className="nx-hint">
-        {t("After the reset, the old password, data key, all sessions, and the two-factor authentication binding become invalid. Resync the server ciphertext from a device that still holds the data.")}
+        {t("After the reset, the old password, the data key and all sessions become invalid. Two-factor authentication stays on. Resync the server ciphertext from a device that still holds the data.")}
       </p>
       <p className="nx-hint mt-2">
         {t("This does not work for an end-to-end encrypted account: set its new password in the NexTerm app with the account key.")}
