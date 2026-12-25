@@ -81,13 +81,14 @@ function fakeDocument() {
 // in order, like xterm's write buffer.
 function fakeTerm() {
   const pending: { data: OutputData; callback?: () => void }[] = [];
-  const parsed: number[] = [];
+  let parsed = new Uint8Array(1024);
+  let parsedLength = 0;
   const writes: number[] = [];
   const toBytes = (data: OutputData) =>
-    typeof data === "string" ? Array.from(data, (ch) => ch.charCodeAt(0)) : Array.from(data);
+    typeof data === "string" ? Uint8Array.from(data, (ch) => ch.charCodeAt(0)) : data;
   return {
     writes,
-    parsed,
+    parsed: () => parsed.subarray(0, parsedLength),
     pendingWrites: () => pending.length,
     written: () => writes.reduce((total, size) => total + size, 0),
     write(data: OutputData, callback?: () => void) {
@@ -97,7 +98,14 @@ function fakeTerm() {
     parseOne() {
       const next = pending.shift();
       if (!next) return false;
-      for (const byte of toBytes(next.data)) parsed.push(byte);
+      const added = toBytes(next.data);
+      if (parsedLength + added.length > parsed.length) {
+        const grown = new Uint8Array(2 * (parsedLength + added.length));
+        grown.set(parsed.subarray(0, parsedLength));
+        parsed = grown;
+      }
+      parsed.set(added, parsedLength);
+      parsedLength += added.length;
       next.callback?.();
       return true;
     },
@@ -113,6 +121,18 @@ function bytes(length: number, seed = 0): Uint8Array {
   const out = new Uint8Array(length);
   for (let i = 0; i < length; i += 1) out[i] = (i * 31 + seed) & 0xff;
   return out;
+}
+
+// Compares in one step: an element-by-element comparison of a backlog takes seconds on a busy machine.
+function expectParsed(term: ReturnType<typeof fakeTerm>, ...expected: Uint8Array[]) {
+  const got = term.parsed();
+  let at = 0;
+  for (const part of expected) {
+    const start = at;
+    expect(part.findIndex((byte, index) => got[start + index] !== byte), `first wrong byte after ${start}`).toBe(-1);
+    at += part.length;
+  }
+  expect(got.length).toBe(at);
 }
 
 // Printable filler for stream-writer tests (no escape bytes for the OSC filter).
@@ -387,7 +407,7 @@ describe("terminal output scheduler", () => {
     paneA.write(late);
     expect(a.pendingWrites()).toBe(2);
     a.parseAll();
-    expect(a.parsed).toEqual([...first, ...late]);
+    expectParsed(a, first, late);
 
     // Becoming visible again does not flush; hidden panes queue once more.
     doc.setHidden(false);
@@ -412,7 +432,7 @@ describe("terminal output scheduler", () => {
     pane.write(bytes(3, 2));
     expect(pane.queuedBytes()).toBe(0);
     term.parseAll();
-    expect(term.parsed).toEqual([...bytes(BACKGROUND_CHUNK_BYTES * 4, 1), ...bytes(3, 2)]);
+    expectParsed(term, bytes(BACKGROUND_CHUNK_BYTES * 4, 1), bytes(3, 2));
   });
 
   it("releases every backlog at the next drain when the page hid without a visibilitychange", () => {
@@ -438,8 +458,8 @@ describe("terminal output scheduler", () => {
     expect(s.stats()).toMatchObject({ queuedBytes: 0, backgroundBacklogPanes: 0, drainScheduled: false });
     a.parseAll();
     b.parseAll();
-    expect(a.parsed).toEqual(Array.from(first));
-    expect(b.parsed).toEqual(Array.from(second));
+    expectParsed(a, first);
+    expectParsed(b, second);
     expect(clock.pending()).toBe(0);
   });
 
@@ -488,7 +508,7 @@ describe("terminal output scheduler", () => {
     // The remainder of the partly drained unit, the queued unit, then new data.
     expect(term.writes).toEqual([BACKGROUND_CHUNK_BYTES, first.length - BACKGROUND_CHUNK_BYTES, second.length, 10]);
     term.parseAll();
-    expect(term.parsed).toEqual([...first, ...second, ...fresh]);
+    expectParsed(term, first, second, fresh);
     expect(done).toEqual(["first", "second", "fresh"]);
     expect(s.stats()).toMatchObject({ drainScheduled: false, backgroundBacklogPanes: 0 });
 
@@ -551,7 +571,7 @@ describe("terminal output scheduler", () => {
     expect(written).toBeGreaterThan(0);
     expect(pauses).toEqual([true, false]);
     expect(writer.stats().pendingBytes).toBe(0);
-    expect(term.parsed).toEqual([...text(320 * 1024, 0x61), ...text(160 * 1024, 0x62)]);
+    expectParsed(term, text(320 * 1024, 0x61), text(160 * 1024, 0x62));
   });
 
   it("dispatches a hidden pane's notifications on acceptance while other events wait for the parse", () => {
@@ -575,7 +595,7 @@ describe("terminal output scheduler", () => {
     }
     expect(events).toEqual(["notification", "command"]);
     // The bytes themselves keep their order.
-    expect(new TextDecoder().decode(Uint8Array.from(term.parsed))).toBe("builddonetail");
+    expect(new TextDecoder().decode(term.parsed())).toBe("builddonetail");
   });
 
   it("never loses, duplicates, or reorders bytes across random scheduling", () => {
@@ -607,7 +627,7 @@ describe("terminal output scheduler", () => {
           const end = pane.expected.length;
           pane.handle.write(data, () => {
             // Credit only after every byte of the unit has been parsed.
-            expect(pane.term.parsed.length).toBeGreaterThanOrEqual(end);
+            expect(pane.term.parsed().length).toBeGreaterThanOrEqual(end);
             pane.callbacks.push(unit);
           });
         } else if (roll < 0.57) {
@@ -625,7 +645,7 @@ describe("terminal output scheduler", () => {
       for (const pane of panes) pane.handle.setVisible(true);
       for (const pane of panes) {
         pane.term.parseAll();
-        expect(pane.term.parsed).toEqual(pane.expected);
+        expectParsed(pane.term, Uint8Array.from(pane.expected));
         expect(pane.callbacks).toEqual(Array.from({ length: pane.next }, (_, i) => i));
         expect(pane.handle.queuedBytes()).toBe(0);
       }
@@ -704,7 +724,7 @@ describe("terminal output scheduler", () => {
     pane.write("hello");
     await new Promise((resolve) => setTimeout(resolve, 5));
     term.parseAll();
-    expect(String.fromCharCode(...term.parsed)).toBe("hello");
+    expect(String.fromCharCode(...term.parsed())).toBe("hello");
     pane.dispose();
   });
 
@@ -723,7 +743,7 @@ describe("terminal output scheduler", () => {
       expect(pane.queuedBytes()).toBe(0);
       pane.write("!");
       term.parseAll();
-      expect(String.fromCharCode(...term.parsed)).toBe("queued!");
+      expect(String.fromCharCode(...term.parsed())).toBe("queued!");
     } finally {
       vi.unstubAllGlobals();
     }
