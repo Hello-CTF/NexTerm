@@ -210,6 +210,24 @@ function planPullRequest({ files, full }) {
   };
 }
 
+// Files under src that Go tests read: the IPC manifest, the backend catalogs and shared fixtures.
+const GO_TEST_INPUTS = /^src\/(ipc\/|i18n\/locales\/[^/]+\/server\.json$|test\/fixtures\/)/;
+// actionlint and the script tests check these, and "task verify:pr" always runs both; they reach no other suite.
+const LINTED_FILES = /^\.github\/(workflows\/|actionlint\.yaml$|go-test-weights\.json$|[^/]+\.md$)/;
+
+// planLocal selects the suites of "task verify:pr" with the rules of a pull request that CI checks completely, so a
+// file without a rule selects every suite here as well.
+export function planLocal(files) {
+  const { scope } = planPullRequest({ files: files.filter((file) => !LINTED_FILES.test(file)), full: false });
+  return {
+    any: files.some((file) => !DOC_FILES.some((pattern) => pattern.test(file))),
+    go: scope.unit || files.some((file) => GO_TEST_INPUTS.test(file)),
+    frontend: scope.frontendTests,
+    builds: scope.quality,
+    embed: scope.native,
+  };
+}
+
 // The scope that decides whether each job of ci.yml runs. ci-ok requires success from every job whose scope is on.
 const JOB_SCOPES = {
   frontend: "frontend",

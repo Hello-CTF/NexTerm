@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { databaseProblem } from "./dev-database.mjs";
-import { ciNodeVersion, notCovered, runSteps, summarize, testEnvironment } from "./verify-pr.mjs";
+import { ciNodeVersion, missingTools, notCovered, runSteps, selectGo, summarize, testEnvironment } from "./verify-pr.mjs";
 
 const tree = { name: "abc", hash: "1" };
 const step = (name, problem = "") => ({ name, problem, commands: [[name]] });
@@ -45,6 +45,45 @@ test("the checks do not inherit the test servers of the caller", () => {
     NEXTERM_WINRM_INTEGRATION: "1", NEXTERM_K8S_E2E: "1", NEXTERM_RELEASE_VERSION: "v1.0.0",
   };
   assert.deepEqual(testEnvironment(env), { PATH: "/bin" });
+});
+
+test("a step the change does not need is neither run nor left out", () => {
+  const results = runSteps([{ ...step("a", "no docker"), needed: false }, step("b")], () => true, () => 0);
+  const { text, exitCode } = summarize(results, { before: tree, after: tree });
+  assert.equal(exitCode, 0);
+  assert.match(text, /PASSED at abc\n- a: not needed for this change/);
+});
+
+test("the Go runs follow the changed packages", () => {
+  const packages = [
+    ["internal/store", []], ["internal/sync", ["internal/store"]], ["internal/account", ["internal/store"]], ["internal/app", ["internal/sync", "internal/msg"]],
+    ["internal/big", ["internal/sync"]], ["internal/msg", []], ["scripts/tool", ["internal/msg"]],
+  ].map(([dir, imports]) => ({ dir, imports }));
+  const fixtures = ["internal/store", "internal/sync", "internal/account", "internal/app"];
+  const weights = { "internal/app": [1, 200], "internal/big": [1, 200], "internal/sync": [1, 1000] };
+  const select = (files, all = false) => selectGo({ files, all, packages, fixtures, weights });
+
+  const sync = select(["internal/sync/testdata/a.json", "internal/sync/gone/x.go"]);
+  assert.deepEqual(sync.race, ["internal/app", "internal/sync"], "the changed package, whatever it costs, and an importer within the budget");
+  assert.deepEqual(sync.skippedImporters, ["internal/big"]);
+  assert.deepEqual(sync.plain, ["internal/store", "internal/account", "internal/big", "internal/msg", "scripts/tool"], "no package twice");
+  assert.deepEqual(sync.database, ["internal/app", "internal/sync"], "changed contracts and those of its importers");
+
+  assert.deepEqual(select(["internal/msg/x.go"]).database, [], "a package without contracts needs no database");
+  assert.deepEqual(select(["scripts/tool/main.go"]).race, []);
+  for (const file of ["internal/store/model/x.go", "go.mod", "scripts/test-database/main.go", "deploy/dev/compose.yml", "internal/deleted/x.go"]) {
+    assert.deepEqual(select([file]).database, fixtures, file);
+  }
+  const frontend = select(["src/app/x.tsx"]);
+  assert.deepEqual([frontend.plain, frontend.race, frontend.database], [[], [], []]);
+  const everything = select(["src/app/x.tsx"], true);
+  assert.equal(everything.plain.length, packages.length);
+  assert.deepEqual(everything.database, fixtures);
+});
+
+test("a missing command is explained", () => {
+  assert.equal(missingTools(() => "/bin/x"), "");
+  assert.match(missingTools((name) => (name === "task" ? "" : "/bin/x")), /^task not found on PATH.*go install.*export PATH/);
 });
 
 test("a database needs Docker and either Compose or its container", () => {
