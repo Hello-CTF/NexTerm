@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
@@ -36,6 +38,11 @@ const (
 	unitCommands   = "commands"
 	unitOption     = "option:"
 	unitTag        = "tag:"
+	unitEntry      = "entry:"
+	unitPreset     = "preset:"
+
+	keywordHighlightsKey     = "terminal.keywordHighlights"
+	terminalCustomSchemesKey = "appearance.terminalCustomSchemes"
 )
 
 // optionUnits are the asset options outside the connection. The connection is one unit, and every option that is not
@@ -60,6 +67,18 @@ var optionUnits = map[string]string{
 
 func optionUnit(key string) string { return cmp.Or(optionUnits[key], unitConnection) }
 
+func isMergedListKey(key string) bool {
+	return key == quickCommandsKey || key == layoutTemplatesKey || key == keywordHighlightsKey || key == terminalCustomSchemesKey
+}
+
+func mergedTarget(kind, objectID string) bool {
+	if kind == KindPreference {
+		key, ok := strings.CutPrefix(objectID, preferenceObjectPrefix)
+		return ok && isMergedListKey(key)
+	}
+	return mergedKind(kind)
+}
+
 func mergedKind(kind string) bool {
 	return kind == KindGroup || kind == KindAsset || kind == KindSnippet || kind == KindSnippetSteps
 }
@@ -68,14 +87,37 @@ func farFuture(revision int64) bool {
 	return revision > time.Now().Add(remoteClockTolerance).UnixMilli()
 }
 
+type mergedListEntry struct {
+	id  string
+	raw json.RawMessage
+}
+
+type mergedList struct {
+	presets []string
+	entries []mergedListEntry
+}
+
+func (l mergedList) units() mergeUnits {
+	units := mergeUnits{}
+	for _, preset := range l.presets {
+		units[unitPreset+preset] = preset
+	}
+	for _, entry := range l.entries {
+		units[unitEntry+entry.id] = string(entry.raw)
+	}
+	return units
+}
+
 // mergedObject is a decoded object of a merged kind.
 type mergedObject struct {
-	units   mergeUnits
-	group   groupObject
-	asset   assetObject
-	options map[string]json.RawMessage
-	snippet snippetObject
-	steps   snippetStepsObject
+	units      mergeUnits
+	group      groupObject
+	asset      assetObject
+	options    map[string]json.RawMessage
+	snippet    snippetObject
+	steps      snippetStepsObject
+	preference preferenceObject
+	list       mergedList
 }
 
 // decodeMerged reads an object of a merged kind. It refuses one with content that this build does not know: a merge
@@ -91,6 +133,8 @@ func decodeMerged(kind string, plaintext []byte) (object mergedObject, ok bool) 
 		target = &object.snippet
 	case KindSnippetSteps:
 		target = &object.steps
+	case KindPreference:
+		target = &object.preference
 	default:
 		return object, false
 	}
@@ -113,8 +157,75 @@ func decodeMerged(kind string, plaintext []byte) (object mergedObject, ok bool) 
 			unitSort, strconv.FormatInt(object.snippet.Sort, 10), unitCommands, object.snippet.Body)
 	case KindSnippetSteps:
 		object.units = makeUnits(unitCommands, canonicalJSON(object.steps.Description, object.steps.Steps))
+	case KindPreference:
+		key := object.preference.Key
+		if !isMergedListKey(key) || object.preference.ID != preferenceObjectPrefix+key {
+			return object, false
+		}
+		normalized, err := account.NormalizePreferenceValue(key, object.preference.Value)
+		if err != nil || !sameJSON(object.preference.Value, json.RawMessage(normalized)) {
+			return object, false
+		}
+		list, ok := decodeMergedList(key, []byte(normalized))
+		if !ok {
+			return object, false
+		}
+		object.list = list
+		object.units = list.units()
 	}
 	return object, true
+}
+
+func decodeMergedList(key string, raw []byte) (mergedList, bool) {
+	var list mergedList
+	var items []json.RawMessage
+	if key == keywordHighlightsKey {
+		var settings struct {
+			Presets []string          `json:"presets"`
+			Rules   []json.RawMessage `json:"rules"`
+		}
+		if json.Unmarshal(raw, &settings) != nil {
+			return list, false
+		}
+		list.presets = settings.Presets
+		items = settings.Rules
+	} else if json.Unmarshal(raw, &items) != nil {
+		return list, false
+	}
+	seen := map[string]bool{}
+	for _, item := range items {
+		var compact bytes.Buffer
+		if json.Compact(&compact, item) != nil {
+			return list, false
+		}
+		var id string
+		if key == quickCommandsKey {
+			var cmd struct {
+				Label string `json:"label"`
+			}
+			if json.Unmarshal(item, &cmd) != nil || cmd.Label == "" {
+				return list, false
+			}
+			id = cmd.Label
+			for number := 2; seen[id]; number++ {
+				id = fmt.Sprintf("%s#%d", cmd.Label, number)
+			}
+		} else {
+			var named struct {
+				ID string `json:"id"`
+			}
+			if json.Unmarshal(item, &named) != nil || named.ID == "" {
+				return list, false
+			}
+			id = named.ID
+		}
+		if seen[id] {
+			return list, false
+		}
+		seen[id] = true
+		list.entries = append(list.entries, mergedListEntry{id: id, raw: compact.Bytes()})
+	}
+	return list, true
 }
 
 func decodeOptions(raw string, options *map[string]json.RawMessage) bool {
@@ -345,12 +456,103 @@ func orEmpty(options map[string]json.RawMessage) map[string]json.RawMessage {
 	return options
 }
 
+// keepEditedOverRemoved ensures a list entry edited on one device stays when the other device removed it.
+func keepEditedOverRemoved(local, remote mergeUnits, s sides) sides {
+	kept := s.lost[:0]
+	for _, name := range s.lost {
+		if strings.HasPrefix(name, unitEntry) {
+			if local[name] == "" && remote[name] != "" {
+				s.remote[name] = true
+				continue
+			}
+			if remote[name] == "" && local[name] != "" {
+				s.remote[name] = false
+				continue
+			}
+		}
+		kept = append(kept, name)
+	}
+	s.lost = kept
+	return s
+}
+
+func mergeListPreference(key string, local, remote mergedObject, s sides) (value json.RawMessage, fits bool, err error) {
+	localByID := make(map[string]json.RawMessage, len(local.list.entries))
+	for _, entry := range local.list.entries {
+		localByID[entry.id] = entry.raw
+	}
+	remoteByID := make(map[string]json.RawMessage, len(remote.list.entries))
+	for _, entry := range remote.list.entries {
+		remoteByID[entry.id] = entry.raw
+	}
+	emitted := map[string]bool{}
+	entries := make([]json.RawMessage, 0, len(local.list.entries)+len(remote.list.entries))
+	for _, side := range []bool{s.newer, !s.newer} {
+		for _, entry := range pick(side, remote.list.entries, local.list.entries) {
+			if emitted[entry.id] {
+				continue
+			}
+			emitted[entry.id] = true
+			if chosen, ok := pick(s.takesRemote(unitEntry+entry.id), remoteByID, localByID)[entry.id]; ok {
+				entries = append(entries, chosen)
+			}
+		}
+	}
+	var encoded []byte
+	if key == keywordHighlightsKey {
+		emittedPresets := map[string]bool{}
+		presets := []string{}
+		for _, side := range []bool{s.newer, !s.newer} {
+			for _, preset := range pick(side, remote.list.presets, local.list.presets) {
+				if emittedPresets[preset] {
+					continue
+				}
+				emittedPresets[preset] = true
+				unit := unitPreset + preset
+				if pick(s.takesRemote(unit), remote.units, local.units)[unit] != "" {
+					presets = append(presets, preset)
+				}
+			}
+		}
+		encoded, err = marshalObject(struct {
+			Presets []string          `json:"presets"`
+			Rules   []json.RawMessage `json:"rules"`
+		}{Presets: presets, Rules: entries})
+	} else {
+		encoded, err = marshalObject(entries)
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	normalized, err := account.NormalizePreferenceValue(key, encoded)
+	if err != nil {
+		return nil, false, nil
+	}
+	return json.RawMessage(normalized), true, nil
+}
+
+func listPreferenceLabel(key string) string {
+	switch key {
+	case quickCommandsKey:
+		return msg.T("quick commands")
+	case layoutTemplatesKey:
+		return msg.T("layout templates")
+	case keywordHighlightsKey:
+		return msg.T("keyword highlights")
+	case terminalCustomSchemesKey:
+		return msg.T("custom color schemes")
+	}
+	return key
+}
+
 // remoteMerge is the outcome for a pulled object that also changed here.
 type remoteMerge struct {
 	// plaintext is the merged version, and from the local one it was made of; without it the ordinary rules decide.
 	plaintext, from []byte
 	// kept tells that the local version stays and is sent.
 	kept bool
+	// listFull tells that merging a list preference exceeded its limit, so the newer version was kept.
+	listFull bool
 	// revision is the time that the local version had before the merge.
 	revision int64
 	name     string
@@ -375,7 +577,7 @@ func (e *Engine) mergeRemote(ctx context.Context, userID, objectID, kind string,
 	if kind == KindTombstone {
 		return e.mergeStepsMarker(ctx, userID, objectID, plaintext)
 	}
-	if !mergedKind(kind) || farFuture(localRevision(kind, plaintext)) {
+	if !mergedTarget(kind, objectID) || farFuture(localRevision(kind, plaintext)) {
 		return nil, nil
 	}
 	key := e.loadMergeKey(ctx)
@@ -389,7 +591,7 @@ func (e *Engine) mergeRemote(ctx context.Context, userID, objectID, kind string,
 	if kind == KindSnippetSteps {
 		return e.mergeSteps(ctx, key, userID, remote, plaintext, report)
 	}
-	localPlaintext, err := e.localMerged(ctx, kind, objectID)
+	localPlaintext, err := e.localMerged(ctx, userID, kind, objectID)
 	if err != nil || localPlaintext == nil {
 		return nil, err
 	}
@@ -405,6 +607,9 @@ func (e *Engine) mergeRemote(ctx context.Context, userID, objectID, kind string,
 	chosen := key.compare(base, objectID, local.units, remote.units, remoteWins(there, here, plaintext, localPlaintext))
 	if kind == KindAsset {
 		chosen = keepInheritedTogether(local.asset, remote.asset, chosen)
+	}
+	if kind == KindPreference {
+		chosen = keepEditedOverRemoved(local.units, remote.units, chosen)
 	}
 	result := &remoteMerge{revision: here, lost: chosen.lost, newer: chosen.newer}
 	var merged any
@@ -424,6 +629,21 @@ func (e *Engine) mergeRemote(ctx context.Context, userID, objectID, kind string,
 		}
 		result.name, asset.UpdatedAt = asset.Name, max(here, there)+1
 		merged = asset
+	case KindPreference:
+		result.name = listPreferenceLabel(remote.preference.Key)
+		if chosen.all(chosen.newer) {
+			return result, nil
+		}
+		value, fits, err := mergeListPreference(remote.preference.Key, local, remote, chosen)
+		if err != nil {
+			return nil, err
+		}
+		if !fits {
+			return &remoteMerge{revision: here, name: result.name, newer: chosen.newer, listFull: true}, nil
+		}
+		pref := pick(chosen.newer, remote.preference, local.preference)
+		pref.Value, pref.UpdatedAt = value, max(here, there)+1
+		merged = pref
 	}
 	if chosen.all(chosen.newer) {
 		return result, nil // the newer version has everything
@@ -435,8 +655,8 @@ func (e *Engine) mergeRemote(ctx context.Context, userID, objectID, kind string,
 	return result, nil
 }
 
-// localMerged returns the local form of a group, host or snippet, or nil when it is not here.
-func (e *Engine) localMerged(ctx context.Context, kind, objectID string) ([]byte, error) {
+// localMerged returns the local form of a group, host, snippet or list preference, or nil when it is not here.
+func (e *Engine) localMerged(ctx context.Context, userID, kind, objectID string) ([]byte, error) {
 	var object any
 	var err error
 	switch kind {
@@ -455,6 +675,28 @@ func (e *Engine) localMerged(ctx context.Context, kind, objectID string) ([]byte
 		var row store.SnippetRow
 		row, err = e.store.SnippetGet(ctx, objectID)
 		object = snippetObjectFromRow(row)
+	case KindPreference:
+		if userID == "" {
+			return nil, nil
+		}
+		prefKey, ok := strings.CutPrefix(objectID, preferenceObjectPrefix)
+		if !ok || !isMergedListKey(prefKey) {
+			return nil, nil
+		}
+		settingKey := account.PreferenceUserKeyPrefix(userID) + prefKey
+		updatedAt, found, revErr := e.settingRevision(ctx, settingKey)
+		if revErr != nil || !found {
+			return nil, revErr
+		}
+		localValue, found, getErr := e.store.SettingGet(ctx, settingKey)
+		if getErr != nil || !found {
+			return nil, getErr
+		}
+		normalized, normErr := account.NormalizePreferenceValue(prefKey, json.RawMessage(localValue))
+		if normErr != nil {
+			return nil, nil
+		}
+		object = preferenceObject{ID: objectID, Key: prefKey, Value: json.RawMessage(normalized), UpdatedAt: updatedAt}
 	}
 	if isNotFound(err) {
 		return nil, nil
@@ -584,6 +826,10 @@ func (e *Engine) mergeStepsMarker(ctx context.Context, userID, objectID string, 
 
 // reportMerge names what was given up in a merge: the host, the part and the side whose change stays, never a value.
 func (report *SyncReport) reportMerge(merge *remoteMerge) {
+	if merge.listFull {
+		report.notef(msg.T("The merged %s exceeded the limit, so the newer list was kept."), merge.name)
+		return
+	}
 	seen := map[string]bool{}
 	for _, unit := range merge.lost {
 		part := unitLabel(unit)
@@ -618,6 +864,8 @@ func unitLabel(unit string) string {
 		return msg.T("the commands")
 	case strings.HasPrefix(unit, unitOption):
 		return msg.T("the display and file options")
+	case strings.HasPrefix(unit, unitEntry):
+		return msg.T("an entry")
 	}
 	return ""
 }

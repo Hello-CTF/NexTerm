@@ -771,7 +771,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 			continue
 		}
 		if found && statePayloadHash == payloadHash && onServer && stateBlobHash == serverEntry.BlobHash {
-			if key != nil && mergedKind(local.kind) && !key.validHead(state) {
+			if key != nil && mergedTarget(local.kind, id) && !key.validHead(state) {
 				seeds = append(seeds, baseSeed{id, local.kind, stateBlobHash})
 			}
 			continue

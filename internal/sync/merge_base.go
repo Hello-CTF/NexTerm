@@ -150,7 +150,7 @@ func (e *Engine) loadMergeKey(ctx context.Context) *mergeKey {
 // baseOf returns the base record for a version of an object, or nil when it has none.
 func (e *Engine) baseOf(ctx context.Context, objectID, kind string, plaintext []byte, blobHash [32]byte) []byte {
 	revision := localRevision(kind, plaintext)
-	if !mergedKind(kind) || farFuture(revision) {
+	if !mergedTarget(kind, objectID) || farFuture(revision) {
 		return nil
 	}
 	key := e.loadMergeKey(ctx)
