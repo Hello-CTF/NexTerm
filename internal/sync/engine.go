@@ -608,6 +608,7 @@ func (e *Engine) resetSessionLocked() {
 	}
 	e.pending = map[string]*pendingLinkLogin{}
 	e.relay.Reset()
+	e.forgetFailedApplies()
 }
 
 // remoteWaitTarget returns the logged-in session and the server position this
@@ -736,19 +737,22 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 			}
 		}
 	}
+	if !report.leftPending {
+		e.noteAbsentFailures(userID, objects)
+	}
 	pending := make([]WireObject, 0, len(objects))
 	pendingHashes := make([]string, 0, len(objects))
 	for _, id := range sortObjectsForPush(objects) {
-		if e.failedApplyHolds(userID, id, objects[id], report) {
+		local := objects[id]
+		payloadHash := e.localPayloadHash(ctx, id, local)
+		state, found := syncStates[id]
+		if e.failedApplyHolds(userID, id, local, payloadHash, state, found, report) {
 			continue
 		}
 		if report.hasUnresolvedRef(id) {
 			// Local is the reference-degraded form of the remote payload: do not push it back over the cloud object with references; normal reconciliation resumes once the dependency arrives.
 			continue
 		}
-		local := objects[id]
-		payloadHash := e.localPayloadHash(ctx, id, local)
-		state, found := syncStates[id]
 		statePayloadHash, stateBlobHash := state.payloadHash, state.blobHash
 		serverEntry, onServer := server[id]
 		if found && isQuarantined(statePayloadHash) && onServer && stateBlobHash == serverEntry.BlobHash {

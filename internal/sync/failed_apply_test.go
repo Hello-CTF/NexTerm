@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -105,7 +106,7 @@ func TestFailingApplyIsSettledAfterABoundedNumberOfRounds(t *testing.T) {
 // A copy that could not take the change of another device never replaces that change, however long the failure lasts.
 func TestLastingFailureNeverPushesTheOldCopy(t *testing.T) {
 	ctx := context.Background()
-	for _, end := range []string{"edit", "deletion", "restart", "an hour later", "newer version"} {
+	for _, end := range []string{"edit", "deletion", "restart", "sign-out", "an hour later", "newer version"} {
 		t.Run(end, func(t *testing.T) {
 			server := newTestSyncServer(t)
 			server.createUser(t, "alice", "alice-pw-123")
@@ -143,7 +144,7 @@ func TestLastingFailureNeverPushesTheOldCopy(t *testing.T) {
 					t.Fatalf("round %d pushed %d, warnings %v", round, last.Pushed, last.Warnings)
 				}
 			}
-			if last.Pulled != 0 || len(last.Warnings) != 2 {
+			if last.Pulled != 0 || len(last.Warnings) != 1 {
 				t.Fatalf("a waiting object: pulled %d, warnings %v", last.Pulled, last.Warnings)
 			}
 			fresh := newTestDevice(t)
@@ -156,7 +157,7 @@ func TestLastingFailureNeverPushesTheOldCopy(t *testing.T) {
 				if _, err := b.db.GroupUpdate(ctx, id, store.GroupPatch{Name: &edited}); err != nil {
 					t.Fatal(err)
 				}
-				if report := sync(b); report.Pushed != 1 || len(report.Warnings) != 0 {
+				if report := sync(b); report.Pushed != 1 || len(report.Warnings) != 1 || !strings.Contains(report.Warnings[0], "Your change of edited replaces") {
 					t.Fatalf("the edit: pushed %d, warnings %v", report.Pushed, report.Warnings)
 				}
 				sync(a)
@@ -173,10 +174,21 @@ func TestLastingFailureNeverPushesTheOldCopy(t *testing.T) {
 				b.engine = NewEngine(b.db, b.vault, nil)
 				sync(b)
 				expect("good", b)
+			case "sign-out":
+				b.engine.resetSession()
+				if len(b.engine.failedApplies) != 0 {
+					t.Fatal("the list outlives the session")
+				}
+				if report := sync(b); report.Pulled == 0 || report.Pushed != 0 {
+					t.Fatalf("after the sign-out: pulled %d, pushed %d", report.Pulled, report.Pushed)
+				}
+				restore()
+				sync(b)
+				expect("good", b)
 			case "an hour later":
 				userID := slices.Collect(maps.Keys(b.engine.failedApplies))[0]
 				b.engine.failedApplies[userID][id].retryAt = time.Now()
-				if report := sync(b); report.Pulled == 0 || report.Pushed != 0 {
+				if report := sync(b); report.Pulled == 0 || report.Pushed != 0 || len(report.Warnings) != 1 {
 					t.Fatalf("the retry pulled %d and pushed %d", report.Pulled, report.Pushed)
 				}
 				if report := sync(b); report.Pulled != 0 {
@@ -195,6 +207,69 @@ func TestLastingFailureNeverPushesTheOldCopy(t *testing.T) {
 					t.Fatalf("warnings %v", report.Warnings)
 				}
 				expect("newer", b)
+			}
+		})
+	}
+}
+
+// Only a copy that was sent before is kept back. An edit that never left the device is sent, whenever it was made.
+func TestAnUnsentEditIsNotKeptBack(t *testing.T) {
+	ctx := context.Background()
+	damaged := localObject{KindGroup, []byte(`{"id":7,"name":"x","updatedAt":300}`)}
+	for _, when := range []string{"before the failure", "while waiting, with a failed push", "by an import"} {
+		t.Run(when, func(t *testing.T) {
+			server := newTestSyncServer(t)
+			server.createUser(t, "alice", "alice-pw-123")
+			a, b := newTestDevice(t), newTestDevice(t)
+			sync := func(device *testDevice) SyncReport {
+				t.Helper()
+				return syncDevice(t, device, server, "alice", "alice-pw-123")
+			}
+			id := ids.New()
+			if when != "by an import" {
+				putDeviceGroup(t, b, id, nil, "base", 100)
+			}
+			sync(b)
+			sync(a)
+			session := a.engine.session
+			listed, err := session.list(ctx, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			blob, err := session.seal(id, damaged, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := session.push(ctx, listed.Head, []WireObject{{ID: id, Blob: blob}}); err != nil {
+				t.Fatal(err)
+			}
+			if when != "before the failure" {
+				for range maxPendingRounds + 2 {
+					if report := sync(b); report.Pushed != 0 {
+						t.Fatalf("pushed %d", report.Pushed)
+					}
+				}
+			}
+			putDeviceGroup(t, b, id, nil, "edited", 200)
+			if when == "while waiting, with a failed push" {
+				// The round ends between the decision and the push.
+				for userID := range b.engine.failedApplies {
+					states, err := b.engine.syncStateMap(ctx, userID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if b.engine.failedApplyHolds(userID, id, localObject{kind: KindGroup}, "edited", states[id], true, &SyncReport{}) {
+						t.Fatal("held")
+					}
+				}
+			}
+			sync(b)
+			sync(a)
+			if row, err := a.db.GroupGet(ctx, id); err != nil || row.Name != "edited" {
+				t.Fatalf("the other device has %q, %v", row.Name, err)
+			}
+			if report := sync(b); report.Pushed != 0 || len(report.Warnings) != 0 {
+				t.Fatalf("pushed %d, warnings %v", report.Pushed, report.Warnings)
 			}
 		})
 	}

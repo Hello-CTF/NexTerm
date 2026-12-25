@@ -3397,6 +3397,7 @@
   "You must sign in to an account before turning on status rule sync": "开启状态规则同步需要先登录账号",
   "You must sign in to an account before turning on voice input sync": "开启语音输入同步前必须先登录账号",
   "You were removed from the preview by the sharer": "已被分享者移出预览",
+  "Your change of %s replaces a change of another device that could not be stored on this device.": "你对 %s 的更改将替换另一台设备上无法保存到此设备的更改。",
   "Your cluster permissions are granted per object; checking them for this release needs %d reviews, more than the %d allowed, so uninstall it with the helm CLI": "你的集群权限按对象授予；为此 release 检查权限需要 %d 次审查，超过允许的 %d 次，请使用 helm CLI 卸载",
   "Your cluster permissions do not allow deleting: %s": "你的集群权限不允许删除：%s",
   "Your sign-in has expired. Reconnect.": "登录状态已过期，请重新连接",

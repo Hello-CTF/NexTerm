@@ -17,10 +17,10 @@ type failedApply struct {
 	blobHash string
 	rounds   int
 	retryAt  time.Time
-	// revision is the time of the local copy, once known: a later one is an edit made since, which is sent.
-	revision int64
-	known    bool
-	// warning is what went wrong, repeated while the object waits.
+	// absent tells that there was no local copy.
+	absent bool
+	// warning is what went wrong. It is reported while the object is tried in every round; then the count of the waiting
+	// objects stands for it.
 	warning string
 }
 
@@ -88,28 +88,54 @@ func (e *Engine) waitingBlobs(userID string, entries []IDEntry) map[string]bool 
 	return waiting
 }
 
+// noteAbsentFailures remembers which failed objects have no local copy: one that appears later was made here.
+func (e *Engine) noteAbsentFailures(userID string, objects map[string]localObject) {
+	e.pendingMu.Lock()
+	defer e.pendingMu.Unlock()
+	for id, failed := range e.failedApplies[userID] {
+		if _, exists := objects[id]; !exists {
+			failed.absent = true
+		}
+	}
+}
+
 // failedApplyHolds reports whether the local copy of an object must stay here because the remote version could not be
-// stored. An edit made since the failure is sent.
-func (e *Engine) failedApplyHolds(userID, objectID string, local localObject, report *SyncReport) bool {
+// stored: it is the one that was last sent or received, so it holds no change of this device. Without a record of that
+// nothing tells an edit from an old copy, and it stays as well.
+func (e *Engine) failedApplyHolds(userID, objectID string, local localObject, payloadHash string, state syncStateSnapshot, found bool, report *SyncReport) bool {
 	e.pendingMu.Lock()
 	defer e.pendingMu.Unlock()
 	failed := e.failedApplies[userID][objectID]
 	if failed == nil {
 		return false
 	}
-	revision := localRevision(local.kind, local.plaintext)
-	if !failed.known {
-		failed.revision, failed.known = revision, true
-	}
-	if revision <= failed.revision {
+	if found && (state.payloadHash == payloadHash || isQuarantined(state.payloadHash)) || !found && !failed.absent {
 		return true
 	}
 	delete(e.failedApplies[userID], objectID)
 	delete(report.unresolvedRefs, objectID)
+	note := msg.Sprintf("Your change of %s replaces a change of another device that could not be stored on this device.", compareName(objectID, local.kind, local.plaintext))
+	if !slices.Contains(report.Warnings, note) {
+		report.notef("%s", note)
+	}
 	return false
 }
 
-// reportFailedApplies names what waits, also in the rounds that did not try it, and reports whether anything does.
+// forgetFailedApplies drops the list when this device signs out. The next round then lists every object again, as after
+// a restart: without the list, the old copies would otherwise be sent.
+func (e *Engine) forgetFailedApplies() {
+	e.pendingMu.Lock()
+	failed := e.failedApplies
+	e.failedApplies = nil
+	e.pendingMu.Unlock()
+	e.cursorMu.Lock()
+	defer e.cursorMu.Unlock()
+	for userID := range failed {
+		delete(e.cursors, userID)
+	}
+}
+
+// reportFailedApplies counts what waits, also in the rounds that did not try it, and reports whether anything does.
 func (e *Engine) reportFailedApplies(userID string, report *SyncReport) bool {
 	e.pendingMu.Lock()
 	defer e.pendingMu.Unlock()
@@ -120,9 +146,10 @@ func (e *Engine) reportFailedApplies(userID string, report *SyncReport) bool {
 			continue
 		}
 		waiting++
-		if failed.warning != "" && !slices.Contains(report.Warnings, failed.warning) {
-			report.notef("%s", failed.warning)
+		if failed.rounds == maxPendingRounds+1 && slices.Contains(report.Warnings, failed.warning) {
+			e.logger.Warn("sync object waits: it cannot be stored", "object", id, "error", failed.warning)
 		}
+		report.Warnings = slices.DeleteFunc(report.Warnings, func(warning string) bool { return warning == failed.warning })
 		report.markUnresolvedRef(id)
 	}
 	if waiting > 0 {
