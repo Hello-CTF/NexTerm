@@ -557,6 +557,13 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		if err != nil {
 			return ImportReport{}, err
 		}
+		if request.Force {
+			held := existing.UpdatedAt
+			if tombstone := priorCredTombstones[id]; tombstone != nil {
+				held = max(held, tombstone.DeletedAt)
+			}
+			updatedAt = forcedTime(held)
+		}
 		preparedCreds = append(preparedCreds, preparedCred{
 			id: id, name: name, kind: kind, updatedAt: updatedAt,
 			nonce: nonce, blob: blob, exists: exists || seenCredIDs[id],
@@ -666,6 +673,13 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				return ImportReport{}, err
 			}
 		}
+		if request.Force {
+			// The references above were judged by the time of the file.
+			row.UpdatedAt = forcedTime(objectRevision(existing.UpdatedAt, existing.DeletedAt))
+			if row.DeletedAt != nil {
+				row.DeletedAt = &row.UpdatedAt
+			}
+		}
 		entry.row = row
 		preparedAssets = append(preparedAssets, entry)
 	}
@@ -715,7 +729,11 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			warnf(msg.T("The local version of credential %s is newer; the remote deletion marker was ignored. Use force sync to overwrite it"), id)
 			continue
 		}
-		preparedTombstones = append(preparedTombstones, preparedCredTombstone{id: id, deletedAt: tombstone.DeletedAt})
+		deletedAt := tombstone.DeletedAt
+		if request.Force {
+			deletedAt = forcedTime(local.UpdatedAt)
+		}
+		preparedTombstones = append(preparedTombstones, preparedCredTombstone{id: id, deletedAt: deletedAt})
 		tombstonedCredIDs[id] = true
 	}
 	type preparedSnippet struct {
@@ -740,7 +758,8 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		if updatedAt <= 0 {
 			updatedAt = ids.NowMS()
 		}
-		if tombstone, found, err := s.engine.syncTombstoneGet(ctx, id); err != nil {
+		tombstone, found, err := s.engine.syncTombstoneGet(ctx, id)
+		if err != nil {
 			return ImportReport{}, err
 		} else if found && !request.Force && tombstone.DeletedAt >= updatedAt {
 			report.SkippedNewer++
@@ -799,6 +818,9 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			} else if err != nil {
 				return ImportReport{}, err
 			}
+		}
+		if request.Force {
+			updatedAt = forcedTime(max(existing.UpdatedAt, tombstone.DeletedAt))
 		}
 		prepared := preparedSnippet{
 			row: store.SnippetRow{
@@ -961,6 +983,12 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		for _, snippet := range preparedSnippets {
 			if err := s.engine.snippetUpsertTxBound(ctx, tx, snippet.row, snippet.snapshot); err != nil {
 				return err
+			}
+			if request.Force && snippet.row.Steps == "" && snippet.snapshot != nil && snippet.snapshot.Steps != "" {
+				// A device keeps the steps of a snippet whose commands stay the same until a marker takes them away.
+				if err := store.RecordSyncTombstoneTx(ctx, tx, store.SnippetStepsObjectID(snippet.row.ID), store.SyncTombstoneKindSnippetSteps, snippet.row.UpdatedAt); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
@@ -1224,7 +1252,15 @@ func validJSONObject(raw string) bool {
 	return json.Unmarshal([]byte(trimmed), &decoded) == nil && decoded != nil
 }
 
+// forcedTime dates an object that is imported by force: now, and after the version it replaces. With the time of the file
+// every other device would take the import back.
+func forcedTime(held int64) int64 {
+	return max(ids.NowMS(), held+1)
+}
+
 type bundleGroupPlan struct {
+	// forcedAt replaces updatedAt in an import by force.
+	forcedAt  int64
 	id        string
 	name      string
 	parentID  *string
@@ -1277,7 +1313,8 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 		if updatedAt <= 0 {
 			updatedAt = ids.NowMS()
 		}
-		if tombstone, found, err := s.engine.syncTombstoneGet(ctx, id); err != nil {
+		tombstone, found, err := s.engine.syncTombstoneGet(ctx, id)
+		if err != nil {
 			return nil, err
 		} else if found && !force && tombstone.DeletedAt >= updatedAt {
 			report.SkippedNewer++
@@ -1328,6 +1365,9 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 		if exists {
 			plan.snapshot = &existing
 		}
+		if force {
+			plan.forcedAt = forcedTime(max(existing.UpdatedAt, tombstone.DeletedAt))
+		}
 		plans = append(plans, plan)
 	}
 	parents, err := s.engine.groupParents(ctx)
@@ -1369,6 +1409,12 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 			warnf(msg.T("The merged ancestor chain of group %s exceeds 64 levels; imported as a top-level group"), plan.id)
 			plan.parentID = nil
 			parents[plan.id] = nil
+		}
+	}
+	for index := range plans {
+		// The references above were judged by the time of the file.
+		if plans[index].forcedAt > 0 {
+			plans[index].updatedAt = plans[index].forcedAt
 		}
 	}
 	return plans, nil
