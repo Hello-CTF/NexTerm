@@ -61,6 +61,9 @@ $openSSHStateCaptured = $false
 $openSSHInstallAttempted = $false
 $openSSHOriginalState = $null
 $capabilityName = 'OpenSSH.Server~~~~0.0.1.0'
+$shareName = $null
+$sharePoint = $null
+$smbServiceStarted = $false
 $tokenFilterChanged = $false
 $tokenFilterExisted = $false
 $tokenFilterValue = $null
@@ -178,6 +181,30 @@ try {
     & icacls.exe $workRoot /grant "${userName}:(OI)(CI)F" /Q | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to grant the fixture user access to D: with exit code $LASTEXITCODE"
+    }
+
+    if ((Get-Service -Name LanmanServer).Status -ne 'Running') {
+        Start-Service LanmanServer
+        $smbServiceStarted = $true
+    }
+    $shareRoot = Join-Path $workRoot 'share'
+    $null = New-Item -ItemType Directory -Path $shareRoot
+    $newShareName = 'NexTermCI' + $PID
+    $null = New-SmbShare -Name $newShareName -Path $shareRoot -FullAccess $userName -Temporary
+    $shareName = $newShareName
+    $sharePoint = @('N', 'O', 'P', 'Q', 'R') | Where-Object { -not (Test-Path ($_ + ':\')) } | Select-Object -First 1
+    if ($null -eq $sharePoint) {
+        throw 'No drive letter is free for the mounted share'
+    }
+    $sharePoint = $sharePoint + ':'
+    $env:NEXTERM_MOUNT_INTEROP = '1'
+    $env:NEXTERM_MOUNT_TEST_REMOTE = '\\' + $env:COMPUTERNAME + '\' + $shareName
+    $env:NEXTERM_MOUNT_TEST_POINT = $sharePoint
+    $env:NEXTERM_MOUNT_TEST_USERNAME = $env:COMPUTERNAME + '\' + $userName
+    $env:NEXTERM_MOUNT_TEST_PASSWORD = $password
+    Invoke-TargetedGoTest -Package './internal/mount' -Test 'TestRealMountInterop'
+    foreach ($name in @('INTEROP', 'TEST_REMOTE', 'TEST_POINT', 'TEST_USERNAME', 'TEST_PASSWORD')) {
+        Remove-Item ('Env:NEXTERM_MOUNT_' + $name)
     }
 
     $winRMService = Get-Service -Name WinRM
@@ -379,6 +406,27 @@ try {
         }
     }
 
+    if ($null -ne $sharePoint) {
+        Invoke-CleanupStep 'disconnect the mounted share' {
+            if ($null -ne (Get-SmbMapping -LocalPath $sharePoint -ErrorAction SilentlyContinue)) {
+                Remove-SmbMapping -LocalPath $sharePoint -UpdateProfile -Force -ErrorAction Stop
+            }
+        }
+    }
+    if ($null -ne $shareName) {
+        Invoke-CleanupStep 'remove temporary share' {
+            Remove-SmbShare -Name $shareName -Force -ErrorAction Stop
+            if ($null -ne (Get-SmbShare -Name $shareName -ErrorAction SilentlyContinue)) {
+                throw 'Temporary share still exists'
+            }
+        }
+    }
+    if ($smbServiceStarted) {
+        Invoke-CleanupStep 'stop the file sharing service' {
+            Stop-Service LanmanServer -Force -ErrorAction Stop
+        }
+    }
+
     if ($userCreated -and $sshServiceRemoved) {
         Invoke-CleanupStep 'remove temporary fixture user' {
             Remove-LocalUser -Name $userName -ErrorAction Stop
@@ -552,4 +600,4 @@ if ($cleanupFailures.Count -ne 0) {
 if ($null -ne $failure -or $cleanupFailures.Count -ne 0) {
     exit 1
 }
-Write-Host 'Real Windows Go, ConPTY, second-volume, WinRM and OpenSSH tests passed'
+Write-Host 'Real Windows Go, ConPTY, second-volume, share mount, WinRM and OpenSSH tests passed'
