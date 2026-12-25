@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"sync/atomic"
 	"time"
 
 	production "github.com/Hello-CTF/NexTerm/internal/app/production"
@@ -13,10 +12,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
-
-// trayQuitting marks a real quit (tray menu, updater restart, app shutdown) so
-// the close hook lets the window close instead of hiding it.
-var trayQuitting atomic.Bool
 
 // setupTray shows the NexTerm icon in the notification area and optionally
 // keeps the app running after the window is closed.
@@ -34,7 +29,6 @@ func setupTray(app *application.App, window *application.WebviewWindow, icon []b
 	})
 	menu.AddSeparator()
 	menu.Add(text.TrayQuit).OnClick(func(_ *application.Context) {
-		trayQuitting.Store(true)
 		app.Quit()
 	})
 	tray.SetMenu(menu)
@@ -49,11 +43,9 @@ func setupTray(app *application.App, window *application.WebviewWindow, icon []b
 
 	// Hooks run synchronously before Wails' own close listeners, so cancelling
 	// here skips the built-in destroy; the event arrives on a separate goroutine,
-	// so this bounded lookup cannot stall the UI thread.
+	// so this bounded lookup cannot stall the UI thread. A quit closes the window
+	// without this event.
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
-		if trayQuitting.Load() {
-			return
-		}
 		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 		defer cancel()
 		enabled, err := production.DesktopCloseToTray(ctx, database)
@@ -67,8 +59,6 @@ func setupTray(app *application.App, window *application.WebviewWindow, icon []b
 		window.Hide()
 		event.Cancel()
 	})
-
-	app.OnShutdown(func() { trayQuitting.Store(true) })
 }
 
 // showWindow brings a hidden or minimized window back; shared by the tray

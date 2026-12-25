@@ -31,14 +31,18 @@ func localEraseHelperDirs(dataDir, sharedHelperDir string) []string {
 }
 
 // finishPendingErase finishes an erase that a previous run left behind, before anything in the data directory is opened.
-func finishPendingErase(dataDir, dataDirOverride string, restartWaitPID int, previousExited bool) error {
+// On a desktop the lock of the data directory keeps it from erasing under a running app. Without one (locked is false)
+// only the process id in a recent marker tells that the app that asked for the erase still runs.
+func finishPendingErase(dataDir, dataDirOverride string, restartWaitPID int, locked bool) error {
 	if platform.IsMobile() {
 		return applyPendingMobileErase(dataDir, platform.MobileErasePaths(true), runtime.GOOS == "ios", biometric.EraseSecureItems)
 	}
-	// A pending erase waits for the relaunch of the instance that asked for it.
-	requesterExited := func(pid int) bool { return waitForProcessExit(pid, 0) }
-	if localEraseRequesterRunning(dataDir, restartWaitPID, requesterExited) {
-		return nil
+	// A version that takes no lock may still run after the restart wait.
+	previousExited := restartWaitPID <= 0 || waitForProcessExit(restartWaitPID, 0)
+	if !locked {
+		if pid := platform.LocalResetRequester(dataDir, time.Now()); pid > 0 && pid != os.Getpid() {
+			previousExited = waitForProcessExit(pid, restartWaitTimeout) && previousExited
+		}
 	}
 	return applyPendingLocalErase(dataDir, eraseSharedHelperDir(dataDirOverride), previousExited, stopHelperForErase)
 }
@@ -76,15 +80,6 @@ func applyPendingLocalErase(dataDir, sharedHelperDir string, previousExited bool
 		}
 	}
 	return fmt.Errorf("local data could not be erased completely; close every NexTerm window and start NexTerm again to finish: %w", err)
-}
-
-// localEraseRequesterRunning reports whether the instance that scheduled the erase still runs while this
-// launch is not its relaunch: a second launch (a deep link, a notification click, the user opening the app
-// again) between the request and the restart must not erase files under the running app. It leaves the marker
-// for the relaunch and goes on to the single-instance handoff.
-func localEraseRequesterRunning(dataDir string, restartWaitPID int, exited func(pid int) bool) bool {
-	pid := platform.LocalResetRequester(dataDir, time.Now())
-	return pid > 0 && pid != os.Getpid() && pid != restartWaitPID && !exited(pid)
 }
 
 // stopHelperForErase ends the helper serving dir, and every local persistent terminal in it, so its files

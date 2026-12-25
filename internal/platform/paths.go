@@ -45,7 +45,7 @@ func DesktopPaths(override string) (Paths, error) {
 	return NewPaths(dataDir), nil
 }
 
-// Android app processes have no HOME; the package name is the process name, so the private directory path can be derived deterministically.
+// Android app processes have no HOME (see KeepUserHome); the package name is the process name, so the private directory path can be derived deterministically.
 func androidFilesDir() (string, bool) {
 	raw, err := os.ReadFile("/proc/self/cmdline")
 	if err != nil {

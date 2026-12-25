@@ -29,6 +29,9 @@ func (s *Service) ServiceName() string {
 }
 
 func (s *Service) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
+	if s.app == nil {
+		return nil // The window of a failed start.
+	}
 	return s.app.Start(ctx)
 }
 
@@ -43,6 +46,9 @@ const serviceShutdownTimeout = 5 * time.Second
 const captureStopTimeout = 3 * time.Second
 
 func (s *Service) ServiceShutdown() error {
+	if s.app == nil {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), serviceShutdownTimeout)
 	defer cancel()
 	streamsErr := s.streams.Close()

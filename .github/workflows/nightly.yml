@@ -21,11 +21,14 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: read
+      contents: read
     outputs:
       run: ${{ steps.green.outputs.run }}
     steps:
-      # Only a run whose own ci-ok succeeded counts: a night without a change is green too, but checked nothing.
-      # A failed request means run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
       - name: Compare with the green runs
         id: green
         env:
@@ -33,16 +36,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           run=true
-          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            ids="$(gh api "repos/$GH_REPO/actions/workflows/nightly.yml/runs?branch=master&status=success&head_sha=$GITHUB_SHA" --jq '.workflow_runs[].id')" || ids=""
-            for id in $ids; do
-              result="$(gh api --paginate "repos/$GH_REPO/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | select(.name | endswith("ci-ok")) | .conclusion')" || result=""
-              if [ "$result" = success ]; then
-                echo "Run $id already checked $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
-                run=false
-              fi
-            done
-          fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(bash .github/scripts/green-nightly.sh)" = true ]; then run=false; fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
   suite:

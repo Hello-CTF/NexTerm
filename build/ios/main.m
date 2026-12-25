@@ -1,13 +1,14 @@
 //go:build ios
-// Bootstrap: delegate comes from Go archive (WailsAppDelegate); the scene
-// delegate below satisfies the UIScene lifecycle requirement (TN3187) that
-// is fatal when building with the iOS 27 SDK.
+// Bootstrap: the app and scene delegates come from the Go archive (WailsAppDelegate, WailsSceneDelegate); this file adds
+// links, the screen cover and the fold report to them.
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <TargetConditionals.h>
+#include <unistd.h>
 
 // The iPhone Duo's fold. Its division region is active only while the device is partly folded; the page aligns split
 // panes to it, as it does for the hinge of an Android foldable (src/app/foldPosture.ts). The API is new in the
@@ -136,79 +137,64 @@ static void nxUncoverWindow(UIWindow *window) {
     [[window viewWithTag:nxCoverTag] removeFromSuperview];
 }
 
-// WailsViewController insets the WebView to the safe area, so the home-indicator
-// zone shows the raw window background. Wrap its layout to re-pin the WebView to
-// the full window; notch/gesture-bar avoidance is handled by CSS safe-area rules.
-static void nxSwizzleFullScreenWebViewLayout(void) {
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        Class cls = NSClassFromString(@"WailsViewController");
-        SEL sel = @selector(viewDidLayoutSubviews);
-        Method method = cls ? class_getInstanceMethod(cls, sel) : NULL;
-        if (!method) return;
-        IMP original = method_getImplementation(method);
-        IMP replacement = imp_implementationWithBlock(^(UIViewController *vc) {
-            ((void (*)(id, SEL))original)(vc, sel);
-            CGFloat bottom = 0;
-            UITabBar *tabBar = [vc valueForKey:@"tabBar"];
-            if (tabBar && !tabBar.hidden) bottom = tabBar.bounds.size.height;
-            UIView *webView = [vc valueForKey:@"webView"];
-            if (webView) webView.frame = UIEdgeInsetsInsetRect(vc.view.bounds, UIEdgeInsetsMake(0, 0, bottom, 0));
-            nxReportFold(vc, webView);
-            nxInstallScreenCover(webView);
-        });
-        method_setImplementation(method, replacement);
-    });
+// Wails lays the WebView out over the full window; notch and home-indicator avoidance is handled by CSS safe-area rules.
+// Its layout is also where the fold report and the screen cover find the WebView.
+static void nxExtendWebViewLayout(void) {
+    Class cls = NSClassFromString(@"WailsViewController");
+    SEL sel = @selector(viewDidLayoutSubviews);
+    Method method = cls ? class_getInstanceMethod(cls, sel) : NULL;
+    if (!method) return;
+    IMP original = method_getImplementation(method);
+    method_setImplementation(method, imp_implementationWithBlock(^(UIViewController *vc) {
+        ((void (*)(id, SEL))original)(vc, sel);
+        UIView *webView = [vc valueForKey:@"webView"];
+        nxReportFold(vc, webView);
+        nxInstallScreenCover(webView);
+    }));
 }
 
-#define WailsEventApplicationDidBecomeActive 1245
-#define WailsEventApplicationDidEnterBackground 1246
-#define WailsEventApplicationWillEnterForeground 1249
-#define WailsEventApplicationWillResignActive 1250
+// CI starts the simulator app and reads these events (.github/scripts/ios-simulator-check.mjs). A device build has none.
+static void nxCheckpoint(const char *event) {
+#if TARGET_OS_SIMULATOR
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"nexterm-checkpoints.log"];
+    FILE *file = fopen(path.fileSystemRepresentation, "a");
+    if (!file) return;
+    fprintf(file, "%d %s\n", getpid(), event);
+    fclose(file);
+#endif
+}
 
-extern bool hasListeners(unsigned int);
-extern void processApplicationEvent(unsigned int, void* data);
 extern void nextermOpenURL(const char* url);
 
 // Go bounds and checks the links (cmd/nexterm-desktop/deep_link.go).
 static void nxOpenURLs(NSSet<UIOpenURLContext *> *contexts) {
     for (UIOpenURLContext *context in contexts) {
         const char *url = context.URL.absoluteString.UTF8String;
-        if (url) nextermOpenURL(url);
+        if (!url) continue;
+        nextermOpenURL(url);
+        nxCheckpoint("link");
     }
 }
 
+// Defined in the Go archive (Wails pkg/application/application_ios_delegate.m). It creates the window, starts Go and
+// sends the lifecycle events.
 @interface WailsSceneDelegate : UIResponder <UIWindowSceneDelegate>
 @property (strong, nonatomic) UIWindow *window;
 @end
 
-@implementation WailsSceneDelegate
+// Extended in place, not subclassed: the Wails app delegate names this class for every new scene, and iOS keeps the
+// class name with a scene session across app updates, so an updated app would go on without a subclass.
+// nxExtendSceneDelegate exchanges each nx_ method with the one it is named after, so its call to itself runs the
+// Wails method.
+@interface WailsSceneDelegate (NexTerm)
+@end
 
-- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)connectionOptions {
-    if (![scene isKindOfClass:[UIWindowScene class]]) {
-        return;
-    }
-    nxSwizzleFullScreenWebViewLayout();
-    UIWindowScene *windowScene = (UIWindowScene *)scene;
-    id appDelegate = [UIApplication sharedApplication].delegate;
-    UIWindow *legacyWindow = nil;
-    if ([appDelegate respondsToSelector:@selector(window)]) {
-        legacyWindow = [appDelegate valueForKey:@"window"];
-    }
-    UIWindow *sceneWindow = [[UIWindow alloc] initWithWindowScene:windowScene];
-    sceneWindow.backgroundColor = legacyWindow.backgroundColor ?: [UIColor whiteColor];
-    sceneWindow.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    UIViewController *rootVC = legacyWindow.rootViewController;
-    if (rootVC == nil) {
-        rootVC = [[UIViewController alloc] init];
-        rootVC.view.backgroundColor = sceneWindow.backgroundColor;
-    }
-    sceneWindow.rootViewController = rootVC;
-    [sceneWindow makeKeyAndVisible];
-    if ([appDelegate respondsToSelector:@selector(setWindow:)]) {
-        [appDelegate setValue:sceneWindow forKey:@"window"];
-    }
-    self.window = sceneWindow;
+@implementation WailsSceneDelegate (NexTerm)
+
+- (void)nx_scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)connectionOptions {
+    [self nx_scene:scene willConnectToSession:session options:connectionOptions];
+    self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    nxCheckpoint(self.window ? "connected" : "connected-without-window");
     // The links that started the app; later ones arrive in openURLContexts.
     nxOpenURLs(connectionOptions.URLContexts);
 }
@@ -217,33 +203,36 @@ static void nxOpenURLs(NSSet<UIOpenURLContext *> *contexts) {
     nxOpenURLs(URLContexts);
 }
 
-- (void)sceneDidBecomeActive:(UIScene *)scene {
+- (void)nx_sceneDidBecomeActive:(UIScene *)scene {
     nxUncoverWindow(self.window);
-    if (hasListeners(WailsEventApplicationDidBecomeActive)) {
-        processApplicationEvent(WailsEventApplicationDidBecomeActive, NULL);
-    }
+    [self nx_sceneDidBecomeActive:scene];
+    nxCheckpoint("active");
 }
 
-- (void)sceneWillResignActive:(UIScene *)scene {
+- (void)nx_sceneWillResignActive:(UIScene *)scene {
     nxCoverWindow(self.window);
-    if (hasListeners(WailsEventApplicationWillResignActive)) {
-        processApplicationEvent(WailsEventApplicationWillResignActive, NULL);
-    }
-}
-
-- (void)sceneDidEnterBackground:(UIScene *)scene {
-    if (hasListeners(WailsEventApplicationDidEnterBackground)) {
-        processApplicationEvent(WailsEventApplicationDidEnterBackground, NULL);
-    }
-}
-
-- (void)sceneWillEnterForeground:(UIScene *)scene {
-    if (hasListeners(WailsEventApplicationWillEnterForeground)) {
-        processApplicationEvent(WailsEventApplicationWillEnterForeground, NULL);
-    }
+    [self nx_sceneWillResignActive:scene];
+    nxCheckpoint("inactive");
 }
 
 @end
+
+static void nxExtendSceneDelegate(void) {
+    Class cls = [WailsSceneDelegate class];
+    SEL pairs[][2] = {
+        {@selector(scene:willConnectToSession:options:), @selector(nx_scene:willConnectToSession:options:)},
+        {@selector(sceneDidBecomeActive:), @selector(nx_sceneDidBecomeActive:)},
+        {@selector(sceneWillResignActive:), @selector(nx_sceneWillResignActive:)},
+    };
+    for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); i++) {
+        Method original = class_getInstanceMethod(cls, pairs[i][0]);
+        Method extended = class_getInstanceMethod(cls, pairs[i][1]);
+        // Without the exchange a secret would stay in the app switcher and links would be lost; a Wails update that
+        // renames a method must not pass unnoticed.
+        NSCAssert(original && extended, @"WailsSceneDelegate has no %@", NSStringFromSelector(pairs[i][0]));
+        method_exchangeImplementations(original, extended);
+    }
+}
 
 int main(int argc, char * argv[]) {
     @autoreleasepool {
@@ -251,14 +240,17 @@ int main(int argc, char * argv[]) {
         setvbuf(stdout, NULL, _IONBF, 0);
         setvbuf(stderr, NULL, _IONBF, 0);
 
+        nxExtendWebViewLayout();
+        nxExtendSceneDelegate();
+
         // Call UIApplicationMain IMMEDIATELY and start NOTHING else here. Do not
         // start the Go runtime yet: starting it concurrently with UIApplicationMain
         // intermittently corrupts the FrontBoard launch handshake on a physical
         // device, so the app delegate's didFinishLaunchingWithOptions never fires
         // (blank cold launch / 0x8BADF00D). Instead, the WailsAppDelegate (provided
-        // by the Go archive) starts the Go runtime itself from
-        // didFinishLaunchingWithOptions — i.e. only AFTER UIKit has delivered the
-        // launch — so the runtime never races the launch handshake.
+        // by the Go archive) starts the Go runtime itself when the scene connects,
+        // i.e. only AFTER UIKit has delivered the launch, so the runtime never
+        // races the launch handshake.
         return UIApplicationMain(argc, argv, nil, @"WailsAppDelegate");
     }
 }

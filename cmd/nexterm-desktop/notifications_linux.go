@@ -38,3 +38,13 @@ func platformNotification(notification production.SystemNotification) production
 	}
 	return notification
 }
+
+// notificationServiceError reports a missing session bus. Wails starts its service without one and fails only when a
+// notification is sent, so the settings would call notifications available.
+func notificationServiceError() error {
+	conn, err := dbus.ConnectSessionBus()
+	if err != nil {
+		return err
+	}
+	return conn.Close()
+}

@@ -84,6 +84,7 @@ test("scripts that feed other suites keep those suites", () => {
   assert.equal(pr("scripts/lib/store-subscription-rule.mjs").frontendTests, true);
   assert.equal(pr("scripts/lib/vite-pdfjs-assets.mjs").frontendTests, true);
   assert.deepEqual(mobilePlatforms("scripts/mobile-source.mjs"), ["android", "ios"]);
+  assert.deepEqual(mobilePlatforms(".github/scripts/ios-simulator-check.mjs"), ["android", "ios"]);
   assert.equal(pr("scripts/lib/mobile.mjs").mobile, true);
   assert.equal(pr("scripts/lib/mobile-helpers.mjs").mobile, true);
   assert.equal(pr("build/android/app/src/main/java/com/wails/app/MainActivity.java").androidApp, true);
@@ -212,6 +213,9 @@ test("the complete run and a release require every suite and every native target
     assert.equal(matrix.include.length, 9);
     assert.ok(matrix.include.some(({ os, kinds }) => os === "linux" && kinds.includes("server")), "the server job runs the sync between two servers");
   }
+  const raced = planCI({ mode: "release", raced: true });
+  assert.deepEqual([raced.scope.race, raced.scope.unit], [false, true], "a release after a green nightly run of its commit still runs the Go tests");
+  assert.equal(planCI({ mode: "complete", raced: true }).scope.race, true);
   assert.throws(() => planCI({ mode: "" }), /unknown CI mode/);
 });
 
