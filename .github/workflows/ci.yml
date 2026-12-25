@@ -471,6 +471,9 @@ jobs:
       - name: Compile every test binary without running it
         if: fromJSON(needs.version.outputs.scope).platformTests && contains(matrix.kinds, 'desktop') && matrix.os == 'darwin' && matrix.arch == 'arm64'
         run: go test -count=1 -exec=true ./...
+      - name: Run the data directory lock tests
+        if: fromJSON(needs.version.outputs.scope).platformTests && contains(matrix.kinds, 'desktop') && matrix.os == 'darwin' && matrix.arch == 'arm64'
+        run: go test -count=1 -run '^(TestClaimDataDir|TestFinishPendingErase)' ./cmd/nexterm-desktop
       - name: Test desktop production embedding
         if: matrix.os == 'linux' && matrix.arch == 'amd64' && contains(matrix.kinds, 'desktop')
         env:
