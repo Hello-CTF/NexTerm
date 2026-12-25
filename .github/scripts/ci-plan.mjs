@@ -53,6 +53,7 @@ const SYSTEM_RULES = [
   [/^\.github\/scripts\/windows-real-tests\.ps1$/, ["windows"]],
   [/macos-signing/, ["darwin"]],
   [MOBILE_SCRIPT, ["android", "ios"]],
+  [/_mobile(_test)?\.go$/, ["android", "ios"]],
   [/^Taskfile\.yml$/, ["android", "ios"]],
   [/^scripts\/(build\.mjs|test-production\.mjs|lib\/(build-[^/]*|spawn-spec|retry-busy|release-signing)\.mjs)$/, ["windows", "darwin"]],
   [SCRIPT_FILE, []],
