@@ -476,7 +476,6 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	key := loginThrottleKey(r, request.Username)
 	ipKey := ipThrottleKey(r, "login-ip")
 	userKey := loginUserThrottleKey(request.Username)
-	repeated := s.accountThrottle.login.WaitsAgain(key, request.Password)
 	// Every bucket is checked before any spends an attempt, so a request one
 	// bucket refuses costs the others nothing. A client holding a login device
 	// token for this account is exempt from the per-username backoff, which
@@ -485,14 +484,13 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	var admitted bool
 	known := s.loginDeviceKnown(r, request.Username)
 	if known {
-		admitted = !repeated && s.accountThrottle.loginIP.PeekOwn(ipKey) && s.accountThrottle.login.PeekOwn(key) &&
+		admitted = s.accountThrottle.loginIP.PeekOwn(ipKey) && s.accountThrottle.login.PeekOwn(key) &&
 			s.accountThrottle.loginIP.AllowOwn(ipKey) && s.accountThrottle.login.AllowOwn(key)
 	} else {
-		admitted = !repeated && s.accountThrottle.loginIP.Peek(ipKey) && s.accountThrottle.login.Peek(key) && s.accountThrottle.loginUser.Peek(userKey) &&
+		admitted = s.accountThrottle.loginIP.Peek(ipKey) && s.accountThrottle.login.Peek(key) && s.accountThrottle.loginUser.Peek(userKey) &&
 			s.accountThrottle.loginIP.Allow(ipKey) && s.accountThrottle.login.Allow(key)
 	}
 	if !admitted {
-		s.accountThrottle.login.RefusedPassword(key, request.Password)
 		s.metrics.login(loginStepPassword, loginThrottled)
 		wait := max(s.accountThrottle.loginIP.WaitOwn(ipKey), s.accountThrottle.login.WaitOwn(key))
 		if !known {

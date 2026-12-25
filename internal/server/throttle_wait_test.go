@@ -81,7 +81,7 @@ func TestWrongPasswordsForASwitch(t *testing.T) {
 	}
 }
 
-// The policy of the sign-in is unchanged: the first wrong password starts the wait. The refusal says how long it is.
+// The first wrong password is free, the second starts the wait. The refusal says how long it is.
 func TestSignInRefusalNamesTheWait(t *testing.T) {
 	fixture := newAccountFixture(t, AuthOn)
 	fixture.createUser(t, "root", "password-a1")
@@ -94,6 +94,9 @@ func TestSignInRefusalNamesTheWait(t *testing.T) {
 			password = "wrong-" + strconv.Itoa(attempt)
 		}
 		return fixture.call(t, http.MethodPost, "/auth/login", map[string]any{"username": "root", "password": password}, nil, "", nil)
+	}
+	if call := login("wrong"); call.status != http.StatusForbidden {
+		t.Fatalf("first wrong password = %d %v", call.status, call.body)
 	}
 	for _, step := range []struct {
 		wait    time.Duration
@@ -156,7 +159,10 @@ func TestRepeatedWrongPasswordCountsOnce(t *testing.T) {
 	if status := login("password-a1"); status != http.StatusOK {
 		t.Fatalf("the owner = %d", status)
 	}
-	// Other passwords count, also between repeated ones.
+	// Other passwords count, also between repeated ones; only the first is free.
+	if status := login("guess"); status != http.StatusForbidden {
+		t.Fatalf("free guess = %d", status)
+	}
 	for i, wait := range []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute} {
 		if status := login("guess-" + strconv.Itoa(i)); status != http.StatusForbidden {
 			t.Fatalf("guess = %d", status)
@@ -190,6 +196,8 @@ func TestRefusalsDoNotTellAKnownPassword(t *testing.T) {
 		}
 	}
 	check("outdated", http.StatusForbidden, nil)
+	check("outdated", http.StatusForbidden, nil)
+	check("typing error", http.StatusForbidden, nil)
 	*now = now.Add(5 * time.Second)
 	for i := range 40 {
 		check("guess-"+strconv.Itoa(i), http.StatusTooManyRequests, 25.0)
@@ -212,24 +220,34 @@ func TestRefusalsDoNotTellAKnownPassword(t *testing.T) {
 	}
 }
 
-// A burst gets one password checked besides the repeated one.
-func TestOneOtherPasswordIsCheckedInAWait(t *testing.T) {
+// An app that signed in with an outdated password does not make its owner wait, not even for a second. Guessing gets
+// one password more than without the free failure (31 in a day), and second factors, setup codes and registrations get none.
+func TestFirstWrongPasswordIsFree(t *testing.T) {
 	fixture := newAccountFixture(t, AuthOn)
 	fixture.createUser(t, "root", "password-a1")
-	clocks(fixture.server)
-	login, key := fixture.server.accountThrottle.login, "a key"
-	login.RecordWrongPassword(key, "outdated")
-	admitted := 0
-	for i := range 5 { // none of the admitted ones has an answer yet
-		if !login.WaitsAgain(key, "outdated") || login.WaitsAgain(key, "guess-"+strconv.Itoa(i)) {
-			t.Fatal("one of the two is taken for the other")
-		}
-		if login.Allow(key) {
-			admitted++
+	now := clocks(fixture.server)
+	if status, _ := fixture.signIn(t, "root", "outdated"); status != http.StatusForbidden {
+		t.Fatalf("outdated = %d", status)
+	}
+	if status, _ := fixture.signIn(t, "root", "password-a1"); status != http.StatusOK {
+		t.Fatalf("the owner = %d", status)
+	}
+	checked := 0
+	for minute := range 24 * 60 { // of an attacker who never waits longer than a minute
+		*now = now.Add(time.Minute)
+		if status, _ := fixture.signIn(t, "root", "guess-"+strconv.Itoa(minute)); status == http.StatusForbidden {
+			checked++
 		}
 	}
-	if admitted != 1 {
-		t.Fatalf("%d other passwords are checked", admitted)
+	if checked > 31 {
+		t.Fatalf("%d guesses of one address were checked in a day", checked)
+	}
+	throttles := &fixture.server.accountThrottle
+	for name, throttle := range map[string]*account.LoginThrottle{"second factor": throttles.mfa, "setup code": throttles.init, "registration": throttles.register} {
+		throttle.RecordFailure("key")
+		if throttle.Allow("key") {
+			t.Errorf("%s: the first failure is free", name)
+		}
 	}
 }
 

@@ -364,7 +364,7 @@ func New(config Config) (*Server, error) {
 		forwardTargetsChanged: config.ForwardTargetsChanged,
 		egressTargetsChanged:  config.EgressTargetsChanged,
 		accountThrottle: accountThrottles{
-			login:           account.NewLoginThrottle(),
+			login:           account.NewLoginThrottleWithPolicy(account.LoginThrottlePolicy),
 			loginIP:         account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
 			loginUser:       account.NewLoginThrottleWithPolicy(account.LoginUserThrottlePolicy),
 			recovery:        account.NewLoginThrottleWithPolicy(account.ConfirmThrottlePolicy),
