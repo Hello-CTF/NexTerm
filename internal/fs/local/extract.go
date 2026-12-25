@@ -15,7 +15,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/ulikunitz/xz"
 
@@ -60,6 +62,12 @@ func (f *FileSystem) Extract(ctx context.Context, archivePath string) (string, e
 		return "", err
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	limit := maxOutput(info.Size())
+	left := limit
 	var reader io.Reader = file
 	switch {
 	case strings.HasSuffix(lower, ".tar.gz"), strings.HasSuffix(lower, ".tgz"):
@@ -72,12 +80,7 @@ func (f *FileSystem) Extract(ctx context.Context, archivePath string) (string, e
 	case strings.HasSuffix(lower, ".tar.bz2"), strings.HasSuffix(lower, ".tbz2"), strings.HasSuffix(lower, ".tbz"):
 		reader = bzip2.NewReader(file)
 	case strings.HasSuffix(lower, ".tar.xz"), strings.HasSuffix(lower, ".txz"):
-		info, err := file.Stat()
-		if err != nil {
-			return "", err
-		}
-		limit := maxXZOutput(info.Size())
-		if err := checkXZ(ctx, file, limit); err != nil {
+		if left, err = checkXZ(ctx, file, limit); err != nil {
 			return "", err
 		}
 		if _, err := file.Seek(0, io.SeekStart); err != nil {
@@ -90,7 +93,7 @@ func (f *FileSystem) Extract(ctx context.Context, archivePath string) (string, e
 	default:
 		return "", fmt.Errorf("%w: %s", base.ErrUnsupported, name)
 	}
-	return resultPath, extractTar(ctx, tar.NewReader(reader), target)
+	return resultPath, extractTar(ctx, tar.NewReader(reader), target, left)
 }
 
 func extractInto(target string, extract func(*os.Root) error) error {
@@ -105,7 +108,8 @@ func extractInto(target string, extract func(*os.Root) error) error {
 	return extract(root)
 }
 
-func extractTar(ctx context.Context, archive *tar.Reader, target string) error {
+// extractTar unpacks an archive. left bounds what the copies of hard links may take, see hardLinkInside.
+func extractTar(ctx context.Context, archive *tar.Reader, target string, left int64) error {
 	// The first entry is read before the target is made, so a broken archive leaves no empty directory.
 	header, err := archive.Next()
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -119,7 +123,7 @@ func extractTar(ctx context.Context, archive *tar.Reader, target string) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := extractTarEntry(archive, header, root); err != nil {
+			if err := extractTarEntry(archive, header, root, &left); err != nil {
 				return err
 			}
 		}
@@ -127,7 +131,7 @@ func extractTar(ctx context.Context, archive *tar.Reader, target string) error {
 	})
 }
 
-func extractTarEntry(archive *tar.Reader, header *tar.Header, root *os.Root) error {
+func extractTarEntry(archive *tar.Reader, header *tar.Header, root *os.Root, left *int64) error {
 	destination, source, err := tarEntryPaths(header)
 	if err != nil || destination == "" {
 		return err
@@ -141,7 +145,7 @@ func extractTarEntry(archive *tar.Reader, header *tar.Header, root *os.Root) err
 	case tar.TypeSymlink:
 		return symlinkInside(root, destination, header.Linkname)
 	case tar.TypeLink:
-		return hardLinkInside(root, destination, source)
+		return hardLinkInside(root, destination, source, left)
 	}
 	return nil
 }
@@ -337,7 +341,11 @@ var linkFile = (*os.Root).Link
 
 // hardLinkInside links to files only: a symbolic link that stays inside the
 // extraction directory can lead out of it under a second name elsewhere.
-func hardLinkInside(root *os.Root, destination, source string) error {
+//
+// exFAT and the storage of Android have no hard links, so a link becomes a copy there. A link takes a few bytes of the
+// archive and its copy the size of a file, so copies may take no more than left. That is known only while extracting,
+// because a limit on links that do work would refuse archives that need no space.
+func hardLinkInside(root *os.Root, destination, source string, left *int64) error {
 	if err := checkParents(root, source); err != nil {
 		return err
 	}
@@ -358,10 +366,13 @@ func hardLinkInside(root *os.Root, destination, source string) error {
 	if err := removeOld(root, destination); err != nil {
 		return err
 	}
-	if linkFile(root, source, destination) == nil {
-		return nil
+	// A file with as many links as the storage allows (1024 on NTFS) is no reason for thousands of copies.
+	if err := linkFile(root, source, destination); err == nil || tooManyLinks(err) {
+		return err
 	}
-	// exFAT and the storage of Android have no hard links.
+	if *left -= info.Size(); *left < 0 {
+		return errTooLarge
+	}
 	file, err := root.Open(source)
 	if err != nil {
 		return err
@@ -370,15 +381,21 @@ func hardLinkInside(root *os.Root, destination, source string) error {
 	return writeInside(root, destination, info.Mode().Perm(), file)
 }
 
+func tooManyLinks(err error) bool {
+	const errorTooManyLinks = syscall.Errno(1142) // Windows; its syscall.EMLINK is a number made up by Go
+	return errors.Is(err, syscall.EMLINK) || runtime.GOOS == "windows" && errors.Is(err, errorTooManyLinks)
+}
+
 const (
-	// A small .xz file can unpack to thousands of times its size. An archive may always unpack to xzFreeOutput, and a
-	// larger one to xzMaxRatio times its size, which is more than the format can reach (about 6700).
-	xzFreeOutput = 1 << 30
-	xzMaxRatio   = 7000
+	// A small .xz file can unpack to thousands of times its size. An archive may always unpack to freeOutput, and a
+	// larger one to maxRatio times its size, which is more than the format can reach (about 6700).
+	// The copies of hard links may take as much in every kind of .tar.
+	freeOutput = 1 << 30
+	maxRatio   = 7000
 )
 
-func maxXZOutput(compressed int64) int64 {
-	return max(xzFreeOutput, min(compressed, math.MaxInt64/xzMaxRatio)*xzMaxRatio)
+func maxOutput(compressed int64) int64 {
+	return max(freeOutput, min(compressed, math.MaxInt64/maxRatio)*maxRatio)
 }
 
 const (
@@ -389,7 +406,7 @@ const (
 )
 
 var (
-	errXZTooLarge    = fmt.Errorf("%w: it unpacks to too much data", ErrUnsafeArchive)
+	errTooLarge      = fmt.Errorf("%w: it unpacks to too much data", ErrUnsafeArchive)
 	errTarNamesLarge = fmt.Errorf("%w: its file names are too long or too many", ErrUnsafeArchive)
 )
 
@@ -411,7 +428,7 @@ func newXZReader(file io.Reader, limit int64) (io.Reader, error) {
 func (r *xzReader) Read(p []byte) (int, error) {
 	count, err := r.source.Read(p)
 	if r.left -= int64(count); r.left < 0 {
-		return 0, errXZTooLarge
+		return 0, errTooLarge
 	}
 	return count, err
 }
@@ -419,20 +436,23 @@ func (r *xzReader) Read(p []byte) (int, error) {
 // checkXZ reads a whole .tar.xz before anything is written. The tar of a host
 // unpacks archives that are refused here, such as the image of a system with
 // absolute links, and callers use it on base.ErrUnsupported. It writes next to
-// the archive, so a partly filled target directory would stay behind.
-func checkXZ(ctx context.Context, file io.Reader, limit int64) error {
+// the archive, so a partly filled target directory would stay behind. It returns
+// what is left of limit after the files.
+func checkXZ(ctx context.Context, file io.Reader, limit int64) (left int64, err error) {
 	reader, err := newXZReader(file, limit)
 	if err == nil {
-		err = checkTar(ctx, tar.NewReader(reader))
+		left, err = checkTar(ctx, tar.NewReader(reader), limit)
 	}
-	if err == nil || ctx.Err() != nil || errors.Is(err, errXZTooLarge) || errors.Is(err, errTarNamesLarge) {
-		return err
+	if err == nil || ctx.Err() != nil || errors.Is(err, errTooLarge) || errors.Is(err, errTarNamesLarge) {
+		return left, err
 	}
-	return fmt.Errorf("%w: %w", base.ErrUnsupported, err)
+	return 0, fmt.Errorf("%w: %w", base.ErrUnsupported, err)
 }
 
-// checkTar finds the entries that extraction into an empty directory refuses.
-func checkTar(ctx context.Context, archive *tar.Reader) error {
+// checkTar finds the entries that extraction into an empty directory refuses. Files count with the size they
+// get on disk: a sparse one is larger there than in the archive.
+func checkTar(ctx context.Context, archive *tar.Reader, limit int64) (int64, error) {
+	left := limit
 	links := map[string]bool{} // whether the name is a symbolic link; other files are false
 	size := 0
 	keep := func(name string, link bool) error {
@@ -454,41 +474,44 @@ func checkTar(ctx context.Context, archive *tar.Reader) error {
 	}
 	for {
 		if err := ctx.Err(); err != nil {
-			return err
+			return 0, err
 		}
 		header, err := archive.Next()
 		if errors.Is(err, io.EOF) {
-			return nil
+			return left, nil
 		}
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if len(header.Name) > maxTarName || len(header.Linkname) > maxTarName {
-			return errTarNamesLarge
+			return 0, errTarNamesLarge
 		}
 		destination, source, err := tarEntryPaths(header)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if destination == "" {
 			continue
 		}
 		if throughLink(filepath.Dir(destination)) || header.Typeflag == tar.TypeDir && links[destination] {
-			return fmt.Errorf("%w: %s goes through a symbolic link", ErrUnsafeArchive, destination)
+			return 0, fmt.Errorf("%w: %s goes through a symbolic link", ErrUnsafeArchive, destination)
 		}
 		switch header.Typeflag {
 		case tar.TypeReg, tar.TypeRegA:
+			if left -= header.Size; left < 0 {
+				return 0, errTooLarge
+			}
 			err = keep(destination, false)
 		case tar.TypeSymlink:
 			err = keep(destination, true)
 		case tar.TypeLink:
 			if link, known := links[source]; !known || link || throughLink(filepath.Dir(source)) {
-				return fmt.Errorf("%w: %s is a hard link to %s, which is not a file of the archive", ErrUnsafeArchive, destination, source)
+				return 0, fmt.Errorf("%w: %s is a hard link to %s, which is not a file of the archive", ErrUnsafeArchive, destination, source)
 			}
 			err = keep(destination, false)
 		}
 		if err != nil {
-			return err
+			return 0, err
 		}
 	}
 }

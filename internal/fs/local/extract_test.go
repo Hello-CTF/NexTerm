@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/ulikunitz/xz"
@@ -267,7 +268,7 @@ func TestExtractUnpacksXZ(t *testing.T) {
 func TestExtractStopsAnXZThatUnpacksToTooMuch(t *testing.T) {
 	data := tarXZ(t, []tarEntry{{name: "zeros", typeflag: tar.TypeReg, body: strings.Repeat("\x00", 4<<20)}})
 	const limit = 1 << 20
-	if err := checkXZ(context.Background(), bytes.NewReader(data), limit); !errors.Is(err, ErrUnsafeArchive) || errors.Is(err, base.ErrUnsupported) {
+	if _, err := checkXZ(context.Background(), bytes.NewReader(data), limit); !errors.Is(err, ErrUnsafeArchive) || errors.Is(err, base.ErrUnsupported) {
 		t.Fatalf("check = %v, want it refused, and not handed to the tar of the host", err)
 	}
 	reader, err := newXZReader(bytes.NewReader(data), limit)
@@ -275,18 +276,18 @@ func TestExtractStopsAnXZThatUnpacksToTooMuch(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := filepath.Join(t.TempDir(), "bomb")
-	if err := extractTar(context.Background(), tar.NewReader(reader), target); !errors.Is(err, ErrUnsafeArchive) {
+	if err := extractTar(context.Background(), tar.NewReader(reader), target, limit); !errors.Is(err, ErrUnsafeArchive) {
 		t.Fatalf("extract = %v, want it refused", err)
 	}
 	if info, err := os.Stat(filepath.Join(target, "zeros")); err != nil || info.Size() > limit {
 		t.Fatalf("unpacked file = %v, %v; want at most %d bytes", info, err, limit)
 	}
 	for compressed, want := range map[int64]int64{0: 1 << 30, int64(len(data)): 1 << 30, 100 << 20: 100 << 20 * 7000} {
-		if got := maxXZOutput(compressed); got != want {
+		if got := maxOutput(compressed); got != want {
 			t.Errorf("limit for %d compressed bytes = %d, want %d", compressed, got, want)
 		}
 	}
-	if got := maxXZOutput(math.MaxInt64); got <= 0 {
+	if got := maxOutput(math.MaxInt64); got <= 0 {
 		t.Errorf("limit for the largest size = %d", got)
 	}
 }
@@ -408,7 +409,7 @@ func TestCheckXZLimitsTheNamesItKeeps(t *testing.T) {
 		"long link": {{name: "l", typeflag: tar.TypeSymlink, link: strings.Repeat("n", maxTarName+1)}},
 		"many":      many,
 	} {
-		err := checkXZ(context.Background(), bytes.NewReader(tarXZ(t, entries)), xzFreeOutput)
+		_, err := checkXZ(context.Background(), bytes.NewReader(tarXZ(t, entries)), freeOutput)
 		if !errors.Is(err, ErrUnsafeArchive) || errors.Is(err, base.ErrUnsupported) {
 			t.Errorf("%s: check = %v, want it refused, and not handed to the tar of the host", name, err)
 		}
@@ -429,7 +430,8 @@ func TestHardLinkWithoutHardLinks(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "gcc"), []byte("tool"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := hardLinkInside(root, filepath.Join("bin", "cc"), "gcc"); err != nil {
+	left := int64(10)
+	if err := hardLinkInside(root, filepath.Join("bin", "cc"), "gcc", &left); err != nil {
 		t.Fatal(err)
 	}
 	copied := filepath.Join(dir, "bin", "cc")
@@ -444,7 +446,80 @@ func TestHardLinkWithoutHardLinks(t *testing.T) {
 	if err := os.Link(filepath.Join(dir, "gcc"), filepath.Join(dir, "GCC-2")); err != nil {
 		t.Skipf("no hard links here: %v", err)
 	}
-	if err := hardLinkInside(root, "GCC-2", "gcc"); err != nil || calls != 1 {
+	if err := hardLinkInside(root, "GCC-2", "gcc", &left); err != nil || calls != 1 {
 		t.Fatalf("link to the same file = %v after %d links, want nothing done", err, calls)
+	}
+}
+
+func TestCopiesOfHardLinksAreLimited(t *testing.T) {
+	link := linkFile
+	t.Cleanup(func() { linkFile = link })
+	entries := []tarEntry{{name: "a", typeflag: tar.TypeReg, body: strings.Repeat("a", 100)}}
+	for i := range 5 {
+		entries = append(entries, tarEntry{name: "link" + strconv.Itoa(i), typeflag: tar.TypeLink, link: "a"})
+	}
+	extract := func(limit int64) ([]string, error) {
+		data := tarXZ(t, entries)
+		left, err := checkXZ(t.Context(), bytes.NewReader(data), 1<<20)
+		if err != nil || left != 1<<20-100 {
+			t.Fatalf("left after the files = %d, %v", left, err)
+		}
+		reader, err := newXZReader(bytes.NewReader(data), 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(t.TempDir(), "links")
+		err = extractTar(t.Context(), tar.NewReader(reader), target, limit)
+		names, _ := filepath.Glob(filepath.Join(target, "link*"))
+		return names, err
+	}
+	linkFile = func(*os.Root, string, string) error { return errors.ErrUnsupported }
+	if names, err := extract(500); err != nil || len(names) != 5 {
+		t.Fatalf("within the limit: %d copies, %v", len(names), err)
+	}
+	if names, err := extract(499); !errors.Is(err, errTooLarge) || len(names) != 4 {
+		t.Fatalf("beyond the limit: %d copies, %v", len(names), err)
+	}
+	full := syscall.EMLINK
+	if runtime.GOOS == "windows" {
+		full = 1142
+	}
+	linkFile = func(*os.Root, string, string) error { return &os.LinkError{Op: "linkat", Err: full} }
+	if names, err := extract(500); !errors.Is(err, full) || len(names) != 0 {
+		t.Fatalf("a file with all the links it can have: %d copies, %v", len(names), err)
+	}
+	linkFile = link
+	if names, err := extract(0); err != nil || len(names) != 5 {
+		t.Fatalf("links that work: %d, %v", len(names), err)
+	}
+}
+
+// A sparse file takes a few bytes in the archive, and extraction writes its holes.
+func TestSparseFilesCountWithTheirFullSize(t *testing.T) {
+	var data bytes.Buffer
+	writer := tar.NewWriter(&data)
+	// tar.Writer refuses the names of the sparse records, which have no checksum.
+	if err := writer.WriteHeader(&tar.Header{Name: "disk", Typeflag: tar.TypeReg, Mode: 0o600, Format: tar.FormatPAX, PAXRecords: map[string]string{
+		"GNX.sparse.major": "0", "GNX.sparse.minor": "1", "GNX.sparse.numblocks": "1", "GNX.sparse.map": "0,0", "GNX.sparse.size": "2000000",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var archive bytes.Buffer
+	compressed, err := xz.NewWriter(&archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = compressed.Write(bytes.ReplaceAll(data.Bytes(), []byte("GNX.sparse"), []byte("GNU.sparse")))
+	if err := compressed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := checkXZ(t.Context(), bytes.NewReader(archive.Bytes()), 2_000_000); err != nil || left != 0 {
+		t.Fatalf("within the limit: %d left, %v", left, err)
+	}
+	if _, err := checkXZ(t.Context(), bytes.NewReader(archive.Bytes()), 1_999_999); !errors.Is(err, errTooLarge) {
+		t.Fatalf("beyond the limit: %v", err)
 	}
 }
