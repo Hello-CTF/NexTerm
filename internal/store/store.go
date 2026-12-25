@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -289,35 +290,117 @@ var migrateMu sync.Mutex
 func (s *Store) migrate(ctx context.Context) error {
 	migrateMu.Lock()
 	defer migrateMu.Unlock()
-	migrate := func(tx *gorm.DB) error {
-		if err := tx.AutoMigrate(model.AllModels...); err != nil {
-			return err
-		}
-		switch s.backend {
-		case BackendSQLite:
-			return tx.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_app_user_username ON app_user(username COLLATE NOCASE)`).Error
-		case BackendPostgres:
-			return tx.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_app_user_username ON app_user(lower(username))`).Error
-		default:
-			if tx.Migrator().HasIndex(&model.AppUser{}, "idx_app_user_username") {
-				return nil
-			}
-			if !tx.Migrator().HasColumn(&model.AppUser{}, "username_folded") {
-				if err := tx.Exec("ALTER TABLE app_user ADD COLUMN username_folded varchar(191) GENERATED ALWAYS AS (lower(username)) STORED").Error; err != nil {
-					return err
-				}
-			}
-			return tx.Exec("CREATE UNIQUE INDEX idx_app_user_username ON app_user(username_folded)").Error
-		}
-	}
 	var err error
-	if s.backend == BackendMySQL || s.backend == BackendMariaDB {
-		err = migrate(s.db.WithContext(ctx).Set("gorm:table_options", "CHARACTER SET utf8mb4 COLLATE utf8mb4_bin"))
-	} else {
-		err = s.db.WithContext(ctx).Transaction(migrate)
+	switch s.backend {
+	case BackendSQLite:
+		err = s.migrateSQLite(ctx, s.migrateSchema)
+	case BackendMySQL, BackendMariaDB:
+		err = s.migrateSchema(s.db.WithContext(ctx).Set("gorm:table_options", "CHARACTER SET utf8mb4 COLLATE utf8mb4_bin"))
+	default:
+		err = s.db.WithContext(ctx).Transaction(s.migrateSchema)
 	}
 	if err != nil {
 		return migrateError(err)
 	}
 	return nil
+}
+
+// migrateSchema brings the tables and indexes to the state of the models.
+func (s *Store) migrateSchema(tx *gorm.DB) error {
+	if err := tx.AutoMigrate(model.AllModels...); err != nil {
+		return err
+	}
+	switch s.backend {
+	case BackendSQLite:
+		return tx.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_app_user_username ON app_user(username COLLATE NOCASE)`).Error
+	case BackendPostgres:
+		return tx.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_app_user_username ON app_user(lower(username))`).Error
+	default:
+		if tx.Migrator().HasIndex(&model.AppUser{}, "idx_app_user_username") {
+			return nil
+		}
+		if !tx.Migrator().HasColumn(&model.AppUser{}, "username_folded") {
+			if err := tx.Exec("ALTER TABLE app_user ADD COLUMN username_folded varchar(191) GENERATED ALWAYS AS (lower(username)) STORED").Error; err != nil {
+				return err
+			}
+		}
+		return tx.Exec("CREATE UNIQUE INDEX idx_app_user_username ON app_user(username_folded)").Error
+	}
+}
+
+var errForeignKeysBroken = errors.New("the migration leaves rows without the row they refer to")
+
+// migrateSQLite runs migrate in one transaction with foreign keys off. SQLite cannot change a column, so GORM copies the
+// table and drops the old one, which with foreign keys on deletes every row that refers to it. SQLite ignores the pragma
+// inside a transaction, so it is set before, on the one connection that migrates. BEGIN IMMEDIATE (_txlock) keeps other
+// connections and processes from writing until the end. The connection is closed afterwards in every case, so that
+// nothing else runs without foreign keys.
+func (s *Store) migrateSQLite(ctx context.Context, migrate func(*gorm.DB) error) error {
+	// With its last connection a memory database ends, and the write-ahead log of a file is removed.
+	other, err := s.sqlDB.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = other.Close() }()
+	return s.db.WithContext(ctx).Connection(func(db *gorm.DB) error {
+		conn, ok := db.Statement.ConnPool.(*sql.Conn)
+		if !ok {
+			return fmt.Errorf("migrate on %T", db.Statement.ConnPool)
+		}
+		defer func() { _ = conn.Raw(func(any) error { return driver.ErrBadConn }) }()
+		if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+			return err
+		}
+		run := func(before map[string]int64) error {
+			return db.Transaction(func(tx *gorm.DB) error {
+				if before != nil {
+					if err := brokenForeignKeys(tx, before); err != nil {
+						return err
+					}
+				}
+				var old, current int64
+				if err := tx.Raw("PRAGMA schema_version").Scan(&old).Error; err != nil {
+					return err
+				}
+				if err := migrate(tx); err != nil {
+					return err
+				}
+				if err := tx.Raw("PRAGMA schema_version").Scan(&current).Error; err != nil || current == old {
+					return err // the usual start changes nothing, and the check reads every row
+				}
+				after := map[string]int64{}
+				if err := brokenForeignKeys(tx, after); err != nil {
+					return err
+				}
+				for reference, rows := range after {
+					if rows > before[reference] {
+						return fmt.Errorf("%w: %d in %s", errForeignKeysBroken, rows-before[reference], reference)
+					}
+				}
+				return nil
+			})
+		}
+		err := run(nil)
+		if errors.Is(err, errForeignKeysBroken) {
+			// The database may have had such rows before. They must not keep the app from starting.
+			before := map[string]int64{}
+			if err = run(before); err == nil {
+				s.logger.Warn("the database has rows without the row they refer to", "rows", before)
+			}
+		}
+		return err
+	})
+}
+
+// brokenForeignKeys counts the rows whose foreign key leads nowhere, by table and the table they refer to.
+func brokenForeignKeys(tx *gorm.DB, counts map[string]int64) error {
+	var rows []struct {
+		Reference string
+		Rows      int64
+	}
+	err := tx.Raw(`SELECT "table" || ' -> ' || parent AS reference, COUNT(*) AS "rows" FROM pragma_foreign_key_check GROUP BY 1`).Scan(&rows).Error
+	for _, row := range rows {
+		counts[row.Reference] = row.Rows
+	}
+	return err
 }
