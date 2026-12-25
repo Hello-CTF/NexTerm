@@ -499,14 +499,25 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 		}
 	}
 	payloadHash, blobHash := objectPayloadHash(plaintext), hashBlob(object.Blob)
+	merge, err := e.mergeRemote(ctx, userID, object.ID, kind, plaintext, report)
+	if err != nil {
+		return err
+	}
 	base := e.baseOf(ctx, object.ID, kind, plaintext, blobHash)
+	applyCtx := ctx
+	if merge != nil && merge.plaintext != nil {
+		plaintext, applyCtx = merge.plaintext, context.WithValue(ctx, mergedFromKey{}, merge.from)
+	}
 	delete(report.kept, object.ID)
 	if report.compared == nil {
 		report.compared = map[string]bool{}
 	}
 	report.compared[object.ID] = true
 	warningsBefore, failuresBefore := len(report.Warnings), report.failures
-	applied, identical := e.applyDecryptedObject(ctx, object.ID, kind, plaintext, report, userID)
+	applied, identical := false, false
+	if merge == nil || !merge.kept {
+		applied, identical = e.applyDecryptedObject(applyCtx, object.ID, kind, plaintext, report, userID)
+	}
 	failed := !applied && !identical && report.failures > failuresBefore
 	if failed && !report.hasUnresolvedRef(object.ID) {
 		// The local copy did not win, the remote one could not be stored.
@@ -517,8 +528,14 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 		e.applyFailed(userID, object.ID, hashBlobHex(object.Blob), warning)
 		report.markUnresolvedRef(object.ID)
 	}
+	if merge != nil && merge.plaintext != nil && !applied && !identical {
+		report.markUnresolvedRef(object.ID) // edited here since; the next round merges again
+	}
 	if !report.hasUnresolvedRef(object.ID) {
 		e.applySettled(userID, object.ID)
+	}
+	if merge != nil && (applied || !report.hasUnresolvedRef(object.ID)) {
+		report.reportMerge(merge)
 	}
 	report.PullSkipped++
 	if applied {
@@ -529,7 +546,7 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 	case report.hasUnresolvedRef(object.ID):
 		// Reference-degraded or failed apply: not reconciled. A group, asset or snippet is retried at the end of this pull in case a
 		// later object supplies the reference; otherwise the next round re-pulls and recovers once the dependency arrives.
-		if kind == KindGroup || kind == KindAsset || kind == KindSnippet {
+		if (merge == nil || merge.plaintext == nil) && (kind == KindGroup || kind == KindAsset || kind == KindSnippet) {
 			if report.degraded == nil {
 				report.degraded = map[string]degradedObject{}
 			}
@@ -540,6 +557,9 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 				warnings: append(previous.warnings, report.Warnings[warningsBefore:]...),
 			}
 		}
+	case merge != nil && merge.plaintext != nil:
+		// The merged version is still to be sent.
+		e.syncStatePut(ctx, userID, object.ID, nil, blobHash, base)
 	case applied || identical:
 		if kept, ok := report.kept[object.ID]; ok {
 			payloadHash, base = kept, nil
@@ -712,7 +732,7 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 				return e.groupUpsert(ctx, row, local.ParentID, &local)
 			})
 		}
-		if !degradedLocal && !remoteWins(payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
+		if !degradedLocal && !remoteTakes(ctx, payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
 			return false, false
 		}
 	}
@@ -1009,7 +1029,7 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 					return err
 				})
 			}
-			if !remoteWins(objectRevision(payload.UpdatedAt, payload.DeletedAt), objectRevision(local.UpdatedAt, local.DeletedAt), plaintext, localPayload) {
+			if !remoteTakes(ctx, objectRevision(payload.UpdatedAt, payload.DeletedAt), objectRevision(local.UpdatedAt, local.DeletedAt), plaintext, localPayload) {
 				return false, false
 			}
 		}
