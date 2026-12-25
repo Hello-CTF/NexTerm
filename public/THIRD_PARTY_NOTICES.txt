@@ -25,6 +25,8 @@ PDF.js 6.5.438 (npm: pdfjs-dist 6.5.438)
   - wasm: OpenJPEG (BSD-2-Clause), PDFium JBIG2 decoder (BSD-3-Clause), qcms (MIT) and their PDF.js bindings
     (Apache-2.0 / BSD-2-Clause / MIT); license texts are shipped alongside
   - iccs: CGATS001Compat ICC profile (CC0-1.0)
+  The rules and the selection handling for the text over a page are adapted from its viewer (web/pdf_viewer.css,
+  web/text_layer_builder.js; Apache-2.0, changed).
 
 ZXing core 3.5.4 (Maven: com.google.zxing:core 3.5.4), Android app only
   License: Apache-2.0

@@ -3,6 +3,7 @@ import "./pdfPolyfills";
 import { GlobalWorkerOptions, getDocument, version, type PDFDocumentLoadingTask } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "./pdfWorker?worker&url";
 
+export { showPdfText } from "./pdfTextLayer";
 export type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 // A worker that cannot start (some webviews refuse module workers from a custom scheme) makes pdf.js parse on the
