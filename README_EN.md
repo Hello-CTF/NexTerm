@@ -28,14 +28,15 @@ NexTerm brings SSH, remote desktops, files, containers, databases, Kubernetes an
 - **Terminal tools**: command blocks, history search and replay, broadcast, splits and layout templates, keyword highlighting, trzsz file transfer
 - **Sharing and replay**: give a terminal an expiring preview link, read-only by default, with optional control; share a synced terminal history as an encrypted replay link anyone can watch in a browser without signing in
 - **AI assistant**: diagnoses from terminals, files, containers and clusters, and writes wait for you; the MCP server offers the same tools to Claude Code and other clients
-- **Voice input**: dictate into the AI input box or a terminal, with several recognition services, hotwords and corrections
-- **Everyday ops**: remote file editing and previews, Docker, MySQL / PostgreSQL / Redis, port forwarding, host monitoring, services and logs
+- **Voice input**: dictate into the AI input box, a terminal or another text field in the app, with several recognition services, hotwords and corrections
+- **Everyday ops**: remote file editing and previews, folder upload and download, Docker, MySQL / PostgreSQL / Redis, port forwarding, host monitoring, services and logs
 - **Kubernetes**: k9s-style cluster tabs, a multi-cluster overview and cross-cluster search, Helm release views and uninstall
-- **Every connection**: SSH, WinRM (PowerShell), Telnet, local shells, managed devices, RDP / VNC; import hosts from OpenSSH config, Termius, PuTTY, MobaXterm, Xshell, SecureCRT
+- **Every connection**: SSH, WinRM (PowerShell), Telnet, local shells, managed devices, RDP / VNC; paste an ssh command to add a host, or import from OpenSSH config, Termius, PuTTY, MobaXterm, Xshell, SecureCRT
+- **Phones and tablets**: persistent terminals on iPhone, iPad and Android phones, tablets and foldables, with split panes on large screens
 - **Self-hosted**: multi-user, two-factor authentication, audit logs, encrypted sync, on SQLite, PostgreSQL, MySQL or MariaDB
 - **Nine interface languages**: Simplified and Traditional Chinese, English, Japanese, Korean, German, French, Spanish, Russian
 
-See [Features](docs/features.en.md) for details. By default, sync is not end-to-end encrypted and the server operator can read it: sign in only to servers you trust, over HTTPS (see [Security](docs/security.en.md)). With version 2.1, at present available as a release candidate but not yet for iPhone and iPad ([how to get it](docs/e2ee.en.md#before-you-start)), an account can turn on [end-to-end encryption](docs/e2ee.en.md) in the app. This is a preview without an external cryptographic review; try it with a test account first.
+See [Features](docs/features.en.md) for details. By default, sync is not end-to-end encrypted and the server operator can read it: sign in only to servers you trust, over HTTPS (see [Security](docs/security.en.md)). From version 2.1, an account can turn on [end-to-end encryption](docs/e2ee.en.md) in the app. This is a preview without an external cryptographic review; try it with a test account first.
 
 ## Install
 
@@ -48,7 +49,7 @@ See [Features](docs/features.en.md) for details. By default, sync is not end-to-
 | Android 8.0+ (arm64) | `nexterm-desktop_android_arm64_x.y.z.apk` |
 | Linux server | See [Deploy the server](#deploy-the-server) |
 
-The desktop app checks for updates and verifies their Minisign signature before installing; an update takes effect when the app restarts. A Linux install from the `.deb` package is pointed to the new package instead of replacing system files in place.
+The desktop app checks for updates and verifies their Minisign signature before installing; an update takes effect when the app restarts. A Linux install from the `.deb` package is pointed to the new package instead of replacing system files in place. The Android app also reports new versions; download the APK and install it yourself.
 
 <details>
 <summary>Install tips</summary>
@@ -59,7 +60,23 @@ The desktop app checks for updates and verifies their Minisign signature before 
 
 </details>
 
-**Uninstalling and erasing data**: uninstalling keeps this device's data by default, so a reinstall picks it up again. To erase it, open Settings → Account and sync → Erase this device in the desktop, Android, iPhone or iPad app and choose "Sign out and erase local data": the app signs out and tries to end the server session, deletes the hosts, credentials and keys, snippets, AI conversations and memory, settings, logs and caches stored on this device, ends the local persistent terminals and restarts; data on the server is kept. The phone and tablet apps cannot restart themselves: close and reopen NexTerm afterwards. Files saved to the public Downloads folder on Android or to the Files app on iOS are kept; downloads that exist only inside the app are deleted. The Windows uninstaller asks whether to delete this data as well (it does not by default, and a silent uninstall never does). Removing the `.deb` package or the macOS app does not clean up your home directory: the data is in `~/.config/nexterm`, and the persistent terminal component keeps its state in `~/.local/state/nexterm` (`~/Library/Application Support/NexTerm/shared` on macOS). The Android app is excluded from system backup and device-to-device transfer, so uninstalling it deletes its data. On iOS and iPadOS the unlock key in the system Keychain can outlive the app, so erase the data before uninstalling.
+### Uninstalling and erasing data
+
+Uninstalling the desktop app keeps this device's data by default, so a reinstall picks it up again. To erase it, open Settings → Account and sync → Erase this device before you uninstall and choose "Sign out and erase local data". The desktop, Android, iPhone and iPad apps all have it.
+
+- **Deleted**: the hosts, credentials and keys, snippets, AI conversations and memory, settings, logs and caches stored on this device. Its local persistent terminals end.
+- **Kept**: data on the server, and files saved to the public Downloads folder on Android or to the Files app on iOS. Downloads that exist only inside the app are deleted.
+- **Afterwards**: the desktop app restarts by itself; on a phone or tablet, close NexTerm and open it again.
+
+<details>
+<summary>What uninstalling leaves behind on each platform</summary>
+
+- **Windows**: the uninstaller asks whether to delete the data as well. It does not by default, and a silent uninstall never does.
+- **Linux and macOS**: removing the `.deb` package or the app does not clean up your home directory. The data is in `~/.config/nexterm`, and the persistent terminal component keeps its state in `~/.local/state/nexterm` (`~/Library/Application Support/NexTerm/shared` on macOS).
+- **Android**: the app is excluded from system backup and device-to-device transfer, and uninstalling it deletes its data.
+- **iPhone and iPad**: the unlock key in the system Keychain can outlive the app, so erase the data first.
+
+</details>
 
 ## Quick start
 
