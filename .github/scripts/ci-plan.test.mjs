@@ -213,6 +213,9 @@ test("the complete run and a release require every suite and every native target
     assert.equal(matrix.include.length, 9);
     assert.ok(matrix.include.some(({ os, kinds }) => os === "linux" && kinds.includes("server")), "the server job runs the sync between two servers");
   }
+  const raced = planCI({ mode: "release", raced: true });
+  assert.deepEqual([raced.scope.race, raced.scope.unit], [false, true], "a release after a green nightly run of its commit still runs the Go tests");
+  assert.equal(planCI({ mode: "complete", raced: true }).scope.race, true);
   assert.throws(() => planCI({ mode: "" }), /unknown CI mode/);
 });
 

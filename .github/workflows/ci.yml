@@ -11,6 +11,11 @@ on:
         description: "Release version stamped into artifacts (without the leading v); empty means the wails.json placeholder"
         required: false
         type: string
+      raced:
+        description: "A nightly run already tested this commit with the race detector, so the Go tests run without it"
+        required: false
+        type: boolean
+        default: false
       updater_public_key:
         description: "Non-secret minisign updater public key embedded in release desktop binaries"
         required: false
@@ -77,6 +82,7 @@ jobs:
           AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
           SENDER_TYPE: ${{ github.event.sender.type }}
           IOS_SIGNING: ${{ vars.NEXTERM_IOS_SIGNING }}
+          RACED: ${{ inputs.raced }}
         run: node .github/scripts/ci-plan.mjs
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

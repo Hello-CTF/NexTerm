@@ -22,8 +22,12 @@ jobs:
     name: Validate the release tag
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     outputs:
       desktop-matrix: ${{ steps.desktop-matrix.outputs.value }}
+      raced: ${{ steps.nightly.outputs.raced }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,6 +96,12 @@ jobs:
       - name: Generate the desktop release matrix from the native matrix
         id: desktop-matrix
         run: echo "value=$(node scripts/release-matrix.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Look for a green nightly run of this commit
+        id: nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: echo "raced=$(bash .github/scripts/green-nightly.sh)" >> "$GITHUB_OUTPUT"
   # Reusable workflow callers do not support timeout-minutes; ci.yml bounds every runner job.
   ci:
     needs: version
@@ -108,6 +118,7 @@ jobs:
       NEXTERM_MACOS_P12_PASSWORD: ${{ secrets.NEXTERM_MACOS_P12_PASSWORD }}
     with:
       release_version: ${{ github.ref_name }}
+      raced: ${{ needs.version.outputs.raced == 'true' }}
       updater_public_key: ${{ vars.NEXTERM_MINISIGN_PUBLIC_KEY }}
 
   desktop:
