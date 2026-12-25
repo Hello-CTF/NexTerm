@@ -28,14 +28,15 @@ NexTerm 把 SSH、远程桌面、文件、容器、数据库、Kubernetes 和 AI
 - **终端工具**：命令块、历史搜索与回放、命令广播、分屏与布局模板、关键词高亮、trzsz 文件传输
 - **分享与回放**：终端可生成限时的预览链接，默认只读，可授予控制；已同步的终端历史可分享为加密的回放链接，对方无需登录即可在浏览器观看
 - **AI 助手**：读取终端、文件、容器和集群排查问题，写操作经你确认；也可以通过 MCP 服务器把这些工具开放给 Claude Code 等客户端
-- **语音输入**：在 AI 输入框和终端里说话输入，支持多种识别服务、热词和纠错
-- **日常运维**：远程文件编辑与预览、Docker、MySQL / PostgreSQL / Redis、端口转发、主机监控、服务与日志
+- **语音输入**：在 AI 输入框、终端和 App 内的其他文本框里说话输入，支持多种识别服务、热词和纠错
+- **日常运维**：远程文件编辑与预览、文件夹上传与下载、Docker、MySQL / PostgreSQL / Redis、端口转发、主机监控、服务与日志
 - **Kubernetes**：k9s 风格的集群标签页、多集群总览与跨集群搜索、Helm release 查看与卸载
-- **连接方式**：SSH、WinRM（PowerShell）、Telnet、本机终端、受管设备、RDP / VNC；可从 OpenSSH 配置、Termius、PuTTY、MobaXterm、Xshell、SecureCRT 导入主机
+- **连接方式**：SSH、WinRM（PowerShell）、Telnet、本机终端、受管设备、RDP / VNC；可粘贴 ssh 命令添加主机，或从 OpenSSH 配置、Termius、PuTTY、MobaXterm、Xshell、SecureCRT 导入主机
+- **手机与平板**：iPhone、iPad 和 Android 手机、平板、折叠屏都能使用持久终端；大屏可以分屏
 - **自托管**：多用户、两步验证、审计日志、加密同步，支持 SQLite、PostgreSQL、MySQL、MariaDB
 - **多语言界面**：简体中文、繁體中文、English、日本語、한국어、Deutsch、Français、Español、Русский
 
-完整功能见[功能说明](docs/features.md)。同步默认不是端到端加密，服务端运营者可以读取，请只登录你信任的服务端并使用 HTTPS，详见[安全说明](docs/security.md)。2.1 版的账号可以在 App 中开启[端到端加密](docs/e2ee.md)。2.1 版目前以候选版本提供，iPhone 和 iPad 暂无（[获取方式](docs/e2ee.md#开始之前)）。这是预览功能，尚未经过外部密码学专家审查，请先用测试账号试用。
+完整功能见[功能说明](docs/features.md)。同步默认不是端到端加密，服务端运营者可以读取，请只登录你信任的服务端并使用 HTTPS，详见[安全说明](docs/security.md)。从 2.1 版起，账号可以在 App 中开启[端到端加密](docs/e2ee.md)。这是预览功能，尚未经过外部密码学专家审查，请先用测试账号试用。
 
 ## 安装
 
@@ -48,7 +49,7 @@ NexTerm 把 SSH、远程桌面、文件、容器、数据库、Kubernetes 和 AI
 | Android 8.0+ (arm64) | `nexterm-desktop_android_arm64_x.y.z.apk` |
 | Linux 服务端 | 见[部署服务端](#部署服务端) |
 
-桌面版自动检查更新，安装前验证 Minisign 签名，更新在重启应用时生效；通过 `.deb` 安装的 Linux 版本会提示下载新的软件包，不在应用内替换系统文件。
+桌面版自动检查更新，安装前验证 Minisign 签名，更新在重启应用时生效；通过 `.deb` 安装的 Linux 版本会提示下载新的软件包，不在应用内替换系统文件。Android 版同样会提示新版本，下载 APK 后自行安装。
 
 <details>
 <summary>安装提示</summary>
@@ -59,7 +60,23 @@ NexTerm 把 SSH、远程桌面、文件、容器、数据库、Kubernetes 和 AI
 
 </details>
 
-**卸载与清除数据**：卸载默认保留本机数据，便于重新安装。要清除本机数据，在桌面版、Android、iPhone 或 iPad 应用的「设置 → 账号与同步 → 清除本机数据」选择「退出登录并清除本机数据」：应用退出登录并尝试注销服务端会话，删除本机保存的主机、凭据与密钥、片段、AI 对话与记忆、设置、日志和缓存，结束本机的持久终端，然后重启；服务端上的数据保留。手机和平板应用不能自行重启，清除后需要关闭并重新打开；保存到 Android 公共「下载」文件夹或 iOS「文件」App 的文件保留，仅存在于应用内部的下载会删除。Windows 卸载程序会询问是否同时删除这些数据（默认不删除，静默卸载从不删除）。`.deb` 卸载和 macOS 删除应用不会清理用户目录，数据位于 `~/.config/nexterm`，持久终端组件的状态位于 `~/.local/state/nexterm`（macOS 为 `~/Library/Application Support/NexTerm/shared`）。Android 版不参与系统备份和设备间迁移，卸载即删除应用数据。iOS 和 iPadOS 卸载应用后，系统钥匙串中的解锁密钥可能仍然保留，卸载前请先清除本机数据。
+### 卸载与清除数据
+
+卸载桌面版默认保留本机数据，便于重新安装。要清除数据，请在卸载前打开「设置 → 账号与同步 → 清除本机数据」，选择「退出登录并清除本机数据」。桌面版、Android、iPhone 和 iPad 都有此功能。
+
+- **会删除**：本机保存的主机、凭据与密钥、片段、AI 对话与记忆、设置、日志和缓存。本机的持久终端也会结束。
+- **会保留**：服务端上的数据，以及保存到 Android 公共「下载」文件夹或 iOS「文件」App 的文件。仅存在于应用内部的下载会删除。
+- **清除之后**：桌面版自动重启；手机和平板应用需要关闭后重新打开。
+
+<details>
+<summary>各平台卸载后留下的数据</summary>
+
+- **Windows**：卸载程序会询问是否同时删除数据，默认不删除，静默卸载从不删除。
+- **Linux 和 macOS**：卸载 `.deb` 或删除应用不会清理用户目录。数据位于 `~/.config/nexterm`，持久终端组件的状态位于 `~/.local/state/nexterm`（macOS 为 `~/Library/Application Support/NexTerm/shared`）。
+- **Android**：不参与系统备份和设备间迁移，卸载即删除应用数据。
+- **iPhone 和 iPad**：卸载后，系统钥匙串中的解锁密钥可能仍然保留，请先清除本机数据。
+
+</details>
 
 ## 快速开始
 
