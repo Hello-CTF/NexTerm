@@ -87,6 +87,7 @@ function resetStore() {
     dek: null,
     gate: "loading",
     pendingRecoveryKey: null,
+    droppedKeyNotice: null,
     error: null,
   });
 }
@@ -307,6 +308,15 @@ describe("AuthGate fullscreen recovery-key gate", () => {
     await flush();
     const doneBtn2 = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Saved, enter the app")) as HTMLButtonElement | undefined;
     expect(doneBtn2?.disabled).toBe(false);
+  });
+
+  it("shows the notice about a dropped key once, then the gate behind it", async () => {
+    useAuth.setState({ gate: "login", droppedKeyNotice: "The password of root is saved" });
+    mounted = mountGate();
+    await flushUntil(() => mounted!.container.querySelector("[role=alert]")?.textContent === "The password of root is saved");
+    clickButton(mounted.container, "OK");
+    await flushUntil(() => mounted!.container.querySelector("input[autocomplete=username]") !== null);
+    expect(mounted.container.textContent).not.toContain("The password of root is saved");
   });
 
   it("shows a manual-copy path when recovery-key copying fails and still allows entry after confirmation", async () => {

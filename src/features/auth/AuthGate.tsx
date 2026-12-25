@@ -26,6 +26,8 @@ export function AuthGate() {
   const status = useAuth((s) => s.status);
   const pendingRecoveryKey = useAuth((s) => s.pendingRecoveryKey);
   const clearPendingRecoveryKey = useAuth((s) => s.clearPendingRecoveryKey);
+  const droppedKeyNotice = useAuth((s) => s.droppedKeyNotice);
+  const clearDroppedKeyNotice = useAuth((s) => s.clearDroppedKeyNotice);
   const pendingMfa = useAuth((s) => s.pendingMfa);
 
   const [screen, setScreen] = useState<Screen | null>(null);
@@ -42,6 +44,17 @@ export function AuthGate() {
     else if (gate === "mfa_enroll") setScreen("mfa_enroll");
     else setScreen(null);
   }, [gate]);
+
+  if (droppedKeyNotice) {
+    return (
+      <div className="nx-auth-gate fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/85 p-4 backdrop-blur-sm">
+        <div className="nx-card w-full max-w-[420px]">
+          <p className="nx-alert nx-alert-info" role="alert">{droppedKeyNotice}</p>
+          <button type="button" className="nx-btn nx-btn-primary mt-4 w-full" onClick={clearDroppedKeyNotice}>{t("OK")}</button>
+        </div>
+      </div>
+    );
+  }
 
   // The one-time recovery key issued after successful init/register/password change takes display precedence over the gate state
   const issue = recoveryIssue ?? pendingRecoveryKey;

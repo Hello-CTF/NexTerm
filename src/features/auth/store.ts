@@ -59,7 +59,7 @@ export type AuthGateKind = "loading" | "ready" | "account" | "setup" | "login" |
 export interface RecoveryKeyIssue {
   formatted: string;
   canonical: string;
-  /** Says which account the key belongs to and what is saved, when the sign-in changed while the server saved it. */
+  /** Says what is saved and how to go on, when the page could not finish after the server saved the password. */
   note?: string;
 }
 
@@ -68,6 +68,8 @@ export interface PendingMfa {
   username: string;
   password: string;
   deviceId?: string;
+  /** The key a recovery reset issued: shown once the second factor has signed its account in. */
+  recovery?: RecoveryKeyIssue;
 }
 
 interface AuthState {
@@ -79,6 +81,8 @@ interface AuthState {
   gate: AuthGateKind;
   /** Recovery key issued by the latest init/register/password change; cleared by the UI after one display. */
   pendingRecoveryKey: RecoveryKeyIssue | null;
+  /** Says that a recovery key was dropped because its account is no longer the signed-in one; shown until dismissed. */
+  droppedKeyNotice: string | null;
   /** Intermediate state after the password passes, awaiting the TOTP second factor; the password stays in memory only and is cleared on completion or cancel. */
   pendingMfa: PendingMfa | null;
   /**
@@ -99,7 +103,10 @@ interface AuthState {
   initSuperadmin: (code: string, username: string, password: string) => Promise<void>;
   register: (username: string, password: string, displayName: string) => Promise<void>;
   completeResetRequired: (tempPassword: string, newPassword: string) => Promise<void>;
-  /** Returns the new recovery key, or null for an end-to-end encrypted account, which has none on the server. */
+  /**
+   * Returns the new recovery key, or null when there is none to show: an end-to-end encrypted account has none on the
+   * server, and after a sign-out or a switch droppedKeyNotice says what is saved instead.
+   */
   changePassword: (oldPassword: string, newPassword: string) => Promise<RecoveryKeyIssue | null>;
   recoveryReset: (username: string, recoveryKey: string, newPassword: string) => Promise<void>;
   unlockDEK: (password: string) => Promise<void>;
@@ -111,6 +118,7 @@ interface AuthState {
   verifyPassword: (password: string) => Promise<void>;
   lockDEK: () => void;
   clearPendingRecoveryKey: () => void;
+  clearDroppedKeyNotice: () => void;
   clearError: () => void;
   clearCleanupError: () => void;
 }
@@ -248,33 +256,56 @@ function sessionChangedError(get: AuthGet): AuthApiError {
   return new AuthApiError("account_changed", ownText(message), 0);
 }
 
-// savedDespite is what a request that saves key envelopes ended with: true when the server saved them although the
-// sign-in changed meanwhile, false for an ordinary success. Everything else is an error that says what is known.
-async function savedDespite(get: AuthGet, epoch: number, post: Promise<unknown>, unknownText: string): Promise<boolean> {
+// confirmSaved waits for a request that saves key envelopes and returns only when the server said that it saved them,
+// also when the sign-in changed meanwhile. Everything else is an error that says what is known.
+async function confirmSaved(get: AuthGet, epoch: number, post: Promise<{ ok: boolean }>, unknownText: string): Promise<void> {
+  let answer: { ok?: boolean } | null;
   try {
-    await post;
+    answer = await post;
   } catch (e) {
-    // No answer, or one from a proxy in between: the server may have saved it.
-    if (e instanceof AuthApiError && (e.status < 400 || e.status >= 502)) throw new AuthApiError("disconnected", ownText(unknownText), 0);
+    if (outcomeUnknown(e)) throw new AuthApiError("disconnected", ownText(unknownText), 0);
     if (currentAuthSessionEpoch() !== epoch) throw sessionChangedError(get);
     throw e;
   }
-  return currentAuthSessionEpoch() !== epoch;
+  if (answer?.ok !== true) throw new AuthApiError("disconnected", ownText(unknownText), 0);
 }
 
-function savePassword(get: AuthGet, epoch: number, input: Parameters<typeof authApi.changePassword>[0]): Promise<boolean> {
-  return savedDespite(get, epoch, authApi.changePassword(input), input.dekEnvelope
-    ? t("The server did not answer, so it is not known whether the password was changed. Sign in with the new password, or with the old one if that fails. If the new password works, change the password again to get a valid recovery key.")
-    : t("The server did not answer, so it is not known whether the password was changed. Sign in with the new password, or with the old one if that fails."));
+// outcomeUnknown is true without an answer, with one from a proxy in between, and for an internal error of the server,
+// which also covers a commit whose result was lost. The server names every refusal with a code of its own.
+function outcomeUnknown(e: unknown): boolean {
+  if (e instanceof TypeError) return true;
+  return e instanceof AuthApiError && (e.status < 400 || e.status >= 502 || (e.status === 500 && e.code === "internal"));
 }
 
-function passwordSavedNote(username: string): string {
-  return t("The new password of {username} is saved, but the sign-in changed in the meantime. This recovery key belongs to that account and replaces the old one.", { username });
+function savePassword(get: AuthGet, epoch: number, input: Parameters<typeof authApi.changePassword>[0]): Promise<void> {
+  return confirmSaved(get, epoch, authApi.changePassword(input), input.dekEnvelope
+    ? t("The server gave no clear answer, so it is not known whether the password was changed. Sign in with the new password, or with the old one if that fails. If the new password works, change the password again to get a valid recovery key.")
+    : t("The server gave no clear answer, so it is not known whether the password was changed. Sign in with the new password, or with the old one if that fails."));
 }
 
-// passwordSavedError is for an end-to-end encrypted account, which has no recovery key to show.
+// passwordSavedError is for an end-to-end encrypted account, which has no recovery key.
 function passwordSavedError(username: string): AuthApiError {
   return new AuthApiError("account_changed", ownText(t("The new password of {username} is saved, but the sign-in changed in the meantime. Sign in to that account with the new password.", { username })), 0);
+}
+
+function passwordSavedNote(): string {
+  return t("The new password is saved, but the page could not load the account afterwards. If you are asked for the temporary password again, enter the new password there.");
+}
+
+// A recovery key and the username are all it takes to reset an account, so a key is shown only while its own account
+// is signed in. Whoever is at the page otherwise gets this text.
+function keyDropped(username: string): Partial<AuthState> {
+  return {
+    pendingRecoveryKey: null,
+    droppedKeyNotice: t("The password of {username} is saved, but the sign-in changed, so the new recovery key is no longer shown. If you did not store it, sign in to that account and change the password again to get a new one.", { username }),
+  };
+}
+
+// dropPendingKey is for a session that ends or passes to another account while a key is on screen or waits for the
+// second factor.
+function dropPendingKey(state: AuthState): Partial<AuthState> {
+  if (state.pendingMfa?.recovery) return keyDropped(state.pendingMfa.username);
+  return state.pendingRecoveryKey && state.user ? keyDropped(state.user.username) : { pendingRecoveryKey: null };
 }
 
 type AuthSet = (partial: Partial<AuthState>) => void;
@@ -349,12 +380,11 @@ async function finishPasswordLogin(set: AuthSet, get: AuthGet, session: AccountS
     try {
       const built = await buildEnvelopes(password, dek);
       ensureSameSession(get, epoch, dek);
-      const changed = await savedDespite(get, epoch, authApi.dekUpload(built.fields),
-        t("The server did not answer, so it is not known whether the first key of this account was saved. Sign in again. If no recovery key appears then, change the password once to get one."));
+      await confirmSaved(get, epoch, authApi.dekUpload(built.fields),
+        t("The server gave no clear answer, so it is not known whether the first key of this account was saved. Sign in again. If no recovery key appears then, change the password once to get one."));
       recovery = built.recovery;
-      if (changed) {
-        const note = t("The first key of {username} is saved, but the sign-in changed in the meantime. This recovery key belongs to that account.", { username: session.user.username });
-        set({ pendingRecoveryKey: { ...recovery, note } });
+      if (currentAuthSessionEpoch() !== epoch) {
+        set(get().user?.id === session.user.id ? { pendingRecoveryKey: recovery } : keyDropped(session.user.username));
         throw sessionChangedError(get);
       }
     } catch (failure) {
@@ -373,6 +403,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   dek: null,
   gate: "loading",
   pendingRecoveryKey: null,
+  droppedKeyNotice: null,
   pendingMfa: null,
   mfaEnrollmentPassword: null,
   error: null,
@@ -480,14 +511,14 @@ export const useAuth = create<AuthState>((set, get) => ({
     try {
       const session = await authApi.totpLogin(pending.ticket, code);
       await finishPasswordLogin(set, get, session, pending.password);
-      set({ pendingMfa: null, error: get().cleanupError });
+      set({ pendingMfa: null, error: get().cleanupError, ...(pending.recovery && !get().encrypted ? { pendingRecoveryKey: pending.recovery } : {}) });
     } catch (e) {
       set({ error: toAppError(e) });
       throw e;
     }
   },
 
-  cancelMfa: () => set({ pendingMfa: null, error: null }),
+  cancelMfa: () => set({ ...dropPendingKey(get()), pendingMfa: null, error: null }),
 
   // finishMfaEnrollment enters the app after forced enrollment completes: refresh the session (now bound), and decrypt the DEK when a stashed password exists.
   finishMfaEnrollment: async () => {
@@ -513,7 +544,6 @@ export const useAuth = create<AuthState>((set, get) => ({
     const logoutEpoch = currentAuthSessionEpoch();
     const logoutUserId = get().user?.id;
     const logoutDek = get().dek;
-    const logoutIssue = get().pendingRecoveryKey;
     const cleanupFailures = WEB && !get().encrypted ? await cleanupDeviceSessions() : [];
     if (currentAuthSessionEpoch() !== logoutEpoch) return;
     let revocationError: unknown = null;
@@ -534,8 +564,7 @@ export const useAuth = create<AuthState>((set, get) => ({
       encrypted: false,
       dek: null,
       gate: get().status?.auth === "on" ? "login" : "ready",
-      // A password change that finished meanwhile has just issued a key nobody has seen yet.
-      ...(get().pendingRecoveryKey === logoutIssue ? { pendingRecoveryKey: null } : {}),
+      ...dropPendingKey(get()),
       pendingMfa: null,
       mfaEnrollmentPassword: null,
       error,
@@ -597,12 +626,18 @@ export const useAuth = create<AuthState>((set, get) => ({
   completeResetRequired: async (tempPassword, newPassword) => {
     set({ error: null });
     const username = get().user?.username ?? "";
+    const userId = get().user?.id;
     const epoch = currentAuthSessionEpoch();
     if (get().encrypted) {
       try {
-        if (await savePassword(get, epoch, { oldPassword: tempPassword, newPassword })) throw passwordSavedError(username);
-        const session = await authApi.me();
-        if (!enterEncryptedAccount(set, get, session)) applySession(session);
+        await savePassword(get, epoch, { oldPassword: tempPassword, newPassword });
+        if (get().user?.id !== userId) throw passwordSavedError(username);
+        try {
+          const session = await authApi.me();
+          if (!enterEncryptedAccount(set, get, session)) applySession(session);
+        } catch {
+          throw get().user?.id === userId ? ownError(passwordSavedNote()) : passwordSavedError(username);
+        }
       } catch (e) {
         set({ error: toAppError(e) });
         throw e;
@@ -610,14 +645,13 @@ export const useAuth = create<AuthState>((set, get) => ({
       return;
     }
     const dek = generateDEK();
-    const userId = get().user?.id;
     let saved: RecoveryKeyIssue | null = null;
     try {
       const { fields, recovery } = await buildEnvelopes(newPassword, dek);
       ensureSameSession(get, epoch, dek);
-      const changed = await savePassword(get, epoch, { oldPassword: tempPassword, newPassword, ...fields });
-      saved = { ...recovery, note: passwordSavedNote(username) };
-      if (changed) throw sessionChangedError(get);
+      await savePassword(get, epoch, { oldPassword: tempPassword, newPassword, ...fields });
+      saved = recovery;
+      if (get().user?.id !== userId) throw sessionChangedError(get);
       const session = await authApi.me();
       // The answer may name another account; its page has already taken over, and this key is not its key.
       if (session.user.id !== userId) throw sessionChangedError(get);
@@ -635,8 +669,13 @@ export const useAuth = create<AuthState>((set, get) => ({
       syncPreferenceStore(true);
     } catch (e) {
       zeroize(dek);
-      // The temporary password is used up once the new one is saved, and the recovery key is shown only here.
-      set({ error: toAppError(e), ...(saved ? { pendingRecoveryKey: saved } : {}) });
+      if (saved && get().user?.id === userId) {
+        // The temporary password is used up, and the form that asks for it stays behind the key.
+        const failure = ownError(passwordSavedNote());
+        set({ error: toAppError(failure), pendingRecoveryKey: { ...saved, note: failure.message } });
+        throw failure;
+      }
+      set(saved ? keyDropped(username) : { error: toAppError(e) });
       throw e;
     }
   },
@@ -645,24 +684,26 @@ export const useAuth = create<AuthState>((set, get) => ({
   changePassword: async (oldPassword, newPassword) => {
     set({ error: null });
     const epoch = currentAuthSessionEpoch();
+    const userId = get().user?.id;
     const username = get().user?.username ?? "";
     let dek: Uint8Array | null = null;
     try {
       if (get().encrypted) {
-        if (await savePassword(get, epoch, { oldPassword, newPassword })) throw passwordSavedError(username);
+        await savePassword(get, epoch, { oldPassword, newPassword });
+        if (get().user?.id !== userId) throw passwordSavedError(username);
         return null;
       }
       // A copy, because the key in use is wiped when it is locked or the session ends.
       dek = get().dek?.slice() ?? (await fetchAndUnwrapDEK(get, oldPassword));
       const { fields, recovery } = await buildEnvelopes(newPassword, dek);
       ensureSameSession(get, epoch, dek);
-      if (await savePassword(get, epoch, { oldPassword, newPassword, ...fields })) {
-        const issue = { ...recovery, note: passwordSavedNote(username) };
-        set({ pendingRecoveryKey: issue });
-        return issue;
+      await savePassword(get, epoch, { oldPassword, newPassword, ...fields });
+      if (get().user?.id !== userId) {
+        set(keyDropped(username));
+        return null;
       }
       set({ pendingRecoveryKey: recovery });
-      if (!get().dek) {
+      if (!get().dek && currentAuthSessionEpoch() === epoch) {
         adoptDek(set, get, epoch, get().user?.id, dek);
         dek = null;
       }
@@ -681,19 +722,21 @@ export const useAuth = create<AuthState>((set, get) => ({
   recoveryReset: async (username, recoveryKey, newPassword) => {
     set({ error: null });
     const dek = generateDEK();
-    let saved: RecoveryKeyIssue | null = null;
+    let saved = false;
     try {
       const { fields, recovery } = await buildEnvelopes(newPassword, dek);
-      await authApi.recoveryReset({ username, recoveryKey, newPassword, ...fields });
-      saved = recovery;
+      const answer = await authApi.recoveryReset({ username, recoveryKey, newPassword, ...fields });
+      saved = answer?.ok === true;
       await get().login(username, newPassword);
-      if (!get().encrypted) set({ pendingRecoveryKey: recovery });
+      const { pendingMfa } = get();
+      if (pendingMfa) set({ pendingMfa: { ...pendingMfa, recovery } });
+      else if (!get().encrypted) set({ pendingRecoveryKey: recovery });
     } catch (cause) {
       // The server's text asks for a newer app, which is not what helps here.
       const e = isEncryptedAccountRefusal(cause as AppError)
         ? ownError(t("This account is end-to-end encrypted. Set a new password in the NexTerm app with the account key."))
         : cause;
-      set({ error: toAppError(e), ...(saved ? { pendingRecoveryKey: saved } : {}) });
+      set({ error: toAppError(e), ...(saved ? keyDropped(username) : {}) });
       throw e;
     } finally {
       zeroize(dek);
@@ -730,6 +773,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   clearPendingRecoveryKey: () => set({ pendingRecoveryKey: null }),
+  clearDroppedKeyNotice: () => set({ droppedKeyNotice: null }),
   clearError: () => set({ error: null }),
   clearCleanupError: () => {
     const cleanupError = get().cleanupError;
@@ -745,6 +789,7 @@ function applySession(session: AccountSession): void {
   const sameUser = state.user?.id === session.user.id;
   if (sameUser && state.encrypted === encrypted) return;
   if (state.user && !sameUser) clearPersistedDek(state.user.id);
+  if (state.user && !sameUser) useAuth.setState(dropPendingKey(state));
   if (encrypted) {
     enterEncryptedAccount(useAuth.setState, useAuth.getState, session);
     useAuth.setState({ pendingMfa: null, error: state.cleanupError });
@@ -797,7 +842,7 @@ if (typeof window !== "undefined") {
       const platform = state.status?.auth === "platform";
       // "loading" keeps the workspace closed until the account behind the gateway is known again.
       const gate = state.status?.auth === "on" ? "login" : platform && state.encrypted ? "loading" : "ready";
-      useAuth.setState({ user: null, encrypted: false, dek: null, gate, pendingMfa: null, mfaEnrollmentPassword: null });
+      useAuth.setState({ ...dropPendingKey(state), user: null, encrypted: false, dek: null, gate, pendingMfa: null, mfaEnrollmentPassword: null });
       syncPreferenceStore(false);
       // There is no sign-in form behind the platform's gateway, so a revoked session is replaced by a new one. It also
       // tells whether the account was revoked because its encryption was turned on or off.
