@@ -166,6 +166,41 @@ const ENCODINGS = ["utf-8", "gbk", "gb18030", "big5", "latin1"];
 const SEARCH_DEBOUNCE_MS = 150;
 // How long the AI input marker stays after the AI last typed into the terminal.
 export const AI_INPUT_MARK_MS = 4_000;
+const ASSET_ENCODING_CACHE_TTL_MS = 2_000;
+
+type AssetListResult = Awaited<ReturnType<typeof assetApi.list>>;
+let assetEncodingInFlight: { epoch: number; promise: Promise<AssetListResult> } | null = null;
+let assetEncodingCache: { epoch: number; assets: AssetListResult; expiresAt: number } | null = null;
+
+// Single-flight + short-TTL cache so concurrently mounted TerminalPanes at startup share one asset_list IPC call.
+function fetchAssetsForEncoding(): Promise<AssetListResult> {
+  const epoch = useUi.getState().accountEpoch;
+  const now = Date.now();
+  if (assetEncodingCache && assetEncodingCache.epoch === epoch && now < assetEncodingCache.expiresAt) {
+    return Promise.resolve(assetEncodingCache.assets);
+  }
+  if (assetEncodingInFlight && assetEncodingInFlight.epoch === epoch) {
+    return assetEncodingInFlight.promise;
+  }
+  const promise = Promise.resolve()
+    .then(() => assetApi.list())
+    .then((assets) => {
+      if (assetEncodingInFlight?.promise === promise) assetEncodingInFlight = null;
+      assetEncodingCache = { epoch, assets, expiresAt: Date.now() + ASSET_ENCODING_CACHE_TTL_MS };
+      return assets;
+    })
+    .catch((err) => {
+      if (assetEncodingInFlight?.promise === promise) assetEncodingInFlight = null;
+      throw err;
+    });
+  assetEncodingInFlight = { epoch, promise };
+  return promise;
+}
+
+export function resetAssetEncodingCacheForTest(): void {
+  assetEncodingInFlight = null;
+  assetEncodingCache = null;
+}
 
 function regexSyntaxError(pattern: string): string | null {
   try {
@@ -539,8 +574,7 @@ export function TerminalPane({
   useEffect(() => {
     if (!sessionAssetId || typeof assetApi.list !== "function") return;
     let cancelled = false;
-    void assetApi
-      .list()
+    void fetchAssetsForEncoding()
       .then((assets) => {
         if (cancelled) return;
         const raw = assets.find((a) => a.id === sessionAssetId)?.options?.encoding;
@@ -927,14 +961,26 @@ export function TerminalPane({
       return;
     }
     if (wasVisible || !kernelTabId || attachDead || control?.exited) return;
-    const sizeChanged = handleRef.current?.fit() ?? false;
-    if (!sizeChanged) return;
-    setSwitching(true);
-    if (switchingTimerRef.current !== null) window.clearTimeout(switchingTimerRef.current);
-    switchingTimerRef.current = window.setTimeout(() => {
-      switchingTimerRef.current = null;
-      setSwitching(false);
-    }, 650);
+    let cancelled = false;
+    // Mark the tab visible on the backend before fit() sends a forced resize, avoiding ErrHidden races.
+    const markVisible =
+      typeof terminalApi.setVisible === "function"
+        ? Promise.resolve(terminalApi.setVisible(kernelTabId, true)).catch(() => undefined)
+        : Promise.resolve();
+    void markVisible.then(() => {
+      if (cancelled) return;
+      const sizeChanged = handleRef.current?.fit() ?? false;
+      if (!sizeChanged) return;
+      setSwitching(true);
+      if (switchingTimerRef.current !== null) window.clearTimeout(switchingTimerRef.current);
+      switchingTimerRef.current = window.setTimeout(() => {
+        switchingTimerRef.current = null;
+        setSwitching(false);
+      }, 650);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [visible, kernelTabId, attachDead, control?.exited]);
 
   const enableBroadcastScope = useCallback(

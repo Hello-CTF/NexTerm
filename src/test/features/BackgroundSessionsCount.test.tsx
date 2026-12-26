@@ -12,7 +12,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
 });
 
 import { BackgroundSessions } from "../../features/terminal/BackgroundSessions";
-import { useBackgroundSessionCount } from "../../features/terminal/backgroundSessionsAccess";
+import { COUNT_REFRESH_MS, resetDisconnectedResyncForTest, useBackgroundSessionCount } from "../../features/terminal/backgroundSessionsAccess";
 import { useUi, type Workspace } from "../../app/store";
 import type { LiveTabInfo, SessionInfo } from "../../ipc/commands";
 import { flush, mount, waitForRendered } from "./reactTestUtils";
@@ -66,6 +66,7 @@ afterEach(() => {
 describe("background session badge and page share one rule", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    resetDisconnectedResyncForTest();
     useUi.setState({
       sessions: [
         session("sA", "ssh", "主机甲", "asset-a"),
@@ -140,7 +141,7 @@ describe("background session badge and page share one rule", () => {
       expect(mocks.listDurable).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(10_000);
+        await vi.advanceTimersByTimeAsync(COUNT_REFRESH_MS);
       });
       expect(mocks.listDurable).toHaveBeenCalledTimes(2);
 
@@ -193,6 +194,32 @@ describe("background session badge and page share one rule", () => {
       expect(mocks.listDurable.mock.calls.length).toBeGreaterThan(initial);
     } finally {
       view.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it("triggers a silent session resync when listDurable reports disconnected", async () => {
+    vi.useFakeTimers();
+    const resyncSessions = vi.fn().mockResolvedValue(undefined);
+    const prevResync = useUi.getState().resyncSessions;
+    useUi.setState({ resyncSessions });
+    mocks.listDurable.mockRejectedValue(Object.assign(new Error("session disconnected"), { code: "disconnected" }));
+    const view = mount(createElement(DualBadge, { id: "wA", testId: "rail" }));
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(resyncSessions).toHaveBeenCalledTimes(1);
+      expect(resyncSessions).toHaveBeenCalledWith({ silent: true });
+
+      // A second disconnected failure after the throttle gap triggers resync again if still marked connected.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(COUNT_REFRESH_MS);
+      });
+      expect(resyncSessions).toHaveBeenCalledTimes(2);
+    } finally {
+      view.unmount();
+      useUi.setState({ resyncSessions: prevResync });
       vi.useRealTimers();
     }
   });

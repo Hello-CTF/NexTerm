@@ -9,7 +9,7 @@ import type { AccountLink, SyncStatus } from "../../ipc/types";
 // Components without a guaranteed QueryClientProvider (TerminalPane, BackgroundSessions) and the status bar share one
 // desktop sync status/link subscription: AppShell's single sync://status listener, the auto-sync round-complete feed
 // and one slow backup poll instead of per-view intervals and query invalidations.
-const SYNC_STATUS_POLL_MS = 30_000;
+const SYNC_STATUS_POLL_MS = 60_000;
 
 // DesktopSyncHealth mirrors a query pair: the last successful status/link reads plus the latest read errors.
 export interface DesktopSyncHealth {

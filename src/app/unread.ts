@@ -41,6 +41,13 @@ async function doPollUnreadTabsOnce(): Promise<void> {
     if (!storeIdByTabId.has(tabId)) lastOutputAt.delete(tabId);
   }
   if (storeIdByTabId.size === 0) return;
+  if (
+    backgroundIds.size === 0 &&
+    useUnreadStore.getState().unreadTabIds.size === 0 &&
+    lastOutputAt.size >= storeIdByTabId.size
+  ) {
+    return;
+  }
   let live;
   try {
     live = await terminalApi.listLive();
