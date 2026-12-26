@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"unsafe"
 
 	"github.com/Hello-CTF/NexTerm/internal/diagcapture"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -26,6 +27,15 @@ const (
 type desktopBinaryEvent struct {
 	Type string `json:"type"`
 	Data string `json:"data"`
+}
+
+func encodeBase64String(data []byte) string {
+	if len(data) == 0 {
+		return ""
+	}
+	buf := make([]byte, base64.StdEncoding.EncodedLen(len(data)))
+	base64.StdEncoding.Encode(buf, data)
+	return unsafe.String(unsafe.SliceData(buf), len(buf))
 }
 
 type desktopStreamClosedEvent struct {
@@ -208,7 +218,7 @@ func (s *desktopStream) stopDispatcher() {
 func (s *desktopStream) SendBinary(ctx context.Context, data []byte) error {
 	err := s.send(ctx, desktopBinaryEvent{
 		Type: desktopBinaryEventType,
-		Data: base64.StdEncoding.EncodeToString(data),
+		Data: encodeBase64String(data),
 	})
 	if err == nil {
 		diagcapture.RecordEvent("stream:binary", len(data))

@@ -89,6 +89,50 @@ func TestRingClearKeepsCounters(t *testing.T) {
 	}
 }
 
+func TestRingBoundedGrowthAboveTwoMiB(t *testing.T) {
+	r := NewRing(ScrollbackBytes)
+	if r.Cap() != ScrollbackBytes {
+		t.Fatalf("cap = %d, want %d", r.Cap(), ScrollbackBytes)
+	}
+	chunk := make([]byte, 64*1024)
+	pushMiB := func(n int, marker byte) {
+		for i := range chunk {
+			chunk[i] = marker
+		}
+		for range n * 16 {
+			r.Push(chunk)
+		}
+	}
+
+	pushMiB(5, 'a')
+	if r.Len() != 5<<20 {
+		t.Fatalf("len after 5 MiB = %d", r.Len())
+	}
+	if len(r.buf) >= 8<<20 {
+		t.Fatalf("buf after 5 MiB = %d, want bounded step (< 8 MiB)", len(r.buf))
+	}
+
+	pushMiB(12, 'b')
+	if r.Len() != 17<<20 {
+		t.Fatalf("len after 17 MiB = %d", r.Len())
+	}
+	if len(r.buf) >= 32<<20 {
+		t.Fatalf("buf after 17 MiB = %d, want bounded step (< 32 MiB)", len(r.buf))
+	}
+
+	pushMiB(16, 'c')
+	if r.Len() != ScrollbackBytes || len(r.buf) != ScrollbackBytes {
+		t.Fatalf("at cap: len=%d buf=%d want %d", r.Len(), len(r.buf), ScrollbackBytes)
+	}
+	if r.Dropped() != 1<<20 {
+		t.Fatalf("dropped = %d, want %d", r.Dropped(), 1<<20)
+	}
+	tail := r.Dump(64)
+	if !bytes.Equal(tail, bytes.Repeat([]byte{'c'}, 64)) {
+		t.Fatalf("tail mismatch at cap: %q", tail)
+	}
+}
+
 func TestRingAgainstReferenceModel(t *testing.T) {
 	for _, cap := range []int{1, 2, 3, 7, 8, 16, 64, 1000} {
 		t.Run(fmt.Sprintf("cap%d", cap), func(t *testing.T) {

@@ -20,6 +20,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -411,6 +412,10 @@ func (r *fsChunkUploadRegistry) stagingTargets(ctx context.Context) ([]chunked.T
 			if err == nil {
 				err = errors.New("resolver returned no filesystem")
 			}
+			if isOfflineStagingTargetError(err) {
+				r.logger.Debug("skip offline staging target", "dir", target.dir, "owner", target.owner, "scope", target.scope, "error", err)
+				continue
+			}
 			failures = append(failures, fmt.Errorf("resolve staging target %s (owner %q, %s): %w", target.dir, target.owner, target.scope, err))
 			continue
 		}
@@ -418,6 +423,14 @@ func (r *fsChunkUploadRegistry) stagingTargets(ctx context.Context) ([]chunked.T
 	}
 	sort.Slice(targets, func(i, j int) bool { return targets[i].Dir < targets[j].Dir })
 	return targets, errors.Join(failures...)
+}
+
+func isOfflineStagingTargetError(err error) bool {
+	return errors.Is(err, session.ErrSessionNotFound) ||
+		errors.Is(err, session.ErrSessionClosed) ||
+		errors.Is(err, session.ErrDisconnected) ||
+		errors.Is(err, base.ErrDisconnected) ||
+		errors.Is(err, fs.ErrNotExist)
 }
 
 func ownerContext(ctx context.Context, owner string) context.Context {

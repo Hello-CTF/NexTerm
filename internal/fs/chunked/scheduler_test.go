@@ -99,6 +99,28 @@ func TestSchedulerSweepReportsTargetErrorsAndContinues(t *testing.T) {
 	}
 }
 
+func TestReapStaleStagingIgnoresMissingDirectory(t *testing.T) {
+	missingDir := filepath.Join(t.TempDir(), "already-removed")
+	destination := fslocal.New()
+
+	report, err := chunked.ReapStaleStaging(context.Background(), destination, missingDir, time.Hour)
+	if err != nil {
+		t.Fatalf("ReapStaleStaging on missing dir: %v", err)
+	}
+	if len(report.Removed) != 0 || report.Kept != 0 {
+		t.Fatalf("report = %+v, want empty", report)
+	}
+
+	var reported []error
+	scheduler := chunked.NewScheduler(time.Hour, time.Hour, func(context.Context) ([]chunked.Target, error) {
+		return []chunked.Target{{FileSystem: destination, Dir: missingDir}}, nil
+	}, func(err error) { reported = append(reported, err) })
+	removed, err := scheduler.Sweep(context.Background())
+	if err != nil || removed != 0 || len(reported) != 0 {
+		t.Fatalf("Sweep on missing dir = removed=%d err=%v reported=%v", removed, err, reported)
+	}
+}
+
 func TestSchedulerSweepPropagatesTargetEnumerationError(t *testing.T) {
 	enumerateErr := errors.New("enumeration failed")
 	scheduler := chunked.NewScheduler(time.Hour, time.Hour, func(context.Context) ([]chunked.Target, error) {

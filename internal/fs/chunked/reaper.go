@@ -57,6 +57,9 @@ type ReapReport struct {
 func ReapStaleStaging(ctx context.Context, destination base.FileSystem, dir string, minAge time.Duration) (ReapReport, error) {
 	entries, err := destination.List(ctx, dir)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return ReapReport{}, nil
+		}
 		return ReapReport{}, err
 	}
 	type stagingFile struct {
