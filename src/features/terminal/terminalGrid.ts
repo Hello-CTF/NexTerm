@@ -167,7 +167,7 @@ export class TerminalGridCoordinator {
     this.visible = visible;
     this.pending = null;
     this.clearDebounce();
-    if (visible) this.forceOnNextMeasurement = true;
+    this.forceOnNextMeasurement = visible;
   }
 
   setCanResize(canResize: boolean): void {
@@ -299,7 +299,9 @@ export class TerminalGridCoordinator {
     this.pending = null;
     if (
       request.generation !== this.generation ||
+      !request.tabId ||
       request.tabId !== this.tabId ||
+      !validTerminalGrid(request.grid) ||
       !this.visible ||
       !this.canResize
     ) {

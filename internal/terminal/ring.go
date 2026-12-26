@@ -2,7 +2,10 @@ package terminal
 
 const ScrollbackBytes = 32 * 1024 * 1024
 
-const ringMinAlloc = 64 * 1024
+const (
+	ringMinAlloc = 64 * 1024
+	ringGrowStep = 2 * 1024 * 1024
+)
 
 type Ring struct {
 	buf     []byte
@@ -55,7 +58,12 @@ func (r *Ring) grow(need int) {
 	if need <= len(r.buf) {
 		return
 	}
-	n := len(r.buf) * 2
+	var n int
+	if len(r.buf) >= ringGrowStep {
+		n = len(r.buf) + ringGrowStep
+	} else {
+		n = len(r.buf) * 2
+	}
 	if n < ringMinAlloc {
 		n = ringMinAlloc
 	}

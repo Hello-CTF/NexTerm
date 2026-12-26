@@ -170,6 +170,28 @@ describe("background tab unread markers", () => {
     expect(isTabUnread("t2")).toBe(false);
   });
 
+  it("skips listLive when all tabs are in the foreground with baselines and no unread dots", async () => {
+    useUi.setState({
+      workspaces: [ws([{ id: "p", tabs: [terminal("t1", "T1")], activeTabId: "t1" }])],
+      activeWorkspaceId: "ws",
+    });
+    mocks.listLive.mockResolvedValue([live("T1", 1000)]);
+    await pollUnreadTabsOnce();
+    expect(mocks.listLive).toHaveBeenCalledTimes(1);
+
+    await pollUnreadTabsOnce();
+    expect(mocks.listLive).toHaveBeenCalledTimes(1);
+
+    // Adding a second tab creates a background tab, so polling resumes.
+    useUi.setState({
+      workspaces: [ws([{ id: "p", tabs: [terminal("t1", "T1"), terminal("t2", "T2")], activeTabId: "t2" }])],
+    });
+    mocks.listLive.mockResolvedValue([live("T1", 2000), live("T2", 1000)]);
+    await pollUnreadTabsOnce();
+    expect(mocks.listLive).toHaveBeenCalledTimes(2);
+    expect(isTabUnread("t1")).toBe(true);
+  });
+
   it("clears stale markers on the next poll after activation outside setActiveTab", async () => {
     mocks.listLive.mockResolvedValue([live("T2", 1000, 1000)]);
     await pollUnreadTabsOnce();

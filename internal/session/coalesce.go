@@ -9,6 +9,7 @@ import (
 const (
 	outputCoalesceInterval = 8 * time.Millisecond
 	outputCoalesceMax      = 64 << 10
+	outputCoalesceMinBuf   = 4096
 	// The first chunk after the coalescer has been idle for at least one window leaves immediately, so interactive echo is not held
 	// back by a timer (whose wake-up alone adds one to several ms). outputCoalesceIdleGrace is the window for the chunk that follows
 	// it: the rest of a multi-write redraw is still merged into one frame shortly after, not one full window later.
@@ -143,6 +144,10 @@ func (c *outCoalescer) add(data []byte) (batch []byte, sendNow bool) {
 		return data, true
 	}
 	wasEmpty := len(c.buf) == 0
+	if wasEmpty && len(data) > 0 {
+		initCap := min(limit, max(len(data)*2, outputCoalesceMinBuf))
+		c.buf = make([]byte, 0, initCap)
+	}
 	c.buf = append(c.buf, data...)
 	if len(c.buf) >= limit {
 		batch := c.buf
@@ -194,6 +199,9 @@ func (c *outCoalescer) addPaused(data []byte) {
 	defer c.mu.Unlock()
 	if c.gone {
 		return
+	}
+	if len(c.buf) == 0 && len(data) > 0 {
+		c.buf = make([]byte, 0, max(len(data)*2, outputCoalesceMinBuf))
 	}
 	c.buf = append(c.buf, data...)
 }

@@ -15,6 +15,8 @@ import type { RemoteStatus } from "../features/remote/remoteTypes";
 
 // The first answer waits this long for slow hosts; the rest arrive as terminal://sessions events.
 export const AGGREGATE_WAIT_MS = 1500;
+// Periodic background refreshes pass -1 so the backend returns its cached snapshot immediately and pushes updates via events.
+export const AGGREGATE_NON_BLOCKING_WAIT_MS = -1;
 export const AGGREGATE_REFRESH_MS = 30_000;
 // An answer with hosts still pending is asked again with backoff, for hosts whose result arrives as no event
 // (devices a desktop or phone lists through its server). A complete answer resets the backoff.
@@ -40,6 +42,9 @@ const EMPTY: SessionAggregateState = { hosts: new Map(), sessionsByHost: new Map
 export const useSessionAggregate = create<SessionAggregateState>(() => EMPTY);
 
 let started = false;
+let stopEvents: (() => void) | undefined;
+let stopResync: (() => void) | undefined;
+let stopPoll: (() => void) | undefined;
 // epoch discards replies an account reset or a newer reload has overtaken.
 let epoch = 0;
 let inFlight = false;
@@ -227,10 +232,21 @@ async function runReload(waitMs: number): Promise<void> {
 export function startSessionAggregateTracking(): void {
   if (started) return;
   started = true;
-  void listenEvent<TerminalSessionsEvent>(EVENTS.terminalSessions, applyAggregateUpdate);
-  onEventsResync(() => void reloadSessionAggregate());
+  const current = epoch;
+  void listenEvent<TerminalSessionsEvent>(EVENTS.terminalSessions, applyAggregateUpdate).then((off) => {
+    if (current !== epoch || !started) {
+      off();
+      return;
+    }
+    stopEvents = off;
+  });
+  stopResync = onEventsResync(() => void reloadSessionAggregate());
   // Polling stops while the app is hidden and reloads at once when it comes back, as a phone does when opened.
-  startPolling(() => reloadSessionAggregate(), { intervalMs: AGGREGATE_REFRESH_MS });
+  // Once loaded, periodic polls use a non-blocking snapshot (-1) since live updates arrive over terminal://sessions.
+  stopPoll = startPolling(
+    () => reloadSessionAggregate(useSessionAggregate.getState().loaded ? AGGREGATE_NON_BLOCKING_WAIT_MS : AGGREGATE_WAIT_MS),
+    { intervalMs: AGGREGATE_REFRESH_MS },
+  );
 }
 
 function resetState(): void {
@@ -250,6 +266,13 @@ export function resetSessionAggregate(): void {
 }
 
 export function resetSessionAggregateForTest(): void {
+  started = false;
+  stopEvents?.();
+  stopEvents = undefined;
+  stopResync?.();
+  stopResync = undefined;
+  stopPoll?.();
+  stopPoll = undefined;
   resetState();
 }
 

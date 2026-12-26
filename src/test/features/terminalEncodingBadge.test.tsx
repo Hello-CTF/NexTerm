@@ -108,7 +108,7 @@ vi.mock("../../features/terminal/XtermView", async () => {
   };
 });
 
-import { TerminalPane } from "../../features/terminal/TerminalPane";
+import { resetAssetEncodingCacheForTest, TerminalPane } from "../../features/terminal/TerminalPane";
 import { useUi } from "../../app/store";
 
 let mounted: MountedView | undefined;
@@ -122,6 +122,7 @@ function badgeText(): string | null {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetAssetEncodingCacheForTest();
   document.body.replaceChildren();
   harness.attachInfo = null;
   harness.onAttach = null;
@@ -192,6 +193,27 @@ describe("terminal encoding badge", () => {
     mountPane();
     await flush();
     await waitFor(() => expect(badgeText()).toBe("gbk"));
+  });
+
+  it("deduplicates concurrent asset_list calls across multiple mounted panes", async () => {
+    mounted = mount(
+      <>
+        <TerminalPane sessionId="s1" title="term-1" storeTabId="t1" />
+        <TerminalPane sessionId="s1" title="term-2" storeTabId="t1" />
+        <TerminalPane sessionId="s1" title="term-3" storeTabId="t1" />
+        <TerminalPane sessionId="s1" title="term-4" storeTabId="t1" />
+        <TerminalPane sessionId="s1" title="term-5" storeTabId="t1" />
+      </>,
+    );
+    await flush();
+    await waitFor(() => {
+      const badges = [...document.querySelectorAll(".nx-badge-amber")].filter(
+        (el) => el.textContent?.trim() === "gbk",
+      );
+      expect(badges).toHaveLength(5);
+    });
+    // One shared call for encoding across all 5 panes (plus at most one from production classification).
+    expect(harness.listAssets.mock.calls.length).toBeLessThanOrEqual(2);
   });
 
   it("shows no badge for utf-8 assets", async () => {

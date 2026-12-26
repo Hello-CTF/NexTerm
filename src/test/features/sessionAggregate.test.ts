@@ -14,12 +14,16 @@ import type { Workspace } from "../../app/store";
 import {
   AGGREGATE_FOLLOW_UP_DELAYS_MS,
   AGGREGATE_FOLLOW_UP_MS,
+  AGGREGATE_NON_BLOCKING_WAIT_MS,
+  AGGREGATE_REFRESH_MS,
+  AGGREGATE_WAIT_MS,
   aggregateRows,
   applyAggregateList,
   applyAggregateUpdate,
   reloadSessionAggregate,
   resetSessionAggregate,
   resetSessionAggregateForTest,
+  startSessionAggregateTracking,
   useSessionAggregate,
 } from "../../app/sessionAggregate";
 import { applyAwareness, resetAwarenessStore, useAwarenessStore } from "../../app/sessionAwarenessStore";
@@ -210,6 +214,29 @@ describe("session aggregate store", () => {
     await pending;
     expect(useSessionAggregate.getState().hosts.size).toBe(0);
     expect(mocks.sessionsAggregate).toHaveBeenCalledWith(1500);
+  });
+
+  it("uses non-blocking background polls after initial load while explicit reloads keep waiting", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.sessionsAggregate.mockResolvedValue(listing([host("device:a")], [item("device:a", "t1")]));
+      startSessionAggregateTracking();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(1);
+      expect(mocks.sessionsAggregate).toHaveBeenLastCalledWith(AGGREGATE_WAIT_MS);
+      expect(useSessionAggregate.getState().loaded).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(AGGREGATE_REFRESH_MS);
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(2);
+      expect(mocks.sessionsAggregate).toHaveBeenLastCalledWith(AGGREGATE_NON_BLOCKING_WAIT_MS);
+
+      await reloadSessionAggregate();
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(3);
+      expect(mocks.sessionsAggregate).toHaveBeenLastCalledWith(AGGREGATE_WAIT_MS);
+    } finally {
+      resetSessionAggregateForTest();
+      vi.useRealTimers();
+    }
   });
 });
 

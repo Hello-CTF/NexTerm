@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -664,6 +665,43 @@ func TestFSChunkedRegistryStagingTargetsSurvivesRestart(t *testing.T) {
 	}
 	if err := second.Close(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFSChunkedRegistryStagingTargetsSkipsOfflineAssetsQuietly(t *testing.T) {
+	storePath := filepath.Join(t.TempDir(), "targets.json")
+	filesystem := fslocal.New()
+	resolver := func(context.Context, string) (base.FileSystem, string, error) { return filesystem, "ssh", nil }
+	ctx := ipc.WithUserID(t.Context(), "owner-a")
+
+	first := newFSChunkUploadRegistry()
+	first.transfers = newFSTransferRegistry()
+	first.filesystem = resolver
+	first.sessionAsset = func(context.Context, string) (string, error) { return "asset-offline", nil }
+	first.targetsPath = storePath
+	beginResumeUploadForTest(t, first, first.transfers, ctx, "session-a", "task-1", "attempt-1", filepath.Join(t.TempDir(), "remote.bin"), 4, 4)
+	if err := first.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, offlineErr := range []error{
+		fmt.Errorf("no live session for asset asset-offline: %w", session.ErrSessionNotFound),
+		base.ErrDisconnected,
+		os.ErrNotExist,
+	} {
+		second := newFSChunkUploadRegistry()
+		second.transfers = newFSTransferRegistry()
+		second.filesystem = resolver
+		second.targetsPath = storePath
+		second.reapFilesystem = func(context.Context, string, string) (base.FileSystem, error) { return nil, offlineErr }
+
+		targets, err := second.stagingTargets(context.Background())
+		if err != nil {
+			t.Fatalf("stagingTargets(%v) returned error %v, want nil for offline target", offlineErr, err)
+		}
+		if len(targets) != 0 {
+			t.Fatalf("stagingTargets(%v) = %+v, want empty", offlineErr, targets)
+		}
 	}
 }
 

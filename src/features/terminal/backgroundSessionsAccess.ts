@@ -19,7 +19,19 @@ import { describeError } from "../../ui/errorText";
 import { getLocalHelperStatus, localDurableEnabled, useLocalHelperStatus } from "./localHelperStatus";
 import { t as tr } from "../../i18n";
 
-const COUNT_REFRESH_MS = 10_000;
+export const COUNT_REFRESH_MS = 20_000;
+const DISCONNECTED_RESYNC_MIN_GAP_MS = 5_000;
+let lastDisconnectedResyncAt = Number.NEGATIVE_INFINITY;
+
+function isDisconnectedError(err: unknown): boolean {
+  if (!err) return false;
+  if (typeof err === "object" && (err as { code?: unknown }).code === "disconnected") return true;
+  return String(err).toLowerCase().includes("disconnected");
+}
+
+export function resetDisconnectedResyncForTest(): void {
+  lastDisconnectedResyncAt = Number.NEGATIVE_INFINITY;
+}
 
 export type BackgroundTab = Omit<LiveTabInfo, "lastOutputMsAgo"> & {
   lastOutputMsAgo?: number;
@@ -757,6 +769,13 @@ function fetchHostListingEntry(key: string, sessionId: string, entry: HostListin
     ...targets.map((session) => received(() => terminalApi.listDurable(session.id))),
   ]).then(([live, ...remote]) => {
     if (hostListingEntries.get(key) !== entry) return;
+    if (remote.some((item) => item.status === "rejected" && isDisconnectedError(item.reason))) {
+      const now = Date.now();
+      if (now - lastDisconnectedResyncAt >= DISCONNECTED_RESYNC_MIN_GAP_MS) {
+        lastDisconnectedResyncAt = now;
+        void useUi.getState().resyncSessions({ silent: true });
+      }
+    }
     const noneAnswered = live.status === "rejected" && targets.length === remote.length && remote.every((item) => item.status === "rejected");
     if (noneAnswered && entry.snapshot.loaded) return;
     entry.snapshot = {
