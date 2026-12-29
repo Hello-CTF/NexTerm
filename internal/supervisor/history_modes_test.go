@@ -48,8 +48,95 @@ func TestModesMouseFamiliesAreExclusive(t *testing.T) {
 }
 
 func TestModesSoftResetMatchesXterm(t *testing.T) {
-	if got := preludeOf("\x1b[?2004h\x1b[?7l\x1b[?1h\x1b[!p", 24); got != "" {
+	if got := preludeOf("\x1b[?2004h\x1b[?7l\x1b[?1h\x1b[>5u\x1b[>4;2m\x1b[5 q\x1b[!p", 24); got != "" {
 		t.Fatalf("prelude after DECSTR = %q", got)
+	}
+}
+
+func TestModesKittyModifyOtherKeysAndCursorStyle(t *testing.T) {
+	// Kitty keyboard stack push, OR, clear, pop, and bounded depth.
+	if got := preludeOf("\x1b[>1u\x1b[>4u", 24); got != "\x1b[>1u\x1b[>4u" {
+		t.Fatalf("kitty push = %q, want stack [1, 4]", got)
+	}
+	if got := preludeOf("\x1b[>1u\x1b[=2;2u\x1b[=1;3u", 24); got != "\x1b[>2u" {
+		t.Fatalf("kitty OR/clear = %q, want [2]", got)
+	}
+	if got := preludeOf("\x1b[>1u\x1b[>5u\x1b[<1u", 24); got != "\x1b[>1u" {
+		t.Fatalf("kitty pop = %q, want [1]", got)
+	}
+	if got := preludeOf("\x1b[>1u\x1b[<5u", 24); got != "" {
+		t.Fatalf("kitty over-pop = %q, want empty", got)
+	}
+	// Overflow caps stack at maxKittyStack entries, keeping newest.
+	var pushes strings.Builder
+	for i := 1; i <= maxKittyStack+2; i++ {
+		pushes.WriteString("\x1b[>" + string(rune('0'+i%8)) + "u")
+	}
+	modes := terminalModes{Rows: 24}
+	modes.feed([]byte(pushes.String()))
+	if modes.KittyDepth != maxKittyStack {
+		t.Fatalf("kitty depth = %d, want %d", modes.KittyDepth, maxKittyStack)
+	}
+
+	// ModifyOtherKeys set and reset.
+	if got := preludeOf("\x1b[>4;2m", 24); got != "\x1b[>4;2m" {
+		t.Fatalf("modifyOtherKeys set = %q", got)
+	}
+	if got := preludeOf("\x1b[>4;2m\x1b[>4;0m", 24); got != "" {
+		t.Fatalf("modifyOtherKeys reset = %q", got)
+	}
+	if got := preludeOf("\x1b[>4;1m\x1b[>4m", 24); got != "" {
+		t.Fatalf("modifyOtherKeys bare reset = %q", got)
+	}
+
+	// DECSCUSR cursor style set and reset.
+	if got := preludeOf("\x1b[6 q", 24); got != "\x1b[6 q" {
+		t.Fatalf("DECSCUSR 6 = %q", got)
+	}
+	if got := preludeOf("\x1b[6 q\x1b[0 q", 24); got != "" {
+		t.Fatalf("DECSCUSR reset = %q", got)
+	}
+	// Full reset clears everything.
+	if got := preludeOf("\x1b[?1049h\x1b[>3u\x1b[>4;2m\x1b[5 q\x1bc", 24); got != "" {
+		t.Fatalf("RIS reset = %q", got)
+	}
+}
+
+func TestTruncatedResumeCarriesModePrelude(t *testing.T) {
+	dir := t.TempDir()
+	recorded, err := createHistoryRows(dir, MinHistoryLimit, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded.segSize = 64
+	if err := recorded.append([]byte("\x1b[?1049h\x1b[>1u\x1b[5 q")); err != nil {
+		t.Fatal(err)
+	}
+	// Append enough lines to evict the initial segment holding the mode-enabling sequences.
+	line := bytes.Repeat([]byte("a"), 50)
+	line = append(line, '\n')
+	for {
+		base, _ := recorded.bounds()
+		if base > 0 {
+			break
+		}
+		if err := recorded.append(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Session{history: recorded}
+	replay, err := s.planReplay(AttachOptions{Offset: 0, Tail: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !replay.Truncated || replay.ReplayFrom == 0 {
+		t.Fatalf("expected truncated resume past 0, got %+v", replay)
+	}
+	got := string(replay.Prelude)
+	for _, want := range []string{"\x1b[?1049h", "\x1b[>1u", "\x1b[5 q"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("truncated resume prelude = %q, missing %q", got, want)
+		}
 	}
 }
 
@@ -131,6 +218,8 @@ var modeTokens = []string{
 	"\x1b[?25l", "\x1b[?25h", "\x1b[?7l", "\x1b[?7h", "\x1b[?6h", "\x1b[?6l", "\x1b[?1000;1006h", "\x1b[?1003h",
 	"\x1b[?1002l", "\x1b[?1015h", "\x1b[?1004h", "\x1b[3;20r", "\x1b[1;24r", "\x1b[r", "\x1b(0", "\x1b(B",
 	"\x1b)0", "\x0e", "\x0f", "\x1b[!p", "\x1bc", "\x1b]0;title\x07", "\x1bP1$r\x1b\\", "\x1b[31m",
+	"\x1b[>1u", "\x1b[>5u", "\x1b[<1u", "\x1b[<2u", "\x1b[=3;1u", "\x1b[=4;2u", "\x1b[=1;3u",
+	"\x1b[>4;2m", "\x1b[>4;0m", "\x1b[>4m", "\x1b[5 q", "\x1b[0 q",
 	"plain text ", "文字", "\r\n", "\x1b[", "\x1b", "\x1b[?",
 }
 

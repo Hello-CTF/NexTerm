@@ -56,6 +56,7 @@ export const EVENTS = {
   syncRoundComplete: "sync://round-complete",
   mcpApprovals: "mcp://approvals",
   kubeSignIn: "kube://sign-in",
+  preferencesChanged: "preferences://changed",
 } as const satisfies typeof ipcEventTopics;
 
 export type { SessionStatusEvent, TerminalExitEvent } from "./types";

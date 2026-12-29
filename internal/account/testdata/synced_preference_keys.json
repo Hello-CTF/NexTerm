@@ -72,6 +72,7 @@
     "terminal.keywordHighlights",
     "terminal.linkActivation",
     "terminal.linkOpenMode",
+    "terminal.mutedSessionSet",
     "terminal.mutedSessions",
     "terminal.portDiscovery",
     "terminal.quickCommands",
@@ -81,6 +82,7 @@
     "ai.productionEnvironments",
     "explorer.connectTemplates",
     "explorer.hiddenAssets",
-    "forward.rules"
+    "forward.rules",
+    "terminal.mutedSessionSet"
   ]
 }

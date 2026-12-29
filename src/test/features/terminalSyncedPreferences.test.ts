@@ -17,7 +17,13 @@ import {
   type QuickCommand,
 } from "../../features/terminal/quickCommands";
 import { flushMacrotask } from "./reactTestUtils";
-import { isSessionMuted, MUTED_SESSIONS_PREFERENCE_KEY, reconcileMutedSessions, setSessionMuted } from "../../app/mutedSessions";
+import {
+  isSessionMuted,
+  LEGACY_MUTED_SESSIONS_PREFERENCE_KEY,
+  MUTED_SESSIONS_PREFERENCE_KEY,
+  setSessionMuted,
+} from "../../app/mutedSessions";
+import { liveItems, mergeLists, type MergedList } from "../../app/mergedList";
 
 const LEGACY_KEY_BAR = "nexterm.terminalKeys.v1";
 
@@ -269,17 +275,35 @@ describe("muted sessions preference", () => {
   const D = "01JCZ8Q4V7M3N5P6R8S9T0VWXY";
   const DEVICE_KEY = "nexterm.mutedSessions.v1";
 
+  const mutedList = (ids: string[], at = 10): MergedList => ({ items: ids.map((id) => ({ id, at })) });
+  const liveMutedIds = (raw: unknown): string[] => liveItems((raw as MergedList | undefined) ?? { items: [] }).map((item) => item.id);
+
+  // A store whose merged-set key merges entry by entry, matching internal/account.mergeOwnEdit.
+  function mergedMemoryStore(initial: Record<string, unknown> = {}, options: { failPuts?: number; deviceOnly?: boolean } = {}) {
+    const store = memoryStore(initial, options);
+    const basePut = store.putOverrides.bind(store);
+    store.putOverrides = async (set: Record<string, unknown>) => {
+      const next = { ...set };
+      if (MUTED_SESSIONS_PREFERENCE_KEY in next) {
+        const existing = (store.data[MUTED_SESSIONS_PREFERENCE_KEY] as MergedList | undefined) ?? { items: [] };
+        next[MUTED_SESSIONS_PREFERENCE_KEY] = mergeLists(existing, next[MUTED_SESSIONS_PREFERENCE_KEY] as MergedList);
+      }
+      await basePut(next);
+    };
+    return store;
+  }
+
   // The app starts again: the account view of the previous run is gone, only this device's storage is left.
   async function restartDeviceOnly() {
     const kept = { ...localStorage };
     registerAccountPreferenceStore(null);
     localStorage.clear();
     for (const [name, value] of Object.entries(kept)) localStorage.setItem(name, value);
-    await signIn(memoryStore({}, { deviceOnly: true }));
+    await signIn(mergedMemoryStore({}, { deviceOnly: true }));
   }
 
   it("keeps showing the account's mutes while the account view cannot load yet", async () => {
-    const store = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A, D] });
+    const store = mergedMemoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: mutedList([A, D]) });
     await signIn(store);
     expect(isSessionMuted(D)).toBe(true);
 
@@ -294,16 +318,16 @@ describe("muted sessions preference", () => {
   });
 
   it("forgets the account's mutes when the account signs out", async () => {
-    await signIn(memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] }));
+    await signIn(mergedMemoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: mutedList([A]) }));
     expect(isSessionMuted(A)).toBe(true);
     registerAccountPreferenceStore(null);
     expect(isSessionMuted(A)).toBe(false);
-    await signIn(memoryStore({}, { deviceOnly: true }));
+    await signIn(mergedMemoryStore({}, { deviceOnly: true }));
     expect(isSessionMuted(A)).toBe(false);
   });
 
-  it("replays a mute and an unmute made before the account view loaded without undoing other devices", async () => {
-    const store = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A, B] });
+  it("replays offline mute and unmute via CRDT merge without undoing other devices", async () => {
+    const store = mergedMemoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: mutedList([A, B], 10) });
     await signIn(store);
     await restartDeviceOnly();
 
@@ -314,10 +338,16 @@ describe("muted sessions preference", () => {
     expect(isSessionMuted(B)).toBe(false);
 
     // Meanwhile another device unmuted A and muted C.
-    store.data[MUTED_SESSIONS_PREFERENCE_KEY] = [B, C];
+    store.data[MUTED_SESSIONS_PREFERENCE_KEY] = {
+      items: [
+        { id: A, at: 50, removed: true },
+        { id: B, at: 10 },
+        { id: C, at: 50 },
+      ],
+    };
     await signIn(store);
 
-    expect(store.data[MUTED_SESSIONS_PREFERENCE_KEY]).toEqual([C, D]);
+    expect(liveMutedIds(store.data[MUTED_SESSIONS_PREFERENCE_KEY])).toEqual([D, C].sort());
     expect(localStorage.getItem(DEVICE_KEY)).toBeNull();
     expect(isSessionMuted(A)).toBe(false);
     expect(isSessionMuted(B)).toBe(false);
@@ -330,18 +360,33 @@ describe("muted sessions preference", () => {
     expect(isSessionMuted(D)).toBe(true);
   });
 
-  it("applies a mute to the account's current list, not to the one loaded earlier", async () => {
-    const store = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] });
+  it("migrates legacy terminal.mutedSessions entries on first load when mutedSessionSet is empty", async () => {
+    const store = mergedMemoryStore({ [LEGACY_MUTED_SESSIONS_PREFERENCE_KEY]: [A, D] });
     await signIn(store);
-    store.data[MUTED_SESSIONS_PREFERENCE_KEY] = [A, B];
+    expect(isSessionMuted(A)).toBe(true);
+    expect(isSessionMuted(D)).toBe(true);
+    expect(liveMutedIds(store.data[MUTED_SESSIONS_PREFERENCE_KEY])).toEqual([D, A].sort());
+  });
+
+  it("syncs local mute changes across browser tabs via storage events when signed out", async () => {
+    expect(isSessionMuted(A)).toBe(false);
+    localStorage.setItem(DEVICE_KEY, JSON.stringify(mutedList([A])));
+    window.dispatchEvent(new StorageEvent("storage", { key: DEVICE_KEY }));
+    expect(isSessionMuted(A)).toBe(true);
+  });
+
+  it("applies a mute to the account's current list, not to the one loaded earlier", async () => {
+    const store = mergedMemoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: mutedList([A]) });
+    await signIn(store);
+    store.data[MUTED_SESSIONS_PREFERENCE_KEY] = mutedList([A, B]);
 
     await setSessionMuted(C, true);
-    expect(store.data[MUTED_SESSIONS_PREFERENCE_KEY]).toEqual([A, B, C]);
+    expect(liveMutedIds(store.data[MUTED_SESSIONS_PREFERENCE_KEY])).toEqual([A, B, C].sort());
     expect(isSessionMuted(B)).toBe(true);
   });
 
   it("keeps a mute shown when an account refresh read before the write lands while it is in flight", async () => {
-    const store = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] });
+    const store = mergedMemoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: mutedList([A]) });
     await signIn(store);
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -357,20 +402,20 @@ describe("muted sessions preference", () => {
 
     // A sync round registers a fresh store object (useWebAutoSync, useDesktopAutoSync); its view is read before the
     // write reached the account.
-    const refresh = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] });
+    const refresh = mergedMemoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: mutedList([A]) });
     await signIn(refresh);
     release();
     await muting;
     await flushMacrotask();
 
-    expect(store.data[MUTED_SESSIONS_PREFERENCE_KEY]).toEqual([A, D]);
+    expect(liveMutedIds(store.data[MUTED_SESSIONS_PREFERENCE_KEY])).toEqual([D, A].sort());
     expect(isSessionMuted(D)).toBe(true);
   });
 
   it("keeps a mute shown when a refresh read before the write lands only after the write settled", async () => {
-    const store = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] });
+    const store = mergedMemoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: mutedList([A]) });
     await signIn(store);
-    const refresh = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] });
+    const refresh = mergedMemoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: mutedList([A]) });
     let deliver: () => void = () => {};
     const stale = refresh.getView();
     refresh.getView = () => new Promise((resolve) => (deliver = () => resolve(stale)));
@@ -381,7 +426,7 @@ describe("muted sessions preference", () => {
     refresh.getView = store.getView.bind(store);
     refresh.putOverrides = store.putOverrides.bind(store);
     await setSessionMuted(D, true);
-    expect(store.data[MUTED_SESSIONS_PREFERENCE_KEY]).toEqual([A, D]);
+    expect(liveMutedIds(store.data[MUTED_SESSIONS_PREFERENCE_KEY])).toEqual([D, A].sort());
     deliver();
     await flushMacrotask();
 
@@ -389,24 +434,19 @@ describe("muted sessions preference", () => {
   });
 
   it("shows the refreshed account list again when the write in flight fails", async () => {
-    const store = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] });
+    const store = mergedMemoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: mutedList([A]) });
     await signIn(store);
     let fail: () => void = () => {};
     store.putOverrides = () => new Promise<void>((_, reject) => (fail = () => reject(new Error("offline"))));
 
     const muting = setSessionMuted(D, true);
     await flushMacrotask();
-    await signIn(memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A, B] }));
+    await signIn(mergedMemoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: mutedList([A, B]) }));
     expect(isSessionMuted(D)).toBe(true);
     fail();
     await expect(muting).rejects.toThrow("offline");
 
     expect(isSessionMuted(D)).toBe(false);
     expect(isSessionMuted(B)).toBe(true);
-  });
-
-  it("adds a device list from before the account as a whole", () => {
-    expect(reconcileMutedSessions([A], [B, A], null)).toEqual([A, B]);
-    expect(reconcileMutedSessions([A, B], [A], [A, B])).toEqual([A]);
   });
 });

@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (payload: unknown) => void>(),
   resyncRecording: vi.fn(),
   recordings: {} as Record<string, { state: string }>,
+  workspaces: [] as Array<{ panes: Array<{ tabs: Array<{ id: string; tabId?: string }> }> }>,
+  reconcileBackendTabTitle: vi.fn(),
+  patchAggregateSessionTitle: vi.fn(),
 }));
 
 vi.mock("../../ipc/events", async (importOriginal) => ({
@@ -17,7 +20,19 @@ vi.mock("../../ipc/events", async (importOriginal) => ({
   listenEvent: mocks.listenEvent,
 }));
 vi.mock("../../app/store", () => ({
-  useUi: { getState: () => ({ resyncRecording: mocks.resyncRecording, recordings: mocks.recordings }) },
+  useUi: {
+    getState: () => ({
+      resyncRecording: mocks.resyncRecording,
+      recordings: mocks.recordings,
+      workspaces: mocks.workspaces,
+    }),
+  },
+}));
+vi.mock("../../app/terminalViewStore", () => ({
+  reconcileBackendTabTitle: mocks.reconcileBackendTabTitle,
+}));
+vi.mock("../../app/sessionAggregate", () => ({
+  patchAggregateSessionTitle: mocks.patchAggregateSessionTitle,
 }));
 
 import {
@@ -57,6 +72,7 @@ beforeEach(() => {
   resetTerminalEventsForTest();
   mocks.handlers.clear();
   for (const key of Object.keys(mocks.recordings)) delete mocks.recordings[key];
+  mocks.workspaces.length = 0;
   mocks.listenEvent.mockImplementation((topic: string, handler: (payload: unknown) => void) => {
     mocks.handlers.set(topic, handler);
     return Promise.resolve(mocks.unlisten);
@@ -170,5 +186,19 @@ describe("terminal event fan-out", () => {
     // Detaching the last control listener cleans up terminal://control.
     offControl();
     expect(mocks.unlisten).toHaveBeenCalledTimes(3);
+  });
+
+  it("reconciles workspace tab titles and patches aggregate sessions even when no TerminalPane is mounted", async () => {
+    mocks.workspaces.push({
+      panes: [{ tabs: [{ id: "ui-bg-tab", tabId: "kernel-bg" }] }],
+    });
+    attachTerminalEvents(sink("other-tab"));
+    await flush();
+
+    const evt = control("kernel-bg", 1, { title: "remote-renamed", titleCustom: true, titleChangedAt: 5000 });
+    emit("terminal://control", evt);
+
+    expect(mocks.reconcileBackendTabTitle).toHaveBeenCalledWith("ui-bg-tab", evt, null);
+    expect(mocks.patchAggregateSessionTitle).toHaveBeenCalledWith("kernel-bg", "remote-renamed", true);
   });
 });

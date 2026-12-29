@@ -71,9 +71,21 @@ func (s *Server) servePreferencesPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identity := accountIdentityFrom(r.Context())
-	if _, err := s.preferences.UpdateUserOverrides(r.Context(), identity.UserID, request.Set, request.Clear); err != nil {
+	ctx := ipc.WithUserID(r.Context(), identity.UserID)
+	if _, err := s.preferences.UpdateUserOverrides(ctx, identity.UserID, request.Set, request.Clear); err != nil {
 		writeAccountFailure(w, err)
 		return
+	}
+	if s.events != nil {
+		keys := make([]string, 0, len(request.Set)+len(request.Clear))
+		for key := range request.Set {
+			keys = append(keys, key)
+		}
+		keys = append(keys, request.Clear...)
+		_ = ipc.Emit(ipc.WithEventOwner(ctx, identity.UserID), s.events, ipc.TopicPreferencesChanged, ipc.PreferencesChangedEvent{
+			OwnerID: identity.UserID,
+			Keys:    keys,
+		})
 	}
 	s.writePreferenceScope(w, r, identity.UserID)
 }

@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { getResolvedTheme, setThemePreferenceLayers, subscribeTheme, type ThemeMode } from "./theme";
-import { DESKTOP } from "../ipc/env";
+import { DESKTOP, WEB } from "../ipc/env";
 import { syncApi } from "../ipc/commands";
-import { listenEvent } from "../ipc/events";
+import { EVENTS, listenEvent } from "../ipc/events";
 import { t } from "../i18n";
 import { currentDeviceSignals, isMobileDevice as isMobileUserAgent } from "./device";
 import { ACCENT_VARIABLE_NAMES, accentVariables, DEFAULT_ACCENT, parseAccentPreset, type AccentPreset } from "./accentPresets";
@@ -139,6 +139,7 @@ export function registerAccountPreferenceStore(store: AccountPreferenceStore | n
     });
   accountViewLoading = loading;
   watchDeviceOnlyView();
+  watchWebPreferencesChanged();
 }
 
 function applyAccountView(view: AccountPreferenceView, seq: number): void {
@@ -178,6 +179,21 @@ function watchDeviceOnlyView(): void {
       .catch(() => undefined);
   }).catch(() => {
     deviceOnlyWatcher = false;
+  });
+}
+
+// In browser mode, another tab writing /auth/preferences emits preferences://changed on the
+// account's event WebSocket (independent of E2EE/dek). Refresh immediately so cross-tab changes
+// apply without waiting for a sync poll.
+let webPreferencesWatcher = false;
+function watchWebPreferencesChanged(): void {
+  if (!WEB || webPreferencesWatcher) return;
+  webPreferencesWatcher = true;
+  void listenEvent(EVENTS.preferencesChanged, () => {
+    if (!accountStore) return;
+    registerAccountPreferenceStore(createHttpPreferenceStore());
+  }).catch(() => {
+    webPreferencesWatcher = false;
   });
 }
 

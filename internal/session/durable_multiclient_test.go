@@ -148,6 +148,18 @@ func TestRemoteDurableTwoManagersShareSession(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// Live rename push propagates to managerB without polling or another rename.
+	tabB, err := managerB.Tab(tabID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForTabTitle(t, tabB, "canonical-from-a-latest")
+
+	// Simulate an in-flight rename racing before the push arrived: a stale local revision
+	// still triggers CAS conflict and canonical recovery.
+	tabB.mu.Lock()
+	tabB.metadataRevision = 2
+	tabB.mu.Unlock()
 	_, err = managerB.RenameTab(ctx, tabID, "stale-b")
 	var conflict *base.DurableMetadataConflictError
 	if !errors.As(err, &conflict) || conflict.CurrentTitle != "canonical-from-a-latest" || conflict.CurrentMetadataRevision != 3 {
@@ -324,6 +336,27 @@ func TestRenameAfterConflictUsesNewAttempt(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	tab, err := manager.Tab(tabID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Drain the live metadata push for revision 2, then simulate a stale local revision to exercise CAS conflict.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		tab.mu.Lock()
+		rev := tab.metadataRevision
+		tab.mu.Unlock()
+		if rev >= 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for metadata revision 2, got %d", rev)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	tab.mu.Lock()
+	tab.metadataRevision = 1
+	tab.mu.Unlock()
 	var conflict *base.DurableMetadataConflictError
 	if _, err := manager.RenameTab(ctx, tabID, "canonical-title"); !errors.As(err, &conflict) {
 		t.Fatalf("first conflicting rename = %v, want conflict", err)

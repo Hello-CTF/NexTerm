@@ -171,6 +171,26 @@ export function forgetAggregateSession(tabId: string): void {
   });
 }
 
+// patchAggregateSessionTitle immediately updates a matching session's canonical title in the aggregate store
+// before the next host listing poll arrives.
+export function patchAggregateSessionTitle(tabId: string, title: string, titleCustom: boolean): void {
+  const nextTitle = titleCustom ? title : "";
+  useSessionAggregate.setState((current) => {
+    let sessionsByHost: Map<string, readonly AggregateSession[]> | undefined;
+    for (const [key, sessions] of current.sessionsByHost) {
+      const index = sessions.findIndex((session) => session.tabId === tabId);
+      if (index < 0) continue;
+      const existing = sessions[index];
+      if (existing.title === nextTitle) continue;
+      sessionsByHost ??= new Map(current.sessionsByHost);
+      const updated = sessions.slice();
+      updated[index] = { ...existing, title: nextTitle };
+      sessionsByHost.set(key, updated);
+    }
+    return sessionsByHost ? { ...current, sessionsByHost } : current;
+  });
+}
+
 // aggregateRows lists every aggregated session with its host, each session once.
 export function aggregateRows(state: Pick<SessionAggregateState, "hosts" | "sessionsByHost">): AggregateRow[] {
   const rows: AggregateRow[] = [];

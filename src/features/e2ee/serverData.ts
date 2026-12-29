@@ -188,6 +188,7 @@ const PREFERENCE_LABELS: Record<string, string> = {
   "terminal.keywordHighlights": t("Keyword highlighting"),
   "terminal.linkActivation": t("How links open"),
   "terminal.linkOpenMode": t("Where links open"),
+  "terminal.mutedSessionSet": t("Muted sessions"),
   "terminal.mutedSessions": t("Muted sessions"),
   "terminal.portDiscovery": t("Port discovery"),
   "terminal.quickCommands": t("Quick commands"),
@@ -229,7 +230,7 @@ export function itemName(item: E2EEWorkspaceItemRef & { name: string; updatedAt?
 }
 
 const LISTS = new Set(["forwards", "ai_profiles", "ai_skills", "voice_profiles"]);
-const LIST_SETTINGS = new Set(["explorer.connectTemplates", "explorer.hiddenAssets", "terminal.quickCommands", "workspace.layoutTemplates", "ai.production_environments.user", "ai.production_environments_shared.user"]);
+const LIST_SETTINGS = new Set(["explorer.connectTemplates", "explorer.hiddenAssets", "terminal.mutedSessionSet", "terminal.quickCommands", "workspace.layoutTemplates", "ai.production_environments.user", "ai.production_environments_shared.user"]);
 
 /** A list the server cannot take apart is one item, so a choice about it reaches entries that nobody has seen. */
 export function isWholeList(item: E2EEWorkspaceItemRef & { name: string; unavailable?: string }): boolean {
