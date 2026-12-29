@@ -291,15 +291,25 @@ func pipeBridge(ctx context.Context, user *websocket.Conn, bridge *wsConn) {
 	}()
 	go func() {
 		defer func() { done <- struct{}{} }()
-		buffer := make([]byte, 64*1024)
-		for {
-			count, err := bridge.Read(buffer)
-			if count > 0 {
-				if writeErr := user.Write(context.Background(), websocket.MessageBinary, buffer[:count]); writeErr != nil {
-					return
-				}
+		// Drain any bytes buffered prior to pipeBridge before forwarding binary frames zero-copy.
+		bridge.mu.Lock()
+		buffered := bridge.readBuf
+		bridge.readBuf = nil
+		bridge.mu.Unlock()
+		if len(buffered) > 0 {
+			if writeErr := user.Write(context.Background(), websocket.MessageBinary, buffered); writeErr != nil {
+				return
 			}
+		}
+		for {
+			messageType, payload, err := bridge.conn.Read(context.Background())
 			if err != nil {
+				return
+			}
+			if messageType != websocket.MessageBinary || len(payload) == 0 {
+				continue
+			}
+			if writeErr := user.Write(context.Background(), websocket.MessageBinary, payload); writeErr != nil {
 				return
 			}
 		}
@@ -307,7 +317,7 @@ func pipeBridge(ctx context.Context, user *websocket.Conn, bridge *wsConn) {
 	select {
 	case <-done:
 		_ = bridge.Close()
-		_ = user.Close(websocket.StatusNormalClosure, "bridge closed")
+		_ = user.CloseNow()
 	case <-ctx.Done():
 		_ = bridge.Close()
 		if errors.Is(context.Cause(ctx), errBridgeSessionRevoked) {

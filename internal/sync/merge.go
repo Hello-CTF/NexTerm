@@ -24,6 +24,8 @@ const (
 	// syncTranscriptMaxContentBytes: transcript records larger than this only sync metadata (matches the local 64MiB transcript limit).
 	syncTranscriptMaxContentBytes = 64 << 20
 	maxSyncWarnings               = 100
+	transcriptCacheMaxBytes       = 16 << 20
+	transcriptCacheMaxEntries     = 128
 )
 
 type localObject struct {
@@ -404,10 +406,52 @@ func (e *Engine) transcriptPayload(ctx context.Context, transcript store.Transcr
 	if err != nil {
 		return nil, err
 	}
-	e.transcriptCacheMu.Lock()
-	e.transcriptCache[cacheID] = transcriptCacheEntry{key: key, payload: payload, payloadHash: objectPayloadHash(payload)}
-	e.transcriptCacheMu.Unlock()
+	e.putTranscriptCache(cacheID, transcriptCacheEntry{key: key, payload: payload, payloadHash: objectPayloadHash(payload)})
 	return payload, nil
+}
+
+func (e *Engine) putTranscriptCache(cacheID string, entry transcriptCacheEntry) {
+	size := len(entry.payload)
+	if size > transcriptCacheMaxBytes {
+		return
+	}
+	e.transcriptCacheMu.Lock()
+	defer e.transcriptCacheMu.Unlock()
+	if e.transcriptCache == nil {
+		e.transcriptCache = make(map[string]transcriptCacheEntry)
+	}
+	if prev, exists := e.transcriptCache[cacheID]; exists {
+		e.transcriptCacheBytes -= len(prev.payload)
+		delete(e.transcriptCache, cacheID)
+	}
+	for len(e.transcriptCache) >= transcriptCacheMaxEntries || e.transcriptCacheBytes+size > transcriptCacheMaxBytes {
+		if len(e.transcriptCacheOrder) == 0 {
+			clear(e.transcriptCache)
+			e.transcriptCacheBytes = 0
+			break
+		}
+		oldest := e.transcriptCacheOrder[0]
+		e.transcriptCacheOrder[0] = ""
+		e.transcriptCacheOrder = e.transcriptCacheOrder[1:]
+		if prev, ok := e.transcriptCache[oldest]; ok {
+			e.transcriptCacheBytes -= len(prev.payload)
+			delete(e.transcriptCache, oldest)
+		}
+	}
+	if len(e.transcriptCacheOrder) == 0 {
+		e.transcriptCacheOrder = nil
+	}
+	e.transcriptCache[cacheID] = entry
+	e.transcriptCacheBytes += size
+	e.transcriptCacheOrder = append(e.transcriptCacheOrder, cacheID)
+}
+
+func (e *Engine) clearTranscriptCache() {
+	e.transcriptCacheMu.Lock()
+	e.transcriptCache = map[string]transcriptCacheEntry{}
+	e.transcriptCacheBytes = 0
+	e.transcriptCacheOrder = nil
+	e.transcriptCacheMu.Unlock()
 }
 
 // localPayloadHash reuses the hash stored beside an immutable transcript payload. The byte comparison
