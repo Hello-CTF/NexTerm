@@ -301,4 +301,21 @@ describe("keyword highlight decorations", () => {
     highlighter.scanNow();
     expect(highlighter.rendered()).toHaveLength(term.rows);
   });
+
+  it("skips scanning while the document is hidden and scans once visible again", async () => {
+    const { term, highlighter } = open([rule("FAIL")]);
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    try {
+      await write(term, "hidden FAIL\r\n");
+      highlighter.scanNow();
+      expect(highlighter.rendered()).toHaveLength(0);
+
+      Object.defineProperty(document, "hidden", { configurable: true, value: false });
+      document.dispatchEvent(new Event("visibilitychange"));
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      expect(highlighter.rendered()).toHaveLength(1);
+    } finally {
+      Reflect.deleteProperty(document, "hidden");
+    }
+  });
 });

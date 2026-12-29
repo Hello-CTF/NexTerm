@@ -84,9 +84,12 @@ export function attachKeywordHighlight(term: Terminal, options: KeywordHighlight
   // Partial terminal doubles in tests have no decoration support.
   if (typeof term.registerDecoration !== "function" || typeof term.registerMarker !== "function") return NOOP;
   const now = options.now ?? (() => Date.now());
+  const isDocumentHidden = () => typeof document !== "undefined" && document.hidden;
   const disposables: IDisposable[] = [];
   let entries: Entry[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let rafId: number | null = null;
+  let dirtyWhileHidden = false;
   let disposed = false;
   let generation = 0;
   let burstStart = 0;
@@ -103,11 +106,27 @@ export function attachKeywordHighlight(term: Terminal, options: KeywordHighlight
     entries = [];
   };
 
+  const scheduleFrame = () => {
+    if (disposed || rafId !== null) return;
+    if (typeof requestAnimationFrame === "function") {
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        run();
+      });
+    } else {
+      run();
+    }
+  };
+
   const schedule = (delay = HIGHLIGHT_DEBOUNCE_MS) => {
-    if (disposed || timer !== null) return;
+    if (disposed || timer !== null || rafId !== null) return;
+    if (isDocumentHidden()) {
+      dirtyWhileHidden = true;
+      return;
+    }
     timer = setTimeout(() => {
       timer = null;
-      run();
+      scheduleFrame();
     }, delay);
   };
 
@@ -121,7 +140,12 @@ export function attachKeywordHighlight(term: Terminal, options: KeywordHighlight
       }
       isPaused = false;
     }
+    if (isDocumentHidden()) {
+      dirtyWhileHidden = true;
+      return;
+    }
     if (options.visible && !options.visible()) return;
+    dirtyWhileHidden = false;
     scan();
   };
 
@@ -305,6 +329,14 @@ export function attachKeywordHighlight(term: Terminal, options: KeywordHighlight
     }),
   );
   const unsubscribe = options.subscribe?.(restart);
+  const onVisibilityChange = () => {
+    if (disposed || isDocumentHidden() || !dirtyWhileHidden) return;
+    dirtyWhileHidden = false;
+    scheduleFrame();
+  };
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onVisibilityChange);
+  }
   schedule();
 
   return {
@@ -313,6 +345,10 @@ export function attachKeywordHighlight(term: Terminal, options: KeywordHighlight
       if (timer !== null) {
         clearTimeout(timer);
         timer = null;
+      }
+      if (rafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+        rafId = null;
       }
       run();
     },
@@ -329,6 +365,11 @@ export function attachKeywordHighlight(term: Terminal, options: KeywordHighlight
       disposed = true;
       if (timer !== null) clearTimeout(timer);
       timer = null;
+      if (rafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+      rafId = null;
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
       unsubscribe?.();
       for (const disposable of disposables) disposable.dispose();
       clear();

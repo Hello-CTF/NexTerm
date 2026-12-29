@@ -24,6 +24,7 @@ import {
   attachTerminalEvents,
   pendingTerminalControl,
   resetTerminalEventsForTest,
+  subscribeTerminalControl,
   type TerminalEventSink,
 } from "../../features/terminal/terminalEventFanout";
 
@@ -144,5 +145,30 @@ describe("terminal event fan-out", () => {
     expect(pendingTerminalControl("tab-x")?.cwd).toBeUndefined();
     emit("terminal://control", control("tab-x", 1, { cwd: "/late" }));
     expect(pendingTerminalControl("tab-x")?.version).toBe(2);
+  });
+
+  it("shares one terminal://control subscription between control listeners and terminal panes", async () => {
+    const cwdListener = vi.fn();
+    const offControl = subscribeTerminalControl(cwdListener);
+    const pane = sink("tab-a");
+    const offPane = attachTerminalEvents(pane);
+    await flush();
+
+    // One terminal://control, one terminal://throttled, one terminal://input-source.
+    expect(mocks.listenEvent).toHaveBeenCalledTimes(3);
+
+    emit("terminal://control", control("tab-a", 1, { cwd: "/srv" }));
+    expect(cwdListener).toHaveBeenCalledTimes(1);
+    expect(pane.control).toHaveBeenCalledTimes(1);
+
+    // Detaching the pane keeps terminal://control alive for cwdListener.
+    offPane();
+    expect(mocks.unlisten).toHaveBeenCalledTimes(2);
+    emit("terminal://control", control("tab-a", 2, { cwd: "/var" }));
+    expect(cwdListener).toHaveBeenCalledTimes(2);
+
+    // Detaching the last control listener cleans up terminal://control.
+    offControl();
+    expect(mocks.unlisten).toHaveBeenCalledTimes(3);
   });
 });

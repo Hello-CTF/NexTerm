@@ -67,7 +67,14 @@ export function useChatRunSession(p: AiChatBase) {
   // content is equal so the permission lookup below does not re-run (two IPC calls and a re-render) each time.
   const aiScope = useStableValue(aiScopeCandidate);
   const hasAiScope = Boolean(sessionId || (boardWorkspace?.kind === "db" && boardWorkspace.connId));
-  const permScope = hasAiScope ? aiScope : undefined;
+  // Permissions are keyed by host/session/db scope, not by terminal tab; strip tabId so switching tabs within the
+  // same session does not trigger redundant ai_permission_state IPCs.
+  const permScopeCandidate = useMemo(() => {
+    if (!hasAiScope) return undefined;
+    const { tabId: _tabId, ...rest } = aiScope;
+    return rest;
+  }, [hasAiScope, aiScope]);
+  const permScope = useStableValue(permScopeCandidate);
   const aiScopeAssetId = typeof aiScope.assetId === "string" ? aiScope.assetId : undefined;
   const aiScopeProduction = useAssetProductionClassification(aiScopeAssetId);
   const activeRef = useRef(active);
