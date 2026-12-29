@@ -220,6 +220,9 @@ func (s *Server) eventFilter(identity *account.Identity) func(ipc.Event) bool {
 		case ipc.TopicSyncStatus:
 			status, ok := event.Payload.(ipc.SyncStatusEvent)
 			return ok && status.OwnerID != "" && status.OwnerID == userID
+		case ipc.TopicPreferencesChanged:
+			changed, ok := event.Payload.(ipc.PreferencesChangedEvent)
+			return ok && changed.OwnerID != "" && changed.OwnerID == userID
 		case ipc.Topic("sync://round-complete"):
 			_, ok := event.Payload.(struct{})
 			return ok

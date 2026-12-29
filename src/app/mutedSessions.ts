@@ -1,13 +1,23 @@
 import { useSyncExternalStore } from "react";
+import { editList, liveItems, mergeLists, parseMergedList, type MergedItem, type MergedList } from "./mergedList";
+import {
+  accountPreferencesReady,
+  getAccountOverrides,
+  getAccountPreferenceStore,
+  subscribeAccountOverrides,
+  type AccountPreferenceStore,
+} from "./preferences";
 import { createSyncedPreference } from "./syncedPreference";
 
 // A muted session's needs_me and just_finished states are hidden everywhere: no notification, no inbox entry, no
-// badge; its output does not light the unread dot on its tab either. The list follows the account, so muting on one device mutes on all of them; a durable terminal keeps its
-// tab id on every device that takes it over.
-export const MUTED_SESSIONS_PREFERENCE_KEY = "terminal.mutedSessions";
+// badge; its output does not light the unread dot on its tab either. The list follows the account as a CRDT merge set
+// (internal/mergeset), so concurrent mute/unmute edits across devices converge entry by entry without overwriting each
+// other; a durable terminal keeps its tab id on every device that takes it over.
+export const MUTED_SESSIONS_PREFERENCE_KEY = "terminal.mutedSessionSet";
+export const LEGACY_MUTED_SESSIONS_PREFERENCE_KEY = "terminal.mutedSessions";
 const STORAGE_KEY = "nexterm.mutedSessions.v1";
 
-// The limit internal/account/preferences.go enforces; muting past it forgets the oldest entries, which mostly name
+// Bounds the live muted sessions kept by the client; muting past it forgets the oldest entries, which mostly name
 // sessions that ended long ago.
 export const MUTED_SESSIONS_LIMIT = 200;
 
@@ -24,36 +34,75 @@ export function parseMutedSessions(value: unknown): string[] | null {
   return ids.slice(-MUTED_SESSIONS_LIMIT);
 }
 
-// reconcileMutedSessions replays what this device changed while the account view was not loaded (the difference
-// between the list it showed then and the one it saved) onto the account's list, so a mute or unmute made in that
-// window is kept and changes made on other devices meanwhile are not undone. A device list from before the account
-// has no base and is added as a whole.
-export function reconcileMutedSessions(account: string[], saved: string[], base: string[] | null): string[] {
-  const before = new Set(base ?? []);
-  const after = new Set(saved);
-  const added = saved.filter((id) => !before.has(id));
-  const removed = new Set(base ? base.filter((id) => !after.has(id)) : []);
-  const next = account.filter((id) => !removed.has(id));
-  for (const id of added) if (!next.includes(id)) next.push(id);
-  return next.slice(-MUTED_SESSIONS_LIMIT);
+function trimMutedItems(items: MergedItem[]): MergedItem[] {
+  const live = items.filter((item) => !item.removed);
+  const removed = items.filter((item) => item.removed);
+  if (live.length <= MUTED_SESSIONS_LIMIT && removed.length <= MUTED_SESSIONS_LIMIT) return items;
+  const newestFirst = (a: MergedItem, b: MergedItem) => (b.at !== a.at ? b.at - a.at : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const keptLive = live.length > MUTED_SESSIONS_LIMIT ? [...live].sort(newestFirst).slice(0, MUTED_SESSIONS_LIMIT) : live;
+  const keptRemoved = removed.length > MUTED_SESSIONS_LIMIT ? [...removed].sort(newestFirst).slice(0, MUTED_SESSIONS_LIMIT) : removed;
+  return [...keptLive, ...keptRemoved].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-const mutedSessions = createSyncedPreference<string[]>({
+export function parseMutedSessionSet(raw: unknown): MergedList | null {
+  const parsed = parseMergedList(
+    raw,
+    (value) => (value === undefined ? undefined : null),
+    (entry) => (typeof entry === "string" && TAB_ID.test(entry) ? { id: entry } : null),
+  );
+  if (!parsed) return null;
+  const valid = parsed.items.filter((item) => TAB_ID.test(item.id));
+  return { items: trimMutedItems(valid) };
+}
+
+const mutedSessions = createSyncedPreference<MergedList>({
   key: MUTED_SESSIONS_PREFERENCE_KEY,
   localKey: STORAGE_KEY,
-  parse: parseMutedSessions,
-  fallback: () => [],
-  reconcile: reconcileMutedSessions,
+  parse: parseMutedSessionSet,
+  fallback: () => ({ items: [] }),
+  reconcile: (account, saved) => ({ items: trimMutedItems(mergeLists(account, saved).items) }),
 });
 
-let cachedList: readonly string[] | null = null;
+// One-time migration from the legacy LWW array key ("terminal.mutedSessions") when an account has not yet populated
+// "terminal.mutedSessionSet". Older clients still read the legacy key without error.
+let migratedStore: AccountPreferenceStore | null = null;
+function maybeMigrateLegacyMutedSessions(): void {
+  const store = getAccountPreferenceStore();
+  if (!store) {
+    migratedStore = null;
+    return;
+  }
+  if (!accountPreferencesReady() || migratedStore === store) return;
+  const overrides = getAccountOverrides();
+  const current = MUTED_SESSIONS_PREFERENCE_KEY in overrides ? parseMutedSessionSet(overrides[MUTED_SESSIONS_PREFERENCE_KEY]) : null;
+  if (current && current.items.length > 0) {
+    migratedStore = store;
+    return;
+  }
+  if (!(LEGACY_MUTED_SESSIONS_PREFERENCE_KEY in overrides)) return;
+  const legacyIds = parseMutedSessions(overrides[LEGACY_MUTED_SESSIONS_PREFERENCE_KEY]);
+  if (!legacyIds || legacyIds.length === 0) {
+    migratedStore = store;
+    return;
+  }
+  migratedStore = store;
+  const migrated = mergeLists(mutedSessions.get(), { items: legacyIds.map((id) => ({ id, at: 1 })) });
+  mutedSessions.set({ items: trimMutedItems(migrated.items) }).catch(() => {
+    if (migratedStore === store) migratedStore = null;
+  });
+}
+
+subscribeAccountOverrides(maybeMigrateLegacyMutedSessions);
+maybeMigrateLegacyMutedSessions();
+
+let cachedList: MergedList | null = null;
 let cachedSet: ReadonlySet<string> = new Set();
 
 function mutedSet(): ReadonlySet<string> {
   const list = mutedSessions.get();
   if (list !== cachedList) {
     cachedList = list;
-    cachedSet = new Set(list);
+    cachedSet = new Set(liveItems(list).map((item) => item.id));
   }
   return cachedSet;
 }
@@ -74,11 +123,9 @@ export function useSessionMuted(tabId: string | undefined): boolean {
 // again then.
 export async function setSessionMuted(tabId: string, muted: boolean): Promise<void> {
   if (!TAB_ID.test(tabId)) throw new Error(`unsupported terminal tab id: ${tabId}`);
-  // Applied to the account's current list, so a session muted on another device since the last refresh stays muted.
   await mutedSessions.update((list) => {
-    const next = list.filter((id) => id !== tabId);
-    if (muted) next.push(tabId);
-    return next.slice(-MUTED_SESSIONS_LIMIT);
+    const edited = editList(list, tabId, muted ? {} : { removed: true });
+    return { items: trimMutedItems(edited.items) };
   });
 }
 

@@ -131,6 +131,7 @@ var preferenceSpecs = map[string]preferenceSpec{
 	"terminal.quickCommands":          {kind: preferenceKindQuickCommands},
 	"terminal.keywordHighlights":      {kind: preferenceKindKeywordHighlights},
 	"terminal.mutedSessions":          {kind: preferenceKindSessionIDs},
+	"terminal.mutedSessionSet":        {kind: preferenceKindMerged, item: normalizeMutedSessionItem},
 	ProductionEnvironmentsKey:         {kind: preferenceKindMerged, item: guard.NormalizeProductionItem, elsewhere: true},
 	ForwardRulesKey:                   {kind: preferenceKindMerged, item: normalizeForwardRuleItem, maxBytes: ForwardRulesMaxBytes, elsewhere: true},
 	"explorer.connectTemplates":       {kind: preferenceKindMerged, item: normalizeConnectTemplateItem},

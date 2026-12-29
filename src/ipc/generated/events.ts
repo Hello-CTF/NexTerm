@@ -22,6 +22,7 @@ export const ipcEventTopics = {
   "localHelperStatus": "local://helper-status",
   "mcpApprovals": "mcp://approvals",
   "notificationClick": "app://notification-click",
+  "preferencesChanged": "preferences://changed",
   "sessionStatus": "session://status",
   "syncRoundComplete": "sync://round-complete",
   "syncStatus": "sync://status",

@@ -2,12 +2,15 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -305,4 +308,72 @@ func TestPreferenceHTTPConcurrentRace(t *testing.T) {
 			t.Fatalf("user %d clear lost: %v", i, overrides)
 		}
 	}
+}
+
+func TestPreferencesPutEmitsChangedEventToOwnerOnly(t *testing.T) {
+	fixture := newPreferenceFixture(t, AuthOn)
+	fixture.initSuperadmin(t, "root", "root-password1")
+	alice := fixture.createUser(t, "alice-evt", "alice-password1")
+	bob := fixture.createUser(t, "bob-evt", "bob-password1")
+
+	aliceID := accountIdentityForUser(t, fixture, alice)
+	bobID := accountIdentityForUser(t, fixture, bob)
+
+	aliceSub, aliceUnsub, err := fixture.server.events.subscribe(0, false, false, fixture.server.eventFilter(aliceID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer aliceUnsub()
+	bobSub, bobUnsub, err := fixture.server.events.subscribe(0, false, false, fixture.server.eventFilter(bobID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bobUnsub()
+
+	call := fixture.call(t, http.MethodPut, "/auth/preferences", map[string]any{
+		"set": map[string]any{
+			"terminal.mutedSessionSet": map[string]any{
+				"items": []map[string]any{{"id": "01JCZ8Q4V7M3N5P6R8S9T0VWXY", "at": 1000}},
+			},
+		},
+	}, alice, alice.csrf, nil)
+	if call.status != http.StatusOK {
+		t.Fatalf("put status=%d body=%v", call.status, call.body)
+	}
+
+	select {
+	case raw := <-aliceSub.queue:
+		var envelope struct {
+			Event   string `json:"event"`
+			Payload struct {
+				Keys []string `json:"keys"`
+			} `json:"payload"`
+		}
+		if err := json.Unmarshal(raw, &envelope); err != nil {
+			t.Fatalf("unmarshal event: %v", err)
+		}
+		if envelope.Event != string(ipc.TopicPreferencesChanged) {
+			t.Fatalf("event = %q, want %q", envelope.Event, ipc.TopicPreferencesChanged)
+		}
+		if len(envelope.Payload.Keys) != 1 || envelope.Payload.Keys[0] != "terminal.mutedSessionSet" {
+			t.Fatalf("keys = %v, want [terminal.mutedSessionSet]", envelope.Payload.Keys)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("alice did not receive preferences://changed event")
+	}
+
+	select {
+	case raw := <-bobSub.queue:
+		t.Fatalf("bob unexpectedly received alice's preference event: %s", string(raw))
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func accountIdentityForUser(t *testing.T, fixture *preferenceFixture, user *accountTestSession) *account.Identity {
+	t.Helper()
+	identity, err := fixture.accounts.CheckSession(context.Background(), user.cookie.Value)
+	if err != nil {
+		t.Fatalf("check session: %v", err)
+	}
+	return identity
 }

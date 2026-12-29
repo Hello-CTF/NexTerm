@@ -33,6 +33,7 @@ export const SYNCED_PREFERENCE_KEYS = [
   "terminal.keywordHighlights",
   "terminal.linkActivation",
   "terminal.linkOpenMode",
+  "terminal.mutedSessionSet",
   "terminal.mutedSessions",
   "terminal.portDiscovery",
   "terminal.quickCommands",
@@ -51,4 +52,5 @@ export const MERGED_PREFERENCE_KEYS = [
   "explorer.connectTemplates",
   "explorer.hiddenAssets",
   "forward.rules",
+  "terminal.mutedSessionSet",
 ] as const;
