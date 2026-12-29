@@ -1313,10 +1313,41 @@ func (m *Manager) planAttachReplay(tab *Tab, options AttachOptions, clear bool) 
 	anchor.StreamSeq = core.LatestSeq() - uint64(len(replay))
 	anchor.HistoryFrom = tab.durableHistoryFrom(anchor.StreamSeq)
 	if clear {
-		anchor.ControlBytes = len(replayClear)
-		return anchor, replayClear, replay
+		control := replayClear
+		if anchor.StreamSeq > 0 {
+			if prelude := partialReplayModePrelude(tab.terminal); len(prelude) > 0 {
+				control = append(append([]byte(nil), replayClear...), prelude...)
+			}
+		}
+		anchor.ControlBytes = len(control)
+		return anchor, control, replay
 	}
 	return anchor, nil, replay
+}
+
+// partialReplayModePrelude builds a minimal DEC mode prelude for a mid-stream
+// attach whose replay dump starts past byte 0, so a late joiner enters
+// alternate screen and input modes that were enabled before the dump window.
+func partialReplayModePrelude(term any) []byte {
+	stateful, ok := term.(interface{ State() terminal.State })
+	if !ok {
+		return nil
+	}
+	state := stateful.State()
+	var out []byte
+	if state.AltScreen {
+		out = append(out, "\x1b[?1049h"...)
+	}
+	if state.ApplicationCursor {
+		out = append(out, "\x1b[?1h"...)
+	}
+	if state.BracketedPaste {
+		out = append(out, "\x1b[?2004h"...)
+	}
+	if !state.CursorVisible {
+		out = append(out, "\x1b[?25l"...)
+	}
+	return out
 }
 
 func (m *Manager) releaseChannelReservation(tabID, channelID string, incarnation uint64) {

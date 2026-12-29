@@ -504,6 +504,13 @@ func (s *Session) planReplay(options AttachOptions) (ReplayInfo, error) {
 			replay.Truncated = true
 		}
 		replay.DisplayFrom = replay.ReplayFrom
+		if replay.Truncated && replay.ReplayFrom > 0 {
+			prelude, err := s.history.modesPreludeAt(replay.ReplayFrom)
+			if err != nil {
+				return ReplayInfo{}, err
+			}
+			replay.Prelude = prelude
+		}
 		return replay, nil
 	}
 	low := base

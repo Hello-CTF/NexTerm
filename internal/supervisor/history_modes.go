@@ -21,6 +21,8 @@ import (
 // are the snapshot of its segment plus at most one segment of parsing, and
 // modes set long before the history base survive eviction. The parser state
 // is part of the snapshot because a segment can start inside a sequence.
+const maxKittyStack = 8
+
 type terminalModes struct {
 	AltScreen    bool `json:"alt_screen,omitempty"`
 	AppCursor    bool `json:"app_cursor,omitempty"`
@@ -40,12 +42,21 @@ type terminalModes struct {
 	ShiftOut      bool `json:"shift_out,omitempty"`
 	ScrollTop     int  `json:"scroll_top,omitempty"`
 	ScrollBottom  int  `json:"scroll_bottom,omitempty"`
+	// KittyStack is the Kitty keyboard protocol flag stack (CSI > flags u /
+	// CSI < count u / CSI = flags ; mode u), bounded to maxKittyStack entries.
+	KittyStack [maxKittyStack]uint8 `json:"kitty_stack,omitempty"`
+	KittyDepth uint8                `json:"kitty_depth,omitempty"`
+	// ModifyOtherKeys is xterm modifyOtherKeys level (CSI > 4 ; mode m).
+	ModifyOtherKeys uint8 `json:"modify_other_keys,omitempty"`
+	// CursorStyle is DECSCUSR (CSI Ps SP q, 0..6); zero is default.
+	CursorStyle uint8 `json:"cursor_style,omitempty"`
 	// Rows is the terminal height from the last resize; a region covering
 	// all rows is the full screen.
 	Rows int `json:"rows,omitempty"`
 
 	State        byte     `json:"state,omitempty"`
 	Private      bool     `json:"private,omitempty"`
+	Prefix       byte     `json:"prefix,omitempty"`
 	Intermediate byte     `json:"intermediate,omitempty"`
 	Params       [32]byte `json:"params"`
 	ParamLen     uint8    `json:"param_len,omitempty"`
@@ -65,7 +76,7 @@ func (m *terminalModes) feed(data []byte) {
 }
 
 func (m *terminalModes) resetState() {
-	m.State, m.Private, m.Intermediate, m.ParamLen = scanGround, false, 0, 0
+	m.State, m.Private, m.Prefix, m.Intermediate, m.ParamLen = scanGround, false, 0, 0, 0
 }
 
 func (m *terminalModes) control(b byte) bool {
@@ -91,7 +102,7 @@ func (m *terminalModes) advance(b byte) {
 	case scanEsc:
 		switch {
 		case b == '[' && m.Intermediate == 0:
-			m.State, m.Private, m.ParamLen = scanCSI, false, 0
+			m.State, m.Private, m.Prefix, m.ParamLen = scanCSI, false, 0, 0
 		case (b == ']' || b == 'P' || b == 'X' || b == '^' || b == '_') && m.Intermediate == 0:
 			m.State = scanString
 		case b == 0x1b:
@@ -112,8 +123,10 @@ func (m *terminalModes) advance(b byte) {
 			m.resetState()
 		case b < 0x20:
 			m.control(b)
-		case b == '?' && m.ParamLen == 0:
+		case b == '?' && m.ParamLen == 0 && !m.Private && m.Prefix == 0:
 			m.Private = true
+		case (b == '>' || b == '<' || b == '=') && m.ParamLen == 0 && !m.Private && m.Prefix == 0:
+			m.Prefix = b
 		case b >= 0x40 && b <= 0x7e:
 			m.csiFinal(b)
 			m.resetState()
@@ -187,7 +200,7 @@ func (m *terminalModes) csiFinal(b byte) {
 		for _, mode := range m.params() {
 			m.setPrivate(mode, b == 'h')
 		}
-	case !m.Private && b == 'r' && m.Intermediate == 0:
+	case !m.Private && m.Prefix == 0 && b == 'r' && m.Intermediate == 0:
 		values := m.params()
 		m.ScrollTop, m.ScrollBottom = 0, 0
 		if len(values) > 0 {
@@ -199,12 +212,79 @@ func (m *terminalModes) csiFinal(b byte) {
 		if m.ScrollTop <= 1 && (m.ScrollBottom == 0 || m.Rows > 0 && m.ScrollBottom >= m.Rows) {
 			m.ScrollTop, m.ScrollBottom = 0, 0
 		}
-	case !m.Private && b == 'p' && m.Intermediate == '!':
+	case !m.Private && m.Prefix == 0 && b == 'p' && m.Intermediate == '!':
 		// DECSTR soft reset, as xterm.js applies it.
 		m.AppCursor, m.AppKeypad, m.CursorHidden, m.Origin = false, false, false, false
 		m.Bracketed, m.NoAutowrap = false, false
 		m.ScrollTop, m.ScrollBottom = 0, 0
 		m.G0Special, m.G1Special, m.ShiftOut = false, false, false
+		m.KittyStack, m.KittyDepth = [maxKittyStack]uint8{}, 0
+		m.ModifyOtherKeys, m.CursorStyle = 0, 0
+	case !m.Private && b == 'u' && m.Intermediate == 0:
+		values := m.params()
+		switch m.Prefix {
+		case '>':
+			flags := 0
+			if len(values) > 0 {
+				flags = values[0]
+			}
+			f := uint8(flags & 0x1f)
+			if int(m.KittyDepth) < maxKittyStack {
+				m.KittyStack[m.KittyDepth] = f
+				m.KittyDepth++
+			} else {
+				copy(m.KittyStack[:], m.KittyStack[1:])
+				m.KittyStack[maxKittyStack-1] = f
+			}
+		case '<':
+			count := 1
+			if len(values) > 0 && values[0] > 0 {
+				count = values[0]
+			}
+			for count > 0 && m.KittyDepth > 0 {
+				m.KittyDepth--
+				m.KittyStack[m.KittyDepth] = 0
+				count--
+			}
+		case '=':
+			flags, mode := 0, 1
+			if len(values) > 0 {
+				flags = values[0]
+			}
+			if len(values) > 1 && values[1] > 0 {
+				mode = values[1]
+			}
+			f := uint8(flags & 0x1f)
+			if m.KittyDepth == 0 {
+				m.KittyDepth = 1
+			}
+			switch mode {
+			case 1:
+				m.KittyStack[m.KittyDepth-1] = f
+			case 2:
+				m.KittyStack[m.KittyDepth-1] |= f
+			case 3:
+				m.KittyStack[m.KittyDepth-1] &^= f
+			}
+		}
+	case !m.Private && m.Prefix == '>' && b == 'm' && m.Intermediate == 0:
+		values := m.params()
+		if len(values) >= 1 && values[0] == 4 {
+			if len(values) == 1 || values[1] == 0 {
+				m.ModifyOtherKeys = 0
+			} else if values[1] > 0 && values[1] <= 2 {
+				m.ModifyOtherKeys = uint8(values[1])
+			}
+		}
+	case !m.Private && m.Prefix == 0 && b == 'q' && m.Intermediate == ' ':
+		values := m.params()
+		style := 0
+		if len(values) > 0 {
+			style = values[0]
+		}
+		if style >= 0 && style <= 6 {
+			m.CursorStyle = uint8(style)
+		}
 	}
 }
 
@@ -301,6 +381,21 @@ func (m *terminalModes) prelude() []byte {
 	if m.CursorHidden {
 		out = append(out, "\x1b[?25l"...)
 	}
+	for i := uint8(0); i < m.KittyDepth && int(i) < maxKittyStack; i++ {
+		out = append(out, "\x1b[>"...)
+		out = strconv.AppendInt(out, int64(m.KittyStack[i]), 10)
+		out = append(out, 'u')
+	}
+	if m.ModifyOtherKeys > 0 {
+		out = append(out, "\x1b[>4;"...)
+		out = strconv.AppendInt(out, int64(m.ModifyOtherKeys), 10)
+		out = append(out, 'm')
+	}
+	if m.CursorStyle > 0 {
+		out = append(out, "\x1b["...)
+		out = strconv.AppendInt(out, int64(m.CursorStyle), 10)
+		out = append(out, " q"...)
+	}
 	return out
 }
 
@@ -336,7 +431,7 @@ func readModesSnapshot(dir string, start uint64) *terminalModes {
 		return nil
 	}
 	var modes terminalModes
-	if json.Unmarshal(data, &modes) != nil || int(modes.ParamLen) > len(modes.Params) {
+	if json.Unmarshal(data, &modes) != nil || int(modes.ParamLen) > len(modes.Params) || int(modes.KittyDepth) > maxKittyStack {
 		return nil
 	}
 	return &modes
