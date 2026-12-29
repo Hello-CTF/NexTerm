@@ -1199,7 +1199,9 @@ func (m *Manager) finishDurableRename(ctx context.Context, tab *Tab, provider ba
 	attempt.err = err
 	attempt.completed = !unknownRenameError(err)
 	if !unknownRenameError(err) {
+		tab.mu.Lock()
 		delete(tab.renameAttempts, attempt.requestID)
+		tab.mu.Unlock()
 	}
 	var conflict *base.DurableMetadataConflictError
 	if errors.As(err, &conflict) {
@@ -1239,8 +1241,10 @@ func (m *Manager) finishDurableRename(ctx context.Context, tab *Tab, provider ba
 		}
 	}
 	if attempt.resultTitle == "" {
+		tab.mu.Lock()
 		attempt.resultTitle = tab.title
 		attempt.resultMetadataRevision = tab.metadataRevision
+		tab.mu.Unlock()
 	}
 	return TabInfo{}, err
 }
