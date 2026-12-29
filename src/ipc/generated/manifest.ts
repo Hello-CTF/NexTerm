@@ -1984,6 +1984,14 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileSaveSettleRequest", ts: "LocalFileSaveSettleRequest" },
       output: { go: "any", ts: "unknown" },
     },
+    "local_file_share": {
+      scope: "local-file",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileShareRequest", ts: "LocalFileShareRequest" },
+      output: { go: "bool", ts: "boolean" },
+    },
     "local_file_write": {
       scope: "local-file",
       nested: false,
@@ -5356,6 +5364,10 @@ export interface IPCCommandTypeMap {
   "local_file_save_settle": {
     input: contractTypes.LocalFileSaveSettleRequest;
     output: unknown;
+  };
+  "local_file_share": {
+    input: contractTypes.LocalFileShareRequest;
+    output: boolean;
   };
   "local_file_write": {
     input: contractTypes.LocalFileWriteRequest;

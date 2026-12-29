@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { diagnosticsApi, type DiagnosticsCapture, type DiagnosticsStatus } from "../../ipc/diagnosticsApi";
 import { toAppError } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
-import { announceMobileSave, ask, discardStaged, finishSave, isNativeMobileShell, pickSavePath } from "../../ui/dialogs";
+import { announceMobileSave, ask, canShareNative, discardStaged, finishSave, isNativeMobileShell, pickSavePath, shareMobileTarget } from "../../ui/dialogs";
 import { copyText } from "../../ui/clipboard";
 import { formatBytes, formatClock, formatTimestamp } from "../../ui/format";
-import { IconActivity, IconArchive, IconCopy, IconDownload, IconFolderOpen, IconLoader, IconStop, IconTrash } from "../../ui/icons";
+import { IconActivity, IconArchive, IconCopy, IconDownload, IconFolderOpen, IconLoader, IconShare, IconStop, IconTrash } from "../../ui/icons";
 import { t } from "../../i18n";
 import { labeled } from "../../ui/listText";
 
@@ -146,6 +146,20 @@ export function DiagnosticsCard() {
       return saved ? t("Saved to {path}", { path: saved }) : undefined;
     });
 
+  const shareArchive = (name: string, archive: string) =>
+    run(t("Saving…"), name, async () => {
+      const fileName = `nexterm-debug-${name}.zip`;
+      const target = await pickSavePath(fileName);
+      if (!target) return;
+      try {
+        await diagnosticsApi.saveArchive(archive, target);
+      } catch (e) {
+        void discardStaged(target);
+        throw e;
+      }
+      await shareMobileTarget(target, fileName);
+    });
+
   const remove = async (capture: DiagnosticsCapture) => {
     if (!(await ask(t("Delete debug record {name}?\n\nIts folder and archive are deleted too and cannot be recovered.", { name: capture.name }), { kind: "warning" }))) return;
     await run(t("Deleting…"), capture.name, async () => {
@@ -179,6 +193,7 @@ export function DiagnosticsCard() {
 
   const captures = status?.captures ?? [];
   const canOpen = status?.canOpenFolder ?? false;
+  const canShare = !canOpen && isNativeMobileShell() && canShareNative();
   const activeDir = status?.active ? status.activeDir ?? "" : "";
 
   return (
@@ -335,10 +350,22 @@ export function DiagnosticsCard() {
                         {t("Show in folder")}
                       </button>
                     )}
-                    {!canOpen && (
+                    {canShare && (
                       <button
                         type="button"
                         className="nx-btn nx-btn-primary nx-btn-sm"
+                        aria-label={t("Share {name}", { name: capture.name })}
+                        disabled={busy}
+                        onClick={() => void shareArchive(capture.name, packed[capture.name] || capture.archive || "")}
+                      >
+                        <IconShare size={12} />
+                        {t("Share")}
+                      </button>
+                    )}
+                    {!canOpen && (
+                      <button
+                        type="button"
+                        className={`nx-btn ${canShare ? "nx-btn-outline" : "nx-btn-primary"} nx-btn-sm`}
                         aria-label={t("Save {name}", { name: capture.name })}
                         disabled={busy}
                         onClick={() => void saveArchive(capture.name, packed[capture.name] || capture.archive || "")}

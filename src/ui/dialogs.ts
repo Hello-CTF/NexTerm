@@ -12,7 +12,7 @@ import { t } from "../i18n";
 import { finishMobileDownload, MOBILE_DOWNLOAD_PREFIX, newMobileSaveTarget } from "./mobileDownload";
 
 export { dropStaged as discardStaged };
-export { announceMobileSave } from "./mobileDownload";
+export { announceMobileSave, canShareNative, shareMobileTarget } from "./mobileDownload";
 
 type AskOptions = {
   title?: string;

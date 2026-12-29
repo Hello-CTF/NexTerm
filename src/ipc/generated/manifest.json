@@ -1545,6 +1545,12 @@
       "channel": false,
       "stream": "none"
     },
+    "local_file_share": {
+      "scope": "local-file",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "local_file_write": {
       "scope": "local-file",
       "nested": false,

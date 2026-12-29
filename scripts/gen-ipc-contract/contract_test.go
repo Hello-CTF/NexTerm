@@ -1099,6 +1099,7 @@ func TestFSLocalMountVerticalContracts(t *testing.T) {
 		{name: "local_file_save_ready", scope: "local-file", input: "LocalFileSaveReadyRequest", output: "LocalFileSaveReadyDTO"},
 		{name: "local_file_save_release", scope: "local-file", input: "LocalFileSaveReleaseRequest", output: "LocalFileSaveReadyDTO"},
 		{name: "local_file_save_settle", scope: "local-file", input: "LocalFileSaveSettleRequest", output: "unknown"},
+		{name: "local_file_share", scope: "local-file", input: "LocalFileShareRequest", output: "boolean"},
 		{name: "local_file_write_part", scope: "local-file", input: "LocalFileWritePartRequest", output: "LocalFileWriteDTO"},
 		{name: "local_file_write", scope: "local-file", input: "LocalFileWriteRequest", output: "LocalFileWriteDTO"},
 		{name: "local_folder_authorize", scope: "local-file", input: "LocalFolderAuthorizeRequest", output: "LocalFolderAuthorizeDTO"},
@@ -1145,8 +1146,8 @@ func TestFSLocalMountVerticalContracts(t *testing.T) {
 			selected[test.name] = true
 		})
 	}
-	if len(selected) != 42 {
-		t.Fatalf("selected fs/local-file/local-shell/mount command count = %d, want 42", len(selected))
+	if len(selected) != 43 {
+		t.Fatalf("selected fs/local-file/local-shell/mount command count = %d, want 43", len(selected))
 	}
 	for name, command := range commands {
 		inventory := strings.HasPrefix(name, "fs_") || strings.HasPrefix(name, "local_file_") || strings.HasPrefix(name, "local_folder_") || strings.HasPrefix(name, "local_shell_") || strings.HasPrefix(name, "mount_")
