@@ -226,6 +226,8 @@ type serverConn struct {
 	compress bool
 	// sizePush records that the client understands frameSize.
 	sizePush bool
+	// metadataPush records that the client understands frameMetadata.
+	metadataPush bool
 	// rulesOwner is the hello's state rule owner key; empty for none.
 	rulesOwner string
 	// keepalive is how long the connection may stay silent before it is
@@ -296,6 +298,7 @@ func (c *serverConn) serve() {
 	}
 	c.compress = hello.CompressOutput
 	c.sizePush = hello.SizePush
+	c.metadataPush = hello.MetadataPush
 	if hello.Keepalive {
 		c.keepalive = c.server.keepalive
 	}
@@ -505,6 +508,13 @@ func (c *serverConn) handleAttach(payload []byte) bool {
 			c.streamSize(attachment)
 		}()
 	}
+	if c.metadataPush {
+		c.server.wg.Add(1)
+		go func() {
+			defer c.server.wg.Done()
+			c.streamMetadata(attachment, info.MetadataRevision)
+		}()
+	}
 	if info.State != nil {
 		c.server.wg.Add(1)
 		go func() {
@@ -553,6 +563,33 @@ func (c *serverConn) streamSize(attachment *Attachment) {
 		if c.reply(frameSize, sizeMsg{ID: attachment.ID(), Cols: cols, Rows: rows}) != nil {
 			return
 		}
+	}
+}
+
+// streamMetadata pushes the session's canonical title metadata whenever its
+// revision advances past lastSent.
+func (c *serverConn) streamMetadata(attachment *Attachment, lastSent uint64) {
+	for {
+		select {
+		case <-attachment.MetadataUpdates():
+		case <-attachment.ctx.Done():
+			return
+		case <-c.done:
+			return
+		}
+		title, rev, changedAt := attachment.Metadata()
+		if rev <= lastSent {
+			continue
+		}
+		if c.reply(frameMetadata, metadataMsg{
+			ID:               attachment.ID(),
+			Title:            title,
+			MetadataRevision: rev,
+			TitleChangedAt:   changedAt,
+		}) != nil {
+			return
+		}
+		lastSent = rev
 	}
 }
 

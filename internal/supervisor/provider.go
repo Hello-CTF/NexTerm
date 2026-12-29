@@ -271,6 +271,17 @@ func (a *channelAttachment) DurablePushedSize() (cols, rows uint32, ok bool) {
 	return cols, rows, cols != 0
 }
 
+func (a *channelAttachment) DurableMetadataUpdates() <-chan struct{} { return a.MetadataUpdates() }
+
+func (a *channelAttachment) DurablePushedMetadata() (base.DurableMetadataUpdate, bool) {
+	title, rev, changedAt := a.Metadata()
+	return base.DurableMetadataUpdate{
+		Title:            title,
+		MetadataRevision: rev,
+		TitleChangedAt:   changedAt,
+	}, rev > 0
+}
+
 func (a *channelAttachment) MarkDurableStateSeen(_ context.Context, since time.Time) error {
 	return translateError(a.MarkStateSeen(since))
 }
@@ -539,6 +550,12 @@ func (a *streamAttachment) DurableSizeUpdates() <-chan struct{} { return a.SizeU
 
 func (a *streamAttachment) DurablePushedSize() (cols, rows uint32, ok bool) { return a.PushedSize() }
 
+func (a *streamAttachment) DurableMetadataUpdates() <-chan struct{} { return a.MetadataUpdates() }
+
+func (a *streamAttachment) DurablePushedMetadata() (base.DurableMetadataUpdate, bool) {
+	return a.PushedMetadata()
+}
+
 func (a *streamAttachment) MarkDurableStateSeen(ctx context.Context, since time.Time) error {
 	return translateError(a.MarkStateSeen(ctx, since))
 }
@@ -600,10 +617,12 @@ func (a *streamAttachment) DurableGrid() (cols, rows uint32, ok bool) {
 var (
 	_ base.DurableProvider       = (*Provider)(nil)
 	_ base.DurableAttachment     = (*channelAttachment)(nil)
-	_ base.DurableReplayReporter = (*channelAttachment)(nil)
-	_ base.DurableStateReporter  = (*channelAttachment)(nil)
-	_ base.DurableProvider       = (*RemoteProvider)(nil)
-	_ base.DurableAttachment     = (*streamAttachment)(nil)
-	_ base.DurableReplayReporter = (*streamAttachment)(nil)
-	_ base.DurableStateReporter  = (*streamAttachment)(nil)
+	_ base.DurableReplayReporter   = (*channelAttachment)(nil)
+	_ base.DurableStateReporter    = (*channelAttachment)(nil)
+	_ base.DurableMetadataReporter = (*channelAttachment)(nil)
+	_ base.DurableProvider         = (*RemoteProvider)(nil)
+	_ base.DurableAttachment       = (*streamAttachment)(nil)
+	_ base.DurableReplayReporter   = (*streamAttachment)(nil)
+	_ base.DurableStateReporter    = (*streamAttachment)(nil)
+	_ base.DurableMetadataReporter = (*streamAttachment)(nil)
 )

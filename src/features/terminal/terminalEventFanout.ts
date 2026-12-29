@@ -5,7 +5,9 @@ import {
   type TerminalInputSourceEvent,
   type TerminalThrottledEvent,
 } from "../../ipc/events";
+import { patchAggregateSessionTitle } from "../../app/sessionAggregate";
 import { useUi } from "../../app/store";
+import { reconcileBackendTabTitle } from "../../app/terminalViewStore";
 
 // One terminal://control, terminal://throttled and terminal://input-source listener serves every terminal pane: each
 // pane attaches a sink that names its current backend tab, instead of adding three IPC listeners per pane.
@@ -52,6 +54,20 @@ function recordingRelevant(event: TerminalControlEvent): boolean {
   return previous.exited !== event.exited;
 }
 
+function reconcileWorkspaceTitles(event: TerminalControlEvent): void {
+  const workspaces = useUi.getState().workspaces;
+  if (!workspaces) return;
+  for (const workspace of workspaces) {
+    for (const pane of workspace.panes) {
+      for (const tab of pane.tabs) {
+        if (tab.tabId === event.tabId) {
+          void reconcileBackendTabTitle(tab.id, event, null);
+        }
+      }
+    }
+  }
+}
+
 function onControl(event: TerminalControlEvent): void {
   if (!event || typeof event.tabId !== "string") return;
   const pending = pendingControl.get(event.tabId);
@@ -61,6 +77,11 @@ function onControl(event: TerminalControlEvent): void {
     if (sink.tabId() !== event.tabId) continue;
     owned = true;
     sink.control(event);
+  }
+  // Reconcile title even when no TerminalPane is mounted for this tab (e.g., background tab or inactive workspace).
+  reconcileWorkspaceTitles(event);
+  if (event.titleCustom !== undefined) {
+    patchAggregateSessionTitle(event.tabId, event.title ?? "", event.titleCustom);
   }
   if (owned && recordingRelevant(event)) void useUi.getState().resyncRecording(event.tabId);
 }

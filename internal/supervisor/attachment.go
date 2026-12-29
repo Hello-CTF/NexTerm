@@ -28,8 +28,10 @@ type Attachment struct {
 	stateNotify chan struct{}
 	// sizeNotify is signalled when another client resized the session.
 	sizeNotify chan struct{}
-	ctx        context.Context
-	cancel     context.CancelFunc
+	// metadataNotify is signalled when the session's canonical title metadata changes.
+	metadataNotify chan struct{}
+	ctx            context.Context
+	cancel         context.CancelFunc
 
 	closeOnce sync.Once
 	closeErr  error
@@ -189,6 +191,19 @@ func (a *Attachment) Size() (cols, rows uint32) {
 	a.session.mu.RLock()
 	defer a.session.mu.RUnlock()
 	return a.session.entry.Cols, a.session.entry.Rows
+}
+
+// MetadataUpdates is signalled when the session's canonical title metadata changes.
+// Signals coalesce; read Metadata after each one.
+func (a *Attachment) MetadataUpdates() <-chan struct{} {
+	return a.metadataNotify
+}
+
+// Metadata returns the session's current canonical title, revision, and decision timestamp.
+func (a *Attachment) Metadata() (title string, rev uint64, changedAt int64) {
+	a.session.mu.RLock()
+	defer a.session.mu.RUnlock()
+	return a.session.entry.Title, a.session.entry.MetadataRevision, a.session.entry.TitleChangedAt
 }
 
 func (a *Attachment) Wait(ctx context.Context) error {

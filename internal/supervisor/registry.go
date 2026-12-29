@@ -180,9 +180,9 @@ func (s *Supervisor) Rename(ctx context.Context, request RenameRequest) (Info, e
 	}
 
 	session.mu.Lock()
-	defer session.mu.Unlock()
 	current := session.entry.info()
 	if record, exists := session.entry.RenameRequests[request.RequestID]; exists {
+		session.mu.Unlock()
 		if record.ExpectedMetadataRevision != request.ExpectedMetadataRevision || record.Title != request.Title {
 			return Info{}, fmt.Errorf("%w: request ID was already used for another rename", ErrInvalidInput)
 		}
@@ -207,29 +207,38 @@ func (s *Supervisor) Rename(ctx context.Context, request RenameRequest) (Info, e
 		record.Conflict = true
 		updated = storeRenameRecord(updated, request.RequestID, record)
 		if err := writeEntry(sessionsRoot(s.stateDir), updated); err != nil {
+			session.mu.Unlock()
 			return Info{}, err
 		}
 		session.entry.Title = updated.Title
 		session.entry.MetadataRevision = updated.MetadataRevision
 		session.entry.RenameRequests = updated.RenameRequests
+		session.mu.Unlock()
 		return Info{}, &MetadataConflictError{Current: current}
 	}
 
 	updated.Title = request.Title
 	updated.TitleChangedAt = request.TitleChangedAt
+	if updated.TitleChangedAt <= current.TitleChangedAt {
+		updated.TitleChangedAt = current.TitleChangedAt + 1
+	}
 	updated.MetadataRevision++
 	record.ResultTitle = updated.Title
 	record.ResultMetadataRevision = updated.MetadataRevision
 	record.ResultTitleChangedAt = updated.TitleChangedAt
 	updated = storeRenameRecord(updated, request.RequestID, record)
 	if err := writeEntry(sessionsRoot(s.stateDir), updated); err != nil {
+		session.mu.Unlock()
 		return Info{}, err
 	}
 	session.entry.Title = updated.Title
 	session.entry.MetadataRevision = updated.MetadataRevision
 	session.entry.TitleChangedAt = updated.TitleChangedAt
 	session.entry.RenameRequests = updated.RenameRequests
-	return updated.info(), nil
+	info := updated.info()
+	session.mu.Unlock()
+	session.notifyMetadata()
+	return info, nil
 }
 
 func storeRenameRecord(entry registryEntry, requestID string, record renameRecord) registryEntry {

@@ -14,6 +14,7 @@ import {
   type SplitDirection,
 } from "../store";
 import { applyAuthoritativeTabTitle, clearAuthoritativeTabTitle } from "../terminalViewStore";
+import { patchAggregateSessionTitle } from "../sessionAggregate";
 import { formatBinding, useKeybindings, type KeybindingActionId } from "../keybindings";
 import { terminalApi } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
@@ -255,6 +256,7 @@ export function PaneGroup({
         const recordedAt = info.titleChangedAt || at;
         if (trimmed) applyAuthoritativeTabTitle(id, info.title || trimmed, recordedAt);
         else clearAuthoritativeTabTitle(id, info.title ?? "", recordedAt);
+        patchAggregateSessionTitle(tabId, trimmed ? info.title || trimmed : (info.title ?? ""), Boolean(trimmed));
         return;
       } catch (error) {
         draft = trimmed;
