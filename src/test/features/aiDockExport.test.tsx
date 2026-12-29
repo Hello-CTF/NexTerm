@@ -77,7 +77,7 @@ describe("AI dock conversation export", () => {
   it("offers the batch export from the history list", async () => {
     mounted = mount(createElement(AiSidebar, { sessionId: "s1", tabId: "t1" }));
     await flush();
-    click(mounted.container.querySelector<HTMLButtonElement>('button[title="Terminal history"]')!);
+    click(mounted.container.querySelector<HTMLButtonElement>('button[title="Conversation history"]')!);
     await flushUntil(() => text().includes("Investigate nginx"));
     const exportButton = [...mounted.container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Export…");
     click(exportButton!);

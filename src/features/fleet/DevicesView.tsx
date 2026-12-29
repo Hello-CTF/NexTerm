@@ -86,7 +86,7 @@ function FleetUnsupported() {
             className="nx-btn nx-btn-outline nx-btn-sm"
             onClick={() => openAccountSyncSettings()}
           >
-            {t("Go to \"Settings > Account and sync\" to sign in")}
+            {t("Open Account and sync")}
           </button>
         </div>
       </div>
@@ -202,18 +202,20 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
   const toggleAutostart = async () => {
     if (!agent) return;
     const desired = !agent.desired_autostart;
-    if (!online) {
-      const ok = await ask(
-        t("Device \"{name}\" is currently offline.\n\nThe settings are saved and take effect the next time the device connects to the server.", { name: device.name }),
-        { title: t("Device offline"), kind: "info" },
-      );
-      if (!ok) return;
-    }
     setBusy(true);
     try {
       const r = await fleetClient().setAutostart(device.id, desired);
       onPatch(device.id, { agent: { ...agent, desired_autostart: r.desired_autostart } });
-      pushToast("success", t("Start at sign-in for \"{name}\": {value}", { value: r.desired_autostart ? t("Turn on") : t("Close"), name: device.name }));
+      pushToast(
+        "success",
+        online
+          ? r.desired_autostart
+            ? t("Start at sign-in turned on for \"{name}\"", { name: device.name })
+            : t("Start at sign-in turned off for \"{name}\"", { name: device.name })
+          : r.desired_autostart
+            ? t("Start at sign-in turned on for \"{name}\" (applies when online)", { name: device.name })
+            : t("Start at sign-in turned off for \"{name}\" (applies when online)", { name: device.name }),
+      );
     } catch (e) {
       pushToast("error", describeError(e));
     } finally {
@@ -227,13 +229,7 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
     if (!enabled) {
       const ok = await ask(
         t("Turn off the remote terminal for \"{name}\"?\n\nOnce off, the device rejects new remote terminal, file and forwarding connections. Existing connections are kept, and you can turn it back on at any time. {value}", { name: device.name, value: online ? "" : t("\n\nThe device is currently offline. This takes effect the next time it connects to the server.") }),
-        { title: t("Close remote terminal"), kind: "warning" },
-      );
-      if (!ok) return;
-    } else if (!online) {
-      const ok = await ask(
-        t("Device \"{name}\" is currently offline.\n\nThis change is saved on the server first and takes effect the next time the device connects to the server.", { name: device.name }),
-        { title: t("Device offline"), kind: "info" },
+        { title: t("Turn off remote terminal"), kind: "warning" },
       );
       if (!ok) return;
     }
@@ -241,7 +237,16 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
     try {
       const r = await fleetClient().setTerminalAccess(device.id, enabled);
       onPatch(device.id, { agent: { ...agent, terminal_enabled: r.terminal_enabled } });
-      pushToast("success", t("Remote terminal for \"{name}\": {value}", { value: r.terminal_enabled ? t("Turn on") : t("Close"), name: device.name }));
+      pushToast(
+        "success",
+        online
+          ? r.terminal_enabled
+            ? t("Remote terminal turned on for \"{name}\"", { name: device.name })
+            : t("Remote terminal turned off for \"{name}\"", { name: device.name })
+          : r.terminal_enabled
+            ? t("Remote terminal turned on for \"{name}\" (applies when online)", { name: device.name })
+            : t("Remote terminal turned off for \"{name}\" (applies when online)", { name: device.name }),
+      );
     } catch (e) {
       pushToast("error", describeError(e));
     } finally {

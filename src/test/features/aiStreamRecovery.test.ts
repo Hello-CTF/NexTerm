@@ -379,7 +379,7 @@ describe("AiSidebar stream recovery", () => {
     act(runFrames);
 
     reconnect();
-    expect(textOf(view!)).toContain("Connection restored; filling in missing output…");
+    expect(textOf(view!)).toContain("Connection restored; syncing missed output…");
     await flushReplay();
 
     expect(mocks.runEvents).toHaveBeenCalledWith("job-1", 1, 200);
@@ -514,7 +514,7 @@ describe("AiSidebar stream recovery", () => {
 
     emit({ type: "delta", text: "三", seq: 3 });
     await flushReplay();
-    expect(textOf(view!)).toContain("Connection restored; filling in missing output…");
+    expect(textOf(view!)).toContain("Connection restored; syncing missed output…");
     expect(textOf(view!)).not.toContain("Connection restored; no output missing");
 
     for (let attempt = 1; attempt <= AI_RESYNC_MAX_ATTEMPTS; attempt += 1) {
@@ -548,12 +548,12 @@ describe("AiSidebar stream recovery", () => {
     await flushReplay();
 
     const failedText = textOf(view!);
-    expect(failedText).toContain("Completion failed. The output may be incomplete.");
+    expect(failedText).toContain("Failed to sync missed output. Output may be incomplete.");
     expect(failedText).not.toContain("Connection restored; no output missing");
     expect(mocks.runEvents).toHaveBeenCalledTimes(1 + AI_RESYNC_MAX_ATTEMPTS);
 
     mocks.runEvents.mockResolvedValue([{ type: "delta", text: "二", seq: 2 }]);
-    clickButton(view!.container, "Fill in again");
+    clickButton(view!.container, "Retry");
     await flushReplay();
     expect(textOf(view!)).toContain("Caught up on 1 output line missed while disconnected");
     act(runFrames);
@@ -568,7 +568,7 @@ describe("AiSidebar stream recovery", () => {
 
     emit({ type: "done", answer: "Answer", seq: 3 });
     await flushReplay();
-    expect(textOf(view!)).toContain("Connection restored; filling in missing output…");
+    expect(textOf(view!)).toContain("Connection restored; syncing missed output…");
 
     emit({ type: "steered", text: "More", seq: 2 });
     await flush();
@@ -576,14 +576,14 @@ describe("AiSidebar stream recovery", () => {
     expect(useUi.getState().aiBusy).toBe(false);
     const settledText = textOf(view!);
     expect(settledText).toContain("Answer complete");
-    expect(settledText).not.toContain("Connection restored; filling in missing output…");
+    expect(settledText).not.toContain("Connection restored; syncing missed output…");
 
     const callsBefore = mocks.runEvents.mock.calls.length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(AI_RESYNC_BACKOFF_MS * AI_RESYNC_MAX_ATTEMPTS);
     });
     expect(mocks.runEvents.mock.calls.length).toBe(callsBefore);
-    expect(textOf(view!)).not.toContain("Connection restored; filling in missing output…");
+    expect(textOf(view!)).not.toContain("Connection restored; syncing missed output…");
   });
 
   it("keeps a new run's pending retry when a stale run's late replay completes", async () => {
@@ -615,11 +615,11 @@ describe("AiSidebar stream recovery", () => {
     act(runFrames);
     emit({ type: "delta", text: "三", seq: 3 }, 1);
     await flushReplay();
-    expect(textOf(view!)).toContain("Connection restored; filling in missing output…");
+    expect(textOf(view!)).toContain("Connection restored; syncing missed output…");
 
     resolveRun1Replay([{ type: "done", answer: "一", seq: 3 }]);
     await flushReplay();
-    expect(textOf(view!)).toContain("Connection restored; filling in missing output…");
+    expect(textOf(view!)).toContain("Connection restored; syncing missed output…");
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(AI_RESYNC_BACKOFF_MS);
@@ -686,7 +686,7 @@ describe("AiSidebar stream recovery", () => {
       { type: "delta", text: "半截回答", seq: 1 },
       { type: "canceled", message: "Stopped", seq: 2 },
     ]);
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     clickButton(view!.container, "Old conversation");
     await flush();

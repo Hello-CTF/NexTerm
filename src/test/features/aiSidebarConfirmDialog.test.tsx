@@ -444,7 +444,7 @@ describe("AiSidebar permission request dialogs", () => {
       { id: "u1", role: "user", content: { role: "user", content: "Run the plan above." } },
       { id: "a1", role: "assistant", content: { role: "assistant", content: "Execution complete" } },
     ]);
-    click(mounted!.container.querySelector('button[title="Terminal history"]')!);
+    click(mounted!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     clickButton(mounted!.container, "Demo");
     await flush();

@@ -221,9 +221,11 @@ export function DiagnosticsCard() {
       )}
 
       <p className="nx-hint">
-        {t("Takes effect at the next launch and records for up to 24 hours or 500 MiB; stop it here or restart the app to end it earlier. May slow the app slightly. Captures performance data, debug logs and system info, never terminal input or output. Passwords, tokens and private keys are removed; addresses, host and user names, paths and the names of your assets are replaced with placeholders, also when you package an earlier record. Masking can miss something, so look through the archive before sharing it.")}
+        {t("Records debug logs, performance data, and system info on the next launch for up to 24 hours or 500 MiB (never terminal I/O); may slightly affect performance.")}
       </p>
-      <p className="nx-hint mt-2">{t("Share the packaged archive, not the folder: only the archive is fully cleaned.")}</p>
+      <p className="nx-hint mt-2">
+        {t("Always share the packaged archive rather than the raw folder: secrets, addresses, and names are masked during packaging, though you should review it before sharing.")}
+      </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {status?.armed ? (
           <>
@@ -239,7 +241,7 @@ export function DiagnosticsCard() {
             disabled={status === null || busy}
             onClick={() => void toggle(true)}
           >
-            {t("Turn on debug mode for the next launch")}
+            {t("Enable for next launch")}
           </button>
         )}
         {canOpen && (

@@ -41,7 +41,7 @@ describe("Device management - desktop logged out", () => {
     expect(document.body.textContent).toContain("Account and sync");
     expect(mocks.fetch).not.toHaveBeenCalled();
 
-    const guide = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Go to \"Settings"));
+    const guide = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Open Account and sync"));
     expect(guide).toBeTruthy();
     click(guide as HTMLButtonElement);
     const tabs = useUi.getState().workspaces.flatMap((w) => w.panes.flatMap((p) => p.tabs));

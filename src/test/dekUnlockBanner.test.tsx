@@ -78,7 +78,7 @@ function mountBanner(): MountedView {
 }
 
 function banner(): HTMLElement | null {
-  return mounted?.container.querySelector<HTMLElement>("[role='region'][aria-label='Data key is locked']") ?? null;
+  return mounted?.container.querySelector<HTMLElement>("[role='region'][aria-label='Sync is paused']") ?? null;
 }
 
 function passwordInput(): HTMLInputElement | null {
@@ -129,7 +129,7 @@ describe("visibility", () => {
     seedAuth({});
     mounted = mountBanner();
     expect(banner()).not.toBeNull();
-    expect(banner()!.textContent).toContain("The data key is locked and sync is paused. Enter your account password to resume sync and restore encrypted content.");
+    expect(banner()!.textContent).toContain("Sync is paused. Enter your account password to unlock.");
     expect(passwordInput()).not.toBeNull();
   });
 });

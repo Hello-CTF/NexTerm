@@ -84,7 +84,7 @@ describe("desktop visibility", () => {
   it("shows unlock guidance for a locked master-password vault on darwin without the biometric branch", async () => {
     mounted = mountBanner();
     await flushUntil(() => banner() !== null);
-    expect(banner()!.textContent).toContain("The credential vault is locked and sync is paused; enter the protection password to resume sync and use credentials");
+    expect(banner()!.textContent).toContain("Vault locked; sync paused.");
     expect(passwordInput()).not.toBeNull();
     expect(banner()!.textContent).not.toContain("Biometrics");
     expect(mocks.bioStatus).not.toHaveBeenCalled();

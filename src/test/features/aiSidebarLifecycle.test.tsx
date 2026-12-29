@@ -517,7 +517,7 @@ describe("AiSidebar board lifecycle", () => {
       .mockReturnValueOnce(pendingEvents.promise);
     mountSidebar();
     await flush();
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     clickButton(view!.container, "Open");
     await flushUntil(() => mocks.runEvents.mock.calls.length === 2);

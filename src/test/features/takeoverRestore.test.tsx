@@ -108,7 +108,7 @@ describe("TakeoverBanner takeover restoration", () => {
 
     await flushProbe();
     expect(reloadedUi.getState().takeover?.paused).toBe(true);
-    expect(view.container.textContent).toContain("AI take-over paused");
+    expect(view.container.textContent).toContain("AI takeover paused");
     act(() => reloadedUi.getState().setTakeover(null));
   });
 

@@ -463,7 +463,7 @@ export function VoiceInputCard() {
   const cleanupOptions: SelectOption[] = [
     { value: "ask", label: t("On demand"), description: t("After recognition, clean up with AI in one click") },
     { value: "auto", label: t("Automatic"), description: t("AI cleans up the text automatically after recognition; you can switch back to the original") },
-    { value: "off", label: t("Close"), description: t("Use only the recognized text") },
+    { value: "off", label: t("Off"), description: t("Use only the recognized text") },
   ];
   const cleanupProfileOptions: SelectOption[] = [
     { value: "", label: t("Currently enabled model") },

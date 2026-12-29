@@ -164,7 +164,7 @@ export function AppHeader({
           data-wails-drag-region style={wailsDragRegionStyle}
         >
           {isTouchShell()
-            ? t("No workspaces yet. Open the asset list and double-tap an asset to connect to a host.")
+            ? t("Open Assets to connect to a host.")
             : t("No workspaces yet. Double-click an asset on the left to connect to a host.")}
         </span>
       )}

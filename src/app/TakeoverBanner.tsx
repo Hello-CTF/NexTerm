@@ -213,9 +213,9 @@ export function TakeoverBanner() {
     control === "reclaiming"
       ? tr("Taking back control…")
       : control === "pausing"
-        ? tr("Pausing: the AI stops after finishing its current step")
+        ? tr("Pausing after current step…")
         : paused
-          ? tr("AI take-over paused")
+          ? tr("AI takeover paused")
           : tr("The AI is operating this terminal");
   const toggleLabel = control === "pausing" ? tr("Pausing…") : control === "resuming" ? tr("Continuing…") : paused ? tr("Continue") : tr("Pause");
   const reclaimHint = bindings.reclaimTakeover ? tr("Press {reclaimLabel} to take back control.", { reclaimLabel }) : tr("Can take back control.");
@@ -224,7 +224,7 @@ export function TakeoverBanner() {
     <div
       className="nx-takeover-banner flex h-[34px] shrink-0 items-center gap-2.5 border-b border-red-500/40 bg-red-950 px-3 text-xs text-red-100"
       role="region"
-      aria-label={tr("AI terminal take-over status")}
+      aria-label={tr("AI terminal takeover status")}
       data-phase={control ?? (paused ? "paused" : "running")}
     >
       <span className="nx-sr-only" role="status" aria-atomic="true">

@@ -228,7 +228,8 @@ describe("GrantPanel switches", () => {
     await toggle("生产 Web: Run commands without confirmation");
     const prompt = String(mocks.ask.mock.calls[0][0]);
     expect(prompt).not.toContain("also applies in read-only mode");
-    expect(prompt).toContain("Does not apply in read-only mode, scheduled tasks or production");
+    expect(prompt).toContain("High-risk, forbidden, read-only, scheduled, and production operations are excluded.");
+    expect(prompt).toContain("this NexTerm instance");
     expect(mocks.grantSet).not.toHaveBeenCalled();
   });
 

@@ -134,7 +134,7 @@ describe("AiSidebar history conversation run status", () => {
   }
 
   async function openHistory() {
-    const btn = mounted!.container.querySelector<HTMLButtonElement>('button[title="Terminal history"]');
+    const btn = mounted!.container.querySelector<HTMLButtonElement>('button[title="Conversation history"]');
     if (!btn) throw new Error("history button not found");
     click(btn);
     await flush();
