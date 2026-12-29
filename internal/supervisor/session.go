@@ -455,11 +455,11 @@ func (s *Session) attach(options AttachOptions) (*Attachment, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	attachment := &Attachment{
-		session:     s,
-		replay:      s.history.newReader(replay.ReplayFrom),
-		nextSeq:     replay.ReplayFrom,
-		replayEnd:   replay.HistoryNext,
-		result:      replay,
+		session:        s,
+		replay:         s.history.newReader(replay.ReplayFrom),
+		nextSeq:        replay.ReplayFrom,
+		replayEnd:      replay.HistoryNext,
+		result:         replay,
 		notify:         make(chan struct{}, 1),
 		stateNotify:    make(chan struct{}, 1),
 		sizeNotify:     make(chan struct{}, 1),

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useCollapseOnOverflow } from "./toolbarCollapse";
-import { XtermView, syncTerminalVisible, type TerminalHandle, type TerminalLinkMenuRequest, type TerminalSearchApi, type TerminalTouchMenuRequest } from "./XtermView";
+import { XtermView, type TerminalHandle, type TerminalLinkMenuRequest, type TerminalSearchApi, type TerminalTouchMenuRequest } from "./XtermView";
+import { syncTerminalVisible } from "./terminalVisibility";
 import { SEARCH_HIGHLIGHT_LIMIT, type TerminalSearchFlags, type TerminalSearchResults } from "./xtermAddons";
 import { EARLIER_HISTORY_PANEL_ATTRIBUTE, EarlierHistory } from "./EarlierHistoryPanel";
 import { NO_TERMINAL_HISTORY, terminalHistoryInfo, type TerminalHistoryInfo } from "./earlierHistory";

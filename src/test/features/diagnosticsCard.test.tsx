@@ -28,6 +28,14 @@ vi.mock("../../ipc/diagnosticsApi", () => ({
   diagnosticsApi: mocks,
 }));
 vi.mock("../../ui/clipboard", () => ({ copyText: mocks.copyText }));
+vi.mock("../../ui/mobileDownload", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../ui/mobileDownload")>();
+  return {
+    ...actual,
+    canShareNative: mocks.canShareNative,
+    shareMobileTarget: mocks.shareMobileTarget,
+  };
+});
 vi.mock("../../ui/dialogs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ui/dialogs")>();
   return {
@@ -36,8 +44,6 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
     pickSavePath: mocks.pickSavePath,
     finishSave: mocks.finishSave,
     announceMobileSave: mocks.announceMobileSave,
-    shareMobileTarget: mocks.shareMobileTarget,
-    canShareNative: mocks.canShareNative,
     isNativeMobileShell: mocks.mobileShell,
   };
 });

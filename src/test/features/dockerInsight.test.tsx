@@ -189,14 +189,14 @@ describe("Docker insight controls (M61)", () => {
     expect(select().textContent).toContain("10 sec");
     expect(window.localStorage.getItem("nexterm.dockerRefreshMs.v1")).toBe("10000");
 
-    chooseSelectOption(m.container, "Auto refresh interval", "Close");
-    expect(select().textContent).toContain("Close");
+    chooseSelectOption(m.container, "Auto refresh interval", "Off");
+    expect(select().textContent).toContain("Off");
     expect(window.localStorage.getItem("nexterm.dockerRefreshMs.v1")).toBe("0");
 
     m.unmount();
     mounted = mountPanel();
     const persisted = mounted.container.querySelector<HTMLElement>('button[aria-label="Auto refresh interval"]')!;
-    expect(persisted.textContent).toContain("Close");
+    expect(persisted.textContent).toContain("Off");
   });
 
   it("auto refreshes only the current tab and keeps manual refresh available when disabled", async () => {
@@ -223,7 +223,7 @@ describe("Docker insight controls (M61)", () => {
     await waitFor(() => expect(mocks.images).toHaveBeenCalledTimes(2));
     expect(mocks.ps).toHaveBeenCalledTimes(1);
 
-    chooseSelectOption(m.container, "Auto refresh interval", "Close");
+    chooseSelectOption(m.container, "Auto refresh interval", "Off");
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(mocks.images).toHaveBeenCalledTimes(2);
     expect(mocks.ps).toHaveBeenCalledTimes(1);

@@ -496,7 +496,7 @@ describe("terminal overlay accessibility", () => {
 
     vi.useFakeTimers();
     try {
-      act(() => {
+      await act(async () => {
         mounted!.root.render(
           createElement(TerminalPane, {
             sessionId: "s1",
@@ -505,6 +505,7 @@ describe("terminal overlay accessibility", () => {
             visible: true,
           }),
         );
+        await Promise.resolve();
       });
       expect(status("Switching terminal…")).not.toBeNull();
 

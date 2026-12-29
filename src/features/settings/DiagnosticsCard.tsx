@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { diagnosticsApi, type DiagnosticsCapture, type DiagnosticsStatus } from "../../ipc/diagnosticsApi";
 import { toAppError } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
-import { announceMobileSave, ask, canShareNative, discardStaged, finishSave, isNativeMobileShell, pickSavePath, shareMobileTarget } from "../../ui/dialogs";
+import { announceMobileSave, ask, discardStaged, finishSave, isNativeMobileShell, pickSavePath } from "../../ui/dialogs";
+import { canShareNative, shareMobileTarget } from "../../ui/mobileDownload";
 import { copyText } from "../../ui/clipboard";
 import { formatBytes, formatClock, formatTimestamp } from "../../ui/format";
 import { IconActivity, IconArchive, IconCopy, IconDownload, IconFolderOpen, IconLoader, IconShare, IconStop, IconTrash } from "../../ui/icons";
@@ -193,7 +194,7 @@ export function DiagnosticsCard() {
 
   const captures = status?.captures ?? [];
   const canOpen = status?.canOpenFolder ?? false;
-  const canShare = !canOpen && isNativeMobileShell() && canShareNative();
+  const canShare = !canOpen && canShareNative();
   const activeDir = status?.active ? status.activeDir ?? "" : "";
 
   return (
