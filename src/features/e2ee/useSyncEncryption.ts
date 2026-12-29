@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { syncApi } from "../../ipc/commands";
 import { WEB } from "../../ipc/env";
 import { listenEvent } from "../../ipc/events";
@@ -21,6 +21,108 @@ interface Read {
   version: number;
 }
 
+const INITIAL_READ: Read = { status: null, latest: null, version: 0 };
+
+let currentRead: Read = INITIAL_READ;
+const listeners = new Set<() => void>();
+let sequence = 0;
+// Kept until an answer arrives, so that the end of a round cannot swallow a change of the devices.
+let changed = false;
+let dirtyWhileHidden = false;
+let generation = 0;
+let unlisteners: (() => void)[] = [];
+let visibilityListening = false;
+
+function notify(): void {
+  for (const listener of listeners) listener();
+}
+
+function load(force: boolean): void {
+  if (WEB) return;
+  changed ||= force;
+  const mine = ++sequence;
+  syncApi.status().then(
+    (status) => {
+      if (mine !== sequence) return;
+      const forced = changed;
+      changed = false;
+      const nextLatest = status ?? null;
+      if (forced || accountOf(nextLatest) !== accountOf(currentRead.latest)) {
+        currentRead = {
+          status: encryptedStatus(status, currentRead.status),
+          latest: nextLatest,
+          version: currentRead.version + 1,
+        };
+        notify();
+      }
+    },
+    () => undefined, // The account card reports that the status cannot be read; the last known one stays here.
+  );
+}
+
+const reload = (): void => load(true);
+
+function onVisibilityChange(): void {
+  if (typeof document === "undefined" || document.hidden || !dirtyWhileHidden) return;
+  dirtyWhileHidden = false;
+  load(false);
+}
+
+function start(): void {
+  if (WEB) return;
+  const current = ++generation;
+  const listen = (topic: string, handler: () => void) =>
+    void listenEvent(topic, handler).then((off) => {
+      if (current === generation) unlisteners.push(off);
+      else off();
+    });
+  listen("sync://status", reload);
+  listen("sync://round-complete", () => {
+    if (typeof document !== "undefined" && document.hidden) {
+      dirtyWhileHidden = true;
+      return;
+    }
+    load(false);
+  });
+  if (typeof document !== "undefined" && !visibilityListening) {
+    visibilityListening = true;
+    document.addEventListener("visibilitychange", onVisibilityChange);
+  }
+  reload();
+}
+
+function stop(): void {
+  generation += 1;
+  sequence += 1;
+  changed = false;
+  dirtyWhileHidden = false;
+  for (const off of unlisteners) off();
+  unlisteners = [];
+  if (visibilityListening && typeof document !== "undefined") {
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+  }
+  visibilityListening = false;
+  currentRead = INITIAL_READ;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  if (listeners.size === 1) start();
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) stop();
+  };
+}
+
+function getSnapshot(): Read {
+  return currentRead;
+}
+
+export function resetSyncEncryptionForTest(): void {
+  listeners.clear();
+  stop();
+}
+
 /**
  * The sync status of an account this device knows as end-to-end encrypted, or null for every other account and in the
  * browser. `latest` is the last answer for any account. `version` rises with every reading after "sync://status", also
@@ -29,46 +131,6 @@ interface Read {
  * account nothing follows from it.
  */
 export function useSyncEncryption(): Read & { reload: () => void } {
-  const [read, setRead] = useState<Read>({ status: null, latest: null, version: 0 });
-  const sequence = useRef(0);
-  // Kept until an answer arrives, so that the end of a round cannot swallow a change of the devices.
-  const changed = useRef(false);
-
-  const load = useCallback((force: boolean) => {
-    if (WEB) return;
-    changed.current ||= force;
-    const mine = ++sequence.current;
-    syncApi.status().then(
-      (status) => {
-        if (mine !== sequence.current) return;
-        const forced = changed.current;
-        changed.current = false;
-        setRead((last) => (forced || accountOf(status ?? null) !== accountOf(last.latest)
-          ? { status: encryptedStatus(status, last.status), latest: status ?? null, version: last.version + 1 }
-          : last));
-      },
-      () => undefined, // The account card reports that the status cannot be read; the last known one stays here.
-    );
-  }, []);
-  const reload = useCallback(() => load(true), [load]);
-
-  useEffect(() => {
-    if (WEB) return;
-    const offs: (() => void)[] = [];
-    let disposed = false;
-    const listen = (topic: string, handler: () => void) =>
-      void listenEvent(topic, handler).then((off) => {
-        if (disposed) off();
-        else offs.push(off);
-      });
-    listen("sync://status", reload);
-    listen("sync://round-complete", () => load(false));
-    reload();
-    return () => {
-      disposed = true;
-      offs.forEach((off) => off());
-    };
-  }, [load, reload]);
-
+  const read = useSyncExternalStore(subscribe, getSnapshot);
   return { ...read, reload };
 }

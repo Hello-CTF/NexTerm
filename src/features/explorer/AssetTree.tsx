@@ -420,7 +420,7 @@ export function AssetTree() {
       icon: <IconFolder size={13} />,
       onSelect: () => void moveAsset(deviceAssetId(device.id), null),
     }] : []),
-  ]);
+  ], leftOpen);
   const groups = useQuery({
     queryKey: ["groups"],
     queryFn: () => assetApi.groupList(),

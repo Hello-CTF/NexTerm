@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ALERTS_REFETCH_MS,
   activeAlertCounts,
   alertEventText,
   alertEventTitle,
@@ -92,5 +93,9 @@ describe("clock skew wording", () => {
     expect(clockSkewText(-75_000)).toContain("behind");
     expect(clockSkewText(30_000)).toContain("about 30 sec ahead");
     expect(clockSkewText(90_000)).toContain("metrics are recorded by the time the server received them");
+  });
+
+  it("polls alerts every two minutes", () => {
+    expect(ALERTS_REFETCH_MS).toBe(120_000);
   });
 });
