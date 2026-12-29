@@ -475,10 +475,10 @@ jobs:
       # Darwin test code needs cgo, so only a macOS runner can compile it. Windows builds without cgo, so the quality
       # job's GOOS=windows go vet already type-checks its test code and the real Windows tests above link and run it.
       - name: Compile every test binary without running it
-        if: fromJSON(needs.version.outputs.scope).platformTests && contains(matrix.kinds, 'desktop') && matrix.os == 'darwin' && matrix.arch == 'arm64'
+        if: fromJSON(needs.version.outputs.scope).platformTests && contains(matrix.kinds, 'desktop') && matrix.os == 'darwin' && matrix.arch == 'amd64'
         run: go test -count=1 -exec=true ./...
       - name: Run the data directory lock tests
-        if: fromJSON(needs.version.outputs.scope).platformTests && contains(matrix.kinds, 'desktop') && matrix.os == 'darwin' && matrix.arch == 'arm64'
+        if: fromJSON(needs.version.outputs.scope).platformTests && contains(matrix.kinds, 'desktop') && matrix.os == 'darwin' && matrix.arch == 'amd64'
         run: go test -count=1 -run '^(TestClaimDataDir|TestFinishPendingErase)' ./cmd/nexterm-desktop
       - name: Test desktop production embedding
         if: matrix.os == 'linux' && matrix.arch == 'amd64' && contains(matrix.kinds, 'desktop')
@@ -487,7 +487,7 @@ jobs:
           DIST_MANIFEST: target/ci-work/verified-dist/target/dist-manifest.json
         run: node scripts/test-production.mjs
       - name: Check that macOS permissions survive an update
-        if: matrix.os == 'darwin' && matrix.arch == 'arm64' && contains(matrix.kinds, 'helper')
+        if: matrix.os == 'darwin' && matrix.arch == 'amd64' && contains(matrix.kinds, 'helper')
         run: bash .github/scripts/macos-signing-check.sh
       # Release builds only: the agent and the terminal component get the certificate here, before their manifests, so
       # every package (also the Linux and Windows ones that carry the macOS component) ships the signed bytes.
