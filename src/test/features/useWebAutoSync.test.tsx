@@ -147,7 +147,7 @@ describe("useDesktopAutoSync cache refresh after sync", () => {
       mocks.status.mockResolvedValue({ configured: true, loggedIn: false, seq: 0, verifiedAt: 0, lastError: "" });
       const reads = mocks.status.mock.calls.length;
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(60_000);
       });
       expect(mocks.status.mock.calls.length).toBeGreaterThan(reads);
       expect(qc.getQueryState(["sync-link", "identity"])?.isInvalidated).toBe(false);

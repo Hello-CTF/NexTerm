@@ -615,8 +615,8 @@ func (a *streamAttachment) DurableGrid() (cols, rows uint32, ok bool) {
 }
 
 var (
-	_ base.DurableProvider       = (*Provider)(nil)
-	_ base.DurableAttachment     = (*channelAttachment)(nil)
+	_ base.DurableProvider         = (*Provider)(nil)
+	_ base.DurableAttachment       = (*channelAttachment)(nil)
 	_ base.DurableReplayReporter   = (*channelAttachment)(nil)
 	_ base.DurableStateReporter    = (*channelAttachment)(nil)
 	_ base.DurableMetadataReporter = (*channelAttachment)(nil)

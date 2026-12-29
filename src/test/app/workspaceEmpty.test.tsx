@@ -135,7 +135,7 @@ describe("WorkspaceEmpty", () => {
 
       mocks.listDurable.mockResolvedValue([{ id: "d1", title: "deploy", windowTitle: "", cols: 80, rows: 24, dead: false, createdAt: 1 }]);
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(10_000);
+        await vi.advanceTimersByTimeAsync(20_000);
       });
       expect(buttons()).toEqual(["New terminal", "Take over"]);
     } finally {

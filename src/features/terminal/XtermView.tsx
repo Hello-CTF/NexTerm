@@ -10,6 +10,9 @@ import {
   type WebglRenderer,
 } from "./xtermAddons";
 import { attachSessionKeywordHighlight, type KeywordHighlighter } from "./keywordHighlight";
+import { clearTerminalVisible, syncTerminalVisible } from "./terminalVisibility";
+export { syncTerminalVisible };
+
 import { attachTerminalInput } from "./terminalInput/attachTerminalInput";
 import { kittyKeyboardSwitch } from "./terminalInput/kittyKeyboard";
 import { applyStickyModifiersToTyped } from "./terminalInput/stickyModifiers";
@@ -294,22 +297,7 @@ function alignKeyboardView(host: HTMLElement | null, term: Terminal | null): voi
   else host.style.removeProperty("--nx-kb-cursor-shift");
 }
 
-const lastVisibleSync = new Map<string, { visible: boolean; promise: Promise<void> }>();
 
-// Deduplicates back-to-back terminal_set_visible IPCs (e.g. XtermView and TerminalPane both syncing visibility on tab reveal).
-export function syncTerminalVisible(tabId: string, visible: boolean): Promise<void> {
-  const prev = lastVisibleSync.get(tabId);
-  if (prev && prev.visible === visible) return prev.promise;
-  const promise = typeof terminalApi.setVisible === "function"
-    ? Promise.resolve(terminalApi.setVisible(tabId, visible)).catch(() => undefined)
-    : Promise.resolve();
-  lastVisibleSync.set(tabId, { visible, promise });
-  return promise;
-}
-
-function clearTerminalVisible(tabId: string): void {
-  lastVisibleSync.delete(tabId);
-}
 
 export function XtermView(props: XtermViewProps) {
   const { sessionId, containerId, resumeTabId } = props;

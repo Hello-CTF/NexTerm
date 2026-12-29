@@ -1128,7 +1128,7 @@ func beginDurableRename(ctx context.Context, tab *Tab, provider base.DurableProv
 		if attempt.completed && attempt.err == nil && attempt.title == title && attempt.resultTitle == tab.title && attempt.resultMetadataRevision == tab.metadataRevision {
 			return attempt, true, nil
 		}
-		if attempt.title == title && attempt.expectedMetadataRevision == tab.metadataRevision && attempt.incarnation == tab.durableIdentity.Incarnation {
+		if !attempt.completed && attempt.title == title && attempt.incarnation == tab.durableIdentity.Incarnation {
 			return attempt, false, nil
 		}
 	}

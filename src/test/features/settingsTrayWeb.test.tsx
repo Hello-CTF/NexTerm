@@ -121,7 +121,7 @@ describe("terminal GPU acceleration settings", () => {
     const group = mounted.container.querySelector('[aria-label="Terminal GPU acceleration"]');
     const buttons = [...(group?.querySelectorAll("button") ?? [])];
     expect(buttons.find((button) => button.textContent === "Auto")?.getAttribute("aria-pressed")).toBe("true");
-    const off = buttons.find((button) => button.textContent === "Close");
+    const off = buttons.find((button) => button.textContent === "Off");
     if (!off) throw new Error("GPU off option not found");
     click(off);
     await waitForRendered(() => expect(off.getAttribute("aria-pressed")).toBe("true"));

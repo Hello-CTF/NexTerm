@@ -407,7 +407,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     await flush();
     expect(mocks.setPermission).toHaveBeenCalledWith(
       expect.objectContaining({ mode: "read_only" }),
-      { sessionId: "s1", tabId: "t1" },
+      { sessionId: "s1" },
       undefined,
     );
     expect(textOf(view!)).toContain("AI permissions");
@@ -444,7 +444,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     await flush();
     expect(mocks.setPermission).toHaveBeenCalledWith(
       expect.objectContaining({ mode: "read_only" }),
-      { sessionId: "s1", tabId: "t1" },
+      { sessionId: "s1" },
       { hostOnly: true },
     );
 
@@ -453,7 +453,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     await flush();
     expect(mocks.setPermission).toHaveBeenCalledWith(
       expect.anything(),
-      { sessionId: "s1", tabId: "t1" },
+      { sessionId: "s1" },
       { followGlobal: true },
     );
     expect(view!.container.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("Read-write");

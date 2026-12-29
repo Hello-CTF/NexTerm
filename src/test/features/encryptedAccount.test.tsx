@@ -207,6 +207,7 @@ async function openWorkspace(): Promise<void> {
   openPage();
   await flushUntil(workspaceShown);
   server.sent = [];
+  FakeWebSocket.opened = [];
 }
 
 function expectNoWorkspaceAccess(): void {

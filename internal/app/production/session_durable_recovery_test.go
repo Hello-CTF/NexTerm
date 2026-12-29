@@ -1202,6 +1202,35 @@ type flakyMetadataProvider struct {
 	base.DurableProvider
 	calls     []base.DurableRenameOptions
 	failFirst error
+	noPush    bool
+}
+
+// noPushAttachment wraps a durable attachment without implementing base.DurableMetadataReporter,
+// letting conflict-race tests exercise renames that arrive before a live metadata push does.
+type noPushAttachment struct {
+	base.DurableAttachment
+	base.DurableReplayReporter
+	identity func() supervisor.Identity
+}
+
+func (a noPushAttachment) Identity() supervisor.Identity {
+	if a.identity != nil {
+		return a.identity()
+	}
+	return supervisor.Identity{}
+}
+
+func (p *flakyMetadataProvider) Create(ctx context.Context, options base.DurableCreateOptions) (base.DurableAttachment, error) {
+	att, err := p.DurableProvider.Create(ctx, options)
+	if err != nil || !p.noPush {
+		return att, err
+	}
+	replay, _ := att.(base.DurableReplayReporter)
+	var idFn func() supervisor.Identity
+	if src, ok := att.(interface{ Identity() supervisor.Identity }); ok {
+		idFn = src.Identity
+	}
+	return noPushAttachment{DurableAttachment: att, DurableReplayReporter: replay, identity: idFn}, nil
 }
 
 func (p *flakyMetadataProvider) RenameDurable(ctx context.Context, options base.DurableRenameOptions) (base.DurableRenameResult, error) {
@@ -1225,7 +1254,7 @@ func TestProductionRenameRetriesPreserveRequestAndRevision(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newRemoteDaemonFixture(t)
 			provider := &flakyMetadataProvider{
-				DurableProvider: fixture.provider, failFirst: tc.failFirst,
+				DurableProvider: fixture.provider, failFirst: tc.failFirst, noPush: true,
 			}
 			resolver := &recordingDurableResolver{provider: provider}
 			production, _ := newRemoteRecoveryHarness(t, resolver)
@@ -1268,7 +1297,7 @@ func TestProductionRenameRetryReconcilesRemoteMetadataChanges(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newRemoteDaemonFixture(t)
 			provider := &flakyMetadataProvider{
-				DurableProvider: fixture.provider, failFirst: tc.failFirst,
+				DurableProvider: fixture.provider, failFirst: tc.failFirst, noPush: true,
 			}
 			resolver := &recordingDurableResolver{provider: provider}
 			production, _ := newRemoteRecoveryHarness(t, resolver)
@@ -1366,7 +1395,7 @@ func TestProductionPendingRenameAfterIncarnationChange(t *testing.T) {
 
 func TestProductionRenameDurableConflictIncludesCurrentMetadata(t *testing.T) {
 	fixture := newRemoteDaemonFixture(t)
-	resolver := &recordingDurableResolver{provider: fixture.provider}
+	resolver := &recordingDurableResolver{provider: &flakyMetadataProvider{DurableProvider: fixture.provider, noPush: true}}
 	production, _ := newRemoteRecoveryHarness(t, resolver)
 	connected := connectRemoteSSHAsset(t, production)
 	createResponse := dispatchDurableTest(t, production, "terminal_attach", `{"sessionId":"`+connected.ID+`","cols":80,"rows":24,"durable":true}`, "rename-conflict-channel", "client-a")
