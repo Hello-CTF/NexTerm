@@ -275,20 +275,61 @@ export function createOutputScheduler(options: OutputSchedulerOptions = {}): Out
   // on it. On reveal the refit happens on the next animation frame, so bytes
   // produced for the old size may parse after the resize and briefly garble a
   // full-screen program until its SIGWINCH redraw.
-  const flush = (pane: Pane) => {
+  const flush = (pane: Pane, coalesce = false) => {
     backlog.delete(pane);
     const queue = pane.queue;
     pane.queue = [];
     pane.queuedBytes = 0;
-    for (const unit of queue) {
-      const data = unit.offset === 0 ? unit.data : sliceOf(unit.data, unit.offset, unit.data.length);
-      pane.target.write(data, unit.callback);
+    if (coalesce && queue.length > 1) {
+      let i = 0;
+      while (i < queue.length) {
+        const first = queue[i];
+        if (typeof first.data === "string") {
+          const data = first.offset === 0 ? first.data : first.data.slice(first.offset);
+          pane.target.write(data, first.callback);
+          i += 1;
+          continue;
+        }
+        let j = i;
+        let total = 0;
+        while (j < queue.length && typeof queue[j].data !== "string") {
+          total += queue[j].data.length - queue[j].offset;
+          j += 1;
+        }
+        if (j - i === 1) {
+          const data = first.offset === 0 ? first.data : first.data.subarray(first.offset);
+          pane.target.write(data, first.callback);
+        } else {
+          const merged = new Uint8Array(total);
+          const callbacks: (() => void)[] = [];
+          let pos = 0;
+          for (let k = i; k < j; k += 1) {
+            const unit = queue[k];
+            const chunk = unit.offset === 0 ? (unit.data as Uint8Array) : (unit.data as Uint8Array).subarray(unit.offset);
+            merged.set(chunk, pos);
+            pos += chunk.length;
+            if (unit.callback) callbacks.push(unit.callback);
+          }
+          const callback = callbacks.length > 0
+            ? () => {
+                for (const cb of callbacks) cb();
+              }
+            : undefined;
+          pane.target.write(merged, callback);
+        }
+        i = j;
+      }
+    } else {
+      for (const unit of queue) {
+        const data = unit.offset === 0 ? unit.data : sliceOf(unit.data, unit.offset, unit.data.length);
+        pane.target.write(data, unit.callback);
+      }
     }
     if (backlog.size === 0) cancelDrain();
   };
 
   function flushAll() {
-    for (const pane of [...backlog]) flush(pane);
+    for (const pane of [...backlog]) flush(pane, true);
   }
 
   // A hidden document has no foreground to protect: release every backlog.
@@ -315,7 +356,7 @@ export function createOutputScheduler(options: OutputSchedulerOptions = {}): Out
           return;
         }
         if (isDocumentHidden()) {
-          if (pane.queue.length > 0) flush(pane);
+          if (pane.queue.length > 0) flush(pane, true);
           pane.target.write(data, callback);
           return;
         }

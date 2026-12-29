@@ -382,30 +382,42 @@ describe("Desktop sync comparison while the card is not on screen", () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const card = (visible: boolean) => createElement(QueryClientProvider, { client }, createElement(SyncCard, { visible }));
 
-  it("compares only while visible and once after rounds that finished unseen, but follows every round", async () => {
+  it("defers comparison and card reloads while hidden and refreshes once when shown again", async () => {
     seedLoggedIn();
     mounted = mount(card(false));
     await flushUntil(() => mocks.roundCompleteHandlers.length === 3);
     await flush();
+    await flush();
     const statusReads = mocks.status.mock.calls.length;
+    const linkReads = mocks.linkGet.mock.calls.length;
+    const optInReads = mocks.kindOptInGet.mock.calls.length;
     fireRoundComplete();
     fireRoundComplete();
     await flush();
     expect(mocks.compare).not.toHaveBeenCalled();
-    expect(mocks.status.mock.calls.length).toBe(statusReads + 6); // two rounds, read by all three cards
+    // DesktopLinkCard and DesktopSyncConsole defer their reloads while hidden; only EncryptionCard's shared store reads.
+    expect(mocks.linkGet.mock.calls.length).toBe(linkReads);
+    expect(mocks.kindOptInGet.mock.calls.length).toBe(optInReads);
+    expect(mocks.status.mock.calls.length).toBe(statusReads + 2);
 
     act(() => mounted!.root.render(card(true)));
     await flush();
     expect(mocks.compare).toHaveBeenCalledTimes(1);
+    expect(mocks.linkGet.mock.calls.length).toBe(linkReads + 1);
+    expect(mocks.kindOptInGet.mock.calls.length).toBe(optInReads + 1);
     fireRoundComplete();
     await flush();
     expect(mocks.compare).toHaveBeenCalledTimes(2);
 
-    // Nothing changed while it was hidden, so showing it again needs no new comparison.
+    // Nothing changed while it was hidden, so showing it again needs no new comparison or reload.
+    const linkAfter = mocks.linkGet.mock.calls.length;
+    const optInAfter = mocks.kindOptInGet.mock.calls.length;
     act(() => mounted!.root.render(card(false)));
     act(() => mounted!.root.render(card(true)));
     await flush();
     expect(mocks.compare).toHaveBeenCalledTimes(2);
+    expect(mocks.linkGet.mock.calls.length).toBe(linkAfter);
+    expect(mocks.kindOptInGet.mock.calls.length).toBe(optInAfter);
   });
 
   it("finishes a sync started before the card was hidden", async () => {

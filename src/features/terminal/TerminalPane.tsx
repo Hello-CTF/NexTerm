@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useCollapseOnOverflow } from "./toolbarCollapse";
-import { XtermView, type TerminalHandle, type TerminalLinkMenuRequest, type TerminalSearchApi, type TerminalTouchMenuRequest } from "./XtermView";
+import { XtermView, syncTerminalVisible, type TerminalHandle, type TerminalLinkMenuRequest, type TerminalSearchApi, type TerminalTouchMenuRequest } from "./XtermView";
 import { SEARCH_HIGHLIGHT_LIMIT, type TerminalSearchFlags, type TerminalSearchResults } from "./xtermAddons";
 import { EARLIER_HISTORY_PANEL_ATTRIBUTE, EarlierHistory } from "./EarlierHistoryPanel";
 import { NO_TERMINAL_HISTORY, terminalHistoryInfo, type TerminalHistoryInfo } from "./earlierHistory";
@@ -963,10 +963,7 @@ export function TerminalPane({
     if (wasVisible || !kernelTabId || attachDead || control?.exited) return;
     let cancelled = false;
     // Mark the tab visible on the backend before fit() sends a forced resize, avoiding ErrHidden races.
-    const markVisible =
-      typeof terminalApi.setVisible === "function"
-        ? Promise.resolve(terminalApi.setVisible(kernelTabId, true)).catch(() => undefined)
-        : Promise.resolve();
+    const markVisible = syncTerminalVisible(kernelTabId, true);
     void markVisible.then(() => {
       if (cancelled) return;
       const sizeChanged = handleRef.current?.fit() ?? false;

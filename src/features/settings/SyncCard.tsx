@@ -211,7 +211,11 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
     setDraft((d) => ({ ...d, ...patch }));
   };
 
+  const visibleRef = useRef(visible);
+  const staleRef = useRef(false);
+
   const load = useCallback(() => {
+    staleRef.current = false;
     const sequence = ++loadSequence.current;
     setLoadError(null);
     return Promise.all([syncApi.linkGet(), syncApi.status()])
@@ -236,6 +240,14 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
   }, [qc]);
 
   useEffect(() => {
+    visibleRef.current = visible;
+    if (visible && staleRef.current) {
+      staleRef.current = false;
+      void load();
+    }
+  }, [visible, load]);
+
+  useEffect(() => {
     active.current = true;
     void load();
     // When background auto-sync establishes the session or records a probe failure, it broadcasts via sync://status and the card auto-refreshes.
@@ -244,7 +256,12 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
     // A background round that loses the session reports only its end.
     for (const topic of ["sync://status", "sync://round-complete"]) {
       void listenEvent(topic, () => {
-        if (!disposed) void load();
+        if (disposed) return;
+        if (!visibleRef.current) {
+          staleRef.current = true;
+          return;
+        }
+        void load();
       }).then((off) => {
         if (disposed) off();
         else offs.push(off);
@@ -929,9 +946,11 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
   // A comparison pulls and decrypts everything, so it runs only while it can be seen; until then it is stale.
   const visibleRef = useRef(visible);
   const compareStaleRef = useRef(true);
+  const statusStaleRef = useRef(false);
   const stopped = stoppedByEncryption(status);
 
   const load = useCallback(() => {
+    statusStaleRef.current = false;
     return Promise.all([
       syncApi.status().then((s) => setStatus(s)),
       syncApi.kindOptInGet().then((o) => setKindOptIn(o)),
@@ -970,8 +989,14 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
 
   useEffect(() => {
     visibleRef.current = visible;
-    if (visible && compareStaleRef.current) void loadCompare();
-  }, [visible, loadCompare]);
+    if (visible) {
+      if (statusStaleRef.current) {
+        statusStaleRef.current = false;
+        void load();
+      }
+      if (compareStaleRef.current) void loadCompare();
+    }
+  }, [visible, load, loadCompare]);
 
   // What was compared before or while sync stood still says nothing about the account as it is now.
   useEffect(() => {
@@ -988,6 +1013,11 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
     let disposed = false;
     let unlisten: (() => void) | undefined;
     void listenEvent("sync://status", () => {
+      if (disposed) return;
+      if (!visibleRef.current) {
+        statusStaleRef.current = true;
+        return;
+      }
       syncApi.status().then((next) => !disposed && setStatus(next), () => undefined); // The next round reads it again.
     }).then((off) => {
       if (disposed) off();
@@ -1004,9 +1034,13 @@ function DesktopSyncConsole({ visible }: { visible: boolean }) {
     let unlisten: (() => void) | undefined;
     void listenEvent("sync://round-complete", () => {
       if (disposed) return;
-      void load();
       compareStaleRef.current = true;
-      if (visibleRef.current) void loadCompare();
+      if (visibleRef.current) {
+        void load();
+        void loadCompare();
+      } else {
+        statusStaleRef.current = true;
+      }
       roundWaitRef.current?.();
     }).then((off) => {
       if (disposed) off();

@@ -2,12 +2,8 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUi, type Workspace } from "../../app/store";
 import { fsApi } from "../../ipc/commands";
-import {
-  EVENTS,
-  EventVersionGate,
-  listenEvent,
-  type TerminalControlEvent,
-} from "../../ipc/events";
+import { EventVersionGate, type TerminalControlEvent } from "../../ipc/events";
+import { subscribeTerminalControl } from "../terminal/terminalEventFanout";
 import { describeError } from "../../ui/errorText";
 import { norm } from "./pathUtils";
 import { t as tr } from "../../i18n";
@@ -55,6 +51,7 @@ const cwdListeners = new Set<() => void>();
 const notifiedFailures = new Set<string>();
 let gate = new EventVersionGate();
 let listenerStarted = false;
+let stopControlWatch: (() => void) | null = null;
 let stopWorkspaceWatch: (() => void) | null = null;
 let lastWorkspaces: Workspace[] | null = null;
 
@@ -95,9 +92,7 @@ function ensureListener(): void {
   if (listenerStarted) return;
   listenerStarted = true;
   try {
-    void listenEvent<TerminalControlEvent>(EVENTS.terminalControl, noteCwdEvent).catch(() => {
-      listenerStarted = false;
-    });
+    stopControlWatch = subscribeTerminalControl(noteCwdEvent);
   } catch {
     listenerStarted = false;
     return;
@@ -287,6 +282,8 @@ export function useCwdFollow(
 }
 
 export function resetCwdFollowForTest(): void {
+  stopControlWatch?.();
+  stopControlWatch = null;
   stopWorkspaceWatch?.();
   stopWorkspaceWatch = null;
   lastWorkspaces = null;

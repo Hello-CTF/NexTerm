@@ -142,7 +142,7 @@ describe("Desktop account sync card - automatic status refresh", () => {
       mounted = mountCard();
       await flushUntil(() => document.body.textContent?.includes("Signed in alice") ?? false);
       mocks.status.mockImplementation(() => Promise.resolve({ ...statusPayload(), loggedIn: false, userId: "", signInAgain: true }));
-      await act(() => vi.advanceTimersByTimeAsync(31_000));
+      await act(() => vi.advanceTimersByTimeAsync(61_000));
       await flushUntil(() => document.querySelector('[data-testid="sign-in-again"]') !== null);
       expect(document.body.textContent).not.toContain("Signed in alice");
     } finally {
