@@ -35,7 +35,7 @@ test("Go changes run quality and unit tests", () => {
 
 const targets = (...files) => planCI({ files }).matrix.include.map((group) => `${group.os}/${group.arch}`).sort();
 const mobilePlatforms = (...files) => planCI({ files }).mobileMatrix.include.map((entry) => entry.platform);
-const SMOKE = ["darwin/arm64", "linux/amd64", "windows/amd64"];
+const SMOKE = ["darwin/amd64", "linux/amd64", "windows/amd64"];
 
 test("an ordinary Go change builds only the smoke targets and compiles Android but not iOS", () => {
   assert.deepEqual(targets("internal/server/x.go"), SMOKE);
@@ -45,12 +45,12 @@ test("an ordinary Go change builds only the smoke targets and compiles Android b
 
 test("operating-system specific Go files add both architectures of those systems only", () => {
   assert.deepEqual(targets("internal/pty/x_windows.go"), [...SMOKE, "windows/arm64"].sort());
-  assert.deepEqual(targets("internal/pty/x_darwin_test.go"), [...SMOKE, "darwin/amd64"].sort());
+  assert.deepEqual(targets("internal/pty/x_darwin_test.go"), [...SMOKE, "darwin/arm64"].sort());
   const linux = targets("internal/pty/x_linux.go");
   assert.ok(linux.includes("linux/arm64") && linux.includes("linux/riscv64"));
-  assert.ok(!linux.includes("windows/arm64") && !linux.includes("darwin/amd64"));
+  assert.ok(!linux.includes("windows/arm64") && !linux.includes("darwin/arm64"));
   const unix = targets("internal/pty/x_unix.go");
-  assert.ok(unix.includes("linux/arm64") && unix.includes("darwin/amd64") && !unix.includes("windows/arm64"));
+  assert.ok(unix.includes("linux/arm64") && unix.includes("darwin/arm64") && !unix.includes("windows/arm64"));
 });
 
 test("fallback platform files, modules and build configuration build every native target", () => {
@@ -125,12 +125,12 @@ function jobs(...files) {
 }
 
 test("a maintainer's pull request runs only the systems the change can affect", () => {
-  const goSystems = ["darwin/arm64", "windows/amd64", "android"];
+  const goSystems = ["darwin/amd64", "windows/amd64", "android"];
   const all = [...goSystems, "ios"];
   for (const [file, expected] of [
     ["internal/server/x.go", goSystems],
     ["internal/ai/privacy/rules.json", all],
-    ["go.mod", ["darwin/arm64", "linux/amd64", "windows/amd64", "android", "ios"]],
+    ["go.mod", ["darwin/amd64", "linux/amd64", "windows/amd64", "android", "ios"]],
     ["src/app/foo.tsx", []],
     ["pnpm-lock.yaml", []],
     ["README.md", []],
@@ -138,7 +138,7 @@ test("a maintainer's pull request runs only the systems the change can affect", 
     ["internal/pty/x_windows.go", ["windows/amd64"]],
     ["internal/pty/x_windows_test.go", ["windows/amd64"]],
     ["internal/pty/x_windows_arm64.go", ["windows/amd64", "windows/arm64"]],
-    ["internal/pty/x_darwin.go", ["darwin/arm64", "ios"]],
+    ["internal/pty/x_darwin.go", ["darwin/amd64", "ios"]],
     ["internal/pty/x_linux.go", ["android"]],
     ["internal/pty/x_ios.go", ["ios"]],
     ["internal/pty/x_ios.m", ["ios"]],
@@ -146,14 +146,14 @@ test("a maintainer's pull request runs only the systems the change can affect", 
     ["internal/pty/x_mobile.go", ["android", "ios"]],
     ["internal/pty/x_other.go", all],
     ["internal/pty/x_unix.go", all],
-    ["internal/pty/x_amd64.go", ["darwin/amd64", "darwin/arm64", "linux/amd64", "windows/amd64", "android"]],
+    ["internal/pty/x_arm64.go", ["darwin/amd64", "darwin/arm64", "linux/arm64", "windows/amd64", "windows/arm64", "android"]],
     ["build/ios/main.m", ["ios"]],
     ["build/android/app/build.gradle", ["android", "android-app"]],
-    ["scripts/lib/build-binary.mjs", ["darwin/arm64", "windows/amd64"]],
+    ["scripts/lib/build-binary.mjs", ["darwin/amd64", "windows/amd64"]],
     ["scripts/mobile-source.mjs", ["android", "ios"]],
     ["scripts/check-semver.mjs", []],
     [".github/scripts/windows-real-tests.ps1", ["windows/amd64"]],
-    [".github/scripts/macos-signing-check.sh", ["darwin/arm64"]],
+    [".github/scripts/macos-signing-check.sh", ["darwin/amd64"]],
     [".github/workflows/release.yml", []],
     [".github/pull_request_template.md", []],
     ["deploy/systemd/install.sh", ["./scripts/installer"]],

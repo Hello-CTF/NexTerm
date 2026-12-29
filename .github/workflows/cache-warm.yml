@@ -138,9 +138,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-15-intel
             os: darwin
-            arch: arm64
+            arch: amd64
           - runner: windows-latest
             os: windows
             arch: amd64
@@ -168,7 +168,7 @@ jobs:
         with:
           build-cache: native
           save-build-cache: "true"
-      # Only darwin/arm64 compiles every test package in CI (ci.yml native job).
+      # Only darwin/amd64 compiles every test package in CI (ci.yml native job).
       - name: Compile every test binary without running it
         if: matrix.os == 'darwin'
         continue-on-error: true
@@ -280,7 +280,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-15-intel
             name: macOS
           - runner: windows-latest
             name: Windows x64
