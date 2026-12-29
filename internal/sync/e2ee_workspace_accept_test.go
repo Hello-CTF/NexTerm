@@ -123,7 +123,7 @@ func TestE2EEWorkspaceKnowsEveryPreference(t *testing.T) {
 		// limits, records and confirmations
 		"ai.maxTurns", "ai.recordEvidence", "terminal.closeAction", "terminal.confirmMultilinePaste",
 		// warnings and questions that would stay away
-		"notifications.needsMe", "notifications.ai", "notifications.deviceAlerts", "terminal.mutedSessions",
+		"notifications.needsMe", "notifications.ai", "notifications.deviceAlerts", "terminal.mutedSessionSet", "terminal.mutedSessions",
 		// the clipboard and opening links
 		"input.selectionAutoCopy", "terminal.linkActivation", "terminal.linkOpenMode", "keybinding.copyLastOutput",
 		// commands on a host, or terminals and output that stay there
