@@ -231,3 +231,56 @@ func TestKeptKeysAreDeletedOnceNothingRefersToThem(t *testing.T) {
 	sweepKeptKeys(t.Context(), picked, credentialVault, database, later)
 	expect("deleted host", map[string]bool{byHost: false, byCredential: true, byOptions: false})
 }
+
+func TestLocalFileShareValidatesDownloadDirAndDelegates(t *testing.T) {
+	dispatcher := newLocalFolderDispatcher(t)
+	root := t.TempDir()
+	outside := t.TempDir()
+
+	insideFile := filepath.Join(root, "nexterm-debug-a.zip")
+	writeLocalFile(t, insideFile, "zip")
+	outsideFile := filepath.Join(outside, "secret.txt")
+	writeLocalFile(t, outsideFile, "secret")
+
+	origValidate := validateMobileShare
+	origShare := shareMobileFile
+	var sharedPath string
+	validateMobileShare = func(path string) (string, error) {
+		return platform.ValidateMobileDownloadFileInDir(root, path)
+	}
+	shareMobileFile = func(path string) bool {
+		sharedPath = path
+		return true
+	}
+	t.Cleanup(func() {
+		validateMobileShare = origValidate
+		shareMobileFile = origShare
+	})
+
+	realInside, err := filepath.EvalSymlinks(insideFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	okResp := dispatchFSTransferTest(dispatcher, t.Context(), "local_file_share", localFileShareRequest{Path: insideFile}, nil)
+	if shared := decodeFSTransferTest[bool](t, okResp); !shared {
+		t.Fatal("expected local_file_share to return true")
+	}
+	if sharedPath != realInside {
+		t.Fatalf("sharedPath = %q, want %q", sharedPath, realInside)
+	}
+
+	sharedPath = ""
+	badResp := dispatchFSTransferTest(dispatcher, t.Context(), "local_file_share", localFileShareRequest{Path: outsideFile}, nil)
+	if badResp.OK || badResp.Error == nil || badResp.Error.Code != ipc.CodeBadParam {
+		t.Fatalf("outside path response = %+v, want bad_param", badResp)
+	}
+	if sharedPath != "" {
+		t.Fatalf("shareMobileFile should not be called for outside path, got %q", sharedPath)
+	}
+
+	dirResp := dispatchFSTransferTest(dispatcher, t.Context(), "local_file_share", localFileShareRequest{Path: root}, nil)
+	if dirResp.OK || dirResp.Error == nil || dirResp.Error.Code != ipc.CodeBadParam {
+		t.Fatalf("directory path response = %+v, want bad_param", dirResp)
+	}
+}

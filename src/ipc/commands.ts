@@ -1285,6 +1285,8 @@ export const localFileApi = {
   releaseSave: (path: string) => call("local_file_save_release", { path }),
   // Deletes the copy the Android document picker made of a chosen file; any other path is left alone.
   discardPicked: (path: string) => call("local_file_discard_picked", { path }),
+  // Opens the native iOS share sheet for a file inside the app download directory.
+  share: (path: string) => call("local_file_share", { path }),
   // Puts a PNG on the system clipboard (macOS and Linux desktop), where the webview cannot write images itself.
   writeClipboardImage: (pngBase64: string) => call("clipboard_write_image", { pngBase64 }),
 };

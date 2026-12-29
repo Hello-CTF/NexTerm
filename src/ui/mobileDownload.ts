@@ -37,8 +37,20 @@ export function isAndroidShell(): boolean {
   return !WEB && typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 }
 
+export function isIOSShell(): boolean {
+  return (
+    !WEB &&
+    typeof navigator !== "undefined" &&
+    (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
+  );
+}
+
 function androidBridge(): AndroidFileBridge | undefined {
   return (window as unknown as { wails?: AndroidFileBridge }).wails;
+}
+
+export function canShareNative(): boolean {
+  return typeof androidBridge()?.shareFile === "function" || isIOSShell();
 }
 
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -187,7 +199,7 @@ export async function publishRecordedFile(path: string, name: string, options: {
 
 const shares = new Map<string, DownloadShare>();
 
-// takeDownloadShare returns, once, what finishMobileDownload learned about a target; undefined outside Android.
+// takeDownloadShare returns, once, what finishMobileDownload learned about a target; undefined outside Android and iOS.
 export function takeDownloadShare(target: string): DownloadShare | undefined {
   const share = shares.get(target);
   shares.delete(target);
@@ -205,7 +217,12 @@ export async function finishMobileDownload(target: string, name: string, options
     return t("App downloads folder/{name}", { name });
   }
   // The Files app of iOS shows the file, under a free name when the wanted one was taken.
-  if (!isAndroidShell()) return t("App downloads folder/{name}", { name: path.split("/").pop() || name });
+  if (!isAndroidShell()) {
+    if (isIOSShell()) {
+      shares.set(target, { source: path, mime: downloadMime(fileName), published: false });
+    }
+    return t("App downloads folder/{name}", { name: path.split("/").pop() || name });
+  }
   const share = await publishRecordedFile(path, fileName, options);
   shares.set(target, share);
   if (share.published) return ANDROID_PUBLIC_FOLDER;
@@ -214,7 +231,7 @@ export async function finishMobileDownload(target: string, name: string, options
 }
 
 export function canShareDownload(share: DownloadShare | undefined): share is DownloadShare {
-  return share !== undefined && typeof androidBridge()?.shareFile === "function";
+  return share !== undefined && canShareNative();
 }
 
 async function pushToast(...args: Parameters<ReturnType<typeof import("../app/store").useUi.getState>["pushToast"]>): Promise<void> {
@@ -224,7 +241,16 @@ async function pushToast(...args: Parameters<ReturnType<typeof import("../app/st
 
 async function openShareSheet(share: DownloadShare): Promise<boolean> {
   try {
-    return (await androidBridge()?.shareFile?.(share.source, share.mime)) === true;
+    if (isAndroidShell() && typeof androidBridge()?.shareFile === "function") {
+      return (await androidBridge()?.shareFile?.(share.source, share.mime)) === true;
+    }
+    if (isIOSShell()) {
+      return (await (await localFiles()).share(share.source)) === true;
+    }
+    if (typeof androidBridge()?.shareFile === "function") {
+      return (await androidBridge()?.shareFile?.(share.source, share.mime)) === true;
+    }
+    return false;
   } catch (error) {
     console.warn("[NexTerm] Failed to share a download", error);
     return false;
@@ -240,6 +266,18 @@ export function shareDownload(share: DownloadShare): void {
 // The toast action of a finished download; undefined where the file cannot be shared.
 export function shareAction(share: DownloadShare | undefined): { label: string; onSelect: () => void } | undefined {
   return canShareDownload(share) ? { label: t("Share"), onSelect: () => shareDownload(share) } : undefined;
+}
+
+// shareMobileTarget completes a written mobile target and opens the native share sheet directly.
+export async function shareMobileTarget(target: string, name: string): Promise<string | null> {
+  if (!target.startsWith(MOBILE_DOWNLOAD_PREFIX)) return null;
+  const path = await finishMobileDownload(target, name);
+  const share = takeDownloadShare(target);
+  if (!canShareDownload(share) || !(await openShareSheet(share))) {
+    await pushToast("error", t("Cannot share this file: no app could open it"));
+    return null;
+  }
+  return path;
 }
 
 // announceMobileSave completes a mobile target for a caller whose own message does not name the location. It does

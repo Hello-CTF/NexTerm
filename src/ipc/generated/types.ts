@@ -3142,6 +3142,10 @@ export type LocalFileSaveSettleRequest = {
   remove: boolean;
 };
 
+export type LocalFileShareRequest = {
+  path: string;
+};
+
 export type LocalFileWriteDTO = {
   path: string;
   bytes: number;

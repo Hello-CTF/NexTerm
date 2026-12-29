@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   pickSavePath: vi.fn(),
   finishSave: vi.fn(),
   announceMobileSave: vi.fn(),
+  shareMobileTarget: vi.fn(),
+  canShareNative: vi.fn(),
   mobileShell: vi.fn(),
   remove: vi.fn(),
   clear: vi.fn(),
@@ -34,6 +36,8 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
     pickSavePath: mocks.pickSavePath,
     finishSave: mocks.finishSave,
     announceMobileSave: mocks.announceMobileSave,
+    shareMobileTarget: mocks.shareMobileTarget,
+    canShareNative: mocks.canShareNative,
     isNativeMobileShell: mocks.mobileShell,
   };
 });
@@ -67,6 +71,7 @@ beforeEach(() => {
   for (const fn of Object.values(mocks)) fn.mockReset();
   mocks.ask.mockResolvedValue(true);
   mocks.mobileShell.mockReturnValue(false);
+  mocks.canShareNative.mockReturnValue(false);
 });
 
 afterEach(() => {
@@ -316,5 +321,29 @@ describe("DiagnosticsCard", () => {
     mounted = mount(createElement(DiagnosticsCard));
     await flushUntil(() => hasButton("Copy path"));
     expect(hasButton("Show in folder")).toBe(false);
+    expect(hasButton("Share")).toBe(false);
+  });
+
+  it("shows a primary Share button beside Save on mobile shells with native sharing", async () => {
+    const archive = "/logs/debug-capture/a.zip";
+    mocks.mobileShell.mockReturnValue(true);
+    mocks.canShareNative.mockReturnValue(true);
+    mocks.status.mockResolvedValue({
+      ...idle,
+      canOpenFolder: false,
+      captures: [{ name: "a", path: "/logs/debug-capture/a", sizeBytes: 1, timeMs: 0, archive }],
+    });
+    mocks.pickSavePath.mockResolvedValue("nexterm-mobile-download:dl-1/nexterm-debug-a.zip");
+    mocks.saveArchive.mockResolvedValue(null);
+    mocks.shareMobileTarget.mockResolvedValue("App downloads folder/nexterm-debug-a.zip");
+    mounted = mount(createElement(DiagnosticsCard));
+    await flushUntil(() => hasButton("Share"));
+    expect(button("Share").className).toContain("nx-btn-primary");
+    expect(button("Save").className).toContain("nx-btn-outline");
+
+    clickButton(mounted.container, "Share");
+    await flushUntil(() => mocks.shareMobileTarget.mock.calls.length === 1);
+    expect(mocks.saveArchive).toHaveBeenCalledWith(archive, "nexterm-mobile-download:dl-1/nexterm-debug-a.zip");
+    expect(mocks.shareMobileTarget).toHaveBeenCalledWith("nexterm-mobile-download:dl-1/nexterm-debug-a.zip", "nexterm-debug-a.zip");
   });
 });

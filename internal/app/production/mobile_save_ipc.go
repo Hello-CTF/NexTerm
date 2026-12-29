@@ -20,10 +20,12 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
 
-// Variables so tests can stand in for an Android host; both return nil everywhere else.
+// Variables so tests can stand in for a mobile host; Android saves/picked files return nil everywhere else.
 var (
-	mobileSaves = platform.AndroidSaves
-	pickedFiles = platform.AndroidPickedFiles
+	mobileSaves         = platform.AndroidSaves
+	pickedFiles         = platform.AndroidPickedFiles
+	validateMobileShare = platform.ValidateMobileDownloadFile
+	shareMobileFile     = platform.ShareFile
 )
 
 type localFileWritePartRequest struct {
@@ -62,6 +64,10 @@ type localFileSaveReleaseRequest struct {
 }
 
 type localFileDiscardPickedRequest struct {
+	Path string `json:"path"`
+}
+
+type localFileShareRequest struct {
 	Path string `json:"path"`
 }
 
@@ -117,6 +123,21 @@ func registerMobileSaveCommands(dispatcher *ipc.Dispatcher) error {
 					return nil, localFolderError(err)
 				}
 				return nil, nil
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "local_file_share", func(_ context.Context, _ *ipc.Call, input localFileShareRequest) (bool, error) {
+				path := input.Path
+				if resolved, ok, err := mobileDownloadPath(path); err != nil {
+					return false, localFolderError(err)
+				} else if ok {
+					path = resolved
+				}
+				resolved, err := validateMobileShare(path)
+				if err != nil {
+					return false, mobileSaveError(err)
+				}
+				return shareMobileFile(resolved), nil
 			})
 		},
 	}

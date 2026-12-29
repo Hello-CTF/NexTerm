@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
   (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
-  return { listeners: new Set<(payload: unknown) => void>(), events: new Map<string, (payload: unknown) => void>(), saveDialog: vi.fn(), ready: vi.fn(), settle: vi.fn(), release: vi.fn(), pending: vi.fn(), discard: vi.fn(), status: vi.fn(), authorize: vi.fn(), download: vi.fn(), packDownload: vi.fn(), toast: vi.fn() };
+  return { listeners: new Set<(payload: unknown) => void>(), events: new Map<string, (payload: unknown) => void>(), saveDialog: vi.fn(), ready: vi.fn(), settle: vi.fn(), release: vi.fn(), pending: vi.fn(), discard: vi.fn(), share: vi.fn(), status: vi.fn(), authorize: vi.fn(), download: vi.fn(), packDownload: vi.fn(), toast: vi.fn() };
 });
 
 vi.mock("../ipc/wails", async (importOriginal) => ({
@@ -25,14 +25,14 @@ vi.mock("../ipc/commands", async (importOriginal) => {
   return {
     ...actual,
     fsApi: { ...actual.fsApi, download: h.download, packDownload: h.packDownload },
-    localFileApi: { ...actual.localFileApi, authorizeFolder: h.authorize, saveReady: h.ready, settleSave: h.settle, releaseSave: h.release, pendingSaves: h.pending, discardPicked: h.discard },
+    localFileApi: { ...actual.localFileApi, authorizeFolder: h.authorize, saveReady: h.ready, settleSave: h.settle, releaseSave: h.release, pendingSaves: h.pending, discardPicked: h.discard, share: h.share },
     terminalApi: { ...actual.terminalApi, recordingStatus: h.status },
   };
 });
 
 import { useUi } from "../app/store";
 import { announceMobileSave, finishSave, pickDownloadTarget, pickSavePath } from "../ui/dialogs";
-import { downloadMime, takeDownloadShare } from "../ui/mobileDownload";
+import { downloadMime, canShareNative, shareMobileTarget, takeDownloadShare } from "../ui/mobileDownload";
 import { installMobileFiles } from "../features/files/mobileRecovery";
 import { discardStaged } from "../ui/dialogs";
 import { cancelTransferTask, enqueueDownload, enqueueDownloadBatch, resetTransferQueue, useTransferStore } from "../features/files/transferStore";
@@ -74,6 +74,7 @@ beforeEach(() => {
   h.settle.mockResolvedValue(null);
   h.release.mockImplementation(async (path: string) => ({ path }));
   h.discard.mockResolvedValue(null);
+  h.share.mockResolvedValue(true);
   bridge.publishDownload.mockReset();
   bridge.publishDownload.mockImplementation(answerWith(URI));
   bridge.shareFile.mockResolvedValue(true);
@@ -163,20 +164,49 @@ describe("finishing a mobile save", () => {
     expect(h.listeners.size).toBe(0);
   });
 
-  it("leaves iOS to the Files app", async () => {
+  it("keeps iOS in the Files app and records a share entry", async () => {
     useDevice(IPHONE);
     await expect(finishSave("nexterm-mobile-download:a.txt", "a.txt")).resolves.toBe("App downloads folder/a.txt");
     expect(bridge.publishDownload).not.toHaveBeenCalled();
-    expect(takeDownloadShare("nexterm-mobile-download:a.txt")).toBeUndefined();
+    expect(takeDownloadShare("nexterm-mobile-download:a.txt")).toEqual({
+      source: `${DIR}/a.txt`,
+      mime: "text/plain",
+      published: false,
+    });
   });
 
-  it("announces where an export went and shares it", async () => {
+  it("announces where an export went and shares it on Android and iOS", async () => {
     useDevice(ANDROID);
     await announceMobileSave("nexterm-mobile-download:assets.nxbm", "assets.nxbm");
     const [kind, text, action] = h.toast.mock.calls[0];
     expect([kind, text, action.label]).toEqual(["success", "Saved to Downloads/NexTerm", "Share"]);
     action.onSelect();
     expect(bridge.shareFile).toHaveBeenCalledWith("content://media/external/downloads/7", "application/octet-stream");
+
+    h.toast.mockClear();
+    useDevice(IPHONE);
+    await announceMobileSave("nexterm-mobile-download:debug.zip", "debug.zip");
+    const [iosKind, iosText, iosAction] = h.toast.mock.calls[0];
+    expect([iosKind, iosText, iosAction.label]).toEqual(["success", "Saved to App downloads folder/debug.zip", "Share"]);
+    iosAction.onSelect();
+    await vi.waitFor(() => expect(h.share).toHaveBeenCalledWith(`${DIR}/debug.zip`));
+  });
+
+  it("opens the native share sheet directly via shareMobileTarget on Android and iOS", async () => {
+    useDevice(ANDROID);
+    expect(canShareNative()).toBe(true);
+    await expect(shareMobileTarget("nexterm-mobile-download:diag.zip", "diag.zip")).resolves.toBe("Downloads/NexTerm");
+    expect(bridge.shareFile).toHaveBeenCalledWith(URI, "application/zip");
+
+    useDevice(IPHONE);
+    delete (window as unknown as { wails?: unknown }).wails;
+    expect(canShareNative()).toBe(true);
+    await expect(shareMobileTarget("nexterm-mobile-download:diag.zip", "diag.zip")).resolves.toBe("App downloads folder/diag.zip");
+    expect(h.share).toHaveBeenCalledWith(`${DIR}/diag.zip`);
+
+    h.share.mockResolvedValueOnce(false);
+    await expect(shareMobileTarget("nexterm-mobile-download:diag.zip", "diag.zip")).resolves.toBeNull();
+    expect(h.toast).toHaveBeenLastCalledWith("error", expect.stringContaining("Cannot share"));
   });
 });
 
@@ -229,11 +259,14 @@ describe("downloads", () => {
     expect(useTransferStore.getState().tasks.some((task) => task.saving)).toBe(false);
   });
 
-  it("adds no action on iOS", async () => {
+  it("offers Share on iOS through local_file_share", async () => {
     useDevice(IPHONE);
     enqueueDownload("s1", { remotePath: "/srv/a.pdf", localPath: "nexterm-mobile-download:a.pdf" });
     await settled();
-    expect(h.toast.mock.calls).toEqual([["success", "Downloaded to App downloads folder/a.pdf"]]);
+    const [kind, text, action] = h.toast.mock.calls[0];
+    expect([kind, text, action.label]).toEqual(["success", "Downloaded to App downloads folder/a.pdf", "Share"]);
+    action.onSelect();
+    await vi.waitFor(() => expect(h.share).toHaveBeenCalledWith(`${DIR}/a.pdf`));
   });
 });
 
