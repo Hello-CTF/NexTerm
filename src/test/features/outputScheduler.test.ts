@@ -748,4 +748,26 @@ describe("terminal output scheduler", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("coalesces queued Uint8Array chunks into a single write when flushing on document hide", () => {
+    const clock = fakeClock();
+    const doc = fakeDocument();
+    const s = scheduler(clock, undefined, doc);
+    const term = fakeTerm();
+    const pane = s.register(term, { visible: false });
+    const callbacks: number[] = [];
+    const expected: Uint8Array[] = [];
+    for (let i = 0; i < 50; i += 1) {
+      const chunk = bytes(8, i);
+      expected.push(chunk);
+      pane.write(chunk, () => callbacks.push(i));
+    }
+    expect(term.writes).toHaveLength(0);
+    doc.setHidden(true);
+    expect(term.writes).toEqual([400]);
+    expect(callbacks).toEqual([]);
+    term.parseAll();
+    expectParsed(term, ...expected);
+    expect(callbacks).toEqual(Array.from({ length: 50 }, (_, i) => i));
+  });
 });

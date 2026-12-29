@@ -93,6 +93,11 @@ func (o *ExecutorOptions) withDefaults() {
 	}
 }
 
+const (
+	watchIdleBackoffThreshold = 5
+	watchMaxIdleInterval      = 30 * time.Second
+)
+
 // Executor wires real output sources into the watch engine: one runner per
 // target consumes its source with absolute stream positions, the watch
 // lifecycle (anchors, identity, disconnect, cancel, recovery) drives the
@@ -109,6 +114,7 @@ type Executor struct {
 
 	lifecycleCtx    context.Context
 	lifecycleCancel context.CancelFunc
+	wake            chan struct{}
 
 	// attachMu serializes AttachTarget and Watch: the fence check, stale-runner
 	// retirement, the durable transition and the registration form one
@@ -152,9 +158,17 @@ func NewExecutor(ctx context.Context, store Store, sink Sink, options ExecutorOp
 	lifecycleCtx, cancel := context.WithCancel(context.Background())
 	return &Executor{
 		engine: engine, dispatcher: dispatcher, store: store, opts: options, ownerCtx: ctx,
-		lifecycleCtx: lifecycleCtx, lifecycleCancel: cancel,
+		lifecycleCtx: lifecycleCtx, lifecycleCancel: cancel, wake: make(chan struct{}, 1),
 		targets: map[string]*targetRunner{}, pendingDetach: map[string]pendingDetach{},
 	}, nil
+}
+
+// Wake resets idle poll backoff so the dispatch loop returns to its base interval.
+func (e *Executor) Wake() {
+	select {
+	case e.wake <- struct{}{}:
+	default:
+	}
 }
 
 // Start begins the dispatch loop.
@@ -169,22 +183,48 @@ func (e *Executor) Start(ctx context.Context) error {
 	e.dispatch.Add(1)
 	go func() {
 		defer e.dispatch.Done()
-		ticker := time.NewTicker(e.opts.DispatchInterval)
-		defer ticker.Stop()
+		base := e.opts.DispatchInterval
+		interval := base
+		idleTicks := 0
+		backoffEnabled := base >= time.Second
+		timer := time.NewTimer(interval)
+		defer timer.Stop()
 		for {
 			select {
 			case <-e.lifecycleCtx.Done():
 				return
-			case <-ticker.C:
+			case <-e.wake:
+				idleTicks = 0
+				if interval > base {
+					interval = base
+					if !timer.Stop() {
+						select {
+						case <-timer.C:
+						default:
+						}
+					}
+					timer.Reset(interval)
+				}
+			case <-timer.C:
 				// Expiry settles before dispatch so a due watch never fires
 				// late; a failed sweep is retried on the next tick.
-				_, _ = e.engine.SweepExpired(e.ownerCtx)
+				expired, expErr := e.engine.SweepExpired(e.ownerCtx)
 				// Repeat watches whose re-arm interval passed are armed
 				// again; a failed pass is retried on the next tick.
-				_, _ = e.engine.RearmDue(e.ownerCtx)
+				rearmed, rearmErr := e.engine.RearmDue(e.ownerCtx)
 				// A failed pass leaves rows pending; the next tick retries,
 				// keeping delivery at-least-once.
-				_, _ = e.DispatchOnce(e.ownerCtx)
+				dispatched, dispErr := e.DispatchOnce(e.ownerCtx)
+				if expired > 0 || rearmed > 0 || dispatched > 0 || expErr != nil || rearmErr != nil || dispErr != nil {
+					idleTicks = 0
+					interval = base
+				} else if backoffEnabled {
+					idleTicks++
+					if idleTicks >= watchIdleBackoffThreshold {
+						interval = min(interval*2, watchMaxIdleInterval)
+					}
+				}
+				timer.Reset(interval)
 			}
 		}
 	}()
@@ -502,12 +542,16 @@ func (e *Executor) Watch(ctx context.Context, params WatchParams) (Watch, error)
 	if err != nil {
 		return Watch{}, err
 	}
-	return e.engine.Create(ctx, CreateParams{
+	watch, err := e.engine.Create(ctx, CreateParams{
 		ID: params.ID, TargetID: params.TargetID, Name: params.Name,
 		Condition: params.Condition, Repeat: params.Repeat,
 		AnchorSeq: runner.pos, LeftContext: tail, ExpiresAt: params.ExpiresAt,
 		ConversationID: params.ConversationID, StateSince: params.StateSince,
 	})
+	if err == nil {
+		e.Wake()
+	}
+	return watch, err
 }
 
 // Watching reports whether the executor runs a consumer for the target, so
@@ -531,7 +575,11 @@ func (e *Executor) ObserveState(ctx context.Context, targetID, state string, sin
 	}
 	runner.observeMu.Lock()
 	defer runner.observeMu.Unlock()
-	return e.engine.ObserveState(runner.ownerCtx, targetID, runner.identity, state, since)
+	events, err := e.engine.ObserveState(runner.ownerCtx, targetID, runner.identity, state, since)
+	if len(events) > 0 {
+		e.Wake()
+	}
+	return events, err
 }
 
 // Cancel settles a watch.
@@ -551,8 +599,11 @@ func (r *targetRunner) run(ctx context.Context, e *Executor) {
 			// observations: a transient store failure must not silently
 			// drop the deferred events.
 			for {
-				_, observeErr := e.engine.ObserveEOF(r.ownerCtx, r.targetID, r.identity, pos)
+				events, observeErr := e.engine.ObserveEOF(r.ownerCtx, r.targetID, r.identity, pos)
 				if observeErr == nil {
+					if len(events) > 0 {
+						e.Wake()
+					}
 					return
 				}
 				if errors.Is(observeErr, ErrDetached) || errors.Is(observeErr, ErrIdentityMismatch) {
@@ -608,11 +659,14 @@ func (r *targetRunner) run(ctx context.Context, e *Executor) {
 			continue
 		}
 		r.observeMu.Lock()
-		_, observeErr := e.engine.Observe(r.ownerCtx, r.targetID, r.identity, pos, chunk)
+		events, observeErr := e.engine.Observe(r.ownerCtx, r.targetID, r.identity, pos, chunk)
 		if observeErr == nil {
 			r.pos = next
 		}
 		r.observeMu.Unlock()
+		if observeErr == nil && len(events) > 0 {
+			e.Wake()
+		}
 		if observeErr != nil {
 			if errors.Is(observeErr, ErrDetached) || errors.Is(observeErr, ErrIdentityMismatch) {
 				return

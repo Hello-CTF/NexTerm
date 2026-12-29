@@ -3,11 +3,38 @@ package sync
 import (
 	"context"
 	"encoding/json"
+	stdsync "sync"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
+
+const remoteDevicesCacheTTL = 3 * time.Second
+
+type remoteDevicesCall struct {
+	done    chan struct{}
+	devices *RemoteFleetDevices
+	err     error
+}
+
+type remoteDevicesCache struct {
+	mu       stdsync.Mutex
+	at       time.Time
+	devices  *RemoteFleetDevices
+	inflight *remoteDevicesCall
+	gen      uint64
+}
+
+func (c *remoteDevicesCache) invalidate() {
+	c.mu.Lock()
+	c.gen++
+	c.devices = nil
+	c.at = time.Time{}
+	c.inflight = nil
+	c.mu.Unlock()
+}
 
 // RemoteProxy is the desktop-side proxy surface for calling remote APIs through a logged-in server account: sessions are
 // supplied by engine.ensureSession (401 auto re-login), methods are typed contracts corresponding one-to-one with server routes,
@@ -79,12 +106,53 @@ func remoteGet[T any](ctx context.Context, p *RemoteProxy, fetch func(context.Co
 	return result, err
 }
 
+// Reset drops cached remote listings such as ListDevices.
+func (p *RemoteProxy) Reset() {
+	if p != nil && p.service != nil {
+		p.service.devicesCache.invalidate()
+	}
+}
+
 // fleet。
 
 func (p *RemoteProxy) ListDevices(ctx context.Context) (*RemoteFleetDevices, error) {
-	return remoteGet(ctx, p, func(ctx context.Context, client *remoteClient) (*RemoteFleetDevices, error) {
+	cache := &p.service.devicesCache
+	cache.mu.Lock()
+	if cache.devices != nil && time.Since(cache.at) < remoteDevicesCacheTTL {
+		devices := cache.devices
+		cache.mu.Unlock()
+		return devices, nil
+	}
+	if call := cache.inflight; call != nil {
+		cache.mu.Unlock()
+		select {
+		case <-call.done:
+			return call.devices, call.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	call := &remoteDevicesCall{done: make(chan struct{})}
+	gen := cache.gen
+	cache.inflight = call
+	cache.mu.Unlock()
+
+	devices, err := remoteGet(ctx, p, func(ctx context.Context, client *remoteClient) (*RemoteFleetDevices, error) {
 		return client.ListDevices(ctx)
 	})
+	call.devices, call.err = devices, err
+
+	cache.mu.Lock()
+	if err == nil && cache.gen == gen {
+		cache.devices = devices
+		cache.at = time.Now()
+	}
+	if cache.inflight == call {
+		cache.inflight = nil
+	}
+	cache.mu.Unlock()
+	close(call.done)
+	return devices, err
 }
 
 func (p *RemoteProxy) ListSessions(ctx context.Context, waitMS int) (json.RawMessage, error) {
@@ -103,6 +171,9 @@ func (p *RemoteProxy) RevokeDevice(ctx context.Context, deviceID string) (Remote
 	err := p.call(ctx, func(ctx context.Context, client *remoteClient) error {
 		return client.RevokeDevice(ctx, deviceID)
 	})
+	if err == nil {
+		p.service.devicesCache.invalidate()
+	}
 	return RemoteOK{OK: err == nil}, err
 }
 
@@ -134,6 +205,9 @@ func (p *RemoteProxy) SetDeviceAutostart(ctx context.Context, deviceID string, d
 	err := p.call(ctx, func(ctx context.Context, client *remoteClient) error {
 		return client.SetDeviceAutostart(ctx, deviceID, desired)
 	})
+	if err == nil {
+		p.service.devicesCache.invalidate()
+	}
 	return RemoteAutostartResult{OK: err == nil, DesiredAutostart: desired}, err
 }
 
@@ -141,6 +215,9 @@ func (p *RemoteProxy) SetDeviceTerminalAccess(ctx context.Context, deviceID stri
 	err := p.call(ctx, func(ctx context.Context, client *remoteClient) error {
 		return client.SetDeviceTerminalAccess(ctx, deviceID, enabled)
 	})
+	if err == nil {
+		p.service.devicesCache.invalidate()
+	}
 	return RemoteTerminalAccessResult{OK: err == nil, TerminalEnabled: enabled}, err
 }
 
@@ -149,6 +226,9 @@ func (p *RemoteProxy) ConfirmDeviceP2PKey(ctx context.Context, deviceID, publicK
 	err := p.call(ctx, func(ctx context.Context, client *remoteClient) error {
 		return client.ConfirmDeviceP2PKey(ctx, deviceID, publicKey)
 	})
+	if err == nil {
+		p.service.devicesCache.invalidate()
+	}
 	return RemoteP2PKeyConfirmResult{OK: err == nil, PublicKey: publicKey}, err
 }
 
@@ -259,6 +339,9 @@ func (p *RemoteProxy) RevokeMyDevice(ctx context.Context, deviceID string) (Remo
 	err := p.call(ctx, func(ctx context.Context, client *remoteClient) error {
 		return client.RevokeMyDevice(ctx, deviceID)
 	})
+	if err == nil {
+		p.service.devicesCache.invalidate()
+	}
 	return RemoteOK{OK: err == nil}, err
 }
 

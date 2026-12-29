@@ -580,13 +580,14 @@ describe("local terminal hints", () => {
     mountPane();
     await flush();
     expect(hintBar()?.dataset.tone).toBe("neutral");
-    expect(hintButton("Persistent terminal component settings on this device…")).toBeUndefined();
+    expect(hintButton("Settings…")).toBeUndefined();
 
     act(() => setLocalHelperStatusForTest({ state: "failed", reason: "the local persistent terminal component failed to start" }));
     await flush();
     expect(hintBar()?.dataset.tone).toBe("danger");
     expect(hintBar()?.textContent).toContain("the local persistent terminal component failed to start");
-    act(() => hintButton("Persistent terminal component settings on this device…")?.click());
+    expect(hintButton("Settings…")?.getAttribute("aria-label")).toBe("Persistent terminal component settings on this device…");
+    act(() => hintButton("Settings…")?.click());
     expect(useUi.getState().workspaces.some((ws) => ws.panes.some((pane) => pane.tabs.some((tab) => tab.kind === "settings")))).toBe(true);
   });
 

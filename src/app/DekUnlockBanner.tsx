@@ -45,13 +45,13 @@ function WebDekUnlockBanner() {
 
   return (
     <div
-      className="flex h-[34px] shrink-0 items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-3 text-xs text-amber-300"
+      className="flex min-h-[34px] shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-3 py-1 text-xs text-amber-300"
       role="region"
-      aria-label={t("Data key is locked")}
+      aria-label={t("Sync is paused")}
     >
       <IconLock size={13} className="shrink-0 text-amber-300" />
-      <span className="min-w-0 truncate">
-        {t("The data key is locked and sync is paused. Enter your account password to resume sync and restore encrypted content.")}
+      <span className="min-w-0">
+        {t("Sync is paused. Enter your account password to unlock.")}
       </span>
       <div className="nx-spacer" />
       {error && (
@@ -224,12 +224,12 @@ function NativeVaultUnlockBanner() {
   if (offerEnable !== null) {
     return (
       <div
-        className="flex h-[34px] shrink-0 items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-3 text-xs text-amber-300"
+        className="flex min-h-[34px] shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-3 py-1 text-xs text-amber-300"
         role="region"
         aria-label={t("Enable quick unlock with {bioLabel}", { bioLabel })}
       >
         <IconLock size={13} className="shrink-0 text-amber-300" />
-        <span className="min-w-0 truncate">{t("Unlocked. Enable quick unlock with {bioLabel}? After verification you won't need to type the password", { bioLabel })}</span>
+        <span className="min-w-0">{t("Enable {bioLabel} quick unlock?", { bioLabel })}</span>
         <div className="nx-spacer" />
         {error && (
           <span className="flex min-w-0 shrink items-center gap-1 text-red-300" role="alert">
@@ -278,15 +278,13 @@ function NativeVaultUnlockBanner() {
 
   return (
     <div
-      className="flex h-[34px] shrink-0 items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-3 text-xs text-amber-300"
+      className="flex min-h-[34px] shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-3 py-1 text-xs text-amber-300"
       role="region"
       aria-label={t("Credential vault locked")}
     >
       <IconLock size={13} className="shrink-0 text-amber-300" />
-      <span className="min-w-0 truncate">
-        {mobile
-          ? t("The credential vault is locked and sync is paused; enter the protection password or unlock with {bioLabel}", { bioLabel })
-          : t("The credential vault is locked and sync is paused; enter the protection password to resume sync and use credentials")}
+      <span className="min-w-0">
+        {t("Vault locked; sync paused.")}
       </span>
       <div className="nx-spacer" />
       {error && (

@@ -104,6 +104,10 @@ func normalizeHiddenAssetItem(_ string, value json.RawMessage) (json.RawMessage,
 	return nil, len(value) == 0
 }
 
+func normalizeMutedSessionItem(id string, value json.RawMessage) (json.RawMessage, bool) {
+	return nil, ids.ValidTerminal(id) && len(value) == 0
+}
+
 // SyncedForwardRule is what travels of a saved port-forward rule. It has no listen address, since a saved rule only
 // listens on loopback, and no auto-start, which each device decides for itself.
 type SyncedForwardRule struct {

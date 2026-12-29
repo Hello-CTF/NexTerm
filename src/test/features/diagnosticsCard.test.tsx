@@ -79,23 +79,23 @@ describe("DiagnosticsCard", () => {
     mocks.status.mockResolvedValue(idle);
     mocks.arm.mockResolvedValueOnce({ ...idle, armed: true }).mockResolvedValueOnce(idle);
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => hasButton("Turn on debug mode for the next launch") && !button("Turn on debug mode for the next launch").disabled);
+    await flushUntil(() => hasButton("Enable for next launch") && !button("Enable for next launch").disabled);
     expect(mounted.container.querySelector('input[type="checkbox"]')).toBeNull();
-    expect(text()).toContain("look through the archive before sharing it");
-    expect(text()).toContain("only the archive is fully cleaned");
+    expect(text()).toContain("review it before sharing");
+    expect(text()).toContain("Always share the packaged archive rather than the raw folder");
 
     await act(async () => {
-      button("Turn on debug mode for the next launch").click();
+      button("Enable for next launch").click();
     });
     await flushUntil(() => hasButton("Cancel"));
     expect(mocks.arm).toHaveBeenLastCalledWith(true);
     expect(text()).toContain("Restart the app to start recording");
-    expect(hasButton("Turn on debug mode for the next launch")).toBe(false);
+    expect(hasButton("Enable for next launch")).toBe(false);
 
     await act(async () => {
       button("Cancel").click();
     });
-    await flushUntil(() => hasButton("Turn on debug mode for the next launch"));
+    await flushUntil(() => hasButton("Enable for next launch"));
     expect(mocks.arm).toHaveBeenLastCalledWith(false);
   });
 
@@ -242,12 +242,12 @@ describe("DiagnosticsCard", () => {
     mocks.status.mockResolvedValue(idle);
     mocks.arm.mockRejectedValue({ code: "io", message: "Unable to update the debug mode switch: disk full" });
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => hasButton("Turn on debug mode for the next launch") && !button("Turn on debug mode for the next launch").disabled);
+    await flushUntil(() => hasButton("Enable for next launch") && !button("Enable for next launch").disabled);
     await act(async () => {
-      button("Turn on debug mode for the next launch").click();
+      button("Enable for next launch").click();
     });
     await flushUntil(() => text().includes("disk full"));
-    expect(hasButton("Turn on debug mode for the next launch")).toBe(true);
+    expect(hasButton("Enable for next launch")).toBe(true);
     expect(hasButton("Cancel")).toBe(false);
   });
 
@@ -255,7 +255,7 @@ describe("DiagnosticsCard", () => {
     mocks.status.mockRejectedValue({ code: "forbidden", message: "Only super administrators can use diagnostics" });
     mounted = mount(createElement(DiagnosticsCard));
     await flushUntil(() => text().includes("Only super administrators can use debug mode"));
-    expect(hasButton("Turn on debug mode for the next launch")).toBe(false);
+    expect(hasButton("Enable for next launch")).toBe(false);
   });
 
   it("surfaces status load failures", async () => {
@@ -277,7 +277,7 @@ describe("DiagnosticsCard", () => {
   it("hides the capture root button when the host cannot open folders", async () => {
     mocks.status.mockResolvedValue({ ...idle, canOpenFolder: false });
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => hasButton("Turn on debug mode for the next launch") && !button("Turn on debug mode for the next launch").disabled);
+    await flushUntil(() => hasButton("Enable for next launch") && !button("Enable for next launch").disabled);
     expect(hasButton("Open log folder")).toBe(false);
   });
 

@@ -168,26 +168,36 @@ func (o *Output) flushLocked(ctx context.Context) {
 
 func (o *Output) flushLoop() {
 	defer close(o.flusherDone)
+	var timer *time.Timer
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
 	for {
 		o.chunkMu.Lock()
 		deadline, has := o.deadline, o.hasDeadline
 		o.chunkMu.Unlock()
 
-		var timer *time.Timer
 		var timerC <-chan time.Time
 		if has {
-			timer = time.NewTimer(time.Until(deadline))
+			wait := time.Until(deadline)
+			if timer == nil {
+				timer = time.NewTimer(wait)
+			} else {
+				timer.Reset(wait)
+			}
 			timerC = timer.C
 		}
 		select {
 		case <-o.done:
-			if timer != nil {
-				timer.Stop()
-			}
 			return
 		case <-o.wake:
-			if timer != nil {
-				timer.Stop()
+			if timerC != nil && !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
 			}
 		case <-timerC:
 			o.Flush(o.flushCtx)

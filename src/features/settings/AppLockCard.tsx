@@ -12,6 +12,7 @@ import {
   useAppLockIdleMinutes,
 } from "../../app/appLock";
 import { IconLock } from "../../ui/icons";
+import { SyncScopeBadge } from "./SyncScopeBadge";
 import { t } from "../../i18n";
 
 // AppLockCard configures the whole-app lock screen: lock now, and an optional idle auto-lock kept on this device.
@@ -52,11 +53,12 @@ export function AppLockCard() {
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconLock size={15} className="text-neutral-400" />
         <span className="nx-card-title">{t("Lock NexTerm")}</span>
+        <SyncScopeBadge scope="local" />
       </div>
       <p className="nx-hint mt-1">
         {WEB
-          ? t("When locked, the UI is hidden and ignores input while terminals and transfers keep running. Unlock with your account password. System notifications while locked show only \"NexTerm is locked\" and a count.")
-          : t("When locked, the UI is hidden and ignores input while terminals and transfers keep running. Unlock with the credential vault protection password (biometrics on mobile). System notifications while locked show only \"NexTerm is locked\" and a count.")}
+          ? t("Hides the UI and blocks input while terminals and transfers keep running. Unlock with your account password; notifications while locked hide details.")
+          : t("Hides the UI and blocks input while terminals and transfers keep running. Unlock with your vault password or biometrics; notifications while locked hide details.")}
       </p>
       {!available && (
         <p className="nx-hint mt-1.5 text-amber-300" data-setting="app-lock-unavailable">
@@ -111,7 +113,7 @@ export function AppLockCard() {
           </button>
         </div>
         <p className="nx-hint mt-1.5">
-          {t("Setting for this device only, not synced with the account. Locks after this long without keyboard, mouse, or touch input; terminal output does not count as input.")}
+          {t("Locks after this idle period without keyboard, mouse, or touch input; terminal output does not reset the timer.")}
         </p>
       </div>
     </section>

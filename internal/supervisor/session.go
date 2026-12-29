@@ -247,6 +247,18 @@ func (s *Session) notifyState() {
 	}
 }
 
+// notifyMetadata wakes the metadata pushers of every attachment.
+func (s *Session) notifyMetadata() {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for attachment := range s.attachments {
+		select {
+		case attachment.metadataNotify <- struct{}{}:
+		default:
+		}
+	}
+}
+
 // historyInfo fills the recorded output bounds of info.
 func (s *Session) historyInfo(info *Info) {
 	if s.history == nil {
@@ -448,11 +460,12 @@ func (s *Session) attach(options AttachOptions) (*Attachment, error) {
 		nextSeq:     replay.ReplayFrom,
 		replayEnd:   replay.HistoryNext,
 		result:      replay,
-		notify:      make(chan struct{}, 1),
-		stateNotify: make(chan struct{}, 1),
-		sizeNotify:  make(chan struct{}, 1),
-		ctx:         ctx,
-		cancel:      cancel,
+		notify:         make(chan struct{}, 1),
+		stateNotify:    make(chan struct{}, 1),
+		sizeNotify:     make(chan struct{}, 1),
+		metadataNotify: make(chan struct{}, 1),
+		ctx:            ctx,
+		cancel:         cancel,
 	}
 	s.mu.Lock()
 	s.attachments[attachment] = struct{}{}
@@ -491,6 +504,13 @@ func (s *Session) planReplay(options AttachOptions) (ReplayInfo, error) {
 			replay.Truncated = true
 		}
 		replay.DisplayFrom = replay.ReplayFrom
+		if replay.Truncated && replay.ReplayFrom > 0 {
+			prelude, err := s.history.modesPreludeAt(replay.ReplayFrom)
+			if err != nil {
+				return ReplayInfo{}, err
+			}
+			replay.Prelude = prelude
+		}
 		return replay, nil
 	}
 	low := base

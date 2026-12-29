@@ -670,6 +670,32 @@ describe("Asset tree device rows - automatic convergence", () => {
     expect(deviceFetches()).toBeGreaterThan(before);
   });
 
+  it("pauses polling while the left sidebar is collapsed and resumes when expanded", async () => {
+    vi.useFakeTimers();
+    const calls = route({ devices: [ONLINE_DEVICE] });
+    seedUser(SUPERADMIN);
+    mountTree();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
+
+    const deviceFetches = () => calls.filter((c) => c.url === "/fleet/devices" && c.method === "GET").length;
+    const before = deviceFetches();
+
+    act(() => useUi.setState({ leftOpen: false }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(125_000);
+    });
+    expect(deviceFetches()).toBe(before);
+
+    act(() => useUi.setState({ leftOpen: true }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000);
+    });
+    expect(deviceFetches()).toBeGreaterThan(before);
+  });
+
   it("updates the visible device row's disabled state in real time without refetching", async () => {
     const calls = route({ devices: [ONLINE_DEVICE] });
     seedUser(SUPERADMIN);

@@ -17,6 +17,7 @@ import (
 	"io"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -194,6 +195,18 @@ func stunURIs(servers []string) ([]*stun.URI, error) {
 	return uris, nil
 }
 
+var ephemeralInterfacePrefixes = []string{"awdl", "llw", "anpi", "docker", "veth", "br-", "virbr", "vmnet"}
+
+func isEphemeralInterface(name string) bool {
+	lower := strings.ToLower(name)
+	for _, prefix := range ephemeralInterfacePrefixes {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func newAgent(cfg Config, local Credentials) (*ice.Agent, error) {
 	candidateTypes := []ice.CandidateType{ice.CandidateTypeHost, ice.CandidateTypeServerReflexive}
 	var uris []*stun.URI
@@ -225,6 +238,11 @@ func newAgent(cfg Config, local Credentials) (*ice.Agent, error) {
 	}
 	if cfg.LoopbackOnly {
 		opts = append(opts, ice.WithIncludeLoopback(), ice.WithIPFilter(func(ip net.IP) bool { return ip.IsLoopback() && ip.To4() != nil }))
+	} else {
+		opts = append(opts,
+			ice.WithIPFilter(func(ip net.IP) bool { return ip != nil && !ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast() }),
+			ice.WithInterfaceFilter(func(name string) bool { return !isEphemeralInterface(name) }),
+		)
 	}
 	opts = append(opts, cfg.iceOptions...)
 	return ice.NewAgentWithOptions(opts...)

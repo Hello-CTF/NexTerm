@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconActivity, IconClose, IconLayers, IconRefresh, IconRestart, IconTerminal, IconTrash } from "../../../src/ui/icons";
+import { IconActivity, IconArrowLeft, IconClose, IconLayers, IconRefresh, IconRestart, IconTerminal, IconTrash } from "../../../src/ui/icons";
 import { ConfirmDialog, pick, useToasts, type DemoProps } from "./common";
 
 const copy = {
@@ -8,7 +8,7 @@ const copy = {
     reachable: "可达", production: "生产环境",
     resources: "资源", helm: "Helm release", namespace: "命名空间", filter: "按名称筛选", refresh: "刷新",
     columns: ["名称", "就绪", "状态", "重启", "运行时长"],
-    tabs: { yaml: "YAML", events: "事件", logs: "日志" }, shell: "Shell", close: "关闭详情",
+    tabs: { yaml: "YAML", events: "事件", logs: "日志" }, shell: "Shell", close: "关闭详情", back: "返回列表",
     restart: "重启", scale: "扩缩容", remove: "删除", denied: "你的集群权限不允许此操作",
     confirm: "确认", cancel: "取消", ok: "重启",
     restartConfirm: (name: string) => `重启 ${name} 的 Pod？`,
@@ -20,7 +20,7 @@ const copy = {
     reachable: "Reachable", production: "Production",
     resources: "Resources", helm: "Helm releases", namespace: "Namespace", filter: "Filter by name", refresh: "Refresh",
     columns: ["Name", "Ready", "Status", "Restarts", "Age"],
-    tabs: { yaml: "YAML", events: "Events", logs: "Logs" }, shell: "Shell", close: "Close details",
+    tabs: { yaml: "YAML", events: "Events", logs: "Logs" }, shell: "Shell", close: "Close details", back: "Back",
     restart: "Restart", scale: "Scale", remove: "Delete", denied: "Your cluster permissions do not allow this",
     confirm: "Confirm", cancel: "Cancel", ok: "Restart",
     restartConfirm: (name: string) => `Restart the pods of ${name}?`,
@@ -83,11 +83,12 @@ export default function KubeDemo({ language }: DemoProps) {
   const { push: pushToast, view: toastView } = useToasts(language);
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<Pod | null>(pods[2]);
+  const [mobileView, setMobileView] = useState<"list" | "detail">("list");
   const [tab, setTab] = useState<Tab>("events");
   const [confirming, setConfirming] = useState<string | null>(null);
   const rows = pods.filter((pod) => pod.name.includes(filter.trim()));
 
-  return <div className="nx-pane demo-kube">
+  return <div className="nx-pane demo-kube" data-mobile-view={selected ? mobileView : "list"}>
     <div className="demo-kube-overview demo-hscroll">
       <table className="nx-table">
         <caption className="demo-sr">{t.overview}</caption>
@@ -114,26 +115,33 @@ export default function KubeDemo({ language }: DemoProps) {
       <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm"><IconRefresh size={13} />{t.refresh}</button>
     </div>
     <div className="demo-kube-body">
-      <div className="demo-scroll">
+      <div className="demo-scroll demo-kube-list">
         <table className="nx-table">
-          <thead><tr>{t.columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
+          <thead><tr>
+            <th>{t.columns[0]}</th>
+            <th>{t.columns[1]}</th>
+            <th>{t.columns[2]}</th>
+            <th className="demo-hide-narrow">{t.columns[3]}</th>
+            <th className="demo-hide-narrow">{t.columns[4]}</th>
+          </tr></thead>
           <tbody>{rows.map((pod) => <tr key={pod.name} className={selected?.name === pod.name ? "is-selected" : undefined}>
-            <td><button type="button" className="demo-row-button demo-truncate" aria-pressed={selected?.name === pod.name} onClick={() => setSelected(pod)}>{pod.name}</button></td>
+            <td><button type="button" className="demo-row-button demo-truncate" aria-pressed={selected?.name === pod.name} onClick={() => { setSelected(pod); setMobileView("detail"); }}>{pod.name}</button></td>
             <td className="nx-mono">{pod.ready}</td>
             <td><span className={`nx-badge ${statusBadge(pod.status)}`}>{pod.status}</span></td>
-            <td className="nx-mono">{pod.restarts}</td>
-            <td className="nx-mono">{pod.age}</td>
+            <td className="nx-mono demo-hide-narrow">{pod.restarts}</td>
+            <td className="nx-mono demo-hide-narrow">{pod.age}</td>
           </tr>)}</tbody>
         </table>
       </div>
       {selected && <div className="demo-kube-detail">
         <div className="nx-toolbar demo-wrap">
+          <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm demo-kube-back" onClick={() => setMobileView("list")}><IconArrowLeft size={13} />{t.back}</button>
           <span className="nx-toolbar-title demo-truncate">{selected.name}</span>
           <span className="nx-spacer" />
           <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => setConfirming(selected.name.split("-")[0])}><IconRestart size={12} />{t.restart}</button>
           <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => pushToast("info", t.notInDemo)}>{t.scale}</button>
-          <button type="button" className="nx-btn nx-btn-danger nx-btn-sm" disabled title={t.denied} aria-label={`${t.remove} (${t.denied})`}><IconTrash size={12} />{t.remove}</button>
-          <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t.close} onClick={() => setSelected(null)}><IconClose size={12} /></button>
+          <button type="button" className="nx-btn nx-btn-danger nx-btn-sm" aria-disabled="true" title={t.denied} aria-label={`${t.remove} (${t.denied})`} onClick={() => pushToast("info", t.denied)}><IconTrash size={12} />{t.remove}</button>
+          <button type="button" className="nx-icon-btn nx-icon-btn-sm demo-hide-narrow" aria-label={t.close} onClick={() => { setSelected(null); setMobileView("list"); }}><IconClose size={12} /></button>
         </div>
         <div className="nx-toolbar">
           <div className="demo-mini-tabs" role="group">

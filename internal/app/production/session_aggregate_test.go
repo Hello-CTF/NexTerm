@@ -918,3 +918,55 @@ func TestSessionAggregateStaleLocalAnswerIsSettledByUnchangedRefresh(t *testing.
 		t.Fatal("the unchanged refresh was not published after a stale answer")
 	}
 }
+
+func TestSessionAggregateSignatureIgnoresLastOutputAt(t *testing.T) {
+	host := session.AggregateHostStatus{
+		AggregateHost: session.AggregateHost{Key: "local", Kind: session.KindLocal, Name: "local"},
+		Status:        session.AggregateHostOK,
+	}
+	s1 := []session.AggregateSession{{HostKey: "local", TabID: "t1", Title: "sh", LastOutputAt: 1000}}
+	s2 := []session.AggregateSession{{HostKey: "local", TabID: "t1", Title: "sh", LastOutputAt: 9999}}
+	if aggregateUpdateSignature(host, s1) != aggregateUpdateSignature(host, s2) {
+		t.Fatal("aggregateUpdateSignature changed when only LastOutputAt moved")
+	}
+}
+
+func TestSessionAggregateListTargetsRunsRemoteConcurrently(t *testing.T) {
+	localStarted := make(chan struct{})
+	remoteStarted := make(chan struct{})
+	config := &DeviceConnectorConfig{
+		RemoteSessions: func(ctx context.Context, _ int) (session.AggregateList, error) {
+			close(remoteStarted)
+			select {
+			case <-localStarted:
+			case <-ctx.Done():
+				return session.AggregateList{}, ctx.Err()
+			}
+			return session.AggregateList{
+				Hosts:    []session.AggregateHostStatus{{AggregateHost: session.AggregateHost{Key: "device:r1", Kind: session.KindDevice, DeviceID: "r1"}, Status: session.AggregateHostOK}},
+				Sessions: []session.AggregateSession{},
+				Complete: true,
+			}, nil
+		},
+	}
+	service := newAggregateTestService(t, config, nil)
+	targets := []session.AggregateTarget{{
+		Host: session.AggregateHost{Key: session.AggregateKeyLocal, Kind: session.KindLocal, Name: "local"},
+		List: func(ctx context.Context) ([]base.DurableDescriptor, error) {
+			close(localStarted)
+			select {
+			case <-remoteStarted:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			return nil, nil
+		},
+	}}
+	ctx, cancel := context.WithTimeout(session.WithOpenAccess(context.Background()), 5*time.Second)
+	defer cancel()
+	list := service.listTargets(ctx, "", targets, 5*time.Second, config)
+	hosts := hostsByKey(list)
+	if hosts[session.AggregateKeyLocal].Status != session.AggregateHostOK || hosts["device:r1"].Status != session.AggregateHostOK {
+		t.Fatalf("merged hosts = %+v; want both local and remote OK", hosts)
+	}
+}

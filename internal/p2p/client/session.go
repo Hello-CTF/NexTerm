@@ -241,7 +241,10 @@ func (d *device) connect() (*directSession, string) {
 	}
 	if answer.Type == signal.TypeClose {
 		_ = sc.Close()
-		return d.preLegFailure(ReasonServerDisabled, nil)
+		if answer.Reason == signal.CloseRevoked {
+			return d.preLegFailure(ReasonServerDisabled, nil)
+		}
+		return d.preLegFailure(ReasonConnectFailed, nil)
 	}
 	if !signal.VerifyAnswer(agentPub, g.GrantID, creds.Ufrag, answer) {
 		_ = sc.Close()

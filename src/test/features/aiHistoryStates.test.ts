@@ -86,7 +86,7 @@ function text(): string {
 }
 
 async function openHistory() {
-  const btn = mounted!.container.querySelector<HTMLButtonElement>('button[title="Terminal history"]');
+  const btn = mounted!.container.querySelector<HTMLButtonElement>('button[title="Conversation history"]');
   if (!btn) throw new Error("history button not found");
   click(btn);
   await flush();
@@ -96,20 +96,20 @@ describe("AiSidebar history conversation states", () => {
   it("shows an error and retry instead of the empty-history message when loading fails", async () => {
     mocks.conversationList.mockRejectedValueOnce(new Error("Conversation store unavailable"));
     await openHistory();
-    await flushUntil(() => text().includes("Failed to load terminal history: Conversation store unavailable"));
-    expect(text()).not.toContain("No terminal history yet");
+    await flushUntil(() => text().includes("Failed to load conversations: Conversation store unavailable"));
+    expect(text()).not.toContain("No conversations yet");
   });
 
   it("shows the empty-history message only after a successful retry with no conversations", async () => {
     mocks.conversationList.mockRejectedValueOnce(new Error("Conversation store unavailable"));
     await openHistory();
-    await flushUntil(() => text().includes("Failed to load terminal history"));
+    await flushUntil(() => text().includes("Failed to load conversations"));
     const retry = [...mounted!.container.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Retry",
     );
     expect(retry).toBeTruthy();
     click(retry!);
-    await flushUntil(() => text().includes("No terminal history yet"));
+    await flushUntil(() => text().includes("No conversations yet"));
     expect(mocks.conversationList).toHaveBeenCalledTimes(2);
   });
 

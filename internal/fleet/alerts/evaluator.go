@@ -144,6 +144,16 @@ func (e *Evaluator) Tick(ctx context.Context) error {
 		return err
 	}
 	e.trackOwners(now, unusable, devices)
+	activeIDs := make([]string, 0, len(devices))
+	for _, dev := range devices {
+		if !unusable[dev.UserID] {
+			activeIDs = append(activeIDs, dev.ID)
+		}
+	}
+	metricsByDevice, err := e.loadMetricsBatch(ctx, now, activeIDs)
+	if err != nil {
+		return err
+	}
 	var errs []error
 	for _, dev := range devices {
 		if err := ctx.Err(); err != nil {
@@ -152,7 +162,7 @@ func (e *Evaluator) Tick(ctx context.Context) error {
 		if unusable[dev.UserID] {
 			continue // existing states are kept for when the account is enabled again
 		}
-		if err := e.evaluateDevice(ctx, now, dev, settings[dev.ID], states, off); err != nil {
+		if err := e.evaluateDevice(ctx, now, dev, settings[dev.ID], states, off, metricsByDevice[dev.ID]); err != nil {
 			errs = append(errs, fmt.Errorf("device %s: %w", dev.ID, err))
 		}
 	}
@@ -199,17 +209,39 @@ func (e *Evaluator) trackOwners(now int64, unusable map[string]bool, devices []*
 	}
 }
 
-// evaluateDevice runs every rule for one device and commits their changes in a single transaction.
-func (e *Evaluator) evaluateDevice(ctx context.Context, now int64, dev *model.UserDevice, set *Settings, states map[stateKey]*model.DeviceAlertState, off *offlineData) error {
-	changes, err := e.thresholdChanges(ctx, now, dev, set, states)
-	if err != nil {
-		return err
+const metricsBatchDeviceLimit = 500
+
+func (e *Evaluator) loadMetricsBatch(ctx context.Context, now int64, deviceIDs []string) (map[string][]*model.DeviceMetrics, error) {
+	if len(deviceIDs) == 0 {
+		return nil, nil
 	}
+	gap := GapTolerance(e.interval)
+	from := now - (maxThresholdWindow + gap).Milliseconds()
+	m := e.adb.q.DeviceMetrics
+	byDevice := make(map[string][]*model.DeviceMetrics, len(deviceIDs))
+	for start := 0; start < len(deviceIDs); start += metricsBatchDeviceLimit {
+		end := min(start+metricsBatchDeviceLimit, len(deviceIDs))
+		rows, err := m.WithContext(ctx).
+			Where(m.DeviceID.In(deviceIDs[start:end]...), m.TS.Gte(from), m.TS.Lte(now)).
+			Order(m.TS.Asc()).Find()
+		if err != nil {
+			return nil, fmt.Errorf("read metrics: %w", err)
+		}
+		for _, r := range rows {
+			byDevice[r.DeviceID] = append(byDevice[r.DeviceID], r)
+		}
+	}
+	return byDevice, nil
+}
+
+// evaluateDevice runs every rule for one device and commits their changes in a single transaction.
+func (e *Evaluator) evaluateDevice(ctx context.Context, now int64, dev *model.UserDevice, set *Settings, states map[stateKey]*model.DeviceAlertState, off *offlineData, rows []*model.DeviceMetrics) error {
+	changes := e.thresholdChanges(now, dev, set, states, rows)
 	changes = append(changes, e.offlineChanges(now, dev, set, states, off)...)
 	if len(changes) == 0 {
 		return nil
 	}
-	err = e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for i := range changes {
 			c := &changes[i]
 			if c.ackFired {
@@ -248,16 +280,8 @@ func (e *Evaluator) evaluateDevice(ctx context.Context, now int64, dev *model.Us
 	return nil
 }
 
-func (e *Evaluator) thresholdChanges(ctx context.Context, now int64, dev *model.UserDevice, set *Settings, states map[stateKey]*model.DeviceAlertState) ([]change, error) {
+func (e *Evaluator) thresholdChanges(now int64, dev *model.UserDevice, set *Settings, states map[stateKey]*model.DeviceAlertState, rows []*model.DeviceMetrics) []change {
 	gap := GapTolerance(e.interval)
-	from := now - (maxThresholdWindow + gap).Milliseconds()
-	m := e.adb.q.DeviceMetrics
-	rows, err := m.WithContext(ctx).
-		Where(m.DeviceID.Eq(dev.ID), m.TS.Gte(from), m.TS.Lte(now)).
-		Order(m.TS.Asc()).Find()
-	if err != nil {
-		return nil, fmt.Errorf("read metrics: %w", err)
-	}
 	var out []change
 	for _, rule := range ThresholdRules {
 		enabled, threshold := ResolveThreshold(rule, set)
@@ -286,7 +310,7 @@ func (e *Evaluator) thresholdChanges(ctx context.Context, now int64, dev *model.
 		}
 		out = append(out, c)
 	}
-	return out, nil
+	return out
 }
 
 func sameState(a, b State) bool {

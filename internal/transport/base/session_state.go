@@ -157,6 +157,25 @@ type DurableSizeReporter interface {
 	DurablePushedSize() (cols, rows uint32, ok bool)
 }
 
+// DurableMetadataUpdate is canonical title metadata pushed by a durable helper
+// after a rename or title clear.
+type DurableMetadataUpdate struct {
+	Title            string
+	MetadataRevision uint64
+	TitleChangedAt   int64
+}
+
+// DurableMetadataReporter is implemented by a durable attachment whose helper
+// pushes canonical title metadata changes to attached clients.
+type DurableMetadataReporter interface {
+	// DurableMetadataUpdates is signalled after the session's canonical title
+	// metadata changed. Signals coalesce; read DurablePushedMetadata after each one.
+	DurableMetadataUpdates() <-chan struct{}
+	// DurablePushedMetadata returns the latest pushed canonical title metadata;
+	// ok is false until one has been recorded.
+	DurablePushedMetadata() (DurableMetadataUpdate, bool)
+}
+
 // SessionEvent is one entry of a session's recent events.
 type SessionEvent struct {
 	Seq  uint64    `json:"seq"`

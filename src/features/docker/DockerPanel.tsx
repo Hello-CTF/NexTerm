@@ -997,7 +997,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                 ariaLabel={tr("Auto refresh interval")}
                 value={String(refreshMs)}
                 onChange={(value) => changeRefreshMs(Number(value))}
-                options={REFRESH_INTERVAL_OPTIONS.map((ms) => ({ value: String(ms), label: ms === 0 ? tr("Close") : tr("{value} sec", { value: ms / 1000 }) }))}
+                options={REFRESH_INTERVAL_OPTIONS.map((ms) => ({ value: String(ms), label: ms === 0 ? tr("Off") : tr("{value} sec", { value: ms / 1000 }) }))}
               />
             </div>
           </>

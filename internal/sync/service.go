@@ -129,6 +129,9 @@ type Service struct {
 	// hooksMu serializes the reload hooks run after a sync round.
 	hooksMu stdsync.Mutex
 
+	// devicesCache holds a short-TTL single-flight cache for RemoteProxy.ListDevices.
+	devicesCache remoteDevicesCache
+
 	roundMu       stdsync.RWMutex
 	roundStatus   syncRoundStatus
 	cronConfirmed cronConfirmation
@@ -182,6 +185,7 @@ func (s *Service) SetLinkChanged(changed func()) {
 }
 
 func (s *Service) notifyLinkChanged() {
+	s.devicesCache.invalidate()
 	if changed := s.linkChanged.Load(); changed != nil && *changed != nil {
 		(*changed)()
 	}

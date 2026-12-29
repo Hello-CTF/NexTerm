@@ -498,6 +498,7 @@ func (c *Client) newStream(conn *clientConn, reply attachedMsg) *Stream {
 		creditWake:        make(chan struct{}, 1),
 		stateWake:         make(chan struct{}, 1),
 		sizeWake:          make(chan struct{}, 1),
+		metadataWake:      make(chan struct{}, 1),
 	}
 	if info.State != nil {
 		state := *info.State
@@ -572,7 +573,7 @@ func (c *Client) dialHello(ctx context.Context, push bool) (*clientConn, error) 
 		}
 	}
 	conn := &clientConn{conn: netConn, compress: c.compressOutput}
-	kind, payload, err := conn.request(ctx, frameHello, helloMsg{Version: ProtocolVersion, StateDigest: digest, CompressOutput: conn.compress, StateRulesOwner: owner, SizePush: true, Keepalive: true})
+	kind, payload, err := conn.request(ctx, frameHello, helloMsg{Version: ProtocolVersion, StateDigest: digest, CompressOutput: conn.compress, StateRulesOwner: owner, SizePush: true, MetadataPush: true, Keepalive: true})
 	if err != nil {
 		_ = netConn.Close()
 		return nil, err
@@ -920,6 +921,11 @@ type Stream struct {
 	pushedCols, pushedRows uint32
 	sizeWake               chan struct{}
 
+	// pushedMetadata is the latest canonical title metadata pushed by the
+	// helper (guarded by mu); metadataWake is signalled after each push.
+	pushedMetadata base.DurableMetadataUpdate
+	metadataWake   chan struct{}
+
 	// tokenWaitHook, when non-nil, runs immediately before requestRaw blocks
 	// acquiring the request token (after its initial ctx check) and before a
 	// write blocks acquiring the input token. Tests use it to observe the
@@ -1012,6 +1018,20 @@ func (s *Stream) PushedSize() (cols, rows uint32, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.pushedCols, s.pushedRows, s.pushedCols != 0
+}
+
+// MetadataUpdates is signalled after the helper pushed updated canonical
+// title metadata. Signals coalesce; read PushedMetadata after each one.
+func (s *Stream) MetadataUpdates() <-chan struct{} {
+	return s.metadataWake
+}
+
+// PushedMetadata is the latest canonical title metadata pushed by the helper;
+// ok is false until the helper pushed one.
+func (s *Stream) PushedMetadata() (base.DurableMetadataUpdate, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pushedMetadata, s.pushedMetadata.MetadataRevision > 0
 }
 
 func (s *Stream) Identity() Identity {
@@ -1784,6 +1804,28 @@ func (s *Stream) readLoop() {
 			select {
 			case s.sizeWake <- struct{}{}:
 			default:
+			}
+		case frameMetadata:
+			var msg metadataMsg
+			if err := unmarshalFrame(payload, &msg); err != nil {
+				s.fail(err)
+				return
+			}
+			s.mu.Lock()
+			updated := msg.MetadataRevision > s.pushedMetadata.MetadataRevision
+			if updated {
+				s.pushedMetadata = base.DurableMetadataUpdate{
+					Title:            msg.Title,
+					MetadataRevision: msg.MetadataRevision,
+					TitleChangedAt:   msg.TitleChangedAt,
+				}
+			}
+			s.mu.Unlock()
+			if updated {
+				select {
+				case s.metadataWake <- struct{}{}:
+				default:
+				}
 			}
 		case frameExit:
 			var msg exitMsg

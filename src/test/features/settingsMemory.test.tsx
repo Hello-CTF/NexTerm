@@ -151,7 +151,7 @@ describe("MemoryCard", () => {
 
   it("shows each stored combination of the two switches as one choice", async () => {
     const cases = [
-      [{ injectionEnabled: false, toolsEnabled: false }, "Close"],
+      [{ injectionEnabled: false, toolsEnabled: false }, "Off"],
       [{ injectionEnabled: true, toolsEnabled: false }, "Reference memory only"],
       [{ injectionEnabled: false, toolsEnabled: true }, "Allow memory tools only"],
       [{ injectionEnabled: true, toolsEnabled: true }, "Reference and allow management"],
@@ -172,7 +172,7 @@ describe("MemoryCard", () => {
       ["Reference memory only", { injectionEnabled: true, toolsEnabled: false }],
       ["Allow memory tools only", { injectionEnabled: false, toolsEnabled: true }],
       ["Reference and allow management", { injectionEnabled: true, toolsEnabled: true }],
-      ["Close", { injectionEnabled: false, toolsEnabled: false }],
+      ["Off", { injectionEnabled: false, toolsEnabled: false }],
     ] as const;
     let version = 3;
     mocks.setSettings.mockImplementation(async (_expected: number, patch: object) => ({ ...patch, version: ++version }));

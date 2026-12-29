@@ -190,13 +190,20 @@ type Manager struct {
 	// key is this process's client identity; it never leaves memory.
 	key ed25519.PrivateKey
 
-	mu         sync.Mutex
-	devices    map[string]*device
-	background bool
-	closed     bool
-	config     *agent.P2PConfig
-	configAt   time.Time
-	wg         sync.WaitGroup
+	mu             sync.Mutex
+	devices        map[string]*device
+	background     bool
+	closed         bool
+	config         *agent.P2PConfig
+	configAt       time.Time
+	configInflight *configCall
+	wg             sync.WaitGroup
+}
+
+type configCall struct {
+	done   chan struct{}
+	config *agent.P2PConfig
+	err    error
 }
 
 // New returns a manager over backend.
@@ -300,22 +307,92 @@ func (m *Manager) ModeChanged(deviceID string) {
 	}
 }
 
-// WatchNetwork calls NetworkChanged whenever the set of local interface addresses changes, checking every
-// interval until ctx ends. Platforms that refuse to list interfaces simply never report a change.
-func (m *Manager) WatchNetwork(ctx context.Context, interval time.Duration) {
-	snapshot := func() string {
-		addrs, err := net.InterfaceAddrs()
-		if err != nil {
-			return ""
+var ephemeralInterfacePrefixes = []string{"awdl", "llw", "anpi", "docker", "veth", "br-", "virbr", "vmnet"}
+
+func isEphemeralInterface(name string) bool {
+	lower := strings.ToLower(name)
+	for _, prefix := range ephemeralInterfacePrefixes {
+		if strings.HasPrefix(lower, prefix) {
+			return true
 		}
-		texts := make([]string, 0, len(addrs))
-		for _, addr := range addrs {
-			texts = append(texts, addr.String())
-		}
-		slices.Sort(texts)
-		return strings.Join(texts, ",")
 	}
-	last := snapshot()
+	return false
+}
+
+// normalizeNetworkIP keeps global unicast addresses and collapses IPv6 addresses to their /64 prefix so RFC 4941
+// privacy address rotations do not trigger false network-change events.
+func normalizeNetworkIP(ip net.IP) (string, bool) {
+	if ip == nil || !ip.IsGlobalUnicast() {
+		return "", false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String(), true
+	}
+	v6 := ip.To16()
+	if v6 == nil {
+		return "", false
+	}
+	masked := make(net.IP, net.IPv6len)
+	copy(masked[:8], v6[:8])
+	return masked.String() + "/64", true
+}
+
+func localNetworkSnapshot() string {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return ""
+	}
+	seen := make(map[string]struct{})
+	texts := make([]string, 0, len(ifaces))
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || isEphemeralInterface(iface.Name) {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			var ip net.IP
+			switch v := addr.(type) {
+			case *net.IPNet:
+				ip = v.IP
+			case *net.IPAddr:
+				ip = v.IP
+			}
+			text, ok := normalizeNetworkIP(ip)
+			if !ok {
+				continue
+			}
+			if _, dup := seen[text]; dup {
+				continue
+			}
+			seen[text] = struct{}{}
+			texts = append(texts, text)
+		}
+	}
+	slices.Sort(texts)
+	return strings.Join(texts, ",")
+}
+
+func (m *Manager) hasActiveStreams() bool {
+	m.mu.Lock()
+	devices := m.snapshotLocked()
+	m.mu.Unlock()
+	for _, d := range devices {
+		if d.hasActiveStreams() {
+			return true
+		}
+	}
+	return false
+}
+
+// WatchNetwork calls NetworkChanged whenever the set of routable local interface addresses changes and persists
+// across two consecutive ticks, checking every interval until ctx ends. Platforms that refuse to list interfaces
+// simply never report a change.
+func (m *Manager) WatchNetwork(ctx context.Context, interval time.Duration) {
+	last := localNetworkSnapshot()
+	pending := ""
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -323,8 +400,18 @@ func (m *Manager) WatchNetwork(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if current := snapshot(); current != last && current != "" {
-				last = current
+			current := localNetworkSnapshot()
+			if current == "" || current == last {
+				pending = ""
+				continue
+			}
+			if current != pending {
+				pending = current
+				continue
+			}
+			last = current
+			pending = ""
+			if m.hasActiveStreams() {
 				m.logger.Info("local network changed; retrying direct connections")
 				m.NetworkChanged()
 			}
@@ -400,15 +487,32 @@ func (m *Manager) loadConfig(ctx context.Context) (*agent.P2PConfig, error) {
 		m.mu.Unlock()
 		return config, nil
 	}
-	m.mu.Unlock()
-	config, err := m.backend.Config(ctx)
-	if err != nil {
-		return nil, err
+	if call := m.configInflight; call != nil {
+		m.mu.Unlock()
+		select {
+		case <-call.done:
+			return call.config, call.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
-	m.mu.Lock()
-	m.config, m.configAt = config, now
+	call := &configCall{done: make(chan struct{})}
+	m.configInflight = call
 	m.mu.Unlock()
-	return config, nil
+
+	config, err := m.backend.Config(ctx)
+	call.config, call.err = config, err
+
+	m.mu.Lock()
+	if err == nil {
+		m.config, m.configAt = config, m.clock.Now()
+	}
+	if m.configInflight == call {
+		m.configInflight = nil
+	}
+	m.mu.Unlock()
+	close(call.done)
+	return config, err
 }
 
 func (m *Manager) forgetConfig() {

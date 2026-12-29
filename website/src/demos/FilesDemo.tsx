@@ -21,13 +21,13 @@ const copy = {
     tree: "远程文件", newFile: "新建文件", newDir: "新建目录", refresh: "刷新文件列表", foldAll: "折叠全部目录", upload: "上传到当前目录",
     follow: "跟随终端目录", followOn: "跟随终端目录：开。终端切换目录时，文件树自动跟随", followOff: "跟随终端目录：关。单击可开启自动跟随",
     up: "上级目录 /home/deploy/apps", unsaved: "未保存", save: "保存", saved: (path: string) => `已保存 ${path}`,
-    openHint: "双击或按 Enter 打开文件", editor: "编辑器",
+    openHint: "单击或按 Enter 打开文件", editor: "编辑器",
   },
   en: {
     tree: "Remote files", newFile: "New file", newDir: "New folder", refresh: "Refresh file list", foldAll: "Collapse all folders", upload: "Upload to this folder",
     follow: "Follow terminal directory", followOn: "Follow terminal directory: on. The tree follows the terminal when it changes directory", followOff: "Follow terminal directory: off. Click to follow automatically",
     up: "Parent folder /home/deploy/apps", unsaved: "Unsaved", save: "Save", saved: (path: string) => `Saved ${path}`,
-    openHint: "Double-click or press Enter to open a file", editor: "Editor",
+    openHint: "Click or press Enter to open a file", editor: "Editor",
   },
 };
 
@@ -156,16 +156,22 @@ export default function FilesDemo({ language }: DemoProps) {
               className={`nx-row demo-tree-row${isSelected ? " is-selected" : ""}`}
               style={{ paddingLeft: 4 + entry.depth * 12 }}
               onClick={() => {
-                setSelected(entry.path);
-                if (entry.dir) setExpanded((value) => !value);
+                if (entry.dir) {
+                  setSelected(entry.path);
+                  setExpanded((value) => !value);
+                } else {
+                  openFile(entry.path);
+                }
               }}
-              onDoubleClick={() => { if (!entry.dir) openFile(entry.path); }}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault();
-                  if (entry.dir) setExpanded((value) => !value);
-                  else if (event.key === "Enter") openFile(entry.path);
-                  else setSelected(entry.path);
+                  if (entry.dir) {
+                    setSelected(entry.path);
+                    setExpanded((value) => !value);
+                  } else {
+                    openFile(entry.path);
+                  }
                 }
               }}
             >

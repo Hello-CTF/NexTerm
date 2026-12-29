@@ -47,7 +47,7 @@ export interface DeviceTree {
 
 // Shared state of the device rows: the polled device list, realtime presence, the row context menu and revocation.
 // The asset tree owns one instance and places the rows into groups; the standalone section renders them flat.
-export function useDeviceTree(extraMenuItems?: (device: FleetDevice) => MenuItem[]): DeviceTree {
+export function useDeviceTree(extraMenuItems?: (device: FleetDevice) => MenuItem[], expanded = true): DeviceTree {
   const qc = useQueryClient();
   const pushToast = useUi((s) => s.pushToast);
   const account = useFleetAccount();
@@ -63,16 +63,40 @@ export function useDeviceTree(extraMenuItems?: (device: FleetDevice) => MenuItem
     queryKey: ["fleet-devices", userId],
     queryFn: () => fleetClient().devices(),
     enabled: Boolean(userId),
+    staleTime: 15_000,
     refetchOnWindowFocus: false,
-    // Same cadence as the device management view: WEB stays realtime via the event stream with 60s polling fallback; desktop has no event channel, 30s.
-    refetchInterval: WEB ? 60_000 : 30_000,
+    // Poll every 60s only while the section is expanded (TanStack Query pauses refetchInterval while the page is hidden).
+    refetchInterval: expanded ? 60_000 : false,
   });
 
   useEffect(() => {
-    if (!userId) return;
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, [userId]);
+    if (!userId || !expanded) return;
+    setNow(Date.now());
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (timer !== null || (typeof document !== "undefined" && document.hidden)) return;
+      timer = setInterval(() => setNow(Date.now()), 30_000);
+    };
+    const stop = () => {
+      if (timer === null) return;
+      clearInterval(timer);
+      timer = null;
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        setNow(Date.now());
+        start();
+      }
+    };
+    start();
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stop();
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [userId, expanded]);
 
   useEffect(() => {
     setPresence({});

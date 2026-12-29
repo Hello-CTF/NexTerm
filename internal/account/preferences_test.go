@@ -769,3 +769,54 @@ func TestImportUserOverrideIsDatedAndNeverReplaces(t *testing.T) {
 		t.Fatal("an invalid value was imported")
 	}
 }
+
+func TestPreferencesMutedSessionSetMergeAndValidation(t *testing.T) {
+	ctx := context.Background()
+	preferences := testPreferences(t)
+	userID := ids.New()
+	idA := "01JCZ8Q4V7M3N5P6R8S9T0VWXY"
+	idB := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	// Invalid terminal IDs and non-empty values are rejected.
+	for _, invalid := range []string{
+		`{"items":[{"id":"not-a-tab-id","at":10}]}`,
+		`{"items":[{"id":"` + idA + `","at":10,"value":{"extra":true}}]}`,
+		`["` + idA + `"]`,
+	} {
+		if _, err := NormalizePreferenceValue("terminal.mutedSessionSet", json.RawMessage(invalid)); err == nil {
+			t.Fatalf("expected %s to be rejected", invalid)
+		}
+	}
+
+	// Device A mutes idA.
+	if _, err := preferences.UpdateUserOverrides(ctx, userID, map[string]json.RawMessage{
+		"terminal.mutedSessionSet": json.RawMessage(`{"items":[{"id":"` + idA + `","at":100}]}`),
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Device B (stale view, unaware of idA) mutes idB: CRDT merge keeps both idA and idB.
+	overrides, err := preferences.UpdateUserOverrides(ctx, userID, map[string]json.RawMessage{
+		"terminal.mutedSessionSet": json.RawMessage(`{"items":[{"id":"` + idB + `","at":100}]}`),
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, ok := ParseMergedPreference("terminal.mutedSessionSet", overrides["terminal.mutedSessionSet"])
+	if !ok {
+		t.Fatalf("failed to parse merged mutedSessionSet: %s", overrides["terminal.mutedSessionSet"])
+	}
+	if len(set.Live()) != 2 {
+		t.Fatalf("live muted sessions = %+v, want both idA and idB", set.Live())
+	}
+	// Unmuting idA with a newer timestamp removes idA while keeping idB.
+	overrides, err = preferences.UpdateUserOverrides(ctx, userID, map[string]json.RawMessage{
+		"terminal.mutedSessionSet": json.RawMessage(`{"items":[{"id":"` + idA + `","at":200,"removed":true}]}`),
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, ok = ParseMergedPreference("terminal.mutedSessionSet", overrides["terminal.mutedSessionSet"])
+	if !ok || len(set.Live()) != 1 || set.Live()[0].ID != idB {
+		t.Fatalf("after unmute live = %+v, want only %s", set.Live(), idB)
+	}
+}

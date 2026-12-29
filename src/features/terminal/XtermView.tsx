@@ -294,6 +294,23 @@ function alignKeyboardView(host: HTMLElement | null, term: Terminal | null): voi
   else host.style.removeProperty("--nx-kb-cursor-shift");
 }
 
+const lastVisibleSync = new Map<string, { visible: boolean; promise: Promise<void> }>();
+
+// Deduplicates back-to-back terminal_set_visible IPCs (e.g. XtermView and TerminalPane both syncing visibility on tab reveal).
+export function syncTerminalVisible(tabId: string, visible: boolean): Promise<void> {
+  const prev = lastVisibleSync.get(tabId);
+  if (prev && prev.visible === visible) return prev.promise;
+  const promise = typeof terminalApi.setVisible === "function"
+    ? Promise.resolve(terminalApi.setVisible(tabId, visible)).catch(() => undefined)
+    : Promise.resolve();
+  lastVisibleSync.set(tabId, { visible, promise });
+  return promise;
+}
+
+function clearTerminalVisible(tabId: string): void {
+  lastVisibleSync.delete(tabId);
+}
+
 export function XtermView(props: XtermViewProps) {
   const { sessionId, containerId, resumeTabId } = props;
   const resumeDurableRef = useRef(props.resumeDurable);
@@ -1923,6 +1940,7 @@ export function XtermView(props: XtermViewProps) {
       autoCopy.dispose();
       blocks.dispose();
       if (kernelTabId) {
+        clearTerminalVisible(kernelTabId);
         void terminalApi.detach(kernelTabId, channelIdOf(channel)).catch(() => undefined);
       }
       disposeChannel(channel);
@@ -1981,7 +1999,7 @@ export function XtermView(props: XtermViewProps) {
     const term = termRef.current;
     if (term && term.options.cursorBlink !== visible) term.options.cursorBlink = visible;
     const tabId = kernelTabIdRef.current;
-    if (tabId) void terminalApi.setVisible(tabId, visible).catch(() => undefined);
+    if (tabId) void syncTerminalVisible(tabId, visible);
     if (!visible) return;
     highlightRef.current?.refresh();
     const raf = requestAnimationFrame(() => fitIfSized());

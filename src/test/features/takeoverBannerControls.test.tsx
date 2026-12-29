@@ -96,7 +96,7 @@ describe("TakeoverBanner controls", () => {
     act(() => useUi.getState().setTakeover(withTakeoverPaused(useUi.getState().takeover!, true)));
     expect(toggle(banner).disabled).toBe(false);
     expect(toggle(banner).textContent).toBe("Continue");
-    expect(banner.container.textContent).toContain("AI take-over paused");
+    expect(banner.container.textContent).toContain("AI takeover paused");
   });
 
   it("does not claim a pause while the AI waits for a confirmation", async () => {

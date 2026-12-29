@@ -110,11 +110,10 @@ export function VaultCard() {
   };
 
   const disablePasswordProtection = async () => {
-    const confirmText = systemProtection
-      ? t("Turn off password protection?\nOnce off, credentials are protected by a system-level key and can be used without a password.")
-      : t("Turn off password protection?\nOnce off, credentials can be used without a password, but anyone who obtains the data directory can decrypt them.");
-    if (!(await ask(confirmText))) return;
-    const old = await promptText(t("Enter the current protection password:"), "", { secret: true });
+    const promptMessage = systemProtection
+      ? t("Turn off password protection?\nOnce off, credentials are protected by a system-level key and can be used without a password.\n\nEnter the current protection password:")
+      : t("Turn off password protection?\nOnce off, credentials can be used without a password, but anyone who obtains the data directory can decrypt them.\n\nEnter the current protection password:");
+    const old = await promptText(promptMessage, "", { secret: true });
     if (old === null) return;
     await run(
       () => (systemProtection ? vaultApi.initDpapi(old) : vaultApi.changePassword(old, "")),
@@ -196,7 +195,7 @@ export function VaultCard() {
                 <SecretInput
                   kind="password"
                   aria-label={t("Protection password")}
-                  placeholder={t("Protection password (8+ characters, leave blank for none)")}
+                  placeholder={t("8+ chars (optional)")}
                   value={protPwd}
                   autoComplete="off"
                   disabled={busy}
@@ -222,6 +221,11 @@ export function VaultCard() {
               <button type="button" className="nx-btn nx-btn-ghost" disabled={busy} onClick={() => setPendingEnable(false)}>
                 {t("Cancel")}
               </button>
+              {protPwd.length > 0 && protPwd.length < 8 && (
+                <p className="nx-hint w-full text-[11px] text-amber-300" role="alert">
+                  {t("At least 8 characters")}
+                </p>
+              )}
               <p className="nx-hint w-full text-[11px]">
                 {t("The protection password applies only to this device's credential vault and is not synced. Leave it blank for no password; anyone with the data directory can then decrypt credentials. If you forget it, saved credentials cannot be recovered.")}
               </p>

@@ -132,40 +132,36 @@ func (m *ModeTracker) dispatch(final byte) {
 	if len(params) > 0 && params[0] == '?' {
 		params = params[1:]
 	}
-	for _, n := range parseParams(params) {
-		switch n {
-		case 1:
-			m.appCursor = set
-		case 25:
-			m.cursorVisible = set
-		case 2004:
-			if m.bracketed != set {
-				m.bracketedGeneration++
-				m.bracketed = set
-			}
-		}
-	}
-}
-
-func parseParams(p []byte) []int {
-	var out []int
 	n, has := 0, false
-	for _, b := range p {
+	for _, b := range params {
 		switch {
 		case b >= '0' && b <= '9':
 			n = n*10 + int(b-'0')
 			has = true
 		case b == ';':
 			if has {
-				out = append(out, n)
+				m.applyMode(n, set)
 			}
 			n, has = 0, false
 		default:
-			return out
+			return
 		}
 	}
 	if has {
-		out = append(out, n)
+		m.applyMode(n, set)
 	}
-	return out
+}
+
+func (m *ModeTracker) applyMode(n int, set bool) {
+	switch n {
+	case 1:
+		m.appCursor = set
+	case 25:
+		m.cursorVisible = set
+	case 2004:
+		if m.bracketed != set {
+			m.bracketedGeneration++
+			m.bracketed = set
+		}
+	}
 }

@@ -287,9 +287,11 @@ func (d *device) handle(ev event) {
 		d.resetBackoff()
 		d.after(d.m.opts.ForegroundDelay, event{kind: evKick})
 	case evNetwork:
-		d.resetBackoff()
-		// An attempt that started on the old network retries at once when it fails.
-		d.networkChanged = d.connecting
+		if !isPolicyFailure(d.failReason) {
+			d.resetBackoff()
+			// An attempt that started on the old network retries at once when it fails.
+			d.networkChanged = d.connecting
+		}
 		d.evaluate()
 	case evConnected:
 		d.connected(ev.sess)
@@ -386,6 +388,16 @@ func (d *device) handle(ev event) {
 			d.setStatus(PathRelay, "", d.readMode())
 		}
 	}
+}
+
+func (d *device) hasActiveStreams() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.streams) > 0
+}
+
+func isPolicyFailure(reason string) bool {
+	return reason == ReasonServerDisabled || reason == ReasonDeviceUnsupported || reason == ReasonKeyPending
 }
 
 func (d *device) currentSession() *directSession {

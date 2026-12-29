@@ -159,7 +159,7 @@ func (r productionDurableResolver) resolveDurable(ctx context.Context, transport
 					"stage", progress.Stage, "step", progress.Step, "steps", progress.Steps, "attempt", progress.Attempt,
 					"done", progress.Done, "error", progress.Error, "elapsed_ms", time.Since(deployStart).Milliseconds())
 			}
-			if r.events != nil && scope.AssetID != "" {
+			if r.events != nil && scope.AssetID != "" && !scope.Silent {
 				_ = ipc.Emit(progressCtx, r.events, ipc.TopicHelperProgress, productionHelperProgressEvent(scope, progress))
 			}
 		}

@@ -90,6 +90,10 @@ const (
 	// still there. It has no payload and no reply. A client sends it only to
 	// a helper whose hello acknowledgement set KeepaliveMS.
 	frameKeepalive frameType = 36
+	// frameMetadata pushes an attached session's canonical title metadata
+	// (metadataMsg) after it changes. Only connections whose hello set
+	// MetadataPush receive it; an older peer neither asks for nor sends it.
+	frameMetadata frameType = 37
 )
 
 // keepaliveTimeout is how long a helper waits for the next frame on a
@@ -152,6 +156,9 @@ type helloMsg struct {
 	// SizePush is sent by a client only: it understands frameSize. An older
 	// helper ignores it and pushes nothing.
 	SizePush bool `json:"size_push,omitempty"`
+	// MetadataPush is sent by a client only: it understands frameMetadata.
+	// An older helper ignores it and pushes nothing.
+	MetadataPush bool `json:"metadata_push,omitempty"`
 	// Keepalive is sent by a client only: it sends frameKeepalive on every
 	// connection it keeps open when the helper's acknowledgement sets
 	// KeepaliveMS. Only then does the helper drop the connection after
@@ -256,6 +263,14 @@ type sizeMsg struct {
 	ID   string `json:"id"`
 	Cols uint32 `json:"cols"`
 	Rows uint32 `json:"rows"`
+}
+
+// metadataMsg is the payload of frameMetadata.
+type metadataMsg struct {
+	ID               string `json:"id"`
+	Title            string `json:"title"`
+	MetadataRevision uint64 `json:"metadata_revision"`
+	TitleChangedAt   int64  `json:"title_changed_at,omitempty"`
 }
 
 // stateMsg is the payload of frameState.

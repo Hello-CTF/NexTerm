@@ -11,10 +11,12 @@ import (
 // helperUpdateRetryTimeout bounds the background helper update started when a session's last durable terminal ends.
 const helperUpdateRetryTimeout = 10 * time.Minute
 
-// helperUpdateRecheckInterval is how often a session whose SSH helper update waits for idle tries it again. The
-// update can wait on terminals of other clients or sessions, whose end this session never sees, so the retry when
-// its own last durable terminal ends is not enough.
-const helperUpdateRecheckInterval = 5 * time.Minute
+// helperUpdateRecheckInterval is the initial delay before a session whose SSH helper update waits for idle tries it
+// again. Repeated deferred checks back off up to helperUpdateRecheckMaxMultiplier times the base interval (5m -> 15m -> 30m -> 60m).
+const (
+	helperUpdateRecheckInterval      = 5 * time.Minute
+	helperUpdateRecheckMaxMultiplier = 12
+)
 
 // updateWaitingProvider is a durable provider whose helper update waits only for the helper's processes to end.
 type updateWaitingProvider interface {
@@ -26,6 +28,10 @@ type updateWaitingProvider interface {
 // helper is idle before it switches builds, so terminals of other clients keep it deferred. The session keeps the
 // current provider unless the new resolution succeeds.
 func (m *Manager) retryWaitingHelperUpdate(session *Session) {
+	m.retryWaitingHelperUpdateWith(session, false)
+}
+
+func (m *Manager) retryWaitingHelperUpdateWith(session *Session, silent bool) {
 	if m.resolver == nil || session == nil {
 		return
 	}
@@ -61,7 +67,7 @@ func (m *Manager) retryWaitingHelperUpdate(session *Session) {
 	session.mu.Unlock()
 	if !m.startGoroutine(func() {
 		defer endRun()
-		m.runWaitingHelperUpdate(baseCtx, session, transport, generation, provider)
+		m.runWaitingHelperUpdate(baseCtx, session, transport, generation, provider, silent)
 	}) {
 		endRun()
 		session.mu.Lock()
@@ -106,11 +112,26 @@ func providerUpdateWaiting(provider base.DurableProvider) bool {
 	return ok && waiting.UpdateWaiting()
 }
 
-// runHelperUpdateRecheck retries the waiting helper update every helperUpdateRecheckEvery while the session's provider
-// still waits for idle. retryWaitingHelperUpdate keeps its own conditions: no live durable terminal in this session
-// and a resolver that checks the whole helper is idle before switching builds.
+// nextHelperUpdateRecheckDelay backs off repeated deferred probes: 1x -> 3x -> 6x -> 12x (e.g. 5m -> 15m -> 30m -> 60m).
+func nextHelperUpdateRecheckDelay(base, current time.Duration) time.Duration {
+	if base <= 0 {
+		return 0
+	}
+	maxDelay := base * helperUpdateRecheckMaxMultiplier
+	if current < base*3 {
+		return min(base*3, maxDelay)
+	}
+	return min(current*2, maxDelay)
+}
+
+// runHelperUpdateRecheck retries the waiting helper update with exponential backoff while the session's provider still
+// waits for idle. retryWaitingHelperUpdateWith keeps its own conditions: no live durable terminal in this session and
+// a resolver that checks the whole helper is idle before switching builds.
 func (m *Manager) runHelperUpdateRecheck(session *Session) {
-	timer := time.NewTimer(m.helperUpdateRecheckEvery)
+	base := m.helperUpdateRecheckEvery
+	delay := base
+	var lastGen uint64
+	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	for {
 		select {
@@ -121,6 +142,8 @@ func (m *Manager) runHelperUpdateRecheck(session *Session) {
 		}
 		session.mu.Lock()
 		closed := session.closed
+		gen := session.generation
+		holding := session.holdsHelperUpdateLocked()
 		session.mu.Unlock()
 		session.durableMu.Lock()
 		provider := session.durableProvider
@@ -136,12 +159,21 @@ func (m *Manager) runHelperUpdateRecheck(session *Session) {
 			}
 			return
 		}
-		m.retryWaitingHelperUpdate(session)
-		timer.Reset(m.helperUpdateRecheckEvery)
+		if lastGen != 0 && gen != lastGen {
+			delay = base
+		}
+		lastGen = gen
+		if !holding {
+			m.retryWaitingHelperUpdateWith(session, true)
+			delay = nextHelperUpdateRecheckDelay(base, delay)
+		} else {
+			delay = base
+		}
+		timer.Reset(delay)
 	}
 }
 
-func (m *Manager) runWaitingHelperUpdate(baseCtx context.Context, session *Session, transport *transportHandle, generation uint64, previous base.DurableProvider) {
+func (m *Manager) runWaitingHelperUpdate(baseCtx context.Context, session *Session, transport *transportHandle, generation uint64, previous base.DurableProvider, silent bool) {
 	defer func() {
 		session.mu.Lock()
 		session.helperUpdateRetrying = false
@@ -151,7 +183,7 @@ func (m *Manager) runWaitingHelperUpdate(baseCtx context.Context, session *Sessi
 	defer cancel()
 	stop := context.AfterFunc(m.ctx, cancel)
 	defer stop()
-	resolveCtx := ipc.WithHelperProgressScope(ctx, ipc.HelperProgressScope{SessionID: session.ID, AssetID: session.Asset().ID})
+	resolveCtx := ipc.WithHelperProgressScope(ctx, ipc.HelperProgressScope{SessionID: session.ID, AssetID: session.Asset().ID, Silent: silent})
 	m.logger.Debug("retrying the deferred helper update after the last durable terminal ended", "session", session.ID)
 	provider, err := m.resolver.ResolveDurable(resolveCtx, transport.Transport)
 	if err != nil || provider == nil {

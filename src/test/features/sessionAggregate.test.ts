@@ -20,6 +20,7 @@ import {
   aggregateRows,
   applyAggregateList,
   applyAggregateUpdate,
+  patchAggregateSessionTitle,
   reloadSessionAggregate,
   resetSessionAggregate,
   resetSessionAggregateForTest,
@@ -237,6 +238,15 @@ describe("session aggregate store", () => {
       resetSessionAggregateForTest();
       vi.useRealTimers();
     }
+  });
+
+  it("patches a matching session title immediately without waiting for the next host poll", () => {
+    applyAggregateList(listing([host("device:a")], [item("device:a", "t1", { title: "old", windowTitle: "bash" })]));
+    patchAggregateSessionTitle("t1", "deploy", true);
+    expect(useSessionAggregate.getState().sessionsByHost.get("device:a")?.[0]?.title).toBe("deploy");
+
+    patchAggregateSessionTitle("t1", "bash", false);
+    expect(useSessionAggregate.getState().sessionsByHost.get("device:a")?.[0]?.title).toBe("");
   });
 });
 

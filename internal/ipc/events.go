@@ -48,6 +48,8 @@ const (
 	TopicMCPApprovals Topic = "mcp://approvals"
 	// TopicKubeSignIn carries what a cluster's credential plugin prints while it waits for the user to sign in.
 	TopicKubeSignIn Topic = "kube://sign-in"
+	// TopicPreferencesChanged notifies the account's open browser tabs that its preferences changed.
+	TopicPreferencesChanged Topic = "preferences://changed"
 )
 
 var ErrEventsUnavailable = errors.New("event adapter is not configured")
@@ -86,6 +88,13 @@ type SyncStatusEvent struct {
 	OwnerID string `json:"ownerId,omitempty"`
 	// Applied marks a status event that follows remote changes landing locally; plain status changes leave it unset.
 	Applied bool `json:"applied,omitempty"`
+}
+
+// PreferencesChangedEvent notifies the owning account's open browser tabs that one or more
+// preferences changed, so they refresh immediately instead of waiting for a sync poll.
+type PreferencesChangedEvent struct {
+	OwnerID string   `json:"-"`
+	Keys    []string `json:"keys,omitempty"`
 }
 
 type AppErrorEvent struct {

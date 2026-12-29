@@ -228,9 +228,11 @@ type Engine struct {
 	cursorMu sync.RWMutex
 	cursors  map[string]syncCursor
 
-	transcriptCacheMu sync.RWMutex
-	transcriptCache   map[string]transcriptCacheEntry
-	aiShared          bool
+	transcriptCacheMu    sync.RWMutex
+	transcriptCache      map[string]transcriptCacheEntry
+	transcriptCacheOrder []string
+	transcriptCacheBytes int
+	aiShared             bool
 	// native is false in browser mode, which never handles an end-to-end encrypted account.
 	native bool
 
@@ -626,6 +628,7 @@ func (e *Engine) resetSessionLocked() {
 	e.pending = map[string]*pendingLinkLogin{}
 	e.relay.Reset()
 	e.forgetFailedApplies()
+	e.clearTranscriptCache()
 }
 
 // remoteWaitTarget returns the logged-in session and the server position this

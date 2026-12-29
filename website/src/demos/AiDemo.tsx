@@ -124,7 +124,7 @@ export default function AiDemo({ language }: DemoProps) {
           <span>{t.confirmTitle}</span>
           <span className="nx-spacer" />
           <span className="nx-badge nx-badge-amber">{t.tool}</span>
-          <span className="demo-help" title={t.help} aria-label={t.helpLabel} role="img"><IconInfo size={12} /></span>
+          <button type="button" className="demo-help" title={t.help} aria-label={t.helpLabel} onClick={() => pushToast("info", t.help)}><IconInfo size={12} /></button>
         </div>
         <div className="demo-confirm-commands">$ {restart.display}</div>
         <div className="demo-confirm-actions">

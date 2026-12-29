@@ -147,12 +147,12 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
             {syncNotice.phase === "syncing" ? (
               <>
                 <IconLoader size={10} className="animate-spin text-amber-300/80" />
-                <span className="truncate">{t("Connection restored; filling in missing output…")}</span>
+                <span className="truncate">{t("Connection restored; syncing missed output…")}</span>
               </>
             ) : syncNotice.phase === "failed" ? (
               <>
                 <IconAlert size={10} className="shrink-0 text-red-300" />
-                <span className="truncate">{t("Completion failed. The output may be incomplete.")}</span>
+                <span className="truncate">{t("Failed to sync missed output. Output may be incomplete.")}</span>
                 <button
                   className="nx-btn nx-btn-outline nx-btn-xs shrink-0"
                   onClick={() => {
@@ -160,7 +160,7 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
                     if (current?.jobId) resyncRun(current.generation, current.jobId);
                   }}
                 >
-                  {t("Fill in again")}
+                  {t("Retry")}
                 </button>
               </>
             ) : (

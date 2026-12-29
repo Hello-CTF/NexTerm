@@ -235,3 +235,14 @@ func TestAWaitingHelperUpdateIsNotRetriedWhileADurableTerminalOpens(t *testing.T
 		t.Fatalf("the helper update was retried while a durable terminal of this session was opening (calls = %d)", resolver.callCount())
 	}
 }
+
+func TestHelperUpdateRecheckBackoffAndQuietScope(t *testing.T) {
+	base := 5 * time.Minute
+	d1 := nextHelperUpdateRecheckDelay(base, base)
+	d2 := nextHelperUpdateRecheckDelay(base, d1)
+	d3 := nextHelperUpdateRecheckDelay(base, d2)
+	d4 := nextHelperUpdateRecheckDelay(base, d3)
+	if d1 != 15*time.Minute || d2 != 30*time.Minute || d3 != 60*time.Minute || d4 != 60*time.Minute {
+		t.Fatalf("backoff sequence = %v, %v, %v, %v; want 15m, 30m, 60m, 60m", d1, d2, d3, d4)
+	}
+}

@@ -98,3 +98,16 @@ func TestBracketedPasteGenerationTracksChangesAndABA(t *testing.T) {
 		t.Fatal("reset must leave bracketed paste disabled")
 	}
 }
+
+func TestModeTrackerFeedZeroAllocs(t *testing.T) {
+	m := NewModeTracker()
+	seq := []byte("\x1b[?25l\x1b[?1;2004hhello\x1b[?25;1;2004l")
+	// Warm up m.params backing array once.
+	m.Feed(seq)
+	allocs := testing.AllocsPerRun(100, func() {
+		m.Feed(seq)
+	})
+	if allocs != 0 {
+		t.Fatalf("ModeTracker.Feed allocated %.1f times per run; want 0", allocs)
+	}
+}

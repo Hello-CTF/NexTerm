@@ -40,7 +40,7 @@ export function AiChatTopBar({ ctx }: { ctx: AiChatCtx }) {
         </button>
         <button
           className={`nx-btn nx-btn-ghost nx-btn-xs ${historyOpen ? "is-active" : ""}`}
-          title={t("Terminal history")}
+          title={t("Conversation history")}
           aria-expanded={historyOpen}
           onClick={toggleHistory}
         >
@@ -118,10 +118,10 @@ export function AiChatTopBar({ ctx }: { ctx: AiChatCtx }) {
             </button>
           </div>
           {historyStatus === "loading" ? (
-            <div className="nx-hint px-2 py-3 text-center text-[11.5px]">{t("Loading terminal history…")}</div>
+            <div className="nx-hint px-2 py-3 text-center text-[11.5px]">{t("Loading conversations…")}</div>
           ) : historyStatus === "error" ? (
             <div className="px-2 py-3 text-center">
-              <div className="nx-hint text-red-300">{labeled(t("Failed to load terminal history"), historyError ?? "")}</div>
+              <div className="nx-hint text-red-300">{labeled(t("Failed to load conversations"), historyError ?? "")}</div>
               <button
                 className="nx-btn nx-btn-ghost nx-btn-xs mt-1.5"
                 onClick={() => void loadConversations()}
@@ -131,7 +131,7 @@ export function AiChatTopBar({ ctx }: { ctx: AiChatCtx }) {
               </button>
             </div>
           ) : conversations.length === 0 ? (
-            <div className="nx-hint px-2 py-3 text-center text-[11.5px]">{t("No terminal history yet")}</div>
+            <div className="nx-hint px-2 py-3 text-center text-[11.5px]">{t("No conversations yet")}</div>
           ) : (
             conversations.map((c) => (
               <div key={c.id} className="flex items-center gap-0.5">

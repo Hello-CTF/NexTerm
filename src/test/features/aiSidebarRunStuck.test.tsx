@@ -257,8 +257,8 @@ describe("AiSidebar stuck busy-state fixes", () => {
       await flushReplay();
     }
 
-    expect(textOf(view!)).toContain("Completion failed. The output may be incomplete.");
-    expect(textOf(view!)).toContain("Fill in again");
+    expect(textOf(view!)).toContain("Failed to sync missed output. Output may be incomplete.");
+    expect(textOf(view!)).toContain("Retry");
     expect(useUi.getState().aiBusy).toBe(true);
 
     // The terminal poll catches up the missing event even while live events arrive.
@@ -267,7 +267,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     await flushReplay();
     act(runFrames);
     expect(textOf(view!)).toContain("onetwothree");
-    expect(textOf(view!)).not.toContain("Completion failed. The output may be incomplete.");
+    expect(textOf(view!)).not.toContain("Failed to sync missed output. Output may be incomplete.");
 
     emit({ type: "delta", text: " four", seq: 4 });
     act(runFrames);
@@ -294,16 +294,16 @@ describe("AiSidebar stuck busy-state fixes", () => {
       });
       await flushReplay();
     }
-    expect(textOf(view!)).toContain("Completion failed. The output may be incomplete.");
+    expect(textOf(view!)).toContain("Failed to sync missed output. Output may be incomplete.");
     expect(useUi.getState().aiBusy).toBe(true);
 
     mocks.runEvents.mockResolvedValue([
       { type: "delta", text: "two", seq: 2 },
       { type: "delta", text: "three", seq: 3 },
     ]);
-    clickButton(view!.container, "Fill in again");
+    clickButton(view!.container, "Retry");
     await flushReplay();
-    expect(textOf(view!)).not.toContain("Completion failed. The output may be incomplete.");
+    expect(textOf(view!)).not.toContain("Failed to sync missed output. Output may be incomplete.");
 
     // Events after the manual replay still apply on the live channel.
     emit({ type: "done", answer: "完整答案", seq: 4 });
@@ -873,7 +873,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
       await flushReplay();
     }
 
-    expect(textOf(view!)).toContain("Completion failed. The output may be incomplete.");
+    expect(textOf(view!)).toContain("Failed to sync missed output. Output may be incomplete.");
     expect(useUi.getState().aiBusy).toBe(true);
     emit({ type: "canceled", message: "Stopped" }, 0);
     await flush();

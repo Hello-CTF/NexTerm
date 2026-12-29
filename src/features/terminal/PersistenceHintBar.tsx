@@ -17,13 +17,17 @@ export function PersistenceHintBar({
   onDismiss: () => void;
 }) {
   const tone = hint.kind === "ready" ? "accent" : persistenceHintFailure(hint) ? "danger" : "neutral";
-  let action: { label: string; onSelect: () => void; primary?: boolean } | null = null;
+  let action: { label: string; ariaLabel?: string; onSelect: () => void; primary?: boolean } | null = null;
   if (hint.kind === "ready") {
     if (onOpenDurable) action = { label: t("New persistent terminal"), onSelect: onOpenDurable, primary: true };
   } else if (onManageHelper && (hint.kind === "attention" || hint.kind === "restore")) {
     action = { label: t("Handle"), onSelect: onManageHelper };
   } else if (onManageHelper && (hint.kind !== "preparing" || !local)) {
-    action = { label: local ? t("Persistent terminal component settings on this device…") : t("Persistent terminal component…"), onSelect: onManageHelper };
+    action = {
+      label: local ? t("Settings…") : t("Manage…"),
+      ariaLabel: local ? t("Persistent terminal component settings on this device…") : t("Persistent terminal component…"),
+      onSelect: onManageHelper,
+    };
   }
   const dot = tone === "accent" ? "bg-[var(--color-accent)]" : tone === "danger" ? "bg-red-500" : "bg-[var(--nx-fg-tertiary)]";
   return (
@@ -39,6 +43,8 @@ export function PersistenceHintBar({
         <button
           type="button"
           className={`nx-btn nx-btn-sm shrink-0 ${action.primary ? "nx-btn-primary" : "nx-btn-ghost"}`}
+          aria-label={action.ariaLabel}
+          title={action.ariaLabel}
           onClick={action.onSelect}
         >
           {action.label}

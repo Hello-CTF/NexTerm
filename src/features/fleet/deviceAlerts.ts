@@ -4,13 +4,13 @@ import { fleetClient } from "./clients";
 import { useFleetAccount } from "./useFleetAccount";
 import { t } from "../../i18n";
 
-export const ALERTS_REFETCH_MS = 60_000;
+export const ALERTS_REFETCH_MS = 120_000;
 
 export function alertsQueryKey(userId: string | null) {
   return ["fleet-alerts", userId] as const;
 }
 
-// useFleetAlerts polls the owner's alerts once a minute. It stays idle until the account is signed in, and a
+// useFleetAlerts polls the owner's alerts every two minutes. It stays idle until the account is signed in, and a
 // failure is left to the callers (no toast): the next poll retries.
 export function useFleetAlerts() {
   const { userId } = useFleetAccount();
@@ -18,6 +18,7 @@ export function useFleetAlerts() {
     queryKey: alertsQueryKey(userId),
     queryFn: () => fleetAlertsClient().list(),
     enabled: Boolean(userId),
+    staleTime: 15_000,
     refetchInterval: ALERTS_REFETCH_MS,
     refetchOnWindowFocus: false,
     retry: false,

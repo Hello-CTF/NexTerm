@@ -353,6 +353,13 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
     maybeImport();
     syncMirror();
   });
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", (event: StorageEvent) => {
+      if (event.key !== null && event.key !== localKey) return;
+      if (accountPreferencesReady()) return;
+      notify();
+    });
+  }
   maybeImport();
 
   return {

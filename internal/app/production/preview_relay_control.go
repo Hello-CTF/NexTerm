@@ -102,14 +102,22 @@ func (o *relayOutbox) pop() []byte {
 	defer o.mu.Unlock()
 	if len(o.priority) > 0 {
 		payload := o.priority[0]
+		o.priority[0] = nil
 		o.priority = o.priority[1:]
+		if len(o.priority) == 0 {
+			o.priority = nil
+		}
 		return payload
 	}
 	if len(o.frames) == 0 {
 		return nil
 	}
 	payload := o.frames[0]
+	o.frames[0] = nil
 	o.frames = o.frames[1:]
+	if len(o.frames) == 0 {
+		o.frames = nil
+	}
 	o.bytes -= len(payload)
 	return payload
 }

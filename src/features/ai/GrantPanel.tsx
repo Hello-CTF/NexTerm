@@ -26,9 +26,9 @@ const KIND_LABEL: Record<AiGrantKind, string> = {
 
 // GRANT_QUESTION asks before a grant is turned on, one whole question per kind.
 const GRANT_QUESTION: Record<AiGrantKind, (name: string, storeName: string) => string> = {
-  terminal_write: (name, storeName) => tr("Stop asking when the AI types ordinary content into a terminal on \"{name}\"?\n\nDoes not apply in read-only mode, scheduled tasks or production; the grant does not cover high-risk or undeterminable operations, and forbidden operations are always refused. The grant is saved in {storeName} and can be turned off at any time.", { name, storeName }),
-  session_exec: (name, storeName) => tr("Stop asking when the AI runs ordinary commands on \"{name}\"?\n\nDoes not apply in read-only mode, scheduled tasks or production; the grant does not cover high-risk or undeterminable operations, and forbidden operations are always refused. The grant is saved in {storeName} and can be turned off at any time.", { name, storeName }),
-  db_query: (name, storeName) => tr("Stop asking when the AI queries this database on \"{name}\"?\n\nDoes not apply in read-only mode, scheduled tasks or production; the grant does not cover high-risk or undeterminable operations, and forbidden operations are always refused. The grant is saved in {storeName} and can be turned off at any time.", { name, storeName }),
+  terminal_write: (name, storeName) => tr("Allow the AI to type ordinary input into terminals on \"{name}\" without asking?\n\nHigh-risk, forbidden, read-only, scheduled, and production operations are excluded. Saved to {storeName}; can be revoked anytime.", { name, storeName }),
+  session_exec: (name, storeName) => tr("Allow the AI to run ordinary commands on \"{name}\" without asking?\n\nHigh-risk, forbidden, read-only, scheduled, and production operations are excluded. Saved to {storeName}; can be revoked anytime.", { name, storeName }),
+  db_query: (name, storeName) => tr("Allow the AI to query the database on \"{name}\" without asking?\n\nHigh-risk, forbidden, read-only, scheduled, and production operations are excluded. Saved to {storeName}; can be revoked anytime.", { name, storeName }),
 };
 
 const KIND_HINT: Record<AiGrantKind, string> = {
@@ -141,7 +141,7 @@ export function GrantPanel({ currentAssetId }: { currentAssetId?: string }) {
   const scopeNote = account
     ? tr("The authorization applies to the current account only.")
     : tr("The authorization applies to all sessions of this NexTerm instance. Use it only for trusted hosts.");
-  const storeName = account ? tr("Current account") : tr("This NexTerm instance");
+  const storeName = account ? tr("your current account") : tr("this NexTerm instance");
   const [assets, setAssets] = useState<Asset[] | null>(null);
   const [devices, setDevices] = useState<FleetDevice[]>([]);
   const [grants, setGrants] = useState<Record<string, AiDeviceGrant>>({});

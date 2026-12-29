@@ -11,8 +11,8 @@ const quarantineCommand = "xattr -dr com.apple.quarantine /Applications/NexTerm.
 const serverGuide = { zh: `${repository}#部署服务端`, en: `${repository}/blob/master/README_EN.md#deploy-the-server` };
 
 type Language = "zh" | "en";
-type Arch = "amd64" | "arm64";
-type PlatformId = "windows" | "macos" | "linux" | "server" | "android" | "ios";
+export type Arch = "amd64" | "arm64";
+export type PlatformId = "windows" | "macos" | "linux" | "server" | "android" | "ios";
 
 interface Platform {
   id: PlatformId;
@@ -40,46 +40,46 @@ const text = {
     releases: "全部版本与更新记录", unavailable: "无法获取最新版本，请前往 Releases 下载。",
     copy: "复制", copied: "已复制", serverGuide: "访问、升级与配置说明",
     notes: {
-      windows: "运行安装器即可。安装包没有代码签名，提示未知发布者时选择「更多信息 → 仍要运行」。",
-      macos: "打开后拖入「应用程序」。浏览器无法识别 Mac 芯片，Intel 机型请选择上方的「Intel」。提示无法验证开发者时，在「系统设置 → 隐私与安全性」选择「仍要打开」；提示已损坏时执行：",
-      linux: "需要 GTK 4.14+ 与 WebKitGTK 6.0。下载后执行：",
-      server: "在带 systemd 的 Linux 服务器（amd64 / arm64，不支持 Alpine 等 musl 发行版）上以 root 权限执行。服务默认只监听 127.0.0.1:8080。",
-      android: "支持 Android 8.0 及以上的 arm64 手机、平板和折叠屏，下载 APK 后安装。移动端没有本机终端和 MCP 服务器。",
-      ios: "日常使用请装 App Store 版；想提前试用新版本，可以加入 TestFlight。移动端没有本机终端和 MCP 服务器。",
+      windows: "运行安装器即可。未做代码签名，若提示未知发布者，选「更多信息 → 仍要运行」。",
+      macos: "拖入「应用程序」；Intel 机型请切换上方架构。若提示无法验证，在「隐私与安全性」选「仍要打开」；提示已损坏则执行：",
+      linux: "需 GTK 4.14+ 与 WebKitGTK 6.0，下载后执行：",
+      server: "需带 systemd 的 Linux（amd64 / arm64，不支持 musl / Alpine），以 root 执行。默认监听 127.0.0.1:8080。",
+      android: "支持 Android 8.0+（arm64）手机、平板与折叠屏，下载 APK 安装。不含本机终端与 MCP 服务器。",
+      ios: "日常使用推荐 App Store，抢先体验可加入 TestFlight。不含本机终端与 MCP 服务器。",
     },
   },
   en: {
     names: { windows: "Windows", macos: "macOS", linux: "Linux desktop", server: "Linux server", android: "Android", ios: "iOS / iPadOS" },
     archNames: { amd64: "x64", arm64: "ARM64" }, macArchNames: { amd64: "Intel", arm64: "Apple Silicon" },
-    detected: "This device", choose: "Choose a system",
+    detected: "Detected", choose: "Choose a system",
     download: "Download", appStore: "Download on the App Store", testflight: "Join TestFlight for early builds", version: "Latest version", loading: "Fetching the latest version…",
     releases: "All releases and changelogs", unavailable: "The latest version could not be loaded; download it from Releases.",
     copy: "Copy", copied: "Copied", serverGuide: "Access, upgrade, and configuration guide",
     notes: {
-      windows: "Run the installer. It is not code-signed; if Windows reports an unknown publisher, choose More info → Run anyway.",
-      macos: "Open it and drag NexTerm into Applications. Browsers cannot tell Mac chips apart, so on an Intel Mac pick Intel above. If macOS cannot verify the developer, choose Open Anyway in System Settings → Privacy & Security; if it reports the app is damaged, run:",
-      linux: "Needs GTK 4.14+ and WebKitGTK 6.0. After downloading, run:",
-      server: "On a Linux server with systemd (amd64 / arm64; musl distributions such as Alpine are not supported), run as root. The service listens on 127.0.0.1:8080 by default.",
-      android: "For arm64 phones, tablets, and foldables on Android 8.0 or later. Download the APK and install it. The mobile apps have no local terminals and no MCP server.",
-      ios: "Use the App Store version day to day, or join TestFlight to try new versions early. The mobile apps have no local terminals and no MCP server.",
+      windows: "Run the installer. Unsigned build: if warned, choose More info → Run anyway.",
+      macos: "Drag to Applications (pick Intel above on Intel Macs). If blocked, allow in Privacy & Security; if reported damaged, run:",
+      linux: "Requires GTK 4.14+ and WebKitGTK 6.0. Install with:",
+      server: "Run as root on systemd Linux (amd64 / arm64; musl/Alpine unsupported). Listens on 127.0.0.1:8080 by default.",
+      android: "Android 8.0+ (arm64) phones, tablets, and foldables. No local terminal or MCP server on mobile.",
+      ios: "Use App Store daily, or TestFlight for early builds. No local terminal or MCP server on mobile.",
     },
   },
 };
 
-interface Detection { platform: PlatformId; arch: Arch }
+export interface Detection { platform: PlatformId; arch: Arch }
 
-// detectDevice reads the platform from the user agent. Macs default to Apple
-// Silicon and every other platform to amd64, the most common build; visitors
-// on another architecture pick it below.
-async function detectDevice(): Promise<Detection> {
-  const ua = navigator.userAgent;
+// detectDevice reads the platform synchronously from the user agent. Macs default to Apple Silicon
+// and Android to arm64; every other platform defaults to amd64.
+export function detectDevice(): Detection {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const touchPoints = typeof navigator !== "undefined" ? navigator.maxTouchPoints : 0;
   let platform: PlatformId = "windows";
   if (/Android/i.test(ua)) platform = "android";
-  else if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) platform = "ios";
+  else if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) platform = "ios";
   else if (/Windows/i.test(ua)) platform = "windows";
   else if (/Macintosh|Mac OS X/i.test(ua)) platform = "macos";
   else if (/Linux|X11|CrOS/i.test(ua)) platform = "linux";
-  return { platform, arch: platform === "macos" ? "arm64" : "amd64" };
+  return { platform, arch: platform === "macos" || platform === "android" ? "arm64" : "amd64" };
 }
 
 interface Release { version: string; assets: Map<string, string> }
@@ -137,25 +137,35 @@ export function CopyCommand({ command, language }: { command: string; language: 
 
 export function DownloadPicker({ language }: { language: Language }) {
   const t = text[language];
-  const [detected, setDetected] = useState<Detection | null>(null);
-  const [selected, setSelected] = useState<PlatformId>("windows");
-  const [arch, setArch] = useState<Arch>("amd64");
+  const [detected] = useState<Detection>(() => detectDevice());
+  const [selected, setSelected] = useState<PlatformId>(() => detected.platform);
+  const [arch, setArch] = useState<Arch>(() => detected.arch);
   const [release, setRelease] = useState<Release | null>(null);
   const [releaseError, setReleaseError] = useState(false);
+  const mounted = useRef(false);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Partial<Record<PlatformId, HTMLButtonElement | null>>>({});
 
   useEffect(() => {
     let active = true;
-    void detectDevice().then((device) => {
-      if (!active) return;
-      setDetected(device);
-      setSelected(device.platform);
-      setArch(device.arch);
-    });
     fetchLatestRelease().then((latest) => active && setRelease(latest)).catch(() => active && setReleaseError(true));
     return () => { active = false; };
   }, []);
 
-  const tabRefs = useRef<Partial<Record<PlatformId, HTMLButtonElement | null>>>({});
+  useEffect(() => {
+    const tab = tabRefs.current[selected];
+    if (!tab) return;
+    if (!mounted.current) {
+      mounted.current = true;
+      const list = tabsRef.current;
+      if (list && list.scrollWidth > list.clientWidth) {
+        list.scrollLeft = Math.max(0, tab.offsetLeft - (list.clientWidth - tab.clientWidth) / 2);
+      }
+      return;
+    }
+    tab.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [selected]);
+
   const platform = platforms.find((item) => item.id === selected) ?? platforms[0];
   const effectiveArch = platform.archs.includes(arch) ? arch : platform.archs[0];
   const assetName = platform.asset && effectiveArch && release ? platform.asset(effectiveArch, release.version) : null;
@@ -181,7 +191,7 @@ export function DownloadPicker({ language }: { language: Language }) {
 
   return (
     <div className="download-picker">
-      <div className="download-tabs" role="tablist" aria-label={t.choose}>
+      <div className="download-tabs" role="tablist" aria-label={t.choose} ref={tabsRef}>
         {platforms.map((item) => {
           const Icon = item.icon;
           const active = item.id === selected;
@@ -191,7 +201,7 @@ export function DownloadPicker({ language }: { language: Language }) {
               className={`download-tab ${active ? "is-active" : ""}`} onClick={() => setSelected(item.id)} onKeyDown={onTabKeyDown}>
               <Icon size={16} />
               <span>{t.names[item.id]}</span>
-              {detected?.platform === item.id && <span className="download-detected" role="img" aria-label={t.detected} title={t.detected} />}
+              {detected.platform === item.id && <span className="download-detected" role="img" aria-label={t.detected} title={t.detected} />}
             </button>
           );
         })}
@@ -201,8 +211,11 @@ export function DownloadPicker({ language }: { language: Language }) {
         <div className="download-head">
           <PlatformIcon size={22} />
           <div>
-            <strong>{t.names[platform.id]}</strong>
-            {platform.asset && <span>
+            <div className="download-head-title">
+              <strong>{t.names[platform.id]}</strong>
+              {detected.platform === platform.id && <span className="download-detected-badge">{t.detected}</span>}
+            </div>
+            {platform.asset && <span className="download-version">
               {release ? `${t.version} v${release.version}` : releaseError ? t.unavailable : t.loading}
             </span>}
           </div>
@@ -219,15 +232,11 @@ export function DownloadPicker({ language }: { language: Language }) {
           </div>
         )}
 
-        <p className="download-note">{t.notes[platform.id]}</p>
         {platform.id === "server" && <CopyCommand command={installCommand} language={language} />}
-        {platform.id === "server" && <a className="download-link" href={serverGuide[language]} target="_blank" rel="noreferrer">{t.serverGuide}</a>}
-        {platform.id === "macos" && <CopyCommand command={quarantineCommand} language={language} />}
-        {platform.id === "linux" && <CopyCommand command={`sudo apt install ./${assetName ?? `nexterm-desktop_linux_${effectiveArch}_<version>.deb`}`} language={language} />}
 
         {platform.asset && (
           <div className="download-actions">
-            <a className="button button-primary" href={assetUrl ?? latestRelease} target={assetUrl ? undefined : "_blank"} rel="noreferrer">
+            <a className={`button ${platform.id === "server" ? "button-secondary" : "button-primary"}`} href={assetUrl ?? latestRelease} target={assetUrl ? undefined : "_blank"} rel="noreferrer">
               <Download size={17} />{t.download} {t.names[platform.id]}{effectiveArch && platform.archs.length > 1 ? ` · ${archNames[effectiveArch]}` : ""}
             </a>
           </div>
@@ -243,6 +252,11 @@ export function DownloadPicker({ language }: { language: Language }) {
           </div>
         )}
         {assetName && <p className="download-file">{assetName}</p>}
+
+        <p className="download-note">{t.notes[platform.id]}</p>
+        {platform.id === "server" && <a className="download-link" href={serverGuide[language]} target="_blank" rel="noreferrer">{t.serverGuide}</a>}
+        {platform.id === "macos" && <CopyCommand command={quarantineCommand} language={language} />}
+        {platform.id === "linux" && <CopyCommand command={`sudo apt install ./${assetName ?? `nexterm-desktop_linux_${effectiveArch}_<version>.deb`}`} language={language} />}
       </div>
       <a className="download-releases" href={releasesPage} target="_blank" rel="noreferrer"><ExternalLink size={15} />{t.releases}</a>
     </div>

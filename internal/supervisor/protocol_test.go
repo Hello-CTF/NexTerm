@@ -216,6 +216,7 @@ func TestFrameNumbersArePinned(t *testing.T) {
 		{frameFatal, 21}, {frameKillSession, 22}, {frameExecOutput, 23}, {frameRename, 24}, {frameRenamed, 25},
 		{frameReplayGzip, 26}, {frameCredit, 27}, {frameOutputZstd, 28}, {frameHistoryGap, 29},
 		{frameReadHistory, 30}, {frameHistory, 31}, {frameState, 32}, {frameSetStateRules, 33}, {frameStateSeen, 34},
+		{frameSize, 35}, {frameKeepalive, 36}, {frameMetadata, 37},
 	}
 	for _, entry := range frames {
 		if byte(entry.frame) != entry.want {
