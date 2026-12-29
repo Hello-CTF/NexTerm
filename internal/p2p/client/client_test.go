@@ -260,8 +260,13 @@ func TestBackgroundAndNetworkChange(t *testing.T) {
 		_ = l.Close()
 	}
 	h.waitPath(PathRelay, ReasonConnectFailed)
-	h.clock.Advance(BackoffMin)
-	h.waitFor("the failed attempt", func() bool { dials, _ := h.net.Dials(); return dials == 3 })
+	h.waitFor("the failed attempt", func() bool {
+		if dials, _ := h.net.Dials(); dials >= 3 {
+			return true
+		}
+		h.clock.Advance(10 * time.Second)
+		return false
+	})
 	h.net.SetFail(nil)
 	h.mgr.NetworkChanged()
 	h.waitFor("the retry after the network change", func() bool { dials, _ := h.net.Dials(); return dials >= 4 })

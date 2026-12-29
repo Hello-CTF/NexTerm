@@ -386,6 +386,7 @@ describe("Desktop sync comparison while the card is not on screen", () => {
     seedLoggedIn();
     mounted = mount(card(false));
     await flushUntil(() => mocks.roundCompleteHandlers.length === 3);
+    await flushUntil(() => client.isFetching() === 0);
     await flush();
     await flush();
     const statusReads = mocks.status.mock.calls.length;
