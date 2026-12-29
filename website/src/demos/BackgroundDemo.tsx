@@ -155,18 +155,18 @@ export default function BackgroundDemo({ language }: DemoProps) {
           <IconBell size={15} />
           {attention.length > 0 && <span className={`demo-inbox-count ${needsMe ? "is-needs" : "is-done"}`}>{attention.length}</span>}
         </button>
-        {inboxOpen && <div className="demo-inbox-panel" role="dialog" aria-label={t.inboxTitle}>
-          <div className="demo-inbox-title">{t.inboxTitle}</div>
-          {attention.length === 0 && <div className="nx-hint">{t.inbox(0)}</div>}
-          {attention.map((s) => <button key={s.id} type="button" className="demo-inbox-item" onClick={() => takeOver(s)}>
-            <StateBadge session={s} t={t} />
-            <span className="demo-inbox-name">{s.name}</span>
-            <span className="nx-hint">{s.state === "needs_me" ? t.labels.needs_me : t.justFinished}</span>
-          </button>)}
-        </div>}
       </div>
       <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" title={t.refreshTitle}><IconRefresh size={13} />{t.refresh}</button>
     </div>
+    {inboxOpen && <div className="demo-inbox-panel" role="dialog" aria-label={t.inboxTitle}>
+      <div className="demo-inbox-title">{t.inboxTitle}</div>
+      {attention.length === 0 && <div className="nx-hint">{t.inbox(0)}</div>}
+      {attention.map((s) => <button key={s.id} type="button" className="demo-inbox-item" onClick={() => takeOver(s)}>
+        <StateBadge session={s} t={t} />
+        <span className="demo-inbox-name">{s.name}</span>
+        <span className="nx-hint">{s.state === "needs_me" ? t.labels.needs_me : t.justFinished}</span>
+      </button>)}
+    </div>}
     <div className="demo-scroll">
       <table className="nx-table nx-table-fixed demo-bg-table">
         <colgroup><col /><col style={{ width: 96 }} /><col style={{ width: 76 }} /><col style={{ width: 150 }} /><col style={{ width: 196 }} /></colgroup>

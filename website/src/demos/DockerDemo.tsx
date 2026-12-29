@@ -247,7 +247,7 @@ export default function DockerDemo({ language }: DemoProps) {
                 <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={composeBusy} onClick={() => composeAction(group.project as string, "restart")}><IconRestart size={11} />restart</button>
                 <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={composeBusy} onClick={() => composeAction(group.project as string, "pull")}>{composeBusy ? <IconRefresh size={11} className="demo-spin" /> : <IconDownload size={11} />}pull</button>
                 <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={composeBusy} onClick={() => setFollowing(group.containers[0])}><IconList size={11} />logs</button>
-                <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={composeBusy} onClick={() => pushToast("info", t.notInDemo)}><IconEdit size={11} />Edit and redeploy</button>
+                <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs demo-hide-narrow" disabled={composeBusy} onClick={() => pushToast("info", t.notInDemo)}><IconEdit size={11} />Edit and redeploy</button>
               </div> : <span className="demo-ungrouped">{t.ungrouped}</span>}
             </td></tr>
             {group.containers.map((c) => {
@@ -263,9 +263,9 @@ export default function DockerDemo({ language }: DemoProps) {
                 <td className="nx-mono demo-truncate demo-col-image" title={c.image}>{c.image}</td>
                 <td className="nx-mono demo-truncate demo-col-ports" title={c.ports || "—"}>{c.ports || "—"}</td>
                 <td className="demo-row-actions">
-                  <button type="button" className="nx-icon-btn nx-icon-btn-sm" title={t.insight} aria-label={`${t.insight} ${c.name}`} onClick={() => pushToast("info", t.notInDemo)}><IconMonitor size={13} /></button>
+                  <button type="button" className="nx-icon-btn nx-icon-btn-sm demo-hide-narrow" title={t.insight} aria-label={`${t.insight} ${c.name}`} onClick={() => pushToast("info", t.notInDemo)}><IconMonitor size={13} /></button>
                   <button type="button" className="nx-icon-btn nx-icon-btn-sm" title={t.logs} aria-label={`${t.logs} ${c.name}`} onClick={() => setFollowing(c)}><IconList size={13} /></button>
-                  <button type="button" className="nx-icon-btn nx-icon-btn-sm" title={isRunning ? t.exec : t.execStopped} aria-label={`${t.exec} ${c.name}`} disabled={!isRunning} onClick={() => pushToast("info", t.notInDemo)}><IconTerminal size={13} /></button>
+                  <button type="button" className="nx-icon-btn nx-icon-btn-sm" title={isRunning ? t.exec : t.execStopped} aria-label={`${t.exec} ${c.name}${isRunning ? "" : ` (${t.execStopped})`}`} aria-disabled={!isRunning} onClick={() => pushToast("info", isRunning ? t.notInDemo : t.execStopped)}><IconTerminal size={13} /></button>
                   <button type="button" className="nx-icon-btn nx-icon-btn-sm" title={t.restart} aria-label={`${t.restart} ${c.name}`} disabled={busy} onClick={() => setConfirming({ kind: "restart", container: c })}>{busy ? <IconRefresh size={13} className="demo-spin" /> : <IconRestart size={13} />}</button>
                   {isRunning
                     ? <button type="button" className="nx-icon-btn nx-icon-btn-sm" title={t.stop} aria-label={`${t.stop} ${c.name}`} disabled={busy} onClick={() => setConfirming({ kind: "stop", container: c })}><IconStop size={12} /></button>
