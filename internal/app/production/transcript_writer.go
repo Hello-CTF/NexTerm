@@ -165,9 +165,10 @@ type transcriptWriter struct {
 	activeDrops    map[string]int
 	closed         bool
 
-	signalCh chan struct{}
-	spaceCh  chan struct{}
-	stats    transcriptWriterCounters
+	signalCh    chan struct{}
+	spaceCh     chan struct{}
+	lingerTimer *time.Timer // owned exclusively by run/takeBatch
+	stats       transcriptWriterCounters
 
 	lifecycleMu sync.Mutex
 	cancel      context.CancelFunc
@@ -494,6 +495,10 @@ func (w *transcriptWriter) notifySpaceLocked() {
 func (w *transcriptWriter) run() {
 	periods := make(map[string]*transcriptPeriod)
 	defer func() {
+		if w.lingerTimer != nil {
+			w.lingerTimer.Stop()
+			w.lingerTimer = nil
+		}
 		if recovered := recover(); recovered != nil {
 			w.queueMu.Lock()
 			w.closed = true
@@ -538,12 +543,21 @@ func (w *transcriptWriter) takeBatch() ([]transcriptItem, bool) {
 			}
 			if wait := time.Until(lingerUntil); wait > 0 {
 				w.queueMu.Unlock()
-				timer := time.NewTimer(wait)
+				if w.lingerTimer == nil {
+					w.lingerTimer = time.NewTimer(wait)
+				} else {
+					w.lingerTimer.Reset(wait)
+				}
 				select {
 				case <-w.signalCh:
-				case <-timer.C:
+					if !w.lingerTimer.Stop() {
+						select {
+						case <-w.lingerTimer.C:
+						default:
+						}
+					}
+				case <-w.lingerTimer.C:
 				}
-				timer.Stop()
 				continue
 			}
 		}

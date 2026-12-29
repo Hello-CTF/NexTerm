@@ -186,10 +186,22 @@ func (s *sessionAggregateService) listTargets(ctx context.Context, owner string,
 	// A refresh the listing starts can emit before the listing returns; forgetting owner's signatures first lets that
 	// emit through, at the cost of at most one repeated update per host per listing.
 	s.forgetOwner(owner)
+	var (
+		remoteList session.AggregateList
+		remoteDone chan struct{}
+	)
+	if config != nil && config.RemoteSessions != nil {
+		remoteDone = make(chan struct{})
+		go func() {
+			defer close(remoteDone)
+			remoteList = s.remoteSessions(ctx, config, wait)
+		}()
+	}
 	result := s.aggregator.List(ctx, owner, targets, wait)
 	s.forgetUnsettled(owner, result.Hosts)
-	if config != nil && config.RemoteSessions != nil {
-		result = mergeAggregateLists(result, s.remoteSessions(ctx, config, wait))
+	if remoteDone != nil {
+		<-remoteDone
+		result = mergeAggregateLists(result, remoteList)
 	}
 	return s.filterShared(result)
 }
@@ -427,10 +439,13 @@ func (s *sessionAggregateService) fetchRemote(ctx context.Context, config *Devic
 	return session.AggregateList{Hosts: []session.AggregateHostStatus{failed}, Sessions: []session.AggregateSession{}}, current
 }
 
-// aggregateUpdateSignature identifies what one host update tells the UI, apart from when it was read and session order.
+// aggregateUpdateSignature identifies what one host update tells the UI, apart from volatile timestamps and session order.
 func aggregateUpdateSignature(host session.AggregateHostStatus, sessions []session.AggregateSession) string {
 	host.FetchedAt, host.AnsweredAt = 0, 0
 	ordered := append([]session.AggregateSession(nil), sessions...)
+	for i := range ordered {
+		ordered[i].LastOutputAt = 0
+	}
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].TabID < ordered[j].TabID })
 	rawHost, _ := json.Marshal(host)
 	rawSessions, _ := json.Marshal(ordered)

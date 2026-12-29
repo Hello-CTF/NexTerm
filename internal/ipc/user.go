@@ -10,6 +10,8 @@ type helperProgressScopeKey struct{}
 type HelperProgressScope struct {
 	SessionID string
 	AssetID   string
+	// Silent suppresses UI helper-progress events for background rechecks while preserving AssetID for resolver wiring.
+	Silent bool
 }
 
 func WithHelperProgressScope(ctx context.Context, scope HelperProgressScope) context.Context {

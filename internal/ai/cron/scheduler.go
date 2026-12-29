@@ -13,12 +13,18 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
+const (
+	cronIdleBackoffThreshold = 5
+	cronMaxIdleInterval      = 30 * time.Second
+)
+
 type Scheduler struct {
 	store          Store
 	executor       Executor
 	options        Options
 	ownerID        string
 	errCh          chan error
+	wake           chan struct{}
 	executionSlots chan struct{}
 
 	mu      sync.Mutex
@@ -80,9 +86,17 @@ func NewScheduler(store Store, executor Executor, options Options) (*Scheduler, 
 	}
 	return &Scheduler{
 		store: store, executor: executor, options: options, ownerID: options.OwnerID,
-		errCh: make(chan error, 1), local: make(map[string]string), active: make(map[string]runningJob),
+		errCh: make(chan error, 1), wake: make(chan struct{}, 1), local: make(map[string]string), active: make(map[string]runningJob),
 		executionSlots: make(chan struct{}, options.MaxConcurrentExecutions),
 	}, nil
+}
+
+// Wake resets idle poll backoff so the scheduler returns to its base PollInterval.
+func (s *Scheduler) Wake() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
 }
 
 func (s *Scheduler) Register(ctx context.Context, registration Registration) (Job, error) {
@@ -130,6 +144,9 @@ func (s *Scheduler) Register(ctx context.Context, registration Registration) (Jo
 	stored, err := s.store.Create(ctx, job, s.options.MaxJobsPerSession)
 	if err != nil {
 		return Job{}, storageError("create", job.ID, err)
+	}
+	if stored.Enabled {
+		s.Wake()
 	}
 	return stored, nil
 }
@@ -196,6 +213,9 @@ func (s *Scheduler) SetEnabled(ctx context.Context, sessionID, jobID string, ena
 	if err != nil {
 		return Job{}, storageError("set enabled", job.ID, err)
 	}
+	if stored.Enabled {
+		s.Wake()
+	}
 	return stored, nil
 }
 
@@ -260,13 +280,19 @@ func (s *Scheduler) Run(ctx context.Context) error {
 
 	runContext, cancel := context.WithCancel(ctx)
 	defer cancel()
-	ticker := time.NewTicker(s.options.PollInterval)
-	defer ticker.Stop()
+	base := s.options.PollInterval
+	interval := base
+	idleTicks := 0
+	backoffEnabled := base >= time.Second
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
 	var result error
-	if _, err := s.runOnce(runContext, s.now()); err != nil {
+	if started, err := s.runOnce(runContext, s.now()); err != nil {
 		s.notify(err)
 		result = err
 		cancel()
+	} else if started == 0 && backoffEnabled {
+		idleTicks++
 	}
 loop:
 	for result == nil {
@@ -277,13 +303,36 @@ loop:
 		case err := <-s.errCh:
 			result = err
 			cancel()
-		case <-ticker.C:
-			if _, err := s.runOnce(runContext, s.now()); err != nil {
+		case <-s.wake:
+			idleTicks = 0
+			if interval > base {
+				interval = base
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+				timer.Reset(interval)
+			}
+		case <-timer.C:
+			started, err := s.runOnce(runContext, s.now())
+			if err != nil {
 				s.notify(err)
 				result = err
 				cancel()
 				break loop
 			}
+			if started > 0 {
+				idleTicks = 0
+				interval = base
+			} else if backoffEnabled {
+				idleTicks++
+				if idleTicks >= cronIdleBackoffThreshold {
+					interval = min(interval*2, cronMaxIdleInterval)
+				}
+			}
+			timer.Reset(interval)
 		}
 	}
 
