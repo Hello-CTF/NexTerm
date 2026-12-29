@@ -320,7 +320,7 @@ describe("AiSidebar session restore", () => {
     await flushReplay();
     expect(textOf(view!)).toContain("Could not open this conversation: 会话库不可用");
 
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     click(view!.container.querySelector('button[aria-label=\'Delete conversation "Investigate 502"\']')!);
     await flushUntil(() => mocks.conversationDelete.mock.calls.length > 0);
@@ -406,7 +406,7 @@ describe("AiSidebar session restore", () => {
     await flush();
     mocks.conversationList.mockResolvedValue([{ id: "c-9", title: "旧会话", updatedAt: 0 }]);
     mocks.messages.mockResolvedValue([{ role: "user", content: { role: "user", content: "旧问题" } }]);
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     clickButton(view!.container, "旧会话");
     await flush();

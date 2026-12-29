@@ -112,13 +112,10 @@ function PrivacyCardBody() {
         <span className="nx-badge">{t("Local processing")}</span>
         {!WEB && <SyncScopeBadge scope="local" />}
       </div>
-      <p className="nx-hint mb-1">
+      <p className="nx-hint mb-3">
         {WEB
-          ? t("Before sending to the AI, sensitive text is replaced with placeholders on this NexTerm server.")
-          : t("Before sending to the AI, sensitive text is replaced with placeholders on this computer.")}
-      </p>
-      <p className="nx-hint mb-3">{t("Only text is processed; images are not masked and are sent as they are.")}
-        {!WEB && ` ${t("Masking does not sync: turn it on separately on each device, even when AI models arrive by sync.")}`}
+          ? t("Sensitive text is replaced with placeholders on this NexTerm server before sending to the AI. Images are sent as-is.")
+          : t("Sensitive text is replaced with placeholders on this device before sending to the AI. Images are sent as-is; enable separately on each device.")}
       </p>
       {error && <div role="alert" className="nx-alert nx-alert-danger mb-3 text-[12px]">{error}</div>}
       {!status || !config ? (
@@ -138,7 +135,11 @@ function PrivacyCardBody() {
             <div className="min-w-0 flex-1">
               <div className="text-[12.5px] text-neutral-200">{t("Enable masking")}</div>
               <p className="nx-hint mt-0.5">
-                {enabling ? t("Verifying and loading the local model…") : t("AI requests are blocked when the model is unavailable and are never sent in plaintext.")}
+                {enabling
+                  ? t("Verifying and loading the local model…")
+                  : !config.enabled && (!selected || missingSelection)
+                    ? noModelHint
+                    : t("AI requests are blocked when the model is unavailable and are never sent in plaintext.")}
               </p>
             </div>
             <input type="checkbox" className="h-4 w-4 shrink-0" checked={config.enabled}
@@ -204,16 +205,22 @@ function PrivacyCardBody() {
                 {status.installed.length > 0 && (
                   <div className="flex flex-col gap-1 border-t border-neutral-800/60 pt-2">
                     <div className="text-xs text-neutral-400">{t("Downloaded · {value} in total", { value: formatBytes(status.diskUsage) })}</div>
-                    {status.installed.map((item) => (
-                      <div key={keyOf(item)} className="flex items-center justify-between gap-2 text-[11.5px]">
-                        <span>{modelDisplayName(item)} · {item.precision.toUpperCase()} · {item.version} · {formatBytes(installationSize(item))}{keyOf(item) === selected ? t(" · Current") : ""}</span>
-                        {status.canManage && (
-                          <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={busy || status.download.running || (config.enabled && keyOf(item) === selected)}
-                            title={config.enabled && keyOf(item) === selected ? t("In use. Turn off data masking or switch to another model first.") : undefined}
-                            onClick={() => void remove(item)}>{t("Delete")}</button>
-                        )}
-                      </div>
-                    ))}
+                    {status.installed.map((item) => {
+                      const inUse = config.enabled && keyOf(item) === selected;
+                      return (
+                        <div key={keyOf(item)} className="flex items-center justify-between gap-2 text-[11.5px]">
+                          <span>{modelDisplayName(item)} · {item.precision.toUpperCase()} · {item.version} · {formatBytes(installationSize(item))}{keyOf(item) === selected ? t(" · Current") : ""}</span>
+                          {status.canManage && (
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              {inUse && <span className="nx-hint text-[11px]">{t("In use")}</span>}
+                              <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={busy || status.download.running || inUse}
+                                title={inUse ? t("In use. Turn off data masking or switch to another model first.") : undefined}
+                                onClick={() => void remove(item)}>{t("Delete")}</button>
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -245,8 +252,7 @@ function PrivacyCardBody() {
               {status.download.detail && <div className="mt-0.5 break-words font-mono text-[11px] opacity-70">{status.download.detail}</div>}
             </div>
           )}
-          <p className="nx-hint text-[11px]">{t("The model is downloaded from the official source and is not shipped with the installer.")}</p>
-          <p className="nx-hint text-[11px]">{t("Masking can miss items or raise false positives. Do not rely on it as your only protection.")}</p>
+          <p className="nx-hint text-[11px]">{t("Models are downloaded from the official source. Masking may miss items or produce false positives; do not rely on it alone.")}</p>
         </div>
       )}
     </section>

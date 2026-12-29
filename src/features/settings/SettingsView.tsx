@@ -155,8 +155,8 @@ const CLOSE_ACTION_OPTIONS: { value: TerminalCloseAction; label: string }[] = [
 
 const GPU_ACCELERATION_OPTIONS: { value: TerminalGpuAcceleration; label: string }[] = [
   { value: "auto", label: t("Auto") },
-  { value: "on", label: t("Turn on") },
-  { value: "off", label: t("Close") },
+  { value: "on", label: t("On") },
+  { value: "off", label: t("Off") },
 ];
 
 const DURABLE_HISTORY_OPTIONS_MIB = [4, 8, 16, 32, 64, 128, 256];
@@ -838,7 +838,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
                   {([
                     ["left", t("Left Option")],
                     ["both", t("Both Option keys")],
-                    ["off", t("Close")],
+                    ["off", t("Off")],
                   ] as const).map(([value, label]) => (
                     <button
                       key={value}

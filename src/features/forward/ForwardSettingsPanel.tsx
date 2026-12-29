@@ -17,8 +17,8 @@ import { useUi } from "../../app/store";
 import { connectSkippedHost } from "./ForwardStartupRecovery";
 
 const PORT_DISCOVERY_OPTIONS: { value: TerminalPortDiscovery; label: string }[] = [
-  { value: "off", label: t("Close") },
-  { value: "on", label: t("Turn on") },
+  { value: "off", label: t("Off") },
+  { value: "on", label: t("On") },
 ];
 
 // PortDiscoverySetting is the account preference that offers a one-click forward for ports a connected host starts

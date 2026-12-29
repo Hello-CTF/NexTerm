@@ -415,7 +415,7 @@ describe("AiSidebar conversation stream UX", () => {
       { role: "user", content: { role: "user", content: "旧问题" } },
       { role: "assistant", content: { role: "assistant", content: "旧回答" } },
     ]);
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     clickButton(view!.container, "旧会话");
     await flush();
@@ -439,7 +439,7 @@ describe("AiSidebar conversation stream UX", () => {
       { id: "c-1", title: "会话一", updatedAt: 0 },
       { id: "c-2", title: "会话二", updatedAt: 0 },
     ]);
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
 
     mocks.ask.mockResolvedValueOnce(false);
@@ -462,13 +462,13 @@ describe("AiSidebar conversation stream UX", () => {
     await flush();
     mocks.conversationList.mockResolvedValue([{ id: "c-9", title: "旧会话", updatedAt: 0 }]);
     mocks.messages.mockResolvedValue([{ role: "user", content: { role: "user", content: "旧问题" } }]);
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     clickButton(view!.container, "旧会话");
     await flush();
     expect(textOf(view!)).toContain("旧问题");
 
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     click(view!.container.querySelector('button[title=\'Delete "旧会话"\']')!);
     await flush();
@@ -487,7 +487,7 @@ describe("AiSidebar conversation stream UX", () => {
     await send("Running question");
     await flush();
     mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "当前会话", updatedAt: 0 }]);
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
 
     click(view!.container.querySelector('button[title=\'Delete "当前会话"\']')!);
@@ -508,7 +508,7 @@ describe("AiSidebar conversation stream UX", () => {
     emit({ type: "done", answer: "第一轮回答" });
     await flush();
     mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "当前会话", updatedAt: 0 }]);
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
 
     let resolveAsk: ((ok: boolean) => void) | undefined;
@@ -533,7 +533,7 @@ describe("AiSidebar conversation stream UX", () => {
     emit({ type: "done", answer: "第一轮回答" });
     await flush();
     mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "当前会话", updatedAt: 0 }]);
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
 
     let resolveDelete: (() => void) | undefined;
@@ -569,7 +569,7 @@ describe("AiSidebar conversation stream UX", () => {
     emit({ type: "done", answer: "第一轮回答" });
     await flush();
     mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "当前会话", updatedAt: 0 }]);
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
 
     let resolveDelete: (() => void) | undefined;
@@ -1022,7 +1022,7 @@ describe("AiSidebar conversation stream UX", () => {
       { type: "usage", seq: 1, channel: "main", promptTokens: 4000, completionTokens: 300, cachedTokens: 1000, contextWindow: 8000 },
       { type: "done", seq: 2, answer: "旧回答" },
     ]);
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     clickButton(view!.container, "旧会话");
     await flush();
@@ -1048,7 +1048,7 @@ describe("AiSidebar conversation stream UX", () => {
       { type: "delta", seq: 1, text: "半截回答" },
       { type: "error", seq: 2, message: "AI task was interrupted by an app restart", retryable: true },
     ]);
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     clickButton(view!.container, "旧会话");
     await flush();
@@ -1083,7 +1083,7 @@ describe("AiSidebar conversation stream UX", () => {
           ], { runId: "job-old", checkpointId: "job-old" })
         : hitlSnapshotOf("interrupted", [], { runId: "job-new", checkpointId: "job-new" }),
     );
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     clickButton(view!.container, "旧会话");
     await flush();
@@ -1118,7 +1118,7 @@ describe("AiSidebar conversation stream UX", () => {
         hitlInterruptOf({ id: "req-old", runId: "job-old", checkpointId: "job-old", callId: "ask-1", tool: "ask_user", kind: "question", parameters: {}, nonce: "nonce-old", question: { id: "req-old", text: "继续吗？", options: ["Continue"] } }),
       ], { runId: "job-old", checkpointId: "job-old" }),
     );
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     clickButton(view!.container, "旧会话");
     await flush();
@@ -1179,7 +1179,7 @@ describe("AiSidebar conversation stream UX", () => {
         }),
       );
     mocks.answer.mockRejectedValue(new Error("AI task does not exist or has ended"));
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     clickButton(view!.container, "旧会话");
     await flush();
@@ -1234,7 +1234,7 @@ describe("AiSidebar conversation stream UX", () => {
         }),
       ], { runId: "job-old", checkpointId: "job-old" }),
     );
-    click(view!.container.querySelector('button[title="Terminal history"]')!);
+    click(view!.container.querySelector('button[title="Conversation history"]')!);
     await flush();
     clickButton(view!.container, "旧会话");
     await flush();

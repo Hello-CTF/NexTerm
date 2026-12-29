@@ -56,7 +56,7 @@ const CREATE_DRAFT = (): EntryDraft => ({
 type MemoryMode = "off" | "inject" | "tools" | "both";
 
 const MEMORY_MODES: { value: MemoryMode; label: string; description: string; injectionEnabled: boolean; toolsEnabled: boolean }[] = [
-  { value: "off", label: tr("Close"), description: tr("AI does not read or manage memory"), injectionEnabled: false, toolsEnabled: false },
+  { value: "off", label: tr("Off"), description: tr("AI does not read or manage memory"), injectionEnabled: false, toolsEnabled: false },
   { value: "inject", label: tr("Reference memory only"), description: tr("Add relevant memory to the model input; the model cannot modify it"), injectionEnabled: true, toolsEnabled: false },
   { value: "tools", label: tr("Allow memory tools only"), description: tr("The model can use tools to save, find and delete memories"), injectionEnabled: false, toolsEnabled: true },
   { value: "both", label: tr("Reference and allow management"), description: tr("Reference relevant memory and allow the model to save, look up and delete it"), injectionEnabled: true, toolsEnabled: true },

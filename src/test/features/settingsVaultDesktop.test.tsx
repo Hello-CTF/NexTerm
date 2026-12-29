@@ -110,8 +110,8 @@ describe("Desktop credential protection disable paths", () => {
     protectionToggle()!.click();
     await flushUntil(() => mocks.initDpapi.mock.calls.length > 0);
 
-    expect(ask).toHaveBeenCalledWith(expect.stringContaining("protected by a system-level key"));
-    expect(promptText).toHaveBeenCalledWith("Enter the current protection password:", "", { secret: true });
+    expect(ask).not.toHaveBeenCalled();
+    expect(promptText).toHaveBeenCalledWith(expect.stringContaining("protected by a system-level key"), "", { secret: true });
     expect(mocks.initDpapi).toHaveBeenCalledWith("current-password");
     expect(mocks.changePassword).not.toHaveBeenCalled();
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
@@ -143,7 +143,8 @@ describe("Desktop credential protection disable paths", () => {
     protectionToggle()!.click();
     await flushUntil(() => mocks.changePassword.mock.calls.length > 0);
 
-    expect(ask).toHaveBeenCalledWith(expect.stringContaining("anyone who obtains the data directory can decrypt them"));
+    expect(ask).not.toHaveBeenCalled();
+    expect(promptText).toHaveBeenCalledWith(expect.stringContaining("anyone who obtains the data directory can decrypt them"), "", { secret: true });
     expect(mocks.changePassword).toHaveBeenCalledWith("current-password", "");
     expect(mocks.initDpapi).not.toHaveBeenCalled();
     await flushUntil(() => mocks.toast.mock.calls.length > 0);

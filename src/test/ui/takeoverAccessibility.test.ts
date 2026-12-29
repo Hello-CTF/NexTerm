@@ -97,7 +97,7 @@ describe("takeover accessibility and overlay priority", () => {
     const region = mounted.container.querySelector('[role="region"]');
     const status = mounted.container.querySelector('[role="status"]');
 
-    expect(region?.getAttribute("aria-label")).toBe("AI terminal take-over status");
+    expect(region?.getAttribute("aria-label")).toBe("AI terminal takeover status");
     expect(region?.getAttribute("aria-live")).toBeNull();
     expect(status?.textContent).toContain("The AI is operating this terminal, Writable.");
     expect(mounted.container.querySelector('[role="timer"]')?.getAttribute("aria-label")).toContain("elapsed");

@@ -1498,9 +1498,8 @@ describe("Device management view - revocation and autostart", () => {
     expect(cardOf("old-agent")?.textContent).not.toContain("Shares the persistent terminal");
   });
 
-  it("confirms that offline autostart changes only save desired state", async () => {
+  it("saves offline autostart changes directly without a blocking confirmation modal", async () => {
     const calls = route(fleetHandler());
-    mocks.ask.mockResolvedValue(true);
     seedUser(SUPERADMIN);
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("db-02") ?? false);
@@ -1512,9 +1511,7 @@ describe("Device management view - revocation and autostart", () => {
     click(checkbox as HTMLInputElement);
     await flushUntil(() => calls.some((c) => c.url === "/fleet/devices/d-2/autostart"));
 
-    expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("is currently offline");
-    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("The settings are saved");
+    expect(mocks.ask).not.toHaveBeenCalled();
     const autostartCall = calls.find((c) => c.url === "/fleet/devices/d-2/autostart");
     expect(autostartCall?.body).toEqual({ desired: true });
   });

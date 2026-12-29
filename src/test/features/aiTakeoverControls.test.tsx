@@ -269,7 +269,7 @@ describe("AiSidebar takeover controls", () => {
     emit(original, { type: "paused", reason: "Paused by user", seq: 1 });
     await flush();
     expect(view!.container.textContent).toContain("Takeover paused: Paused by user");
-    expect(view!.container.textContent).toContain("AI take-over paused");
+    expect(view!.container.textContent).toContain("AI takeover paused");
     expect(takeoverPaused(useUi.getState().takeover!)).toBe(true);
     expect(JSON.parse(localStorage.getItem("nexterm.takeover.v1")!).paused).toBe(true);
 

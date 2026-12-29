@@ -64,9 +64,8 @@ describe("AI privacy settings", () => {
     expect(mounted.container.textContent).toContain("on this NexTerm server");
     click(button("Download model"));
     expect(document.body.textContent).toContain("Download AstrLink Guard v0.1.3");
-    expect(document.body.textContent).toContain("The model is downloaded from the official source and is not shipped with the installer.");
+    expect(document.body.textContent).toContain("Models are downloaded from the official source. Masking may miss items or produce false positives; do not rely on it alone.");
     expect(document.body.textContent).not.toContain("Hugging Face");
-    expect(document.body.textContent).toContain("Masking can miss items or raise false positives. Do not rely on it as your only protection.");
     expect(document.body.textContent).not.toContain("must be downloaded separately on each device");
     expect(document.body.querySelector('button[aria-label="Download model precision"]')).toBeNull();
     mocks.download.mockResolvedValue({ ...baseline(), download: { ...baseline().download, running: true, precision: "fp32" } });

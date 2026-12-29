@@ -189,6 +189,11 @@ export function AiRunSettingsCard() {
               {saving ? t("Saving…") : t("Save")}
             </button>
           </div>
+          {draft !== "" && value === null && (
+            <p className="nx-hint mt-1 text-amber-300" role="alert">
+              {t("Enter a whole number from {min} to {max}", { min: AI_MAX_TURNS_MIN, max: AI_MAX_TURNS_MAX })}
+            </p>
+          )}
         </div>
       </AdvancedSettings>
     </section>
