@@ -75,7 +75,7 @@ const copy = {
       ["更新校验", "桌面版安装更新前验证 Minisign 签名。Windows 安装包没有 Authenticode 代码签名，首次运行会提示未知发布者。"],
       ["服务端出站", "多用户服务端替账号发起的连接会逐个检查地址：云元数据地址始终拒绝，服务器本机默认拒绝，由管理员放行。"],
     ] as Item[],
-    securityMore: "完整的安全说明", e2eeMore: "端到端加密账号",
+    securityMore: "完整安全说明",
     platformKicker: "下载", platformTitle: "装在电脑上，带在手机里，或部署到自己的服务器",
     faqKicker: "FAQ", faqTitle: "常见问题",
     faq: [
@@ -141,7 +141,7 @@ const copy = {
       ["Updates", "Desktop updates are verified against a Minisign signature before install. The Windows installer has no Authenticode signature, so the first run shows an unknown-publisher prompt."],
       ["Server egress", "A multi-user server checks every address it connects to for an account: cloud metadata addresses are always refused, and the server host itself is refused until an administrator allows it."],
     ] as Item[],
-    securityMore: "Full security notes", e2eeMore: "End-to-end encrypted accounts",
+    securityMore: "Security notes",
     platformKicker: "Download", platformTitle: "On your desktop, on your phone, or on your own server",
     faqKicker: "FAQ", faqTitle: "Frequently asked questions",
     faq: [
@@ -161,10 +161,10 @@ const copy = {
   },
 };
 
-// docs links the Chinese page to the Chinese documents and the English page to their English versions where they exist.
+// docs links the Chinese page to README.md anchors and the English page to README_EN.md anchors.
 const docs = {
-  zh: { features: `${blob}/docs/features.md`, security: `${blob}/docs/security.md`, e2ee: `${blob}/docs/e2ee.md`, agent: `${blob}/docs/device-agent.md`, server: `${blob}/deploy/systemd/README.md` },
-  en: { features: `${blob}/docs/features.en.md`, security: `${blob}/docs/security.en.md`, e2ee: `${blob}/docs/e2ee.en.md`, agent: `${blob}/docs/device-agent.en.md`, server: `${blob}/deploy/systemd/README.md` },
+  zh: { features: `${blob}/README.md#核心特性`, security: `${blob}/README.md#安全说明`, agent: `${blob}/README.md#设备接入`, server: `${blob}/deploy/systemd/README.md` },
+  en: { features: `${blob}/README_EN.md#features`, security: `${blob}/README_EN.md#security`, agent: `${blob}/README_EN.md#device-agent`, server: `${blob}/deploy/systemd/README.md` },
 };
 
 function GithubIcon({ size = 19 }: { size?: number }) {
@@ -311,7 +311,7 @@ function App() {
               return <article className="security-card" key={title}>{Icon && <Icon size={18} aria-hidden="true" />}<h3>{title}</h3><p>{text}</p></article>;
             })}
           </div>
-          <p className="section-more"><a href={links.security} target="_blank" rel="noreferrer">{t.securityMore} →</a><a href={links.e2ee} target="_blank" rel="noreferrer">{t.e2eeMore} →</a></p>
+          <p className="section-more"><a href={links.security} target="_blank" rel="noreferrer">{t.securityMore} →</a></p>
         </div>
       </section>
 
