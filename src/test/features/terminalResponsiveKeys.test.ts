@@ -81,14 +81,15 @@ describe("mobile terminal key sequences", () => {
     expect(terminalKeySequence(catalogKey("ctrl-r"), CTRL_ALT)).toBe("\x1b\x12");
   });
 
-  it("defaults keep the legacy keys in order and add PgUp/PgDn plus Ctrl+L/Ctrl+R", () => {
-    const legacyOrder = ["escape", "tab", "up", "down", "right", "left", "home", "end", "c", "d", "z"];
+  it("defaults put one-tap Ctrl+C, Tab, Esc and arrows first, and include PgUp/PgDn plus Ctrl+D/Z/L/R", () => {
     const defaultIds = [...DEFAULT_TERMINAL_KEY_IDS];
-    const legacyRelative = defaultIds.filter((id) => legacyOrder.includes(id));
-    expect(legacyRelative).toEqual(legacyOrder);
-    for (const id of ["pageup", "pagedown", "ctrl-l", "ctrl-r"]) {
+    expect(defaultIds.slice(0, 7)).toEqual(["ctrl-c", "tab", "escape", "up", "down", "left", "right"]);
+    for (const id of ["ctrl-c", "ctrl-d", "ctrl-z", "ctrl-l", "ctrl-r", "home", "end", "pageup", "pagedown"]) {
       expect(defaultIds).toContain(id);
     }
+    expect(terminalKeySequence(catalogKey("ctrl-c"), NO_MOD)).toBe("\x03");
+    expect(terminalKeySequence(catalogKey("ctrl-d"), NO_MOD)).toBe("\x04");
+    expect(terminalKeySequence(catalogKey("ctrl-z"), NO_MOD)).toBe("\x1a");
     const resolved = resolveTerminalKeys(defaultIds);
     expect(resolved).toHaveLength(defaultIds.length);
     expect(resolved.map((key) => key.id)).toEqual(defaultIds);

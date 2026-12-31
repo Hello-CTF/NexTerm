@@ -95,6 +95,7 @@ describe("key bar sticky modifiers", () => {
 
   it("encodes bar keys with the same encoder as typed characters", () => {
     vi.useFakeTimers();
+    localStorage.setItem("nexterm.terminalKeys.v1", JSON.stringify(["c", "d", "up"]));
     renderBar();
     click(button("Ctrl modifier"));
     click(button("C"));

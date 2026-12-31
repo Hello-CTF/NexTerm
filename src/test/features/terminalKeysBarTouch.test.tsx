@@ -165,6 +165,7 @@ describe("key bar long-press repeat", () => {
 
 describe("key bar modifier lock", () => {
   it("locks Ctrl on a double tap until it is tapped again", () => {
+    localStorage.setItem("nexterm.terminalKeys.v1", JSON.stringify(["c", "d"]));
     renderBar();
     click(byAria("Ctrl modifier"));
     advance(STICKY_MODIFIER_DOUBLE_TAP_MS - 50);
@@ -193,6 +194,7 @@ describe("key bar modifier lock", () => {
   });
 
   it("keeps a single tap one-shot and does not lock across a used latch", () => {
+    localStorage.setItem("nexterm.terminalKeys.v1", JSON.stringify(["c"]));
     renderBar();
     click(byAria("Alt modifier"));
     click(keyByLabel("C"));
@@ -271,5 +273,20 @@ describe("TerminalKeysBar Paste key", () => {
   it("is absent where nothing can be pasted", () => {
     renderBar();
     expect(document.querySelector('button[aria-label="Paste"]')).toBeNull();
+  });
+
+  it("shows a highlighted one-tap Copy key only while the terminal has a selection", () => {
+    const onCopy = vi.fn();
+    mounted = mount(createElement(TerminalKeysBar, { onSend: () => {}, onFocus: () => {}, hasSelection: false, onCopy }));
+    expect(document.querySelector('button[aria-label="Copy"]')).toBeNull();
+
+    act(() => {
+      mounted!.root.render(createElement(TerminalKeysBar, { onSend: () => {}, onFocus: () => {}, hasSelection: true, onCopy }));
+    });
+    const copy = byAria("Copy");
+    expect(copy.classList.contains("is-active")).toBe(true);
+    expect(pointer(copy, "pointerdown").defaultPrevented).toBe(true);
+    click(copy);
+    expect(onCopy).toHaveBeenCalledTimes(1);
   });
 });

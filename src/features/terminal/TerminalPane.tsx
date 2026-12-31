@@ -1686,6 +1686,8 @@ export function TerminalPane({
     }
   };
 
+  const [hasTerminalSelection, setHasTerminalSelection] = useState(false);
+
   const handleSelectionCopy = (_text: string, error: unknown | null) => {
     if (error) {
       const name = (error as { name?: string } | null)?.name;
@@ -1694,6 +1696,21 @@ export function TerminalPane({
       return;
     }
     pushToast("success", tr("Selection copied"));
+  };
+
+  const copySelectionFromKeyBar = () => {
+    const selected = handleRef.current?.getSelection() ?? "";
+    if (!selected) return;
+    void copyText(selected).then(
+      () => {
+        handleRef.current?.clearSelection?.();
+        setHasTerminalSelection(false);
+        handleSelectionCopy(selected, null);
+      },
+      (error: unknown) => {
+        handleSelectionCopy("", error);
+      },
+    );
   };
 
   const disconnectSession = async () => {
@@ -3251,6 +3268,7 @@ export function TerminalPane({
                 handleRef.current = h;
               }}
               onSelectionCopy={handleSelectionCopy}
+              onSelectionChange={setHasTerminalSelection}
               onRequestPaste={() => void pasteIntoTerminal()}
               onTouchTap={() => takeTapForComposer(composerRef.current)}
               onLinkMenu={openLinkMenu}
@@ -3553,6 +3571,8 @@ export function TerminalPane({
           else if (text || submit) void sendData(`${text}${submit ? "\r" : ""}`);
         }}
         onPaste={kernelTabId ? () => void pasteIntoTerminal() : undefined}
+        hasSelection={hasTerminalSelection}
+        onCopy={copySelectionFromKeyBar}
         composerRef={composerRef}
         broadcastCount={memberBroadcastCount}
         voiceButton={terminalVoice.button}

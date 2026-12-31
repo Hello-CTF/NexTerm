@@ -406,6 +406,13 @@ export const IconCopy = (p: IconProps) => (
   </Svg>
 );
 
+export const IconClipboard = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="8" y="2.5" width="8" height="4" rx="1.2" />
+    <path d="M16 4.5h2a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h2" />
+  </Svg>
+);
+
 export const IconLocate = (p: IconProps) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="6.5" />
