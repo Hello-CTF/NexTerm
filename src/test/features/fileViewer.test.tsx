@@ -155,4 +155,100 @@ describe("FileViewer", () => {
     mounted = view("/srv/broken.pdf");
     await waitFor(() => expect(mounted!.container.textContent).toContain("Invalid PDF structure"));
   });
+
+  it("zooms images from their actual fit scale and responds to Ctrl+wheel, double-click, and keyboard", async () => {
+    mounted = view("/srv/large.png");
+    await waitFor(() => expect(mounted!.container.querySelector("img")).not.toBeNull());
+    const img = mounted.container.querySelector("img")!;
+    const scroller = mounted.container.querySelector<HTMLDivElement>('div[tabindex="0"]')!;
+    Object.defineProperty(scroller, "clientWidth", { configurable: true, value: 524 });
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 524 });
+    Object.defineProperty(img, "naturalWidth", { configurable: true, value: 2000 });
+    Object.defineProperty(img, "naturalHeight", { configurable: true, value: 1000 });
+    act(() => {
+      img.dispatchEvent(new Event("load"));
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(mounted.container.querySelector('[data-testid="image-zoom"]')?.textContent).toBe("Fit");
+
+    // Stepping up from 25% fit scale moves to 50%, not 150%.
+    const zoomIn = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!;
+    act(() => zoomIn.click());
+    expect(mounted.container.querySelector('[data-testid="image-zoom"]')?.textContent).toBe("50%");
+
+    // Ctrl+wheel zooms smoothly.
+    act(() => {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, cancelable: true }));
+    });
+    const afterWheel = Number.parseInt(mounted.container.querySelector('[data-testid="image-zoom"]')?.textContent ?? "0", 10);
+    expect(afterWheel).toBeGreaterThan(50);
+
+    // Keyboard '0' resets to Fit; double-click toggles to 1:1 (100%); keyboard '-' zooms out.
+    act(() => {
+      scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }));
+    });
+    expect(mounted.container.querySelector('[data-testid="image-zoom"]')?.textContent).toBe("Fit");
+
+    act(() => {
+      scroller.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    expect(mounted.container.querySelector('[data-testid="image-zoom"]')?.textContent).toBe("100%");
+
+    act(() => {
+      scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "-", bubbles: true }));
+    });
+    expect(mounted.container.querySelector('[data-testid="image-zoom"]')?.textContent).toBe("75%");
+  });
+
+  it("supports PDF zoom controls, Fit/100% toggle, and Ctrl+wheel zoom", async () => {
+    vi.useFakeTimers();
+    try {
+      const page = {
+        getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+        render: () => ({ promise: Promise.resolve(), cancel: () => undefined }),
+      };
+      mocks.showPdfText.mockReturnValue(() => undefined);
+      mocks.openPdf.mockReturnValue({
+        promise: Promise.resolve({ numPages: 1, getPage: () => Promise.resolve(page) }),
+        destroy: vi.fn(),
+      });
+      mounted = view("/srv/report.pdf");
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(mounted.container.querySelector('[data-testid="pdf-zoom"]')?.textContent).toBe("100%");
+
+      const zoomIn = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!;
+      await act(async () => {
+        zoomIn.click();
+        await Promise.resolve();
+      });
+      expect(mounted.container.querySelector('[data-testid="pdf-zoom"]')?.textContent).toBe("125%");
+
+      const scroller = mounted.container.querySelector<HTMLDivElement>('div[tabindex="0"]')!;
+      act(() => {
+        scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, cancelable: true }));
+      });
+      const livePct = Number.parseInt(mounted.container.querySelector('[data-testid="pdf-zoom"]')?.textContent ?? "0", 10);
+      expect(livePct).toBeGreaterThan(125);
+
+      await act(async () => {
+        vi.advanceTimersByTime(150);
+        await Promise.resolve();
+      });
+      const committedPct = Number.parseInt(mounted.container.querySelector('[data-testid="pdf-zoom"]')?.textContent ?? "0", 10);
+      expect(committedPct).toBe(livePct);
+
+      const fitBtn = [...mounted.container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.includes("Fit"))!;
+      await act(async () => {
+        fitBtn.click();
+        await Promise.resolve();
+      });
+      expect(fitBtn.getAttribute("aria-pressed")).toBe("true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

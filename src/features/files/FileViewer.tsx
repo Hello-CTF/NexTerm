@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fsApi } from "../../ipc/commands";
 import { useUi } from "../../app/store";
 import { IconClose, IconMaximize, IconMinus, IconPlus, IconRefresh } from "../../ui/icons";
@@ -12,6 +12,18 @@ import { baseName, parentOf } from "./pathUtils";
 import { MAX_PREVIEW_BYTES, fileVisual, previewKind, previewMime, type FilePreviewKind } from "./fileTypes";
 import type { PDFDocumentProxy, RenderTask } from "./pdfDocument";
 import { formatBytes } from "../../ui/format";
+import { ZoomableImageView } from "./ZoomableImageView";
+import {
+  PDF_MAX_ZOOM,
+  PDF_MIN_ZOOM,
+  PDF_ZOOMS,
+  anchoredScroll,
+  clampZoom,
+  computeFitWidthScale,
+  stepZoom,
+  useZoomGestures,
+  type ZoomAnchor,
+} from "./viewerZoom";
 
 export interface FileViewerProps {
   sessionId: string;
@@ -185,67 +197,14 @@ function ViewerNotice({ text }: { text: string }) {
   );
 }
 
-const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 8];
-
 function ImageView({ bytes, path }: { bytes: Uint8Array; path: string }) {
   const url = useObjectUrl(bytes, previewMime(path));
-  const [zoom, setZoom] = useState<number | "fit">("fit");
-  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setFailed(false);
   }, [url]);
-  const step = (dir: 1 | -1) => {
-    const current = zoom === "fit" ? 1 : zoom;
-    const next = dir > 0 ? ZOOMS.find((z) => z > current) : [...ZOOMS].reverse().find((z) => z < current);
-    if (next !== undefined) setZoom(next);
-  };
   if (failed) return <ViewerNotice text={t("Cannot display this image: the format is not supported here or the file is damaged")} />;
-  return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-[26px] shrink-0 items-center gap-1 border-b border-neutral-800/60 px-2 text-[10.5px] text-neutral-500">
-        <button className="nx-icon-btn nx-icon-btn-sm" title={t("Zoom out")} aria-label={t("Zoom out")} onClick={() => step(-1)}>
-          <IconMinus size={12} />
-        </button>
-        <span className="w-[44px] text-center" data-testid="image-zoom">
-          {zoom === "fit" ? t("Fit") : `${Math.round(zoom * 100)}%`}
-        </span>
-        <button className="nx-icon-btn nx-icon-btn-sm" title={t("Zoom in")} aria-label={t("Zoom in")} onClick={() => step(1)}>
-          <IconPlus size={12} />
-        </button>
-        <button
-          className="nx-btn nx-btn-ghost nx-btn-xs"
-          aria-pressed={zoom === "fit"}
-          onClick={() => setZoom("fit")}
-          title={t("Fit to window")}
-        >
-          <IconMaximize size={11} />
-          {t("Fit")}
-        </button>
-        <button className="nx-btn nx-btn-ghost nx-btn-xs" aria-pressed={zoom === 1} onClick={() => setZoom(1)}>
-          1:1
-        </button>
-        {natural && <span className="ml-auto">{natural.w} × {natural.h}</span>}
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <div className={zoom === "fit" ? "flex h-full w-full items-center justify-center p-3" : "inline-block p-3"}>
-          {url && (
-            <img
-              src={url}
-              alt={baseName(path)}
-              draggable={false}
-              className={zoom === "fit" ? "max-h-full max-w-full object-contain" : "max-w-none"}
-              style={zoom === "fit" || !natural ? undefined : { width: natural.w * zoom, height: natural.h * zoom }}
-              onLoad={(event) =>
-                setNatural({ w: event.currentTarget.naturalWidth, h: event.currentTarget.naturalHeight })
-              }
-              onError={() => setFailed(true)}
-            />
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  return <ZoomableImageView url={url} alt={baseName(path)} onError={() => setFailed(true)} />;
 }
 
 function MediaView({ bytes, path, kind }: { bytes: Uint8Array; path: string; kind: "audio" | "video" }) {
@@ -267,17 +226,24 @@ function MediaView({ bytes, path, kind }: { bytes: Uint8Array; path: string; kin
   );
 }
 
-const PDF_SCALES = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
-
 function PdfView({ bytes }: { bytes: Uint8Array }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [scaleIndex, setScaleIndex] = useState(2);
+  const [zoomMode, setZoomMode] = useState<"fit" | "manual">("fit");
+  const [manualScale, setManualScale] = useState(1);
+  const [pageBaseWidth, setPageBaseWidth] = useState(0);
+  const [viewportWidth, setViewportWidth] = useState(0);
+  const [livePinch, setLivePinch] = useState<{ ratio: number; anchor: ZoomAnchor } | null>(null);
+  const pendingScrollRef = useRef<{ oldScale: number; newScale: number; anchor: ZoomAnchor } | null>(null);
+  const wheelCommitRef = useRef<number>(0);
+
   useEffect(() => {
     let cancelled = false;
     let destroy: (() => void) | null = null;
     setDoc(null);
     setError(null);
+    setPageBaseWidth(0);
     void import("./pdfDocument")
       .then(({ openPdf }) => {
         if (cancelled) return null;
@@ -288,7 +254,17 @@ function PdfView({ bytes }: { bytes: Uint8Array }) {
       })
       .then(
         (loaded) => {
-          if (!cancelled && loaded) setDoc(loaded);
+          if (!cancelled && loaded) {
+            setDoc(loaded);
+            if (loaded.numPages > 0) {
+              void loaded.getPage(1).then(
+                (firstPage) => {
+                  if (!cancelled) setPageBaseWidth(firstPage.getViewport({ scale: 1 }).width);
+                },
+                () => undefined,
+              );
+            }
+          }
         },
         (e) => {
           if (!cancelled) setError(describeError(e));
@@ -299,39 +275,183 @@ function PdfView({ bytes }: { bytes: Uint8Array }) {
       destroy?.();
     };
   }, [bytes]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !doc) return;
+    const measure = () => setViewportWidth(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [doc]);
+
+  useEffect(() => () => window.clearTimeout(wheelCommitRef.current), []);
+
+  const fitScale = computeFitWidthScale(viewportWidth, pageBaseWidth);
+  const committedScale = zoomMode === "fit" ? fitScale : manualScale;
+  const displayScale = livePinch
+    ? clampZoom(committedScale * livePinch.ratio, PDF_MIN_ZOOM, PDF_MAX_ZOOM)
+    : committedScale;
+
+  const committedScaleRef = useRef(committedScale);
+  committedScaleRef.current = committedScale;
+  const displayScaleRef = useRef(displayScale);
+  displayScaleRef.current = displayScale;
+
+  const commitScale = useCallback((nextScale: number, anchor?: ZoomAnchor) => {
+    window.clearTimeout(wheelCommitRef.current);
+    const clamped = clampZoom(nextScale, PDF_MIN_ZOOM, PDF_MAX_ZOOM);
+    const oldScale = committedScaleRef.current;
+    if (anchor && Math.abs(clamped - oldScale) >= 1e-4) {
+      pendingScrollRef.current = { oldScale, newScale: clamped, anchor };
+    }
+    setLivePinch(null);
+    setZoomMode("manual");
+    setManualScale(clamped);
+  }, []);
+
+  // Wheel / trackpad pinch zooms smoothly with CSS transform first, then commits a crisp pdf.js re-render once idle.
+  // Touch pinch already showed live preview during the gesture, so release commits immediately.
+  const handleGestureZoom = useCallback(
+    (nextScale: number, anchor?: ZoomAnchor, source?: "wheel" | "pinch") => {
+      if (source === "pinch") {
+        commitScale(nextScale, anchor);
+        return;
+      }
+      const clamped = clampZoom(nextScale, PDF_MIN_ZOOM, PDF_MAX_ZOOM);
+      const base = committedScaleRef.current;
+      const ratio = base > 0 ? clamped / base : 1;
+      const el = scrollRef.current;
+      const resolvedAnchor = anchor ?? (el ? { x: el.clientWidth / 2, y: el.clientHeight / 2 } : { x: 0, y: 0 });
+      setLivePinch({ ratio, anchor: resolvedAnchor });
+      window.clearTimeout(wheelCommitRef.current);
+      wheelCommitRef.current = window.setTimeout(() => {
+        commitScale(clamped, resolvedAnchor);
+      }, 120);
+    },
+    [commitScale],
+  );
+
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      const next = stepZoom(displayScaleRef.current, dir, PDF_ZOOMS);
+      const el = scrollRef.current;
+      const anchor = el ? { x: el.clientWidth / 2, y: el.clientHeight / 2 } : undefined;
+      commitScale(next, anchor);
+    },
+    [commitScale],
+  );
+
+  const resetFit = useCallback(() => {
+    window.clearTimeout(wheelCommitRef.current);
+    setLivePinch(null);
+    pendingScrollRef.current = null;
+    setZoomMode("fit");
+  }, []);
+
+  const actualSize = useCallback(() => {
+    const el = scrollRef.current;
+    const anchor = el ? { x: el.clientWidth / 2, y: el.clientHeight / 2 } : undefined;
+    commitScale(1, anchor);
+  }, [commitScale]);
+
+  useLayoutEffect(() => {
+    const pending = pendingScrollRef.current;
+    const el = scrollRef.current;
+    if (!pending || !el) return;
+    pendingScrollRef.current = null;
+    el.scrollLeft = anchoredScroll(el.scrollLeft, pending.anchor.x, pending.oldScale, pending.newScale);
+    el.scrollTop = anchoredScroll(el.scrollTop, pending.anchor.y, pending.oldScale, pending.newScale);
+  }, [committedScale]);
+
+  useZoomGestures({
+    containerRef: scrollRef,
+    active: doc !== null,
+    getScale: () => displayScaleRef.current,
+    minScale: PDF_MIN_ZOOM,
+    maxScale: PDF_MAX_ZOOM,
+    onZoom: handleGestureZoom,
+    onLivePinch: (pinchState) => {
+      window.clearTimeout(wheelCommitRef.current);
+      setLivePinch(pinchState);
+    },
+    onStep: step,
+    onResetFit: resetFit,
+    onActualSize: actualSize,
+    enableDragPan: false,
+  });
+
   if (error) return <ViewerNotice text={t("Cannot display this PDF: {value}", { value: error })} />;
   if (!doc) return <ViewerNotice text={t("Loading PDF…")} />;
-  const scale = PDF_SCALES[scaleIndex] ?? 1;
+
+  const canZoomOut = displayScale > PDF_MIN_ZOOM + 1e-3;
+  const canZoomIn = displayScale < PDF_MAX_ZOOM - 1e-3;
+  const liveStyle = livePinch
+    ? {
+        transform: `scale(${livePinch.ratio})`,
+        transformOrigin: `${(scrollRef.current?.scrollLeft ?? 0) + livePinch.anchor.x}px ${(scrollRef.current?.scrollTop ?? 0) + livePinch.anchor.y}px`,
+      }
+    : undefined;
+
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-[26px] shrink-0 items-center gap-1 border-b border-neutral-800/60 px-2 text-[10.5px] text-neutral-500">
+      <div className="flex min-h-[30px] shrink-0 flex-wrap items-center gap-1 border-b border-neutral-800/60 px-2 py-0.5 text-[10.5px] text-neutral-500">
         <button
+          type="button"
           className="nx-icon-btn nx-icon-btn-sm"
           title={t("Zoom out")}
           aria-label={t("Zoom out")}
-          disabled={scaleIndex <= 0}
-          onClick={() => setScaleIndex((i) => Math.max(0, i - 1))}
+          disabled={!canZoomOut}
+          onClick={() => step(-1)}
         >
           <IconMinus size={12} />
         </button>
-        <span className="w-[44px] text-center">{Math.round(scale * 100)}%</span>
+        <span className="min-w-[44px] text-center tabular-nums" data-testid="pdf-zoom">
+          {Math.round(displayScale * 100)}%
+        </span>
         <button
+          type="button"
           className="nx-icon-btn nx-icon-btn-sm"
           title={t("Zoom in")}
           aria-label={t("Zoom in")}
-          disabled={scaleIndex >= PDF_SCALES.length - 1}
-          onClick={() => setScaleIndex((i) => Math.min(PDF_SCALES.length - 1, i + 1))}
+          disabled={!canZoomIn}
+          onClick={() => step(1)}
         >
           <IconPlus size={12} />
         </button>
-        <span className="ml-auto" data-testid="pdf-pages">
+        <button
+          type="button"
+          className="nx-btn nx-btn-ghost nx-btn-xs"
+          aria-pressed={zoomMode === "fit"}
+          onClick={resetFit}
+          title={t("Fit to window")}
+        >
+          <IconMaximize size={11} />
+          {t("Fit")}
+        </button>
+        <button
+          type="button"
+          className="nx-btn nx-btn-ghost nx-btn-xs"
+          aria-pressed={zoomMode === "manual" && Math.abs(manualScale - 1) < 0.01}
+          onClick={actualSize}
+        >
+          100%
+        </button>
+        <span className="ml-auto tabular-nums" data-testid="pdf-pages">
           {t("{count} pages", { count: doc.numPages })}
         </span>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto bg-neutral-900/60 p-3">
-        <div className="flex flex-col items-center gap-3">
+      <div
+        ref={scrollRef}
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-auto bg-neutral-900/60 p-3 outline-none"
+        style={{ touchAction: "pan-x pan-y" }}
+      >
+        <div className="flex flex-col items-center gap-3" style={liveStyle}>
           {Array.from({ length: doc.numPages }, (_, i) => (
-            <PdfPage key={i} doc={doc} pageNumber={i + 1} scale={scale} />
+            <PdfPage key={i} doc={doc} pageNumber={i + 1} scale={committedScale} />
           ))}
         </div>
       </div>
