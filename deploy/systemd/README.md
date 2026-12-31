@@ -271,7 +271,7 @@ Only open access lifts these limits: `--auth off`, or `--auth loopback` on a loo
 
 ## Outbound connections
 
-With accounts on, every connection the server opens for an account (SSH and its proxies, Telnet, WinRM, databases, RDP/VNC, the Kubernetes API, AI and speech services, reachability probes, Wake-on-LAN) is resolved on the server, and only an address that passes the policy is dialed, on every connection, so reconnects, redirects and DNS rebinding are checked too. Hops through a jump host, a device or an account's own proxy are not checked (the proxy itself is); open access, the desktop and the mobile apps have no policy. The [security notes](https://github.com/Hello-CTF/NexTerm/blob/master/docs/security.en.md#server-outbound-connections) explain it for users.
+With accounts on, every connection the server opens for an account (SSH and its proxies, Telnet, WinRM, databases, RDP/VNC, the Kubernetes API, AI and speech services, reachability probes, Wake-on-LAN) is resolved on the server, and only an address that passes the policy is dialed, on every connection, so reconnects, redirects and DNS rebinding are checked too. Hops through a jump host, a device or an account's own proxy are not checked (the proxy itself is); open access, the desktop and the mobile apps have no policy.
 
 A super administrator changes it under Settings → Account and sync → User management → Outbound connections. Settings are stored in the database, every change is audited, and changes apply to new connections and reconnects; open connections stay, except remote forwards, which are checked again.
 
@@ -294,7 +294,7 @@ A refused name gets one generic message and the detail goes to the server log at
 
 ## MCP endpoint
 
-With accounts on, the full server serves MCP clients at `/mcp` on its own address, behind the same TLS reverse proxy as the web UI. It is off until a super administrator turns on "Allow MCP clients on this server" under Settings → Account and sync; the switch is read on every request. Accounts then create their own tokens, and clients send them as `Authorization: Bearer <token>`. Open access and the sync-only peer offer no MCP endpoint. Wrong secrets are rate limited per client address, audited as failed sign-ins and answered with 429 once an address keeps guessing; a valid token from the same address still works. Token lifecycle is described in the [security notes](https://github.com/Hello-CTF/NexTerm/blob/master/docs/security.en.md#mcp-server).
+With accounts on, the full server serves MCP clients at `/mcp` on its own address, behind the same TLS reverse proxy as the web UI. It is off until a super administrator turns on "Allow MCP clients on this server" under Settings → Account and sync; the switch is read on every request. Accounts then create their own tokens, and clients send them as `Authorization: Bearer <token>`. Open access and the sync-only peer offer no MCP endpoint. Wrong secrets are rate limited per client address, audited as failed sign-ins and answered with 429 once an address keeps guessing; a valid token from the same address still works.
 
 ## Direct device connections
 
