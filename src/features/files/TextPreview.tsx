@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Markdown } from "../ai/Markdown";
 import { t } from "../../i18n";
 import type { TextPreviewKind } from "./fileTypes";
+import { ZoomableImageView } from "./ZoomableImageView";
 
 // The preview never loads anything from the network or runs scripts: the frame is sandboxed without any token, and
 // this policy keeps images and fonts to inline data. Relative links of the page would resolve against the app, so
@@ -37,13 +38,7 @@ function SvgPreview({ text }: { text: string }) {
       </div>
     );
   }
-  return (
-    <div className="flex h-full items-center justify-center overflow-auto p-4">
-      {url && (
-        <img src={url} alt={t("SVG preview")} className="max-h-full max-w-full object-contain" onError={() => setFailed(true)} />
-      )}
-    </div>
-  );
+  return <ZoomableImageView url={url} alt={t("SVG preview")} onError={() => setFailed(true)} />;
 }
 
 export function TextPreview({ kind, text }: { kind: TextPreviewKind; text: string }) {

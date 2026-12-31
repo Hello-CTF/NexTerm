@@ -105,6 +105,11 @@ describe("FileEditor rendered preview", () => {
       const image = mounted!.container.querySelector("img")!;
       expect(image.getAttribute("src")).toBe("blob:svg/1");
       expect(blobs[0]!.type).toBe("image/svg+xml");
+      expect(mounted!.container.querySelector('[data-testid="image-zoom"]')?.textContent).toBe("Fit");
+      act(() => {
+        mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!.click();
+      });
+      expect(mounted!.container.querySelector('[data-testid="image-zoom"]')?.textContent).toBe("150%");
       act(() => {
         image.dispatchEvent(new Event("error"));
       });
