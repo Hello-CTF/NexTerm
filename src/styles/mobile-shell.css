@@ -202,6 +202,8 @@ html[data-nx-keyboard="open"] .nx-banner,
 html[data-nx-keyboard="open"] .nx-restore-banner > section,
 html[data-nx-keyboard-tight="true"] .nx-statusbar,
 html[data-nx-keyboard-tight="true"] .nx-app-header,
+html[data-nx-keyboard-tight="true"] .nx-app-header ~ .nx-tabstrip,
+html[data-nx-keyboard-tight="true"] .nx-term-toolbar,
 html[data-nx-keyboard-tight="true"] .nx-takeover-banner {
   display: none;
 }
@@ -237,9 +239,11 @@ html[data-nx-hw-keyboard="1"] .nx-app .nx-terminal-keys .nx-terminal-key-ime-hid
   display: none;
 }
 
-/* While typing on a touch screen the status bar gives its row to the terminal; it returns when the keyboard closes. */
+/* While typing on a touch screen secondary bars give their rows to the terminal; they return when the keyboard closes. */
 @media (pointer: coarse) {
-  html[data-nx-keyboard="open"] .nx-statusbar {
+  html[data-nx-keyboard="open"] .nx-statusbar,
+  html[data-nx-keyboard="open"] .nx-app-header ~ .nx-tabstrip,
+  html[data-nx-keyboard="open"] .nx-term-toolbar {
     display: none;
   }
 }

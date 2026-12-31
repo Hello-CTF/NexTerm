@@ -83,21 +83,21 @@ describe("TerminalKeysBar default keys", () => {
     const labels = barLabels();
     expect(labels.slice(0, 2)).toEqual(["Ctrl", "Alt"]);
     expect(labels.slice(2)).toEqual([
-      "Esc",
+      "^C",
       "Tab",
+      "Esc",
       "↑",
       "↓",
-      "→",
       "←",
+      "→",
+      "^D",
+      "^Z",
+      "^L",
+      "^R",
       "Home",
       "End",
       "PgUp",
       "PgDn",
-      "C",
-      "D",
-      "Z",
-      "^L",
-      "^R",
       "Commands",
       "",
     ]);
@@ -107,14 +107,18 @@ describe("TerminalKeysBar default keys", () => {
 
   it("sends the exact byte sequence for plain and dedicated-Ctrl keys", () => {
     renderBar();
+    click(keyButton("^C"));
+    click(keyButton("^D"));
+    click(keyButton("^Z"));
     click(keyButton("PgUp"));
     click(keyButton("^L"));
     click(keyButton("^R"));
     click(keyButton("Esc"));
-    expect(sent).toEqual(["\x1b[5~", "\x0c", "\x12", "\x1b"]);
+    expect(sent).toEqual(["\x03", "\x04", "\x1a", "\x1b[5~", "\x0c", "\x12", "\x1b"]);
   });
 
   it("composes one-shot Ctrl/Alt modifiers and resets them after a key", () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(["c", "d", "up"]));
     renderBar();
     const ctrl = buttonByAria("Ctrl modifier");
     const alt = buttonByAria("Alt modifier");
@@ -246,12 +250,12 @@ describe("TerminalKeysBar configuration", () => {
   it("reorders enabled keys and persists the new order", () => {
     renderBar();
     openConfig();
-    click(buttonByAria("Move Escape down"));
-    expect(barLabels().slice(2, 5)).toEqual(["Tab", "Esc", "↑"]);
+    click(buttonByAria("Move Ctrl+C (interrupt) down"));
+    expect(barLabels().slice(2, 5)).toEqual(["Tab", "^C", "Esc"]);
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as string[];
-    expect(stored.slice(0, 3)).toEqual(["tab", "escape", "up"]);
-    click(buttonByAria("Move Escape up"));
-    expect(barLabels().slice(2, 5)).toEqual(["Esc", "Tab", "↑"]);
+    expect(stored.slice(0, 3)).toEqual(["tab", "ctrl-c", "escape"]);
+    click(buttonByAria("Move Ctrl+C (interrupt) up"));
+    expect(barLabels().slice(2, 5)).toEqual(["^C", "Tab", "Esc"]);
   });
 
   it("reset restores the defaults and clears the stored config", () => {
@@ -263,21 +267,21 @@ describe("TerminalKeysBar configuration", () => {
     click([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Restore defaults")!);
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(barLabels().slice(2)).toEqual([
-      "Esc",
+      "^C",
       "Tab",
+      "Esc",
       "↑",
       "↓",
-      "→",
       "←",
+      "→",
+      "^D",
+      "^Z",
+      "^L",
+      "^R",
       "Home",
       "End",
       "PgUp",
       "PgDn",
-      "C",
-      "D",
-      "Z",
-      "^L",
-      "^R",
       "Commands",
       "",
     ]);
@@ -299,7 +303,7 @@ describe("TerminalKeysBar configuration", () => {
   it("falls back to defaults when the stored config is corrupt", () => {
     localStorage.setItem(STORAGE_KEY, "{not json");
     renderBar();
-    expect(barLabels().slice(2, 4)).toEqual(["Esc", "Tab"]);
+    expect(barLabels().slice(2, 4)).toEqual(["^C", "Tab"]);
 
     mounted!.unmount();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(["bogus", "escape", "escape", 42]));
@@ -324,12 +328,12 @@ describe("TerminalKeysBar configuration", () => {
   it("keeps focus on the reorder button, falling back to the checkbox at the boundary", () => {
     renderBar();
     openConfig();
-    click(buttonByAria("Move Escape down"));
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Escape down");
+    click(buttonByAria("Move Ctrl+C (interrupt) down"));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Ctrl+C (interrupt) down");
     expect(dialog()!.contains(document.activeElement)).toBe(true);
 
-    click(buttonByAria("Move Ctrl+L (clear screen) down"));
-    expect(document.activeElement?.getAttribute("aria-label")).toBe('Show "Ctrl+L (clear screen)" in the key bar');
+    click(buttonByAria("Move Page up down"));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe('Show "Page up" in the key bar');
     expect(dialog()!.contains(document.activeElement)).toBe(true);
   });
 

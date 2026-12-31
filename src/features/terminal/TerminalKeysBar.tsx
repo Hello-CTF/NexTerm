@@ -16,7 +16,7 @@ import {
   useTerminalKeyConfig,
   type TerminalKeySpec,
 } from "./terminalKeys";
-import { IconArrowDown, IconArrowUp, IconEdit, IconInsert, IconKeyboard, IconKeyboardHide, IconSettings } from "../../ui/icons";
+import { IconArrowDown, IconArrowUp, IconClipboard, IconCopy, IconEdit, IconKeyboard, IconKeyboardHide, IconSettings } from "../../ui/icons";
 import { BarDialog } from "./BarDialog";
 import { isImeEnter } from "../../ui/imeEnter";
 import { dismissSoftKeyboard, isSoftKeyboardOpen } from "../../ui/softKeyboard";
@@ -47,6 +47,10 @@ export interface TerminalKeysBarProps {
   onSendText?: (text: string, submit: boolean) => void;
   /** Pastes the clipboard into the terminal; the bar shows a Paste key for it. */
   onPaste?: () => void;
+  /** Whether the terminal currently has selected text; when true alongside `onCopy`, a one-tap Copy key appears. */
+  hasSelection?: boolean;
+  /** Copies the active terminal selection to the clipboard. */
+  onCopy?: () => void;
   /** Receives the buffered input field so a tap on the terminal can focus it. */
   composerRef?: MutableRefObject<HTMLInputElement | null>;
   broadcastCount?: number;
@@ -65,7 +69,7 @@ const COMPOSITION_COMMIT_FALLBACK_MS = 300;
 // Keys that a held press repeats, like a hardware keyboard: cursor movement and paging.
 const REPEATABLE_KEY_IDS = new Set(["up", "down", "left", "right", "pageup", "pagedown"]);
 
-export function TerminalKeysBar({ onSend, onFocus, onSendText, onPaste, composerRef, broadcastCount, voiceButton }: TerminalKeysBarProps) {
+export function TerminalKeysBar({ onSend, onFocus, onSendText, onPaste, hasSelection, onCopy, composerRef, broadcastCount, voiceButton }: TerminalKeysBarProps) {
   // Ctrl/Alt latch for the next key: a key on this bar or a character typed on the system keyboard.
   const { ctrl: ctrlActive, alt: altActive } = useStickyModifiers();
   const { ctrl: ctrlLocked, alt: altLocked } = useLockedStickyModifiers();
@@ -469,6 +473,21 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, onPaste, composer
         >
           Alt
         </button>
+        {hasSelection && onCopy && (
+          <button
+            type="button"
+            className="nx-terminal-key is-active"
+            title={t("Copy selected")}
+            aria-label={t("Copy")}
+            onPointerDown={keepFocus}
+            onClick={() => {
+              clearModifiers();
+              onCopy();
+            }}
+          >
+            <IconCopy size={15} />
+          </button>
+        )}
         {onPaste && (
           <button
             type="button"
@@ -481,7 +500,7 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, onPaste, composer
               onPaste();
             }}
           >
-            <IconInsert size={15} />
+            <IconClipboard size={15} />
           </button>
         )}
         {keys.map((key) => {

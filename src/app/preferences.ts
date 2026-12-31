@@ -747,9 +747,11 @@ function loadWorkspaceTabBar(): boolean {
   try {
     const raw = localStorage.getItem(WORKSPACE_TAB_BAR_STORAGE_KEY);
     const stored = raw ? (JSON.parse(raw) as { show?: unknown }) : {};
-    return stored.show !== false;
+    if (typeof stored.show === "boolean") return stored.show;
+    // Phones already have the header workspace switcher; hide the duplicate workspace strip by default to keep vertical room.
+    return !isMobileDevice();
   } catch {
-    return true;
+    return !isMobileDevice();
   }
 }
 

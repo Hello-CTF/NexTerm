@@ -27,6 +27,9 @@ export const TERMINAL_KEY_CATALOG: TerminalKeySpec[] = [
   { id: "end", label: "End", title: t("End of line"), data: KEY_BYTES.End },
   { id: "pageup", label: "PgUp", title: t("Page up"), data: KEY_BYTES.PageUp },
   { id: "pagedown", label: "PgDn", title: t("Page down"), data: KEY_BYTES.PageDown },
+  { id: "ctrl-c", label: "^C", title: t("Ctrl+C (interrupt)"), data: ctrl("c") },
+  { id: "ctrl-d", label: "^D", title: t("Ctrl+D (end of input)"), data: ctrl("d") },
+  { id: "ctrl-z", label: "^Z", title: t("Ctrl+Z (suspend)"), data: ctrl("z") },
   { id: "c", label: "C", title: t("The letter C; Ctrl+C when Ctrl is active"), data: "c" },
   { id: "d", label: "D", title: t("The letter D; Ctrl+D when Ctrl is active"), data: "d" },
   { id: "z", label: "Z", title: t("The letter Z; Ctrl+Z when Ctrl is active"), data: "z" },
@@ -47,21 +50,21 @@ export const TERMINAL_KEY_CATALOG: TerminalKeySpec[] = [
 ];
 
 export const DEFAULT_TERMINAL_KEY_IDS: string[] = [
-  "escape",
+  "ctrl-c",
   "tab",
+  "escape",
   "up",
   "down",
-  "right",
   "left",
+  "right",
+  "ctrl-d",
+  "ctrl-z",
+  "ctrl-l",
+  "ctrl-r",
   "home",
   "end",
   "pageup",
   "pagedown",
-  "c",
-  "d",
-  "z",
-  "ctrl-l",
-  "ctrl-r",
 ];
 
 // The key bar layout is the account preference terminal.keyBar; the device key below holds it without an

@@ -130,6 +130,7 @@ export interface TerminalHandle {
   clearBlocks: () => void;
   clear: () => void;
   getSelection: () => string;
+  clearSelection?: () => void;
   focus: () => void;
   fit: () => boolean;
   /** Sends text as a paste (bracketed when the terminal enabled it), followed by Enter when submit is set. */
@@ -227,6 +228,7 @@ export interface XtermViewProps {
   // Reports the output channel's ID, to match server events about it.
   onChannel?: (channelId: string | undefined) => void;
   onSelectionCopy?: (text: string, error: unknown | null) => void;
+  onSelectionChange?: (hasSelection: boolean) => void;
   onPasteFiles?: (files: File[], skipped: string[]) => void;
   onRequestPaste?: () => void;
   /**
@@ -340,6 +342,7 @@ export function XtermView(props: XtermViewProps) {
   const onStreamBacklogRef = useRef(props.onStreamBacklog);
   const onChannelRef = useRef(props.onChannel);
   const onSelectionCopyRef = useRef(props.onSelectionCopy);
+  const onSelectionChangeRef = useRef(props.onSelectionChange);
   const onPasteFilesRef = useRef(props.onPasteFiles);
   const onRequestPasteRef = useRef(props.onRequestPaste);
   const onTouchTapRef = useRef(props.onTouchTap);
@@ -377,6 +380,7 @@ export function XtermView(props: XtermViewProps) {
   onStreamBacklogRef.current = props.onStreamBacklog;
   onChannelRef.current = props.onChannel;
   onSelectionCopyRef.current = props.onSelectionCopy;
+  onSelectionChangeRef.current = props.onSelectionChange;
   onPasteFilesRef.current = props.onPasteFiles;
   onRequestPasteRef.current = props.onRequestPaste;
   onTouchTapRef.current = props.onTouchTap;
@@ -696,6 +700,7 @@ export function XtermView(props: XtermViewProps) {
       clearBlocks: () => blocks.clear(),
       clear: () => term.clear(),
       getSelection: () => term.getSelection(),
+      clearSelection: () => term.clearSelection(),
       focus: () => term.focus(),
       fit: () => fitIfSized(),
       paste: pasteText,
@@ -1780,6 +1785,7 @@ export function XtermView(props: XtermViewProps) {
     const selectionDisposable = term.onSelectionChange(() => {
       autoCopy.notifySelectionChanged();
       updateSelectionBar();
+      onSelectionChangeRef.current?.(term.hasSelection() && term.getSelection().length > 0);
     });
     const onPasteCapture = (event: ClipboardEvent) => {
       const { files, skipped } = pasteUploadFiles(event.clipboardData);

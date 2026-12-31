@@ -53,3 +53,24 @@ describe("default terminal font size on mobile", () => {
     expect(localStorage.getItem(KEY)).toBeNull();
   });
 });
+
+describe("default workspace tab bar on mobile", () => {
+  it("shows the workspace tab bar by default on desktop", async () => {
+    setUA(DESKTOP_UA);
+    const prefs = await loadPrefs();
+    expect(prefs.getShowWorkspaceTabBar()).toBe(true);
+  });
+
+  it("hides the duplicate workspace tab bar by default on mobile to preserve terminal space", async () => {
+    setUA(IPHONE_UA);
+    const prefs = await loadPrefs();
+    expect(prefs.getShowWorkspaceTabBar()).toBe(false);
+  });
+
+  it("respects an explicit local preference on mobile", async () => {
+    setUA(IPHONE_UA);
+    localStorage.setItem("nexterm.workspaceTabBar.v1", JSON.stringify({ show: true }));
+    const prefs = await loadPrefs();
+    expect(prefs.getShowWorkspaceTabBar()).toBe(true);
+  });
+});
