@@ -138,19 +138,4 @@ func TestSnippetsKnownHostsAndRecordings(t *testing.T) {
 	if err := db.KnownHostRemove(ctx, first.ID); err != nil {
 		t.Fatal(err)
 	}
-
-	recordingID, err := db.RecordingStart(ctx, "session", "tab", "/tmp/recording.cast")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.RecordingUpdateBytes(ctx, recordingID, 1234); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.RecordingEnd(ctx, recordingID); err != nil {
-		t.Fatal(err)
-	}
-	recordings, err := db.RecordingList(ctx)
-	if err != nil || len(recordings) != 1 || recordings[0].Bytes != 1234 || recordings[0].EndedAt == nil {
-		t.Fatalf("recordings=%+v err=%v", recordings, err)
-	}
 }

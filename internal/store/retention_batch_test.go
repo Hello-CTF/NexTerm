@@ -125,8 +125,6 @@ func TestRetentionLargeHistoryUsesBoundedTransactions(t *testing.T) {
 	recent := time.Now().UnixMilli()
 	for i := 0; i < expiredRows; i++ {
 		insertAuditAt(t, db, old, "expired")
-		endedAt := old
-		insertRecordingAt(t, db, fmt.Sprintf("expired-%d", i), "external.cast", old, &endedAt)
 		if _, err := db.DB().Exec(`INSERT INTO command_log(session_id, tab_id, asset_id, command, source, started_at, finished_at)
 		VALUES('session', 'tab', 'asset', 'retention-fixture', 'test', ?, ?)`, old, old); err != nil {
 			t.Fatal(err)
@@ -135,20 +133,18 @@ func TestRetentionLargeHistoryUsesBoundedTransactions(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		insertAuditAt(t, db, recent, "recent")
 	}
-	insertRecordingAt(t, db, "active", "active.cast", old, nil)
 
 	recorder := &retentionTransactionRecorder{delay: 2 * time.Millisecond}
 	recorder.install(db)
 	started := time.Now()
 	result, err := db.EnforceRetention(ctx, RetentionPolicy{
 		AuditMaxAge: time.Hour, AuditMaxCount: 8,
-		RecordingMaxAge: time.Hour, RecordingMaxCount: 8,
 		CommandMaxAge: time.Hour, CommandMaxCount: 8,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.AuditDeleted != expiredRows || result.RecordingsDeleted != expiredRows || result.CommandsDeleted != expiredRows {
+	if result.AuditDeleted != expiredRows || result.CommandsDeleted != expiredRows {
 		t.Fatalf("retention result = %+v, want %d expired rows per table", result, expiredRows)
 	}
 	samples, maxActive := recorder.snapshot()
@@ -181,7 +177,6 @@ func TestRetentionLargeHistoryUsesBoundedTransactions(t *testing.T) {
 		t.Fatalf("maximum active transactions = %d, want 1", maxActive)
 	}
 	requireTableCount(t, db, "audit_log", 8)
-	requireTableCount(t, db, "terminal_recording", 1)
 	requireTableCount(t, db, "command_log", 0)
 }
 

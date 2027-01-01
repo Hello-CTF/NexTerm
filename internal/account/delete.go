@@ -234,10 +234,6 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 			return err
 		},
 		func() error {
-			_, err := store.QueryOn(a.db, tx, q.UserSetting.WithContext(ctx)).Where(q.UserSetting.UserID.Eq(userID)).Delete()
-			return err
-		},
-		func() error {
 			_, err := store.QueryOn(a.db, tx, q.UserSyncObject.WithContext(ctx)).Where(q.UserSyncObject.UserID.Eq(userID)).Delete()
 			return err
 		},
@@ -325,13 +321,9 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 			_, err := store.QueryOn(a.db, tx, q.ConnectionTrust.WithContext(ctx)).Where(q.ConnectionTrust.OwnerID.Eq(userID)).Delete()
 			return err
 		},
-		// Terminal history: audit records, recordings, transcripts and the command log.
+		// Terminal history: audit records, transcripts and the command log.
 		func() error {
 			_, err := store.QueryOn(a.db, tx, q.AuditRow.WithContext(ctx)).Where(q.AuditRow.OwnerID.Eq(userID)).Delete()
-			return err
-		},
-		func() error {
-			_, err := store.QueryOn(a.db, tx, q.RecordingRow.WithContext(ctx)).Where(q.RecordingRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {

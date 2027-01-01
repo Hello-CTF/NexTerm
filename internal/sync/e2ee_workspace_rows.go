@@ -65,8 +65,6 @@ var workspaceTables = map[string]workspaceTable{
 	"ai_agent_outcome":   {by: "operation_id", time: "updated_at"},
 	"outcome_record":     {by: "idempotence_key", time: "created_at"},
 	"memory_settings":    {by: "subject", time: "updated_at"},
-	"user_setting":       {by: "key", time: "updated_at"},
-	"terminal_recording": {by: "id", time: "started_at"},
 
 	"ai_conversation": {by: "id", name: "title", time: "updated_at", held: []workspaceRef{{"ai_message", "conversation_id"}, {"ai_run", "conversation_id"}}},
 	"ai_message":      {by: "conversation_id", order: "seq"},

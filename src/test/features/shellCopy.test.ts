@@ -59,7 +59,9 @@ describe("describeError", () => {
   });
 
   it("keeps messages that are already readable", () => {
-    expect(describeError({ code: "bad_param", message: "参数错误: 请选择 schema" })).toBe("参数错误: 请选择 schema");
+    expect(describeError({ code: "bad_param", message: "schema is required" })).toBe(
+      "The input is not valid. Check it and try again. (reason: schema is required)",
+    );
     expect(describeError({ code: "vault_locked", message: "The credential vault is locked; unlock it first" })).toBe("The credential vault is locked; unlock it first");
     expect(describeErrorDetail({ code: "vault_locked", message: "The credential vault is locked; unlock it first" })).toBe(
       "code=vault_locked | The credential vault is locked; unlock it first",

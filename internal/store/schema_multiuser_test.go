@@ -10,7 +10,7 @@ import (
 
 var multiUserTables = []string{
 	"app_user", "user_dek", "user_session", "user_device", "sync_credential",
-	"user_setting", "device_enroll_code", "user_sync_object", "user_sync_head",
+	"device_enroll_code", "user_sync_object", "user_sync_head",
 	"sync_tombstone", "sync_state",
 	"user_e2ee", "user_e2ee_log", "user_e2ee_manifest", "user_e2ee_object", "user_e2ee_request",
 }
@@ -89,7 +89,6 @@ VALUES('u1', X'01', X'02', '{}', X'03', 'h', 1, 1)`)
 VALUES('s1', 'u1', 'd1', 'th1', 1, 1, 99)`)
 	mustExec(`INSERT INTO sync_credential(id, user_id, device_id, purpose, secret_hash, created_at)
 VALUES('c1', 'u1', 'd1', 'sync', 'sh1', 1)`)
-	mustExec(`INSERT INTO user_setting(user_id, key, value, updated_at) VALUES('u1', 'k', 'v', 1)`)
 	mustExec(`INSERT INTO device_enroll_code(id, user_id, code_hash, created_at, expires_at) VALUES('e1', 'u1', 'ch1', 1, 99)`)
 	mustExec(`INSERT INTO user_sync_object(user_id, id, seq, blob) VALUES('u1', 'obj1', 1, X'04')`)
 	mustExec(`INSERT INTO user_sync_head(user_id, head_hash) VALUES('u1', 'hh')`)
@@ -97,7 +96,7 @@ VALUES('c1', 'u1', 'd1', 'sync', 'sh1', 1)`)
 	mustExec(`DELETE FROM app_user WHERE id = 'u1'`)
 	for table, column := range map[string]string{
 		"user_dek": "user_id", "user_session": "user_id", "user_device": "user_id",
-		"sync_credential": "user_id", "user_setting": "user_id",
+		"sync_credential": "user_id",
 		"device_enroll_code": "user_id", "user_sync_object": "user_id", "user_sync_head": "user_id",
 	} {
 		var count int

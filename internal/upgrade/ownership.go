@@ -15,7 +15,6 @@ var directOwnershipModels = []any{
 	&store.ConversationRow{},
 	&store.TranscriptRow{},
 	&store.TranscriptChunkRow{},
-	&store.RecordingRow{},
 	&store.AuditRow{},
 }
 

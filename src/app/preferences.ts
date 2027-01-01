@@ -321,7 +321,7 @@ export function setSelectionAutoCopy(value: boolean): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
   } catch {
   }
-  // Account-level override: after registration, written to the user_setting backend (M140) for cross-device sync
+  // Account-level override: after registration, written to the account preference store for cross-device sync
   if (accountStore) {
     void accountStore.putOverrides({ [INPUT_SELECTION_AUTO_COPY_KEY]: value }).catch(() => undefined);
     patchAccountOverrideCache({ [INPUT_SELECTION_AUTO_COPY_KEY]: value }, []);
@@ -542,7 +542,7 @@ export function setTerminalCloseAction(value: TerminalCloseAction): void {
     localStorage.setItem(TERMINAL_CLOSE_STORAGE_KEY, JSON.stringify({ ...local, closeAction: value }));
   } catch {
   }
-  // Account-level override: after registration, written to the user_setting backend for cross-device sync
+  // Account-level override: after registration, written to the account preference store for cross-device sync
   if (accountStore) {
     void accountStore.putOverrides({ [TERMINAL_CLOSE_ACTION_KEY]: value }).catch(() => undefined);
     patchAccountOverrideCache({ [TERMINAL_CLOSE_ACTION_KEY]: value }, []);
@@ -1053,7 +1053,7 @@ function commitAppearance(next: AppearancePrefs, options: { deferAccountWrite?: 
     localStorage.setItem(APPEARANCE_KEY, JSON.stringify(next));
   } catch {
   }
-  // Account-level override: after registration, written to the user_setting backend (M140) for cross-device sync
+  // Account-level override: after registration, written to the account preference store for cross-device sync
   if (accountStore && changedFields.length > 0) {
     const set: SyncedPreferenceValues = {};
     for (const field of changedFields) set[appearanceKey(field)] = next[field];

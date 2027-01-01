@@ -86,16 +86,6 @@ type SyncCredential struct {
 
 func (SyncCredential) TableName() string { return "sync_credential" }
 
-type UserSetting struct {
-	UserID    string  `gorm:"size:191;column:user_id;primaryKey" json:"userId"`
-	Key       string  `gorm:"column:key;primaryKey" json:"key"`
-	Value     string  `gorm:"column:value;not null" json:"value"`
-	UpdatedAt int64   `gorm:"column:updated_at;not null" json:"updatedAt"`
-	User      AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
-}
-
-func (UserSetting) TableName() string { return "user_setting" }
-
 type DeviceEnrollCode struct {
 	ID         string  `gorm:"column:id;primaryKey" json:"id"`
 	UserID     string  `gorm:"size:191;column:user_id;not null;index:idx_device_enroll_code_user" json:"userId"`

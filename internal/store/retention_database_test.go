@@ -16,32 +16,21 @@ func TestRetentionBatchSemanticsDatabase(t *testing.T) {
 	const total = 2*128 + 7
 	base := time.Now().Add(-time.Hour)
 	audits := make([]store.AuditRow, 0, total)
-	recordings := make([]store.RecordingRow, 0, total)
 	commands := make([]store.CommandLog, 0, total)
 	for i := 0; i < total; i++ {
 		ts := base.Add(time.Duration(i) * time.Second).UnixMilli()
-		endedAt := ts
 		audits = append(audits, store.AuditRow{TS: ts, Source: "user", Kind: "retention-fixture", PayloadJSON: "{}"})
-		recordings = append(recordings, store.RecordingRow{
-			ID: fmt.Sprintf("recording-%03d", i), SessionID: "session", TabID: "tab", Path: "external.cast",
-			Bytes: 1, StartedAt: ts, EndedAt: &endedAt,
-		})
 		commands = append(commands, store.CommandLog{
 			SessionID: "session", TabID: "tab", AssetID: "asset", Command: "retention-fixture", Source: "test",
 			StartedAt: ts, FinishedAt: ts,
 		})
 	}
-	for name, rows := range map[string]any{"audit": audits, "recordings": recordings, "commands": commands} {
+	for name, rows := range map[string]any{"audit": audits, "commands": commands} {
 		if err := db.GORM().WithContext(ctx).CreateInBatches(rows, 64).Error; err != nil {
 			t.Fatalf("insert %s fixture: %v", name, err)
 		}
 	}
 	activeEnded := base.UnixMilli()
-	if err := db.GORM().WithContext(ctx).Create(&store.RecordingRow{
-		ID: "recording-active", SessionID: "session", TabID: "tab", Path: "active.cast", Bytes: 1, StartedAt: activeEnded,
-	}).Error; err != nil {
-		t.Fatal(err)
-	}
 	conversation, err := db.ConvCreate(ctx, "retention-contract", map[string]any{"scope": nil})
 	if err != nil {
 		t.Fatal(err)
@@ -70,18 +59,18 @@ func TestRetentionBatchSemanticsDatabase(t *testing.T) {
 	}
 
 	result, err := db.EnforceRetention(ctx, store.RetentionPolicy{
-		AuditMaxCount: 4, RecordingMaxCount: 4, CommandMaxCount: 4, AIRunMaxCount: 4,
+		AuditMaxCount: 4, CommandMaxCount: 4, AIRunMaxCount: 4,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	wantDeleted := int64(total - 4)
-	if result.AuditDeleted != wantDeleted || result.RecordingsDeleted != wantDeleted ||
+	if result.AuditDeleted != wantDeleted ||
 		result.CommandsDeleted != wantDeleted || result.AIRunsDeleted != wantDeleted {
 		t.Fatalf("retention result = %+v, want %d deletions per table", result, wantDeleted)
 	}
 	for table, want := range map[string]int{
-		"audit_log": 4, "terminal_recording": 5, "command_log": 4, "ai_run": 6, "ai_hitl_run": 1,
+		"audit_log": 4, "command_log": 4, "ai_run": 6, "ai_hitl_run": 1,
 	} {
 		var count int
 		if err := db.DB().QueryRow("SELECT count(*) FROM " + table).Scan(&count); err != nil {
@@ -104,7 +93,7 @@ func TestRetentionBatchSemanticsDatabase(t *testing.T) {
 		t.Fatalf("HITL rows after retention = %+v, %v", hitl, err)
 	}
 	repeated, err := db.EnforceRetention(ctx, store.RetentionPolicy{
-		AuditMaxCount: 4, RecordingMaxCount: 4, CommandMaxCount: 4, AIRunMaxCount: 4,
+		AuditMaxCount: 4, CommandMaxCount: 4, AIRunMaxCount: 4,
 	})
 	if err != nil || repeated != (store.RetentionResult{}) {
 		t.Fatalf("repeated retention result = %+v, %v", repeated, err)

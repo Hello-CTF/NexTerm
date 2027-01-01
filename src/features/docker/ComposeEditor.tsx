@@ -24,13 +24,8 @@ type ProductionSave = {
   challenge: DockerConfirmationChallenge;
 };
 
-// The backend reports a changed stack with the compose_changed code; older backends sent bad_param with a message.
-const STACK_CHANGED_MESSAGES = ["The stack configuration has changed", "栈配置已变化"];
-
 function isStackChanged(cause: unknown): boolean {
-  if (cause && typeof cause === "object" && (cause as { code?: unknown }).code === "compose_changed") return true;
-  const message = typeof cause === "string" ? cause : (cause as { message?: unknown } | null)?.message;
-  return typeof message === "string" && STACK_CHANGED_MESSAGES.some((text) => message.includes(text));
+  return Boolean(cause && typeof cause === "object" && (cause as { code?: unknown }).code === "compose_changed");
 }
 
 const STACK_CHANGED_HINT = t("The stack configuration has changed. Close and reopen the editor to confirm.");

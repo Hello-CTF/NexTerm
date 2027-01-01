@@ -172,19 +172,6 @@ type KnownHostRow struct {
 
 func (KnownHostRow) TableName() string { return "known_host" }
 
-type RecordingRow struct {
-	ID        string `gorm:"column:id;primaryKey;index:idx_terminal_recording_retention,priority:2,sort:desc" json:"id"`
-	SessionID string `gorm:"column:session_id;not null" json:"session_id"`
-	TabID     string `gorm:"column:tab_id;not null" json:"tab_id"`
-	Path      string `gorm:"column:path;not null" json:"path"`
-	Bytes     int64  `gorm:"column:bytes;not null;default:0" json:"bytes"`
-	StartedAt int64  `gorm:"column:started_at;not null" json:"startedAt"`
-	EndedAt   *int64 `gorm:"column:ended_at;index:idx_terminal_recording_retention,priority:1,sort:desc,where:ended_at IS NOT NULL" json:"endedAt"`
-	OwnerID   string `gorm:"size:191;column:owner_id;not null;default:'';index:idx_terminal_recording_owner" json:"owner_id"`
-}
-
-func (RecordingRow) TableName() string { return "terminal_recording" }
-
 type OutcomeRecord struct {
 	IdempotenceKey   string `gorm:"column:idempotence_key;primaryKey" json:"idempotenceKey"`
 	AuthorizationID  string `gorm:"column:authorization_id;not null" json:"authorizationId"`

@@ -58,8 +58,6 @@ const KINDS: Record<string, KindText> = {
   ai_waiting_runs: { label: t("AI runs that wait for approval"), what: t("Parts of the conversation up to the question"), lost: t("These runs cannot go on.") },
   ai_evidence_keys: { label: t("Signing keys of run evidence"), what: t("A key that signs evidence records") },
   ai_evidence_checksums: { label: t("Checksums of run evidence"), what: t("Checksums of evidence records") },
-  old_recordings: { label: t("Recordings of an old version"), what: t("File paths of recordings"), lost: t("Only the paths are deleted, not the files.") },
-  old_settings: { label: t("Settings of an old version"), what: t("Settings that this version no longer uses") },
   sync_positions: { label: t("Sync positions"), what: t("Sync progress and included categories.") },
   replaced_host_keys: { label: t("Replaced host keys"), what: t("Host names, ports and key types of keys that another device replaced"), lost: t("The known hosts in your apps do not change.") },
   server_restrictions: { label: t("Strict start for AI settings"), what: t("Notes that AI permissions, data masking or AI memory start stricter on the server if you turn encryption off. They contain none of your settings.") },

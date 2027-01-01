@@ -27,7 +27,7 @@ describe("readable server data", () => {
 
   it("goes by the fate the server names, of an older and of this version", () => {
     for (const kind of ["ai_action_records", "ai_action_results", "ai_checkpoints", "ai_waiting_runs", "unfinished_uploads", "unfinished_transfers", "inventory_watches",
-      "old_recordings", "ai_permissions", "ai_switches", "ai_privacy_settings", "voice_device_settings", "ai_memory_settings", "old_settings", "replaced_host_keys"]) {
+      "ai_permissions", "ai_switches", "ai_privacy_settings", "voice_device_settings", "ai_memory_settings", "replaced_host_keys"]) {
       expect(groupOf(entry(kind, "keep", { undecided: true }))).toBe("undecided");
       expect(groupOf(entry(kind, "lost"))).toBe("lost");
       expect(dataKindLabel(kind)).not.toBe(kind);

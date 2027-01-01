@@ -724,7 +724,7 @@ func TestDatabaseE2EEWorkspaceConfirmedBeforeTheUpdate(t *testing.T) {
 	ctx := context.Background()
 	f := newWorkspaceFixture(t)
 	added := []string{"ai_action_records", "ai_action_results", "ai_checkpoints", "ai_waiting_runs", "unfinished_uploads", "unfinished_transfers", "inventory_watches",
-		"old_recordings", "ai_permissions", "ai_switches", "ai_privacy_settings", "voice_device_settings", "ai_memory_settings", "old_settings", "replaced_host_keys"}
+		"ai_permissions", "ai_switches", "ai_privacy_settings", "voice_device_settings", "ai_memory_settings", "replaced_host_keys"}
 	f.decide(t)
 	view := f.view(t)
 	func() {

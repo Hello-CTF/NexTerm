@@ -15,8 +15,6 @@ import (
 type RetentionPolicy struct {
 	AuditMaxAge       time.Duration
 	AuditMaxCount     int64
-	RecordingMaxAge   time.Duration
-	RecordingMaxCount int64
 	AIRunMaxAge       time.Duration
 	AIRunMaxCount     int64
 	CommandMaxAge     time.Duration
@@ -38,7 +36,6 @@ const (
 
 type RetentionResult struct {
 	AuditDeleted        int64 `json:"auditDeleted"`
-	RecordingsDeleted   int64 `json:"recordingsDeleted"`
 	AIRunsDeleted       int64 `json:"aiRunsDeleted"`
 	CommandsDeleted     int64 `json:"commandsDeleted"`
 	ExecBatchesDeleted  int64 `json:"execBatchesDeleted"`
@@ -228,7 +225,6 @@ func retentionMilliseconds(duration time.Duration) float64 {
 func (p RetentionPolicy) validate() error {
 	for name, value := range map[string]time.Duration{
 		"audit max age":        p.AuditMaxAge,
-		"recording max age":    p.RecordingMaxAge,
 		"AI run max age":       p.AIRunMaxAge,
 		"command max age":      p.CommandMaxAge,
 		"exec batch max age":   p.ExecBatchMaxAge,
@@ -240,7 +236,6 @@ func (p RetentionPolicy) validate() error {
 	}
 	for name, value := range map[string]int64{
 		"audit max count":      p.AuditMaxCount,
-		"recording max count":  p.RecordingMaxCount,
 		"AI run max count":     p.AIRunMaxCount,
 		"command max count":    p.CommandMaxCount,
 		"exec batch max count": p.ExecBatchMaxCount,
@@ -254,7 +249,6 @@ func (p RetentionPolicy) validate() error {
 
 func (p RetentionPolicy) empty() bool {
 	return p.AuditMaxAge == 0 && p.AuditMaxCount == 0 &&
-		p.RecordingMaxAge == 0 && p.RecordingMaxCount == 0 &&
 		p.AIRunMaxAge == 0 && p.AIRunMaxCount == 0 &&
 		p.CommandMaxAge == 0 && p.CommandMaxCount == 0 &&
 		p.ExecBatchMaxAge == 0 && p.ExecBatchMaxCount == 0 &&
@@ -341,51 +335,6 @@ func (s *Store) enforceRetentionTables(ctx context.Context, policy RetentionPoli
 		result.AuditDeleted += deleted
 		if err != nil {
 			return fmt.Errorf("audit count retention: %w", err)
-		}
-	}
-	if policy.RecordingMaxAge > 0 {
-		cutoff := now.Add(-policy.RecordingMaxAge).UnixMilli()
-		deleted, err := retentionDeleteBatches(ctx, s, "terminal_recording", "age",
-			func(tx *gorm.DB) ([]string, error) {
-				recording := s.q.RecordingRow
-				ids := make([]string, 0, retentionBatchSize)
-				err := s.queryOn(tx, recording.WithContext(ctx)).
-					Where(recording.EndedAt.IsNotNull(), recording.EndedAt.Lt(cutoff)).
-					Order(recording.ID.Asc()).Limit(retentionBatchSize).Pluck(recording.ID, &ids)
-				return ids, err
-			},
-			func(tx *gorm.DB, ids []string) (int64, error) {
-				recording := s.q.RecordingRow
-				info, err := s.queryOn(tx, recording.WithContext(ctx)).
-					Where(recording.ID.In(ids...), recording.EndedAt.IsNotNull(), recording.EndedAt.Lt(cutoff)).Delete()
-				return info.RowsAffected, err
-			},
-		)
-		result.RecordingsDeleted += deleted
-		if err != nil {
-			return fmt.Errorf("recording age retention: %w", err)
-		}
-	}
-	if policy.RecordingMaxCount > 0 {
-		deleted, err := retentionDeleteBatches(ctx, s, "terminal_recording", "count",
-			func(tx *gorm.DB) ([]string, error) {
-				recording := s.q.RecordingRow
-				ids := make([]string, 0, retentionBatchSize)
-				err := s.queryOn(tx, recording.WithContext(ctx)).
-					Where(recording.EndedAt.IsNotNull()).
-					Order(recording.EndedAt.Desc(), recording.ID.Desc()).
-					Limit(retentionBatchSize).Offset(int(policy.RecordingMaxCount)).Pluck(recording.ID, &ids)
-				return ids, err
-			},
-			func(tx *gorm.DB, ids []string) (int64, error) {
-				recording := s.q.RecordingRow
-				info, err := s.queryOn(tx, recording.WithContext(ctx)).Where(recording.ID.In(ids...), recording.EndedAt.IsNotNull()).Delete()
-				return info.RowsAffected, err
-			},
-		)
-		result.RecordingsDeleted += deleted
-		if err != nil {
-			return fmt.Errorf("recording count retention: %w", err)
 		}
 	}
 	if policy.CommandMaxAge > 0 {

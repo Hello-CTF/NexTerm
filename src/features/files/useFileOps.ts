@@ -64,11 +64,10 @@ function editorTabsOf(
 
 const DEFINITE_RENAME_CODES = new Set(["forbidden", "not_found", "conflict", "already_exists"]);
 const UNKNOWN_RENAME_CODES = new Set(["disconnected", "timeout"]);
-// Message patterns in English, the backend's language, and in the Chinese older backends wrote.
 const UNKNOWN_RENAME_MESSAGE =
-  /\beof\b|unexpected\s+eof|fetch|http\s*\d{3}|network|connection (?:was )?(?:interrupted|reset|closed|lost)|disconnected|response|broken pipe|socket|transport|stream|网络|连接(?:中断|重置|关闭|丢失)|断开|断流|响应/i;
+  /\beof\b|unexpected\s+eof|fetch|http\s*\d{3}|network|connection (?:was )?(?:interrupted|reset|closed|lost)|disconnected|response|broken pipe|socket|transport|stream/i;
 const DEFINITE_RENAME_MESSAGE =
-  /permission denied|access denied|not permitted|insufficient permissions?|(?:do not|don't) have permission|no such file|not found|does not exist|already exists|file exists|target exists|\bconflicts?\b|权限不足|没有权限|拒绝访问|不存在|已存在|冲突/i;
+  /permission denied|access denied|not permitted|insufficient permissions?|(?:do not|don't) have permission|no such file|not found|does not exist|already exists|file exists|target exists|\bconflicts?\b/i;
 
 function renameResultUnknown(error: unknown): boolean {
   const code =
