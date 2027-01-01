@@ -60,11 +60,11 @@ var workspaceTables = map[string]workspaceTable{
 	"ai_run_event":       {by: "run_id", order: "seq"},
 
 	// None of these has a foreign key to another table, or is the target of one.
-	"ai_hitl_run":        {by: "id", time: "updated_at"},
-	"ai_checkpoint":      {by: "id", time: "updated_at"},
-	"ai_agent_outcome":   {by: "operation_id", time: "updated_at"},
-	"outcome_record":     {by: "idempotence_key", time: "created_at"},
-	"memory_settings":    {by: "subject", time: "updated_at"},
+	"ai_hitl_run":      {by: "id", time: "updated_at"},
+	"ai_checkpoint":    {by: "id", time: "updated_at"},
+	"ai_agent_outcome": {by: "operation_id", time: "updated_at"},
+	"outcome_record":   {by: "idempotence_key", time: "created_at"},
+	"memory_settings":  {by: "subject", time: "updated_at"},
 
 	"ai_conversation": {by: "id", name: "title", time: "updated_at", held: []workspaceRef{{"ai_message", "conversation_id"}, {"ai_run", "conversation_id"}}},
 	"ai_message":      {by: "conversation_id", order: "seq"},
