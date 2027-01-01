@@ -43,7 +43,7 @@ msgfmt() {
       usage_desc) printf '%s' '从 NexTerm GitHub release 下载同版本的 nexterm-agent（Linux 或 macOS），使用同一 release 的 SHA256SUMS 校验后安装到 ~/.local/bin，然后注册设备（enroll）并安装用户级后台服务（Linux 使用 systemd --user，macOS 使用 launchd）。' ;;
       usage_server) printf '%s' '  --server    NexTerm 接入地址（必填），例如 https://nexterm.example.com' ;;
       usage_code) printf '%s' '  --code      设备接入码（必填），由设备管理页面签发的一次性接入码' ;;
-      usage_version) printf '%s' '  --version   NexTerm 版本（必填），例如 0.2.2-rc.7（对应 GitHub release 标签 v0.2.2-rc.7）' ;;
+      usage_version) printf '%s' '  --version   NexTerm 版本（必填），例如 2.1.3（对应 GitHub release 标签 v2.1.3）' ;;
       usage_insecure) printf '%s' '  --insecure  接入地址使用自签名证书时跳过 TLS 校验' ;;
       usage_datadir) printf '%s' '  --data-dir  数据目录（默认 ${NEXTERM_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/NexTerm}）' ;;
     esac
@@ -80,7 +80,7 @@ msgfmt() {
       usage_desc) printf '%s' 'Downloads the matching nexterm-agent (Linux or macOS) from the NexTerm GitHub release, verifies it against the same release SHA256SUMS, installs it to ~/.local/bin, then enrolls the device and installs a per-user background service (systemd --user on Linux, launchd on macOS).' ;;
       usage_server) printf '%s' '  --server    NexTerm enrollment URL (required), e.g. https://nexterm.example.com' ;;
       usage_code) printf '%s' '  --code      device enrollment code (required), a one-time code issued by the device management page' ;;
-      usage_version) printf '%s' '  --version   NexTerm version (required), e.g. 0.2.2-rc.7 (GitHub release tag v0.2.2-rc.7)' ;;
+      usage_version) printf '%s' '  --version   NexTerm version (required), e.g. 2.1.3 (GitHub release tag v2.1.3)' ;;
       usage_insecure) printf '%s' '  --insecure  skip TLS verification when the enrollment URL uses a self-signed certificate' ;;
       usage_datadir) printf '%s' '  --data-dir  data directory (default ${NEXTERM_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/NexTerm})' ;;
     esac

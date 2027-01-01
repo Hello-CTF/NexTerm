@@ -48,7 +48,7 @@ An interrupted first install resumes when you run the script again.
 | `--no-enable` | Install without enabling and starting the service |
 | `--rollback` | Restore the previous upgrade (see [Rollback](#rollback)) |
 | `--keep-database` | With `--rollback`, keep the current database |
-| `-y`, `--yes` | Skip the confirmations for a 1.x upgrade and a database rollback |
+| `-y`, `--yes` | Skip confirmation when `--rollback` restores a database snapshot |
 | `--source DIR` | Payload directory (default: the script's own) |
 | `--root DIR` | Staged install prefix, for testing |
 
@@ -96,14 +96,6 @@ Run the one-line installer again, or `sudo ./install.sh` from a newer archive. A
 - with SQLite, stops the active units and copies `data.db` with its `-wal`/`-shm` files to `/opt/nexterm/.rollback/db`, because the new version migrates the database on start. This needs free space for one more copy of the database. **PostgreSQL, MySQL and MariaDB are not snapshotted: dump them before upgrading.**
 
 An interrupted upgrade can be retried: it keeps the original rollback point and the list of units that were active.
-
-> [!IMPORTANT]
-> **Upgrading from 1.x to 2.0.0**
->
-> - 2.0 drops backward compatibility: data and settings from 1.x may need manual migration. Back up the data directory, `/etc/nexterm` and any remote database first. The installer asks for confirmation on a terminal; `--yes` skips it.
-> - Options passed as `ExecStart` flags in a 1.x unit are not carried over. Set them in the env files.
-> - A multi-user server now refuses connections to its own host. Accounts that use Ollama or another AI or speech service on `localhost`, SSH into the server itself, or reach databases, Telnet or RDP on it fail until a super administrator turns on "Allow connections to the server host" (see [Outbound connections](#outbound-connections)).
-> - WinRM assets that use Kerberos must list their KDC addresses.
 
 <details>
 <summary>How env files and paths are read during an upgrade</summary>
@@ -397,7 +389,7 @@ Optional, in the env file of either unit:
 | The service does not start after editing the env file | An invalid value stops startup and names the variable (logging variables exit with code 2). Check `journalctl -u nexterm-server` |
 | Startup fails because the vault does not unlock | `NEXTERM_REQUIRE_VAULT=1` and the master key does not match. Restore the right key; set `0` only while recovering |
 | The page loads through the proxy but sign-in or terminals fail | `Origin` does not match `Host`, or WebSockets are not forwarded. See [Reverse proxy and HTTPS](#reverse-proxy-and-https) |
-| After upgrading from 1.x, accounts cannot reach `localhost` services or the server itself | The outbound policy refuses the server host by default. Turn on "Allow connections to the server host" (see [Outbound connections](#outbound-connections)) |
+| Accounts cannot reach `localhost` services or the server itself | The outbound policy refuses the server host by default. Turn on "Allow connections to the server host" (see [Outbound connections](#outbound-connections)) |
 | A WinRM asset with Kerberos fails with a message asking for KDCs | List the KDC addresses in the asset |
 | Apps never connect directly to devices | The STUN UDP port is blocked or the advertised name does not reach it. See [Direct device connections](#direct-device-connections) |
 

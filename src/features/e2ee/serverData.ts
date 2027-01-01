@@ -60,7 +60,7 @@ const KINDS: Record<string, KindText> = {
   ai_evidence_checksums: { label: t("Checksums of run evidence"), what: t("Checksums of evidence records") },
   old_recordings: { label: t("Recordings of an old version"), what: t("File paths of recordings"), lost: t("Only the paths are deleted, not the files.") },
   old_settings: { label: t("Settings of an old version"), what: t("Settings that this version no longer uses") },
-  sync_positions: { label: t("Sync positions"), what: t("How far sync was and what it included. An older server also keeps names of known hosts here.") },
+  sync_positions: { label: t("Sync positions"), what: t("Sync progress and included categories.") },
   replaced_host_keys: { label: t("Replaced host keys"), what: t("Host names, ports and key types of keys that another device replaced"), lost: t("The known hosts in your apps do not change.") },
   server_restrictions: { label: t("Strict start for AI settings"), what: t("Notes that AI permissions, data masking or AI memory start stricter on the server if you turn encryption off. They contain none of your settings.") },
   deletion_records: { label: t("Deletion markers"), what: t("Ids and times of deleted items") },

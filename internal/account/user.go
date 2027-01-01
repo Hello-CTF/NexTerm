@@ -267,8 +267,7 @@ func (a *Accounts) GetUserByUsername(ctx context.Context, username string) (*Use
 	return userFromModel(row), nil
 }
 
-// ErrWrongCredentials refuses a sign-in. Apps recognize its text, which servers since 2.0.0 use, and stop signing in with
-// the saved password.
+// ErrWrongCredentials refuses a sign-in; clients recognize it and stop retrying with the saved password.
 var ErrWrongCredentials = ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or password"))
 
 func (a *Accounts) Authenticate(ctx context.Context, username, password string) (*User, error) {

@@ -513,25 +513,3 @@ func TestSystemdNoEnableAndMissingPayload(t *testing.T) {
 	_, err := os.Stat(filepath.Join(root2, "opt/nexterm"))
 	expect(t, os.IsNotExist(err), "failed preflight must not create directories")
 }
-
-func TestSystemdUpgradeWarnsWhenLeaving1x(t *testing.T) {
-	for _, test := range []struct {
-		installed string
-		warn      bool
-	}{
-		{installed: "1.5.2", warn: true},
-		{installed: "", warn: true},
-		{installed: "2.0.0", warn: false},
-		{installed: "v2.1.0-rc.1", warn: false},
-	} {
-		t.Run("installed="+test.installed, func(t *testing.T) {
-			s := newSandbox(t, stubOptions{})
-			s.seedFirstInstall()
-			writeFile(t, s.path("opt/nexterm/nexterm-server"), "#!/bin/sh\nprintf '%s\\n' '"+test.installed+"'\n", 0o755)
-			got := s.mustInstall(s.payload("v2"), installOptions{})
-			warned := strings.Contains(got.stdout, "to 2.0 or newer is a breaking change") &&
-				strings.Contains(got.stdout, "may need manual migration")
-			expect(t, warned == test.warn, "warned=%v stdout: %s", warned, got.stdout)
-		})
-	}
-}

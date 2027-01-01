@@ -537,10 +537,9 @@ func VerifyInstallation(ctx context.Context, directory string, installation Inst
 	return nil
 }
 
-// sweepStaleDirectories removes temporary directories that an interrupted
-// download or replacement left behind, and INT8 or FP16 installations from
-// releases before 1.4.6, which the local engine cannot run and 2.0.0 no
-// longer lists. Call it only while no download runs.
+// sweepStaleDirectories removes temporary directories left by an interrupted
+// download or replacement, and unsupported INT8/FP16 model installations.
+// Call it only while no download runs.
 func sweepStaleDirectories(root string) error {
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {

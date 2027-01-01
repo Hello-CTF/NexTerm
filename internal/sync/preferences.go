@@ -487,7 +487,7 @@ func (e *Engine) applyAIGrantRule(ctx context.Context, plaintext []byte, report 
 	scope.Kinds = slices.Compact(scope.Kinds)
 	slices.Sort(scope.Programs)
 	scope.Programs = slices.Compact(scope.Programs)
-	// A whole-device command rule from a release before 2.0.0 has no approval kinds and fails here.
+	// Whole-device command rules without approval kinds are rejected here.
 	if err := guard.ValidateRuleScope(payload.Action, payload.Path, scope); err != nil {
 		report.warnf(msg.T("AI authorization rule %s is not supported: %v"), payload.ID, err)
 		return false, false
@@ -867,7 +867,7 @@ func (e *Engine) applyPreferenceObject(ctx context.Context, plaintext []byte, re
 		return false, false
 	}
 	if !account.PreferenceKeySynced(payload.Key) {
-		// A key that releases before 2.0.0 synced and this build no longer syncs is ignored.
+		// Ignore preference keys that are not synced by this build.
 		return false, false
 	}
 	if account.PreferenceKeyMerged(payload.Key) {

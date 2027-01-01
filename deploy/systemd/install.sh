@@ -8,88 +8,31 @@ ENABLE=1
 ASSUME_YES=0
 KEEP_DATABASE=0
 
+# Internal test hooks (used by scripts/installer Go tests):
+#   NEXTERM_INSTALL_SYSTEMCTL   systemctl executable to call
+#   NEXTERM_INSTALL_UNAME       uname executable to call
+#   NEXTERM_INSTALL_INIT_ADMIN  replacement for the server binary during super-admin bootstrap
+#   NEXTERM_INSTALL_FAIL_AT     abort at the named step
 usage() {
   cat <<'INSTALL_HELP_EOF'
 Usage: install.sh [options]
 
-Install or upgrade the NexTerm server from an extracted release archive.
+Install or upgrade the NexTerm server on Linux with systemd from an extracted release archive.
 
-Requires a Linux distribution with systemd; the platform is detected from
-explicit evidence before anything is changed, and unsupported systems
-(non-Linux kernels, non-systemd init systems) fail with a visible error.
-macOS and Windows are not supported.
-
-First install creates the nexterm system user, /opt/nexterm, /etc/nexterm
-and /var/lib/nexterm, installs binaries, web assets, units and environment
-files with safe defaults (loopback listen, auth on), generates
-/etc/nexterm/master.key, creates the super-admin account through the
-server's account initialization contract, then enables and starts
-nexterm-server.
-
-The super-admin bootstrap runs only on a first install to a real root and
-prints the initial password to this console only after the account was
-actually created. By default the password is cryptographically random and
-must be changed at first login. Set NEXTERM_ADMIN_PASSWORD in the
-installer's environment to inject a specific initial password instead (no
-forced rotation), e.g. for automated install systems;
-NEXTERM_ADMIN_USERNAME overrides the default name "admin". The password
-travels via the process environment only — never via argv, which is
-world-readable through /proc/<pid>/cmdline — and is never written to
-env files, disk or logs. Nothing account-related is printed on upgrades, existing
-accounts or re-runs. The bootstrap runs as the nexterm service user, so
-everything it creates is born with the right ownership and a data
-directory the service cannot write fails closed; pre-existing files in a
-custom data directory are never touched. The bootstrap environment is
-scrubbed to a whitelist that mirrors the service's effective
-configuration — the unit's HOME and every key from the env file,
-including PG* values the file sets explicitly — so ambient variables
-such as PGDATABASE or PGPASSWORD can never point it at a different
-database or credential than the service uses. The bootstrap executes in
-the unit's WorkingDirectory, so relative paths such as
-NEXTERM_DB_PASSWORD_FILE resolve exactly like the service resolves
-them. When the bootstrap is skipped
-(staged --root installs, auth off/platform modes) finish setup with the
-one-time code from the server log instead. If an init code was already
-issued and cannot be proven usable, the first install keeps failing
-(with recovery guidance) rather than starting an uninitialized service.
-
-An upgrade replaces binaries, web assets and units, but preserves
-/etc/nexterm/nexterm.env, /etc/nexterm/onlyserver.env and the effective
-master key (an explicit NEXTERM_MASTER_KEY_FILE, an existing
-<data-dir>/master.key, or /etc/nexterm/master.key, in that order; a new
-key is generated only when none exists). Missing environment keys are
-backfilled with the safe defaults from the shipped examples, unit
-copies under /usr/lib/systemd/system or /lib/systemd/system are removed, the previous payload is saved to
-/opt/nexterm/.rollback, and only units that were active are restarted.
-For a SQLite database the units are stopped before the restart and
-data.db (with its -wal/-shm files) is copied into the rollback backup, so
---rollback can return to the pre-upgrade database. PostgreSQL, MySQL and
-MariaDB are not snapshotted: dump them before upgrading.
-An interrupted upgrade keeps its original rollback backup, env-origin
-record and active-unit list across retries;
-an interrupted first install records the same env origin and resumes,
-finishing with enable --now.
+First install creates the nexterm user, /opt/nexterm, /etc/nexterm and /var/lib/nexterm,
+generates /etc/nexterm/master.key, bootstraps the super-admin account (set
+NEXTERM_ADMIN_PASSWORD / NEXTERM_ADMIN_USERNAME to customize), and starts nexterm-server.
+Upgrades replace binaries, web assets and units while preserving /etc/nexterm/*.env and the
+master key, saving a rollback backup (including a SQLite snapshot) in /opt/nexterm/.rollback.
 
 Options:
-  --source DIR   release payload directory (default: this script's directory)
-  --root DIR     filesystem prefix for a staged install (default: /)
-  --rollback     restore the payload saved by the previous upgrade, and the
-                 SQLite database snapshot taken by it: data written since
-                 that upgrade is lost (the replaced database is kept in
-                 /opt/nexterm/.rollback.failed/db); asks for confirmation
-  --keep-database  with --rollback, keep the current database and restore
-                 only the program files
-  --no-enable    do not enable and start nexterm-server on first install
-  -y, --yes      do not ask for confirmation when upgrading from 1.x to 2.0
-                 or when --rollback restores the database snapshot
-  -h, --help     show this help
-
-Test hooks (see the Go tests in scripts/installer):
-  NEXTERM_INSTALL_SYSTEMCTL   systemctl executable to call
-  NEXTERM_INSTALL_UNAME       uname executable to call
-  NEXTERM_INSTALL_INIT_ADMIN  replacement for the server binary during the
-                              super-admin bootstrap (staged-root tests)
-  NEXTERM_INSTALL_FAIL_AT     abort at the named step
+  --source DIR     release payload directory (default: this script's directory)
+  --root DIR       filesystem prefix for a staged install (default: /)
+  --rollback       restore the payload and SQLite snapshot saved by the previous upgrade
+  --keep-database  with --rollback, keep the current database and restore only program files
+  --no-enable      do not enable and start nexterm-server on first install
+  -y, --yes        skip confirmation when --rollback restores a database snapshot
+  -h, --help       show this help
 INSTALL_HELP_EOF
 }
 
@@ -1067,37 +1010,6 @@ preflight_server_binary() {
   log "payload server version: ${output:-unknown}"
 }
 
-# 2.0 drops backward compatibility with 1.x data and settings. Warn when the
-# installed server is 1.x or its version cannot be read (the warning disappears
-# after the upgrade) and ask for confirmation only when a terminal is available.
-warn_breaking_upgrade() {
-  local installed major answer
-  [ -x "$OPT_DIR/nexterm-server" ] || return 0
-  installed="$(timeout 5 "$OPT_DIR/nexterm-server" --version 2>/dev/null | head -n 1 || true)"
-  if [[ "$installed" =~ ^v?([0-9]+)\.[0-9]+\. ]]; then
-    major="${BASH_REMATCH[1]}"
-    if [ "$major" -ge 2 ]; then
-      return 0
-    fi
-  else
-    installed="unknown"
-  fi
-  log "WARNING: upgrading from NexTerm ${installed} to 2.0 or newer is a breaking change without backward compatibility."
-  log "WARNING: data and settings from 1.x may need manual migration; back up the data directory (default /var/lib/nexterm), ${ETC_DIR#$ROOT_PREFIX} and any remote database first."
-  log "WARNING: options passed as ExecStart flags in a 1.x unit are not carried over; configure them in the ${ETC_DIR#$ROOT_PREFIX} env files."
-  if [ "$ASSUME_YES" = "1" ] || [ "$ROOT_PREFIX" != "/" ]; then
-    return 0
-  fi
-  if [ -t 0 ]; then
-    read -r -p "install: continue with the upgrade? [y/N] " answer || answer=""
-  elif { : </dev/tty; } 2>/dev/null; then
-    read -r -p "install: continue with the upgrade? [y/N] " answer </dev/tty || answer=""
-  else
-    return 0
-  fi
-  case "$answer" in y|Y|yes|YES) ;; *) die "upgrade cancelled (re-run with --yes to skip this confirmation)" ;; esac
-}
-
 run_install() {
   fail_at preflight
   local f
@@ -1118,9 +1030,6 @@ run_install() {
     MODE=upgrade
   fi
   log "mode: $MODE install"
-  if [ "$MODE" = "upgrade" ] && ! transaction_pending; then
-    warn_breaking_upgrade
-  fi
 
   ensure_user
   ensure_dirs
