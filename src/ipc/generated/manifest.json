@@ -2493,12 +2493,6 @@
       "channel": false,
       "stream": "none"
     },
-    "sync_e2ee_enable_retired": {
-      "scope": "sync",
-      "nested": false,
-      "channel": false,
-      "stream": "none"
-    },
     "sync_e2ee_enable_start": {
       "scope": "sync",
       "nested": true,

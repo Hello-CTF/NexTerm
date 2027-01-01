@@ -3230,14 +3230,6 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEEnablePrepareRequest", ts: "E2EEEnablePrepareRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEEnablePrepareResult", ts: "E2EEEnablePrepareResult" },
     },
-    "sync_e2ee_enable_retired": {
-      scope: "sync",
-      nested: false,
-      channel: false,
-      stream: "none",
-      input: { go: "struct{}", ts: "Record<string, never>" },
-      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EERetiredResult", ts: "E2EERetiredResult" },
-    },
     "sync_e2ee_enable_start": {
       scope: "sync",
       nested: true,
@@ -5958,10 +5950,6 @@ export interface IPCCommandTypeMap {
   "sync_e2ee_enable_prepare": {
     input: contractTypes.E2EEEnablePrepareRequest;
     output: contractTypes.E2EEEnablePrepareResult;
-  };
-  "sync_e2ee_enable_retired": {
-    input: Record<string, never>;
-    output: contractTypes.E2EERetiredResult;
   };
   "sync_e2ee_enable_start": {
     input: contractTypes.E2EEEnableStartRequest;

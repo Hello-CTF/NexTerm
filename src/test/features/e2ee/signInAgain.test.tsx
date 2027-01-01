@@ -6,7 +6,7 @@ import { clickButton, flush, flushUntil, mountWithClient, setInputValue, type Mo
 
 const mocks = vi.hoisted(() => {
   (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
-  const names = ["devices", "requests", "pairPoll", "enableCheck", "disableCheck", "switchStatus", "switchResume", "enableRetired"] as const;
+  const names = ["devices", "requests", "pairPoll", "enableCheck", "disableCheck", "switchStatus", "switchResume"] as const;
   return {
     api: Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>,
     status: vi.fn(), linkGet: vi.fn(), linkSet: vi.fn(), mfa: vi.fn(), toast: vi.fn(), rounds: new Set<() => void>(),
@@ -30,8 +30,6 @@ vi.mock("../../../features/settings/AuthCard", () => ({ AuthCard: () => null }))
 vi.mock("../../../features/settings/AccountCard", () => ({ AccountCard: () => null }));
 vi.mock("../../../features/settings/DesktopAccountSummary", () => ({ DesktopAccountSummary: () => null }));
 
-import { OpenSignIn } from "../../../features/e2ee/openSignIn";
-import { UnreadableChoices } from "../../../features/e2ee/switchParts";
 import { WaitingRequests } from "../../../features/e2ee/WaitingRequests";
 import { SyncCard } from "../../../features/settings/SyncCard";
 import { useUi } from "../../../app/store";
@@ -247,16 +245,6 @@ describe("a step that needs another sign-in", () => {
     view = mountWithClient(createElement(WaitingRequests, { onPick: vi.fn() }));
     await flushUntil(() => document.body.textContent!.includes("before the server was updated"));
     expect(document.body.textContent).not.toContain("No device is waiting");
-  });
-
-  it("offers the sign-in when saving the old templates needs it", async () => {
-    mocks.api.enableRetired.mockResolvedValue({ objects: [], problem: RENEW });
-    const openSignIn = vi.fn();
-    const item = { id: "r", kind: "runbook_template", blobHash: "h" } as never;
-    view = mountWithClient(createElement(OpenSignIn.Provider, { value: openSignIn }, createElement(UnreadableChoices, { items: [item], given: new Set<string>(), onChange: vi.fn() })));
-    await press("Save the old templates…", document.body);
-    await press("Sign in again…", document.body);
-    expect(openSignIn).toHaveBeenCalledOnce();
   });
 
   it("offers it also while the outcome of an earlier request is open", async () => {

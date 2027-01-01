@@ -73,7 +73,6 @@ const (
 	preferenceKindSchemeID
 	preferenceKindCustomSchemes
 	preferenceKindLayoutTemplates
-	preferenceKindSessionIDs
 	// preferenceKindMerged is a list that devices merge entry by entry (internal/mergeset) instead of replacing it.
 	preferenceKindMerged
 )
@@ -130,7 +129,6 @@ var preferenceSpecs = map[string]preferenceSpec{
 	"terminal.keyBar":                 {kind: preferenceKindKeyBar},
 	"terminal.quickCommands":          {kind: preferenceKindQuickCommands},
 	"terminal.keywordHighlights":      {kind: preferenceKindKeywordHighlights},
-	"terminal.mutedSessions":          {kind: preferenceKindSessionIDs},
 	"terminal.mutedSessionSet":        {kind: preferenceKindMerged, item: normalizeMutedSessionItem},
 	ProductionEnvironmentsKey:         {kind: preferenceKindMerged, item: guard.NormalizeProductionItem, elsewhere: true},
 	ForwardRulesKey:                   {kind: preferenceKindMerged, item: normalizeForwardRuleItem, maxBytes: ForwardRulesMaxBytes, elsewhere: true},
@@ -357,10 +355,6 @@ func validatePreferenceValue(key string, raw json.RawMessage) (string, error) {
 		if set, ok := mergeset.Parse(raw, spec.maxBytes, spec.item); ok && set.Fits() {
 			return set.JSON(), nil
 		}
-	case preferenceKindSessionIDs:
-		if canonical, ok := normalizeSessionIDs(raw); ok {
-			return canonical, nil
-		}
 	}
 	return "", invalidPreferenceValue(key)
 }
@@ -430,36 +424,6 @@ func normalizeQuickCommands(raw json.RawMessage) (string, bool) {
 		return "", false
 	}
 	return canonical, true
-}
-
-// maxMutedSessions bounds terminal.mutedSessions; the client drops the oldest entries to stay within it.
-const maxMutedSessions = 200
-
-// normalizeSessionIDs accepts a list of terminal tab ids and drops repeats, keeping the first occurrence so the client's
-// oldest-first order survives. A temporary terminal's id is 32 lowercase hex characters; a durable terminal's id is the
-// 26-character form of ids.New, the id that names it on every device.
-func normalizeSessionIDs(raw json.RawMessage) (string, bool) {
-	var sessionIDs []string
-	if err := json.Unmarshal(raw, &sessionIDs); err != nil || sessionIDs == nil || len(sessionIDs) > maxMutedSessions {
-		return "", false
-	}
-	seen := make(map[string]bool, len(sessionIDs))
-	out := make([]string, 0, len(sessionIDs))
-	for _, id := range sessionIDs {
-		if !ids.ValidTerminal(id) {
-			return "", false
-		}
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		out = append(out, id)
-	}
-	encoded, err := json.Marshal(out)
-	if err != nil {
-		return "", false
-	}
-	return string(encoded), true
 }
 
 func validQuickCommandLabel(label string) bool {

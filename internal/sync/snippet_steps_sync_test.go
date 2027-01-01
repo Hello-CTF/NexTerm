@@ -2,8 +2,6 @@ package sync
 
 import (
 	"context"
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
@@ -178,77 +176,5 @@ func TestBundleCarriesSnippetDescriptionAndSteps(t *testing.T) {
 	}
 	if _, err := target.db.SnippetGet(ctx, badID); !isNotFound(err) {
 		t.Fatalf("invalid snippet imported: %v", err)
-	}
-}
-
-// runbook_template objects that releases before 2.0.0 left on a server are skipped silently: no decrypt failure,
-// no quarantine, no warning, no compare row and no push, and the server keeps them.
-func TestRetiredRunbookTemplateObjectsAreSkippedSilently(t *testing.T) {
-	ctx := context.Background()
-	server := newTestSyncServer(t)
-	server.createUser(t, "alice", "alice-pw-123")
-	instance := newTestInstance(t, true)
-	device := &testDevice{db: instance.db, vault: instance.vault, engine: instance.service.engine}
-	templateID := ids.New()
-	pushLegacyObject(t, device, server, "runbook_template", templateID, map[string]any{"id": templateID, "name": "restart api", "steps": []any{}})
-	if err := device.engine.syncTombstonePut(ctx, ids.New(), "runbook_template", 1000); err != nil {
-		t.Fatal(err)
-	}
-
-	for round := 1; round <= 2; round++ {
-		report := syncDevice(t, device, server, "alice", "alice-pw-123")
-		if report.DecryptFailed != 0 || len(report.Warnings) != 0 {
-			t.Fatalf("round %d decryptFailed = %d warnings=%v", round, report.DecryptFailed, report.Warnings)
-		}
-	}
-	states, err := device.engine.syncStateMap(ctx, serverUserID(t, server, "alice", "alice-pw-123"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state, found := states[templateID]; !found || isQuarantined(state.payloadHash) {
-		t.Fatalf("retired object state = %+v found=%v, want recorded and not quarantined", state, found)
-	}
-	if _, err := device.db.SnippetCreate(ctx, "after retire", "echo ok", nil, 0); err != nil {
-		t.Fatal(err)
-	}
-	third := syncDevice(t, device, server, "alice", "alice-pw-123")
-	if third.Pushed != 1 || len(third.Warnings) != 0 {
-		t.Fatalf("pushed = %d after a local change, want 1 (warnings=%v)", third.Pushed, third.Warnings)
-	}
-	objects, err := device.engine.collectLocalObjects(ctx, &SyncReport{}, allKindOptIn(), "user-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for id, object := range objects {
-		if object.kind == KindTombstone && strings.Contains(string(object.plaintext), `"targetKind":"runbook_template"`) {
-			t.Fatalf("tombstone %s of the retired kind is collected for push", id)
-		}
-	}
-
-	if _, err := instance.service.LinkSet(ctx, LinkPatch{URL: testPtr(server.URL), Username: testPtr("alice"), Password: testPtr("alice-pw-123")}); err != nil {
-		t.Fatal(err)
-	}
-	result, err := instance.service.Compare(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range result.Rows {
-		if row.ID == templateID {
-			t.Fatalf("retired object shown in compare: %+v", row)
-		}
-	}
-	if len(result.Warnings) != 0 {
-		t.Fatalf("compare warnings = %v", result.Warnings)
-	}
-	session, err := device.engine.ensureSession(ctx, device.config(server, "alice", "alice-pw-123"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	head, err := session.client.ids(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(head.Entries, func(entry IDEntry) bool { return entry.ID == templateID }) {
-		t.Fatal("retired object removed from the server")
 	}
 }

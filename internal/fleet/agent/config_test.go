@@ -36,7 +36,7 @@ func TestStoreSweepsAbandonedTemporaryFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			dir := filepath.Dir(store.Path())
-			for file, age := range map[string]time.Duration{".agent.json-1": time.Hour, "agent.json.tmp": time.Hour, ".agent.json-2": 0, "p2p.key": time.Hour} {
+			for file, age := range map[string]time.Duration{".agent.json-1": time.Hour, ".agent.json-2": 0, "p2p.key": time.Hour} {
 				path := filepath.Join(dir, file)
 				if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
 					t.Fatal(err)
@@ -49,7 +49,7 @@ func TestStoreSweepsAbandonedTemporaryFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			// The young file may belong to a process that is writing it.
-			for file, want := range map[string]bool{".agent.json-1": false, "agent.json.tmp": false, ".agent.json-2": true, "p2p.key": true} {
+			for file, want := range map[string]bool{".agent.json-1": false, ".agent.json-2": true, "p2p.key": true} {
 				if _, err := os.Stat(filepath.Join(dir, file)); (err == nil) != want {
 					t.Errorf("%s: %v, want kept = %v", file, err, want)
 				}

@@ -43,9 +43,14 @@ async function signIn(store: ReturnType<typeof memoryStore>) {
   await flushMacrotask();
 }
 
-// Starts this module as it does after an upgrade: the earlier device storage is read once.
-function upgradeFrom(legacy: Record<string, unknown>) {
-  localStorage.setItem(LEGACY, JSON.stringify(legacy));
+// Seeds device-local notification settings before an account signs in.
+function seedLocalPrefs(prefs: Partial<typeof DEFAULT_NOTIFICATION_PREFS>) {
+  if (prefs.system !== undefined) localStorage.setItem(LEGACY, JSON.stringify({ system: prefs.system }));
+  for (const cat of ["needsMe", "finished", "ai", "deviceAlerts"] as const) {
+    if (prefs[cat] !== undefined && prefs[cat] !== DEFAULT_NOTIFICATION_PREFS[cat]) {
+      localStorage.setItem(`nexterm.notifications.${cat}.v1`, JSON.stringify(prefs[cat]));
+    }
+  }
   resetNotificationPrefsForTest();
   getNotificationPrefs();
 }
@@ -67,7 +72,7 @@ afterEach(() => {
 
 describe("synced notification types", () => {
   it("copies the categories chosen on this device into an account that has none, once", async () => {
-    upgradeFrom({ system: false, needsMe: false, finished: true, ai: false, deviceAlerts: true });
+    seedLocalPrefs({ system: false, needsMe: false, finished: true, ai: false, deviceAlerts: true });
     const store = memoryStore();
     await signIn(store);
 
@@ -84,7 +89,7 @@ describe("synced notification types", () => {
   });
 
   it("waits for the desktop's first pull, so a category another device synced is not overwritten", async () => {
-    upgradeFrom({ needsMe: false });
+    seedLocalPrefs({ needsMe: false });
     const before = memoryStore({}, { pulled: false });
     await signIn(before);
     expect(before.puts).toEqual([]);
@@ -104,7 +109,7 @@ describe("synced notification types", () => {
   });
 
   it("does not overwrite a category that already came from sync", async () => {
-    upgradeFrom({ system: true, needsMe: false, deviceAlerts: false });
+    seedLocalPrefs({ system: true, needsMe: false, deviceAlerts: false });
     const store = memoryStore({ "notifications.needsMe": true });
     await signIn(store);
 
@@ -115,7 +120,7 @@ describe("synced notification types", () => {
   });
 
   it("keeps a category on the device when the copy fails and tries again on the next load", async () => {
-    upgradeFrom({ finished: false });
+    seedLocalPrefs({ finished: false });
     const store = memoryStore({}, { failPuts: 1 });
     await signIn(store);
     expect(store.data["notifications.finished"]).toBeUndefined();

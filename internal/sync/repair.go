@@ -132,7 +132,7 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 		hashBlobHex(pullResponse.Objects[0].Blob) != entry.BlobHash {
 		return RepairUndecryptableResult{}, repairStale()
 	}
-	if opened, err := session.open(pullResponse.Objects[0]); err == nil && !opened.retired {
+	if _, err := session.open(pullResponse.Objects[0]); err == nil {
 		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeForbidden, msg.T("The server data can now be read. Refresh the comparison."))
 	}
 

@@ -150,7 +150,7 @@ func (k *workspaceKnown) load(ctx context.Context, a *encryptedAccount) error {
 			wire := a.wireID(alias)
 			delete(k.account, wire)
 			// It was asked for by its alias, so the id says nothing about whether it could be read.
-			if object.kind != "" && !object.unknown && !object.retired && object.kind != KindTombstone && object.kind != KindTranscript {
+			if object.kind != "" && !object.unknown && object.kind != KindTombstone && object.kind != KindTranscript {
 				k.account[wire] = describeObject(object.id, object.kind, object.plaintext)
 			}
 			k.read[wire] = a.refs[wire].hash

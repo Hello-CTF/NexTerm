@@ -180,8 +180,7 @@ func (s *Store) sweep() {
 		return
 	}
 	for _, entry := range entries {
-		// Versions up to 2.0 wrote to name.tmp.
-		if entry.Name() != name+".tmp" && !strings.HasPrefix(entry.Name(), "."+name+"-") {
+		if !strings.HasPrefix(entry.Name(), "."+name+"-") {
 			continue
 		}
 		if info, err := entry.Info(); err == nil && info.Mode().IsRegular() && time.Since(info.ModTime()) > abandonedAfter {

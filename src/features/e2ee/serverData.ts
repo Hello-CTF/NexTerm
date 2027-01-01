@@ -189,7 +189,6 @@ const PREFERENCE_LABELS: Record<string, string> = {
   "terminal.linkActivation": t("How links open"),
   "terminal.linkOpenMode": t("Where links open"),
   "terminal.mutedSessionSet": t("Muted sessions"),
-  "terminal.mutedSessions": t("Muted sessions"),
   "terminal.portDiscovery": t("Port discovery"),
   "terminal.quickCommands": t("Quick commands"),
   "workspace.layoutTemplates": t("Layout templates"),

@@ -113,10 +113,7 @@ try {
   }
   New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
   if (Test-Path $Target) {
-    # v1.x migration: older versions ran as an sc.exe system service; stop and delete it on a best-effort basis (this fails without administrator rights and is ignored);
-    # A running image cannot be overwritten but can be renamed; rename before copying so the new binary can be installed with any permission level.
-    & sc.exe stop NexTermAgent 2>$null | Out-Null
-    & sc.exe delete NexTermAgent 2>$null | Out-Null
+    # A running image cannot be overwritten on Windows, but it can be renamed before copying the new binary.
     Move-Item -Path $Target -Destination "$Target.old" -Force -ErrorAction SilentlyContinue
   }
   Copy-Item -Path $Extracted -Destination $Target -Force

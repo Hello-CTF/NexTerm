@@ -895,8 +895,7 @@ func (a *encryptedAccount) open(object WireObjectSeq) (openedObject, error) {
 		opened.kind = KindTranscript
 		opened.plaintext, err = decompressGzipPlaintext(inner.Content)
 	default:
-		opened.retired = slices.Contains(retiredKinds, inner.Kind)
-		if _, known := lookupKind(inner.Kind); !known && !opened.retired {
+		if _, known := lookupKind(inner.Kind); !known {
 			opened.unknown = true
 		}
 	}

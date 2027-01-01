@@ -36,7 +36,6 @@ export const e2eeApi = {
   // Turning encryption on and off (internal/sync/e2ee_switch_ipc.go). The start and resume commands answer after minutes,
   // when they are done or need the user; switchStatus shows their progress and asks no server.
   enableCheck: () => call("sync_e2ee_enable_check"),
-  enableRetired: () => call("sync_e2ee_enable_retired"),
   enablePrepare: (label?: string) => call("sync_e2ee_enable_prepare", { args: { label } }),
   enableConfirmKey: (id: string, groups: string[]) => call("sync_e2ee_enable_confirm_key", { args: { id, groups } }),
   enableStart: (args: E2EEEnableStartRequest) => call("sync_e2ee_enable_start", { args }),

@@ -34,7 +34,7 @@ export const NOTIFICATION_PREFERENCE_KEYS: Record<NotificationCategory, SyncedPr
   deviceAlerts: "notifications.deviceAlerts",
 };
 
-// The device storage of earlier versions held every field; it keeps only the device-only system switch now.
+// Device-only storage for the system notification switch.
 const STORAGE_KEY = "nexterm.notifications.v1";
 
 function categoryLocalKey(category: NotificationCategory): string {
@@ -49,7 +49,7 @@ export function reconcileNotificationCategory(account: boolean, saved: boolean, 
   return base !== null && saved !== base ? saved : account;
 }
 
-function readLegacy(): Record<string, unknown> | null {
+function readSystemStorage(): Record<string, unknown> | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
@@ -59,33 +59,6 @@ function readLegacy(): Record<string, unknown> | null {
     return null;
   }
 }
-
-let migrated = false;
-
-// Moves the categories an earlier version saved in the device storage to their own device keys once, where the
-// synced preferences import them into an account that has no value yet (and never over a value from sync). A value
-// equal to the default is not carried over, so an untouched device does not outvote a choice made on another one.
-// The device storage keeps the system switch, and stays as it was when a write fails, to be tried again.
-function migrateLegacyCategories(): void {
-  if (migrated) return;
-  migrated = true;
-  const legacy = readLegacy();
-  if (!legacy || !NOTIFICATION_CATEGORIES.some((category) => category in legacy)) return;
-  try {
-    for (const category of NOTIFICATION_CATEGORIES) {
-      const value = legacy[category];
-      if (typeof value !== "boolean" || value === DEFAULT_NOTIFICATION_PREFS[category]) continue;
-      if (localStorage.getItem(categoryLocalKey(category)) === null) localStorage.setItem(categoryLocalKey(category), JSON.stringify(value));
-    }
-    if (typeof legacy.system === "boolean") localStorage.setItem(STORAGE_KEY, JSON.stringify({ system: legacy.system }));
-    else localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Storage is unavailable; the next start tries again.
-    migrated = false;
-  }
-}
-
-migrateLegacyCategories();
 
 const categoryPreferences = Object.fromEntries(
   NOTIFICATION_CATEGORIES.map((category) => [
@@ -110,12 +83,11 @@ let snapshotSignature = "";
 
 function readSystem(): boolean {
   if (systemChoice !== null) return systemChoice;
-  const value = readLegacy()?.system;
+  const value = readSystemStorage()?.system;
   return typeof value === "boolean" ? value : DEFAULT_NOTIFICATION_PREFS.system;
 }
 
 export function getNotificationPrefs(): NotificationPrefs {
-  migrateLegacyCategories();
   const next: NotificationPrefs = {
     system: readSystem(),
     needsMe: categoryPreferences.needsMe.get(),
@@ -171,5 +143,4 @@ export function resetNotificationPrefsForTest(): void {
   systemChoice = null;
   snapshot = null;
   snapshotSignature = "";
-  migrated = false;
 }

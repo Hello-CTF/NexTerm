@@ -341,10 +341,10 @@ func (u *unseenObjects) describe(ctx context.Context, a *encryptedAccount, state
 			entry := E2EEUnknownObject{ID: object.ID, Name: object.ID}
 			if opened, err := a.open(object); err == nil {
 				entry.ID, entry.Name, entry.Kind = opened.id, opened.id, opened.kind
-				if !opened.unknown && !opened.retired {
+				if !opened.unknown {
 					entry.Name = compareName(opened.id, opened.kind, opened.plaintext)
 				}
-				if entry.SwitchedOff = !opened.unknown && !opened.retired && !u.optIn.allowsRemote(opened.kind, opened.plaintext); entry.SwitchedOff {
+				if entry.SwitchedOff = !opened.unknown && !u.optIn.allowsRemote(opened.kind, opened.plaintext); entry.SwitchedOff {
 					found.SwitchedOff++
 				}
 			}

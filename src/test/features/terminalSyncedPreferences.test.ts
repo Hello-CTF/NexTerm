@@ -19,7 +19,6 @@ import {
 import { flushMacrotask } from "./reactTestUtils";
 import {
   isSessionMuted,
-  LEGACY_MUTED_SESSIONS_PREFERENCE_KEY,
   MUTED_SESSIONS_PREFERENCE_KEY,
   setSessionMuted,
 } from "../../app/mutedSessions";
@@ -358,14 +357,6 @@ describe("muted sessions preference", () => {
     await restartDeviceOnly();
     expect(isSessionMuted(C)).toBe(true);
     expect(isSessionMuted(D)).toBe(true);
-  });
-
-  it("migrates legacy terminal.mutedSessions entries on first load when mutedSessionSet is empty", async () => {
-    const store = mergedMemoryStore({ [LEGACY_MUTED_SESSIONS_PREFERENCE_KEY]: [A, D] });
-    await signIn(store);
-    expect(isSessionMuted(A)).toBe(true);
-    expect(isSessionMuted(D)).toBe(true);
-    expect(liveMutedIds(store.data[MUTED_SESSIONS_PREFERENCE_KEY])).toEqual([D, A].sort());
   });
 
   it("syncs local mute changes across browser tabs via storage events when signed out", async () => {

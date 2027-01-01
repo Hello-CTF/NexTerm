@@ -90,7 +90,6 @@ var contractScopes = []scopeSpec{
 		"sync_e2ee_enable_check",
 		"sync_e2ee_enable_confirm_key",
 		"sync_e2ee_enable_prepare",
-		"sync_e2ee_enable_retired",
 		"sync_e2ee_enable_start",
 		"sync_e2ee_forget",
 		"sync_e2ee_forget_everywhere",
