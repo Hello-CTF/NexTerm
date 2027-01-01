@@ -23,13 +23,19 @@ export interface ZoomableImageViewProps {
 
 export function ZoomableImageView({ url, alt, onError, zoomTestId = "image-zoom" }: ZoomableImageViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
   const [zoom, setZoom] = useState<number | "fit">("fit");
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [viewport, setViewport] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
-  const pendingScrollRef = useRef<{ oldScale: number; newScale: number; anchor: ZoomAnchor } | null>(null);
+  const pendingScrollRef = useRef<{ oldScale: number; newScale: number; anchor: ZoomAnchor; prevW: number; prevH: number } | null>(null);
 
   useEffect(() => {
-    setNatural(null);
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      setNatural({ w: img.naturalWidth, h: img.naturalHeight });
+    } else {
+      setNatural(null);
+    }
   }, [url]);
 
   useEffect(() => {
@@ -48,11 +54,21 @@ export function ZoomableImageView({ url, alt, onError, zoomTestId = "image-zoom"
   const effectiveScaleRef = useRef(effectiveScale);
   effectiveScaleRef.current = effectiveScale;
 
+  const naturalRef = useRef(natural);
+  naturalRef.current = natural;
+
   const applyZoom = useCallback((nextScale: number, anchor?: ZoomAnchor) => {
     const clamped = clampZoom(nextScale, IMAGE_MIN_ZOOM, IMAGE_MAX_ZOOM);
     const oldScale = effectiveScaleRef.current;
     if (anchor && Math.abs(clamped - oldScale) >= 1e-4) {
-      pendingScrollRef.current = { oldScale, newScale: clamped, anchor };
+      const nat = naturalRef.current;
+      pendingScrollRef.current = {
+        oldScale,
+        newScale: clamped,
+        anchor,
+        prevW: nat ? nat.w * oldScale : 0,
+        prevH: nat ? nat.h * oldScale : 0,
+      };
     }
     setZoom(clamped);
   }, []);
@@ -98,8 +114,23 @@ export function ZoomableImageView({ url, alt, onError, zoomTestId = "image-zoom"
     const el = scrollRef.current;
     if (!pending || !el) return;
     pendingScrollRef.current = null;
-    el.scrollLeft = anchoredScroll(el.scrollLeft, pending.anchor.x, pending.oldScale, pending.newScale);
-    el.scrollTop = anchoredScroll(el.scrollTop, pending.anchor.y, pending.oldScale, pending.newScale);
+    const pad = 12;
+    const oldOffsetX = pending.prevW > 0 ? Math.max(pad, (el.clientWidth - pending.prevW) / 2) : pad;
+    const oldOffsetY = pending.prevH > 0 ? Math.max(pad, (el.clientHeight - pending.prevH) / 2) : pad;
+    const ratio = pending.oldScale > 0 ? pending.newScale / pending.oldScale : 1;
+    const newW = pending.prevW * ratio;
+    const newH = pending.prevH * ratio;
+    const newOffsetX = newW > 0 ? Math.max(pad, (el.clientWidth - newW) / 2) : pad;
+    const newOffsetY = newH > 0 ? Math.max(pad, (el.clientHeight - newH) / 2) : pad;
+    if (pending.prevW > 0 && pending.prevH > 0) {
+      const contentX = el.scrollLeft + pending.anchor.x - oldOffsetX;
+      const contentY = el.scrollTop + pending.anchor.y - oldOffsetY;
+      el.scrollLeft = Math.max(0, contentX * ratio + newOffsetX - pending.anchor.x);
+      el.scrollTop = Math.max(0, contentY * ratio + newOffsetY - pending.anchor.y);
+    } else {
+      el.scrollLeft = anchoredScroll(el.scrollLeft, pending.anchor.x, pending.oldScale, pending.newScale);
+      el.scrollTop = anchoredScroll(el.scrollTop, pending.anchor.y, pending.oldScale, pending.newScale);
+    }
   }, [zoom]);
 
   const { dragging } = useZoomGestures({
@@ -180,19 +211,22 @@ export function ZoomableImageView({ url, alt, onError, zoomTestId = "image-zoom"
         style={{ touchAction: "pan-x pan-y" }}
         onDoubleClick={toggleDoubleClick}
       >
+        {/* Use margin:auto instead of flex items-center/justify-center when zoomed so oversized images grow strictly
+            toward positive scroll coordinates instead of clipping past the top/left edges. */}
         <div
           className={
             zoom === "fit"
               ? "flex h-full w-full items-center justify-center p-3"
-              : "flex min-h-full min-w-full items-center justify-center p-3"
+              : "flex min-h-full min-w-full w-max p-3"
           }
         >
           {url && (
             <img
+              ref={imgRef}
               src={url}
               alt={alt}
               draggable={false}
-              className={zoom === "fit" ? "max-h-full max-w-full object-contain" : "max-w-none shrink-0"}
+              className={zoom === "fit" ? "max-h-full max-w-full object-contain" : "m-auto block max-w-none shrink-0"}
               style={
                 zoom === "fit" || !natural || natural.w <= 0 || natural.h <= 0
                   ? undefined
@@ -201,7 +235,9 @@ export function ZoomableImageView({ url, alt, onError, zoomTestId = "image-zoom"
               onLoad={(event) => {
                 const el = scrollRef.current;
                 if (el) setViewport({ w: el.clientWidth, h: el.clientHeight });
-                setNatural({ w: event.currentTarget.naturalWidth, h: event.currentTarget.naturalHeight });
+                const w = event.currentTarget.naturalWidth || event.currentTarget.clientWidth;
+                const h = event.currentTarget.naturalHeight || event.currentTarget.clientHeight;
+                if (w > 0 && h > 0) setNatural({ w, h });
               }}
               onError={onError}
             />

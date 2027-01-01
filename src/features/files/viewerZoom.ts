@@ -220,6 +220,7 @@ export function useZoomGestures(options: UseZoomGesturesOptions): { dragging: bo
       setDragging(false);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", stopDrag);
+      window.removeEventListener("blur", stopDrag);
     };
 
     const onMouseDown = (event: MouseEvent) => {
@@ -238,6 +239,7 @@ export function useZoomGestures(options: UseZoomGesturesOptions): { dragging: bo
       setDragging(true);
       window.addEventListener("mousemove", onMouseMove);
       window.addEventListener("mouseup", stopDrag);
+      window.addEventListener("blur", stopDrag);
     };
 
     const onKeyDown = (event: KeyboardEvent) => {

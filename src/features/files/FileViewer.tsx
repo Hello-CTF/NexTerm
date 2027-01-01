@@ -449,7 +449,7 @@ function PdfView({ bytes }: { bytes: Uint8Array }) {
         className="min-h-0 flex-1 overflow-auto bg-neutral-900/60 p-3 outline-none"
         style={{ touchAction: "pan-x pan-y" }}
       >
-        <div className="flex flex-col items-center gap-3" style={liveStyle}>
+        <div className="flex min-w-full w-max flex-col gap-3" style={liveStyle}>
           {Array.from({ length: doc.numPages }, (_, i) => (
             <PdfPage key={i} doc={doc} pageNumber={i + 1} scale={committedScale} />
           ))}
@@ -523,7 +523,7 @@ function PdfPage({ doc, pageNumber, scale }: { doc: PDFDocumentProxy; pageNumber
   return (
     <div
       ref={holderRef}
-      className="relative shrink-0 bg-white shadow"
+      className="relative mx-auto shrink-0 bg-white shadow"
       style={size ? { width: size.w, height: size.h } : { width: 600 * scale, height: 800 * scale }}
       data-testid="pdf-page"
     >
