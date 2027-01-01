@@ -96,7 +96,7 @@ VALUES('c1', 'u1', 'd1', 'sync', 'sh1', 1)`)
 	mustExec(`DELETE FROM app_user WHERE id = 'u1'`)
 	for table, column := range map[string]string{
 		"user_dek": "user_id", "user_session": "user_id", "user_device": "user_id",
-		"sync_credential": "user_id",
+		"sync_credential":    "user_id",
 		"device_enroll_code": "user_id", "user_sync_object": "user_id", "user_sync_head": "user_id",
 	} {
 		var count int

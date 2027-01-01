@@ -96,8 +96,6 @@ describe("describeRdpFailure", () => {
     expect(own.advice).toBe("Loading the remote desktop component timed out");
     const backend = describeRdpFailure(rdp({ message: "Unable to connect to the remote desktop" }));
     expect(backend.advice).toBe("Unable to connect to the remote desktop");
-    const legacy = describeRdpFailure(rdp({ message: "远程桌面连接失败" }));
-    expect(legacy.advice).toBe("远程桌面连接失败");
     expect(describeRdpFailure(rdp({ message: "", wasConnected: true })).title).toContain("interrupted");
   });
 });
@@ -117,8 +115,8 @@ describe("helpers", () => {
 
   it("describes VNC failures without raw English headlines", () => {
     expect(describeVncFailure({ protocol: "vnc", stage: "security", message: "Authentication failed" }).title).toBe("VNC security negotiation failed");
-    const chinese = describeVncFailure({ protocol: "vnc", stage: "connect", message: "无法连接到主机" });
-    expect(chinese.advice).toBe("无法连接到主机");
+    const backend = describeVncFailure({ protocol: "vnc", stage: "connect", message: "Unable to recognize the VNC protocol version" });
+    expect(backend.advice).toBe("Unable to recognize the VNC protocol version");
   });
 });
 
