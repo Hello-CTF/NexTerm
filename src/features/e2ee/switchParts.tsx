@@ -1,21 +1,15 @@
 import { useId, useState } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
-import { logTailApi } from "../../ipc/logTailApi";
-import type { E2EEProblem, E2EESwitchProgress, E2EESwitchResult, E2EEUnreadable } from "../../ipc/generated/types";
+import type { E2EESwitchProgress, E2EESwitchResult, E2EEUnreadable } from "../../ipc/generated/types";
 import { usePolling } from "../../app/usePolling";
-import { announceMobileSave, pickSavePath } from "../../ui/dialogs";
-import { describeError } from "../../ui/errorText";
 import { formatBytes } from "../../ui/format";
 import { joinNames, joinStats, labeled } from "../../ui/listText";
 import { SecretInput } from "../../ui/SecretInput";
 import { t } from "../../i18n";
 import { COMPARE_KIND_LABELS } from "../settings/syncCompareRows";
-import { Notice, ProblemNotice } from "./parts";
 import type { Outcome } from "./switchOutcome";
 
-const RETIRED_LABELS: Record<string, string> = { runbook_template: t("Runbook template of an old version") };
-
-export const kindLabel = (kind: string) => (kind ? COMPARE_KIND_LABELS[kind] ?? RETIRED_LABELS[kind] ?? kind : t("Unreadable item"));
+export const kindLabel = (kind: string) => (kind ? COMPARE_KIND_LABELS[kind] ?? kind : t("Unreadable item"));
 
 const OUTCOMES: Record<Outcome, string> = {
   on: t("End-to-end encryption is on for this account."),
@@ -29,14 +23,13 @@ export function OutcomeLine({ outcome }: { outcome: Outcome }) {
 }
 
 /** What a finished run carried over. A run that was settled later does not know it. */
-export function CopiedCounts({ result }: { result: Pick<E2EESwitchResult, "copied" | "leftOut" | "retired"> }) {
+export function CopiedCounts({ result }: { result: Pick<E2EESwitchResult, "copied" | "leftOut"> }) {
   if (!(result.copied + result.leftOut > 0)) return null;
   return (
     <p className="nx-hint">
       {joinStats([
         t("Items carried over: {n}", { n: result.copied }),
         ...(result.leftOut > 0 ? [t("Items left out: {n}", { n: result.leftOut })] : []),
-        ...(result.retired > 0 ? [t("Of these, old runbook templates: {n}", { n: result.retired })] : []),
       ])}
     </p>
   );
@@ -66,41 +59,12 @@ export function UnreadableChoices({ items, given, onChange }: {
   given: ReadonlySet<string>;
   onChange: (given: ReadonlySet<string>) => void;
 }) {
-  const [note, setNote] = useState<{ ok: boolean; text: string } | E2EEProblem | null>(null);
-  const [busy, setBusy] = useState(false);
-  const retired = items.some((item) => item.kind);
   const all = items.every((item) => given.has(unreadableKey(item)));
-
-  const saveRetired = async () => {
-    setBusy(true);
-    setNote(null);
-    try {
-      const result = await e2eeApi.enableRetired();
-      if (result.problem) return setNote(result.problem);
-      const name = "nexterm-old-templates.json";
-      const path = await pickSavePath(name);
-      if (!path) return;
-      await logTailApi.save(path, `${JSON.stringify(result.objects, null, 2)}\n`);
-      await announceMobileSave(path, name, { share: false });
-      setNote({ ok: true, text: t("Saved. The file is not encrypted.") });
-    } catch (cause) {
-      setNote({ ok: false, text: describeError(cause) });
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1 font-medium text-neutral-200">{t("Items that would be lost")}</legend>
       <p className="nx-hint">{t("This device cannot carry these items over. An item it cannot read may belong to a newer version: update NexTerm and check again before you give it up.")}</p>
-      {retired && (
-        <div className="flex flex-col items-start gap-2">
-          <p className="nx-hint">{t("Runbook templates belong to a feature that no longer exists. You can save their content to a file first.")}</p>
-          <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={busy} onClick={() => void saveRetired()}>{busy ? t("Working…") : t("Save the old templates…")}</button>
-          {note && ("reason" in note ? <ProblemNotice problem={note} /> : <Notice tone={note.ok ? "info" : "warning"}>{note.text}</Notice>)}
-        </div>
-      )}
       {items.length > 1 && (
         <label className="flex items-start gap-2">
           <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={all} onChange={() => onChange(new Set(all ? [] : items.map(unreadableKey)))} />

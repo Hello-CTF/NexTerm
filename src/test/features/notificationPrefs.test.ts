@@ -30,10 +30,14 @@ describe("device notification preferences", () => {
   });
 
   it("restores booleans and defaults each invalid or missing field independently", () => {
-    localStorage.setItem(key, JSON.stringify({ system: false, needsMe: "false", inferred: true, finished: 0 }));
-    // A key an earlier version stored is ignored.
+    localStorage.setItem(key, JSON.stringify({ system: false }));
+    localStorage.setItem("nexterm.notifications.needsMe.v1", JSON.stringify("false"));
+    localStorage.setItem("nexterm.notifications.finished.v1", JSON.stringify(0));
     expect(getNotificationPrefs()).toEqual({ system: false, needsMe: true, finished: true, ai: true, deviceAlerts: true });
-    localStorage.setItem(key, JSON.stringify({ system: true, needsMe: false, finished: false, ai: false }));
+    localStorage.setItem(key, JSON.stringify({ system: true }));
+    localStorage.setItem("nexterm.notifications.needsMe.v1", JSON.stringify(false));
+    localStorage.setItem("nexterm.notifications.finished.v1", JSON.stringify(false));
+    localStorage.setItem("nexterm.notifications.ai.v1", JSON.stringify(false));
     resetNotificationPrefsForTest();
     expect(getNotificationPrefs()).toEqual({ system: true, needsMe: false, finished: false, ai: false, deviceAlerts: true });
   });

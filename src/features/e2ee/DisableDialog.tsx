@@ -119,7 +119,7 @@ export function DisableDialog({ account, begin, onReplaceKey, onDecide, onClose 
       const result = await e2eeApi.disableCancel();
       if (!live.current || finished.current) return;
       // The request of this device had already taken effect, and the copy is complete.
-      if (result.off) return await settle({ done: true, unreadable: [], copied: 0, leftOut: 0, retired: 0, earlierKey: false });
+      if (result.off) return await settle({ done: true, unreadable: [], copied: 0, leftOut: 0, earlierKey: false });
       setProblem(result.problem ?? null);
       setEnded({ cancelled: result.cancelled, entryValid: result.entryValid });
       if (result.cancelled) {

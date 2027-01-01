@@ -1,12 +1,5 @@
 import { useSyncExternalStore } from "react";
 import { editList, liveItems, mergeLists, parseMergedList, type MergedItem, type MergedList } from "./mergedList";
-import {
-  accountPreferencesReady,
-  getAccountOverrides,
-  getAccountPreferenceStore,
-  subscribeAccountOverrides,
-  type AccountPreferenceStore,
-} from "./preferences";
 import { createSyncedPreference } from "./syncedPreference";
 
 // A muted session's needs_me and just_finished states are hidden everywhere: no notification, no inbox entry, no
@@ -14,7 +7,6 @@ import { createSyncedPreference } from "./syncedPreference";
 // (internal/mergeset), so concurrent mute/unmute edits across devices converge entry by entry without overwriting each
 // other; a durable terminal keeps its tab id on every device that takes it over.
 export const MUTED_SESSIONS_PREFERENCE_KEY = "terminal.mutedSessionSet";
-export const LEGACY_MUTED_SESSIONS_PREFERENCE_KEY = "terminal.mutedSessions";
 const STORAGE_KEY = "nexterm.mutedSessions.v1";
 
 // Bounds the live muted sessions kept by the client; muting past it forgets the oldest entries, which mostly name
@@ -24,15 +16,6 @@ export const MUTED_SESSIONS_LIMIT = 200;
 // A Docker exec tab's id is 32 lowercase hex characters; any other terminal's is the 26-character id the backend
 // generates with ids.New. internal/account/preferences.go accepts exactly these two forms.
 const TAB_ID = /^(?:[0-9a-f]{32}|[0-9A-Za-z]{26})$/;
-
-export function parseMutedSessions(value: unknown): string[] | null {
-  if (!Array.isArray(value)) return null;
-  const ids: string[] = [];
-  for (const entry of value) {
-    if (typeof entry === "string" && TAB_ID.test(entry) && !ids.includes(entry)) ids.push(entry);
-  }
-  return ids.slice(-MUTED_SESSIONS_LIMIT);
-}
 
 function trimMutedItems(items: MergedItem[]): MergedItem[] {
   const live = items.filter((item) => !item.removed);
@@ -62,38 +45,6 @@ const mutedSessions = createSyncedPreference<MergedList>({
   fallback: () => ({ items: [] }),
   reconcile: (account, saved) => ({ items: trimMutedItems(mergeLists(account, saved).items) }),
 });
-
-// One-time migration from the legacy LWW array key ("terminal.mutedSessions") when an account has not yet populated
-// "terminal.mutedSessionSet". Older clients still read the legacy key without error.
-let migratedStore: AccountPreferenceStore | null = null;
-function maybeMigrateLegacyMutedSessions(): void {
-  const store = getAccountPreferenceStore();
-  if (!store) {
-    migratedStore = null;
-    return;
-  }
-  if (!accountPreferencesReady() || migratedStore === store) return;
-  const overrides = getAccountOverrides();
-  const current = MUTED_SESSIONS_PREFERENCE_KEY in overrides ? parseMutedSessionSet(overrides[MUTED_SESSIONS_PREFERENCE_KEY]) : null;
-  if (current && current.items.length > 0) {
-    migratedStore = store;
-    return;
-  }
-  if (!(LEGACY_MUTED_SESSIONS_PREFERENCE_KEY in overrides)) return;
-  const legacyIds = parseMutedSessions(overrides[LEGACY_MUTED_SESSIONS_PREFERENCE_KEY]);
-  if (!legacyIds || legacyIds.length === 0) {
-    migratedStore = store;
-    return;
-  }
-  migratedStore = store;
-  const migrated = mergeLists(mutedSessions.get(), { items: legacyIds.map((id) => ({ id, at: 1 })) });
-  mutedSessions.set({ items: trimMutedItems(migrated.items) }).catch(() => {
-    if (migratedStore === store) migratedStore = null;
-  });
-}
-
-subscribeAccountOverrides(maybeMigrateLegacyMutedSessions);
-maybeMigrateLegacyMutedSessions();
 
 let cachedList: MergedList | null = null;
 let cachedSet: ReadonlySet<string> = new Set();

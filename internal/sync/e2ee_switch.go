@@ -175,8 +175,6 @@ type e2eeCopied struct {
 	target string // the id of the copy; empty when the object was left out
 	hash   [32]byte
 	kind   string // empty when the object was left out
-	// retired is set when it was left out as an object of a retired kind.
-	retired bool
 }
 
 // e2eeCopy is the copy of an account in progress. It lives in memory only: a new run starts with an empty one.
@@ -196,8 +194,6 @@ type e2eeCopy struct {
 	upload  func(ctx context.Context, session *remoteSession, objects []WireObject, deletes []string) error
 	// maxBlob is the largest object the server takes.
 	maxBlob int
-	// keepRetired gets the objects of retired kinds, if set. An object that changes meanwhile comes again.
-	keepRetired func(openedObject)
 }
 
 // maxCopyPageBytes keeps one step small enough for a phone.
@@ -338,18 +334,11 @@ func (c *e2eeCopy) page(ctx context.Context, session *remoteSession, listing *ID
 			done.copied.id = key
 		}
 		opened, err := session.open(object)
-		retiredKind := ""
-		if err == nil && opened.retired && !c.disable {
-			if retiredKind = opened.kind; c.keepRetired != nil {
-				c.keepRetired(opened)
-			}
-		}
-		retired, tooLarge := retiredKind != "", false
-		done.copied.retired = retired
+		tooLarge := false
 		if err == nil && opened.kind == "" {
 			err = e2ee.ErrUnsupported // authentic, but in a format of a newer version
 		}
-		if err == nil && !retired && c.convert != nil {
+		if err == nil && c.convert != nil {
 			var wire WireObject
 			if wire, err = c.convert(opened.id, localObject{kind: opened.kind, plaintext: opened.plaintext}); err == nil {
 				// Sealing adds padding, so an object near the limit can grow beyond it.
@@ -360,8 +349,8 @@ func (c *e2eeCopy) page(ctx context.Context, session *remoteSession, listing *ID
 				}
 			}
 		}
-		switch unread := (E2EEUnreadable{ID: done.copied.id, BlobHash: hash, Kind: retiredKind, Bytes: len(object.Blob), TooLarge: tooLarge}); {
-		case err == nil && !retired:
+		switch unread := (E2EEUnreadable{ID: done.copied.id, BlobHash: hash, Bytes: len(object.Blob), TooLarge: tooLarge}); {
+		case err == nil:
 			done.copied.kind = opened.kind
 		case !slices.ContainsFunc(c.giveUp, func(given E2EEUnreadable) bool { return given.key() == unread.key() }):
 			done.copied, done.unread = nil, unread
@@ -423,17 +412,15 @@ func (c *e2eeCopy) counts() map[string]int {
 	return kinds
 }
 
-// leftOut counts the objects without a copy, and those of retired kinds among them.
-func (c *e2eeCopy) leftOut() (all, retired int) {
+// leftOut counts the objects without a copy.
+func (c *e2eeCopy) leftOut() int {
+	all := 0
 	for _, copied := range c.copied {
 		if copied.target == "" {
 			all++
-			if copied.retired {
-				retired++
-			}
 		}
 	}
-	return all, retired
+	return all
 }
 
 // result returns the ids of the originals without a copy, and the copies.

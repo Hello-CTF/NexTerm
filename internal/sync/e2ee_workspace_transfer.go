@@ -167,7 +167,7 @@ func itemRefs(items []E2EEWorkspacePageItem) []E2EEWorkspaceItemRef {
 }
 
 func (o accountObject) live() bool {
-	return !o.unreadable && !o.unknown && !o.retired && o.kind != KindTombstone
+	return !o.unreadable && !o.unknown && o.kind != KindTombstone
 }
 
 // checkReferences separates the items whose references the account can follow. A reference counts when its target is in
@@ -369,7 +369,7 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 			}
 			// A list that syncs as a whole: the newer one wins there. When that is the one of this device, both are joined.
 			newerList, joinedEntry, noRoom, noList := false, false, false, false
-			if onDevice && inAccount && !current.unreadable && !current.unknown && !current.retired && workspaceOrderedList(preferenceOf(object.Payload).Key) {
+			if onDevice && inAccount && !current.unreadable && !current.unknown && workspaceOrderedList(preferenceOf(object.Payload).Key) {
 				newer := localRevision(device.kind, device.plaintext) > localRevision(current.kind, current.plaintext)
 				switch {
 				case current.kind != KindPreference:
@@ -523,7 +523,7 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 
 // deletedLater reports whether device holds a deletion of the object that the version of the account is not newer than.
 func deletedLater(object E2EEWorkspaceObject, device, current accountObject) bool {
-	if current.unreadable || current.unknown || current.retired {
+	if current.unreadable || current.unknown {
 		return false
 	}
 	if theirs, ours, ok := mergedLists(object.Payload, device.plaintext); ok && len(theirs.Items) == 1 {
@@ -578,7 +578,7 @@ func transferConflict(item E2EEWorkspacePageItem, object E2EEWorkspaceObject, cu
 // listIsFull reports whether an entry was refused only because the list has no room for it. version is the list it was
 // planned for.
 func listIsFull(object E2EEWorkspaceObject, version accountObject, useServer bool) bool {
-	if version.unreadable || version.unknown || version.retired || version.kind != KindPreference || !isListPreference(object.Payload) ||
+	if version.unreadable || version.unknown || version.kind != KindPreference || !isListPreference(object.Payload) ||
 		!validPreference(preferenceOf(version.plaintext)) {
 		return false
 	}
@@ -594,7 +594,7 @@ func planTransfer(object E2EEWorkspaceObject, current accountObject, exists, use
 		payload, err := withoutFuture(object, now)
 		return localObject{object.Kind, payload}, err != nil
 	}
-	if current.unreadable || current.unknown || current.retired {
+	if current.unreadable || current.unknown {
 		return incoming, true // never replace what a newer version may have written
 	}
 	held := localObject{current.kind, current.plaintext}

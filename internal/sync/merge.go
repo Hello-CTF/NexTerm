@@ -498,11 +498,6 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 		}
 		object.ID = opened.id
 	}
-	if err == nil && opened.retired {
-		// Recorded as seen so it is not pulled again; nothing local is collected for it, so it is never pushed.
-		report.PullSkipped++
-		return e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob), nil)
-	}
 	if err != nil {
 		report.DecryptFailed++
 		report.warnf(msg.T("Failed to decrypt object %s (key mismatch or corrupted data); quarantined"), object.ID)

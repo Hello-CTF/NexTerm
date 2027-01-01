@@ -51,8 +51,6 @@ type openedObject struct {
 	id        string
 	kind      string
 	plaintext []byte
-	// retired marks an object of a kind this build no longer reads.
-	retired bool
 	// unknown marks an object that a newer version wrote; it is authentic and must be left alone.
 	unknown bool
 }
@@ -139,11 +137,6 @@ func (a *ordinaryAccount) seal(id string, object localObject, compress bool) ([]
 
 func (a *ordinaryAccount) open(object WireObjectSeq) (openedObject, error) {
 	kind, plaintext, err := tryOpenObject(a.dek, object.Blob, object.ID)
-	if err != nil {
-		if kind, plaintext, ok := openRetired(a.dek, object.Blob, object.ID); ok {
-			return openedObject{id: object.ID, kind: kind, plaintext: plaintext, retired: true}, nil
-		}
-	}
 	return openedObject{id: object.ID, kind: kind, plaintext: plaintext}, err
 }
 

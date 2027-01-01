@@ -1422,17 +1422,6 @@ export type E2EERestoreRequest = {
   unknownToken?: string;
 };
 
-export type E2EERetiredObject = {
-  id: string;
-  kind: string;
-  content: unknown;
-};
-
-export type E2EERetiredResult = {
-  objects: E2EERetiredObject[];
-  problem?: E2EEProblem | null;
-};
-
 export type E2EEServerState = {
   token: string;
   logLength: number;
@@ -1454,7 +1443,6 @@ export type E2EESwitchResult = {
   unreadable: E2EEUnreadable[];
   copied: number;
   leftOut: number;
-  retired: number;
   earlierKey: boolean;
   message?: string;
   problem?: E2EEProblem | null;

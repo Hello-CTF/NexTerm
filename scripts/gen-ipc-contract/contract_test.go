@@ -370,7 +370,6 @@ func TestSyncVerticalContracts(t *testing.T) {
 		{name: "sync_e2ee_enable_check"},
 		{name: "sync_e2ee_enable_confirm_key", nested: true},
 		{name: "sync_e2ee_enable_prepare", nested: true},
-		{name: "sync_e2ee_enable_retired"},
 		{name: "sync_e2ee_enable_start", nested: true},
 		{name: "sync_e2ee_forget", nested: true},
 		{name: "sync_e2ee_forget_everywhere", nested: true},

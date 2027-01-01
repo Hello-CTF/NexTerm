@@ -42,7 +42,7 @@ const KEY = "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH-JJJJ-KKKK-MMMM-NNNN-PPPP-10
 const RECOVERY = "RRRR-SSSS-TTTT-1111";
 const ACCOUNT = { url: "https://sync.example.com", username: "alice" };
 const LOST = { id: "o1", blobHash: "h1", bytes: 120 };
-const RETIRED = { id: "o2", kind: "runbook_template", blobHash: "h2", bytes: 300 };
+const LOST_TWO = { id: "o2", blobHash: "h2", bytes: 300 };
 const CHECK = { kinds: { host: 3 }, unreadable: [], vaultUnprotected: false, running: false, own: false };
 const problem = (reason: string, more = {}) => ({ reason, message: "", ...more });
 
@@ -230,13 +230,10 @@ describe("turning encryption on", () => {
   });
 
   it("needs a decision about every item that would be lost, and sends only those", async () => {
-    mocks.api.enableCheck.mockResolvedValue({ ...CHECK, unreadable: [LOST, RETIRED] });
-    mocks.api.enableRetired.mockResolvedValue({ objects: [{ id: "o2", kind: "runbook_template", content: "x" }] });
+    mocks.api.enableCheck.mockResolvedValue({ ...CHECK, unreadable: [LOST, LOST_TWO] });
     await mountCard(undefined);
     await press("Turn on end-to-end encryption…");
     await press("Check this account");
-    await press("Save the old templates…");
-    expect(mocks.saveText.mock.calls[0][1]).toContain("runbook_template");
     await tick("o1");
     expect(blocked("Continue")).toBe(true);
     await tick("o2");
@@ -465,7 +462,7 @@ describe("turning encryption on", () => {
 
   it("says what the server no longer lists, what is too large, and what a run carried over", async () => {
     mocks.api.enableCheck.mockResolvedValue({ ...CHECK, missing: ["a", "b"], unreadable: [{ ...LOST, tooLarge: true }] });
-    mocks.api.enableStart.mockResolvedValue({ done: true, unreadable: [], copied: 7, leftOut: 2, retired: 1 });
+    mocks.api.enableStart.mockResolvedValue({ done: true, unreadable: [], copied: 7, leftOut: 2 });
     await mountCard(undefined);
     await press("Turn on end-to-end encryption…");
     await press("Check this account");
@@ -479,7 +476,7 @@ describe("turning encryption on", () => {
     typePassword("secret");
     await tick("I have the account key in a safe place");
     await press("Turn on encryption");
-    for (const part of ["Items carried over: 7", "Items left out: 2", "old runbook templates: 1"]) expect(text()).toContain(part);
+    for (const part of ["Items carried over: 7", "Items left out: 2"]) expect(text()).toContain(part);
   });
 
   it("shows the refusal of the server and the attempt of another device before any check", async () => {

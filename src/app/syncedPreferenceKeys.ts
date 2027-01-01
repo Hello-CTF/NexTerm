@@ -34,7 +34,6 @@ export const SYNCED_PREFERENCE_KEYS = [
   "terminal.linkActivation",
   "terminal.linkOpenMode",
   "terminal.mutedSessionSet",
-  "terminal.mutedSessions",
   "terminal.portDiscovery",
   "terminal.quickCommands",
   "workspace.layoutTemplates",

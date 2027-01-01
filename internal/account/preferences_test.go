@@ -3,7 +3,6 @@ package account
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -641,34 +640,7 @@ func TestTerminalQuickCommandsRoundTrip(t *testing.T) {
 	}
 }
 
-func TestTerminalMutedSessionsPreference(t *testing.T) {
-	// a and b name temporary terminals, durable a durable one (ids.New).
-	a, b, durable := strings.Repeat("a", 32), strings.Repeat("0", 31)+"f", ids.New()
-	got, err := validatePreferenceValue("terminal.mutedSessions", json.RawMessage(`["`+a+`","`+durable+`","`+b+`","`+a+`"]`))
-	if want := `["` + a + `","` + durable + `","` + b + `"]`; err != nil || got != want {
-		t.Fatalf("muted sessions=(%q,%v) want %q", got, err, want)
-	}
-	if got, err := validatePreferenceValue("terminal.mutedSessions", json.RawMessage(`[]`)); err != nil || got != `[]` {
-		t.Fatalf("empty muted sessions=(%q,%v)", got, err)
-	}
-	full := make([]string, maxMutedSessions)
-	for i := range full {
-		full[i] = fmt.Sprintf("%032x", i)
-	}
-	encoded, _ := json.Marshal(full)
-	if _, err := validatePreferenceValue("terminal.mutedSessions", encoded); err != nil {
-		t.Fatalf("full muted sessions rejected: %v", err)
-	}
-	over, _ := json.Marshal(append(full, fmt.Sprintf("%032x", maxMutedSessions)))
-	for _, raw := range []string{`null`, `"` + a + `"`, `["` + strings.ToUpper(a) + `"]`, `["abc"]`, `["` + durable + `x"]`, `["` + durable[:25] + `-"]`, `[1]`, string(over)} {
-		if got, err := validatePreferenceValue("terminal.mutedSessions", json.RawMessage(raw)); err == nil {
-			t.Fatalf("muted sessions %.40s accepted as %q", raw, got)
-		}
-	}
-}
-
-// Values stored under keys that 2.0.0 no longer declares (the split-era pane bindings, the session panel binding,
-// appearance.uiFontScale) are ignored on every read instead of failing it, and declared values still apply.
+// Values stored under undeclared keys are ignored on every read instead of failing it, and declared values still apply.
 func TestUndeclaredStoredPreferencesAreIgnored(t *testing.T) {
 	ctx := context.Background()
 	preferences := testPreferences(t)

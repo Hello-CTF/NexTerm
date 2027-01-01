@@ -2,7 +2,6 @@ package sync
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"maps"
 	"math/rand/v2"
@@ -50,8 +49,7 @@ func (s *Service) dropEnabling() {
 type E2EEEnableCheckResult struct {
 	// Kinds counts the readable objects on the server by kind. Deletions are of the kind "tombstone".
 	Kinds map[string]int `json:"kinds"`
-	// Unreadable are the objects that stay behind. Each needs the user's decision; E2EEEnableRetired returns the content of
-	// those with a kind.
+	// Unreadable are the objects that stay behind. Each needs the user's decision.
 	Unreadable []E2EEUnreadable `json:"unreadable"`
 	// Missing are ids of objects this device has synced before and the server no longer lists. The copy is made from what the
 	// server shows, so the user should know when it shows less than it did. This device uploads its own copies again.
@@ -146,49 +144,6 @@ func (s *Service) E2EEEnableCheck(ctx context.Context) (E2EEEnableCheckResult, e
 	var problemErr error
 	result.Problem, problemErr = e2eeResult(err)
 	return result, problemErr
-}
-
-// E2EERetiredObject is an object of a feature that no longer exists, for the user to keep a copy of.
-type E2EERetiredObject struct {
-	ID      string          `json:"id"`
-	Kind    string          `json:"kind"`
-	Content json.RawMessage `json:"content"`
-}
-
-type E2EERetiredResult struct {
-	Objects []E2EERetiredObject `json:"objects"`
-	Problem *E2EEProblem        `json:"problem,omitempty"`
-}
-
-// E2EEEnableRetired returns the content of the retired objects that E2EEEnableCheck listed.
-func (s *Service) E2EEEnableRetired(ctx context.Context) (E2EERetiredResult, error) {
-	result := E2EERetiredResult{Objects: []E2EERetiredObject{}}
-	err := s.switchRun(ctx, func(ctx context.Context) error {
-		target, err := s.ordinaryPlace(ctx)
-		if err != nil {
-			return err
-		}
-		check := newE2EECopy(s, target)
-		objects := map[string]E2EERetiredObject{}
-		check.keepRetired = func(opened openedObject) {
-			content := json.RawMessage(opened.plaintext)
-			if !json.Valid(content) {
-				content, _ = json.Marshal(string(opened.plaintext))
-			}
-			objects[opened.id] = E2EERetiredObject{ID: opened.id, Kind: opened.kind, Content: content}
-		}
-		if err := check.catchUp(ctx); err != nil {
-			return err
-		}
-		for _, id := range slices.Sorted(maps.Keys(objects)) {
-			if _, listed := check.unread[id]; listed {
-				result.Objects = append(result.Objects, objects[id])
-			}
-		}
-		return nil
-	})
-	result.Problem, err = e2eeResult(err)
-	return result, err
 }
 
 type E2EEEnablePrepareResult struct {
@@ -356,10 +311,9 @@ type E2EESwitchResult struct {
 	// Done is set when the account is switched and this device has verified it.
 	Done       bool             `json:"done"`
 	Unreadable []E2EEUnreadable `json:"unreadable"`
-	// Copied, LeftOut and Retired count the objects of a finished run; Retired is a part of LeftOut.
+	// Copied and LeftOut count the objects of a finished run.
 	Copied  int `json:"copied"`
 	LeftOut int `json:"leftOut"`
-	Retired int `json:"retired"`
 	// EarlierKey is set when encryption was turned off by an earlier request of this device. The recovery key shown for
 	// that one is valid, not the one shown last. Message says so.
 	EarlierKey bool         `json:"earlierKey"`
@@ -368,7 +322,7 @@ type E2EESwitchResult struct {
 }
 
 func (r *E2EESwitchResult) count(c *e2eeCopy) {
-	r.LeftOut, r.Retired = c.leftOut()
+	r.LeftOut = c.leftOut()
 	r.Copied = len(c.copied) - r.LeftOut
 }
 

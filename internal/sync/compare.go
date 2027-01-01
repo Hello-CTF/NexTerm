@@ -408,7 +408,7 @@ func (s *Service) fetchRemoteEntities(ctx context.Context, session *remoteSessio
 					newer++
 					continue
 				}
-				if opened.retired || !optIn.allowsRemote(opened.kind, opened.plaintext) {
+				if !optIn.allowsRemote(opened.kind, opened.plaintext) {
 					continue
 				}
 				remote[opened.id] = newCompareEntity(opened.id, opened.kind, opened.plaintext)
