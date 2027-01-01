@@ -198,6 +198,26 @@ describe("FileViewer", () => {
       scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "-", bubbles: true }));
     });
     expect(mounted.container.querySelector('[data-testid="image-zoom"]')?.textContent).toBe("75%");
+
+    // Zoomed wrapper uses safe margin:auto centering (never flex items-center/justify-center) so top/left edges are
+    // never clipped to negative scroll coordinates, and drag-to-pan updates both scroll axes.
+    const wrapper = img.parentElement!;
+    expect(wrapper.className).toContain("w-max");
+    expect(wrapper.className).not.toContain("justify-center");
+    expect(wrapper.className).not.toContain("items-center");
+    expect(img.className).toContain("m-auto");
+
+    Object.defineProperty(scroller, "scrollWidth", { configurable: true, value: 1524 });
+    Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 774 });
+    scroller.scrollLeft = 200;
+    scroller.scrollTop = 100;
+    act(() => {
+      scroller.dispatchEvent(new MouseEvent("mousedown", { button: 0, clientX: 300, clientY: 200, bubbles: true, cancelable: true }));
+      window.dispatchEvent(new MouseEvent("mousemove", { clientX: 240, clientY: 160, bubbles: true }));
+      window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+    expect(scroller.scrollLeft).toBe(260);
+    expect(scroller.scrollTop).toBe(140);
   });
 
   it("supports PDF zoom controls, Fit/100% toggle, and Ctrl+wheel zoom", async () => {
