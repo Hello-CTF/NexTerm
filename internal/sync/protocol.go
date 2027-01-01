@@ -10,13 +10,11 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
-// ProtocolVersion 4: the 2.0.0 object protocol. 2.0.0 drops every compatibility path for older peers (the
-// receive-only runbook template kind, whole-device AI grant rules), so peers before 2.0.0 are rejected on every
-// request instead of being merged with relaxed rules.
+// ProtocolVersion is the current sync object wire protocol version.
 //
 // Version policy: client and server must match exactly (there is no range negotiation), so this number changes
-// only for a breaking change of the object wire format or of the semantics peers rely on when merging. Additive,
-// backward-compatible changes (new optional fields, new object kinds that older peers skip) keep the version.
+// only for a breaking change of the object wire format or merge semantics. Additive, backward-compatible changes
+// (new optional fields, new object kinds that older peers skip) keep the version.
 const ProtocolVersion = 4
 
 // protocolHeader advertises the server's sync protocol on every /sync/v2 response, success or failure, so a
@@ -30,16 +28,15 @@ var errProtocolIncompatible = errors.New("sync protocol incompatible")
 func protocolMismatchError(got int) error {
 	if got < ProtocolVersion {
 		return ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf(
-			"Incompatible sync protocol: this device uses sync protocol %d and the server requires protocol %d. Since NexTerm 2.0.0, sync with devices older than 2.0.0 is no longer supported, and both the server and this device must run 2.0.0 or later. Upgrade this device and sync again.",
+			"Incompatible sync protocol: this device uses protocol %d, server requires %d. Upgrade this device and sync again.",
 			got, ProtocolVersion), errProtocolIncompatible)
 	}
 	return ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf(
-		"Sync protocol mismatch: this device uses sync protocol %d, and the server supports only protocol %d. Upgrade the server to the same or a newer NexTerm version than this device before syncing",
+		"Sync protocol mismatch: this device uses protocol %d, server supports %d. Upgrade the server and sync again.",
 		got, ProtocolVersion), errProtocolIncompatible)
 }
 
-// remoteProtocolError maps a rejected sync request to a user-visible incompatibility error. The server's
-// advertised protocol comes from protocolHeader; servers older than 1.3.0 do not send it. It returns nil when
+// remoteProtocolError maps a rejected sync request to a user-visible incompatibility error. It returns nil when
 // the server advertises this device's protocol: the rejection is then not a version mismatch, and the caller
 // reports the server's own error message.
 func remoteProtocolError(header http.Header) error {
@@ -48,17 +45,18 @@ func remoteProtocolError(header http.Header) error {
 	if advertised != "" && err == nil && server == ProtocolVersion {
 		return nil
 	}
-	if advertised == "" || err != nil || server < ProtocolVersion {
-		version := msg.T("versions before 1.3.0")
-		if advertised != "" && err == nil {
-			version = msg.Sprintf("Sync protocol %d", server)
-		}
+	if advertised == "" || err != nil {
 		return ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf(
-			"Incompatible sync protocol: the server is %s and this device uses sync protocol %d. Since NexTerm 2.0.0, sync with servers or devices older than 2.0.0 is no longer supported, and both the server and this device must run 2.0.0 or later. Upgrade the server and sync again.",
-			version, ProtocolVersion), errProtocolIncompatible)
+			"Incompatible sync protocol: server is too old (this device requires protocol %d). Upgrade the server and sync again.",
+			ProtocolVersion), errProtocolIncompatible)
+	}
+	if server < ProtocolVersion {
+		return ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf(
+			"Incompatible sync protocol: server uses protocol %d, this device requires %d. Upgrade the server and sync again.",
+			server, ProtocolVersion), errProtocolIncompatible)
 	}
 	return ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf(
-		"Sync protocol mismatch: the server uses sync protocol %d, and this device uses protocol %d. Upgrade this device to the same NexTerm version as the server before syncing",
+		"Sync protocol mismatch: server uses protocol %d, this device uses %d. Upgrade this device and sync again.",
 		server, ProtocolVersion), errProtocolIncompatible)
 }
 

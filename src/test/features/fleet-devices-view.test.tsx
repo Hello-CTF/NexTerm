@@ -1670,7 +1670,7 @@ describe("Device management view - remote terminal switch and version note", () 
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("old-01") ?? false);
 
-    expect(cardWith("old-01")?.textContent).toContain("The device agent is too old (device 0.2.2, server 0.3.0)");
+    expect(cardWith("old-01")?.textContent).toContain("The device agent is outdated (v0.2.2, server v0.3.0)");
     expect(cardWith("old-01")?.textContent).toContain("nexterm-agent update");
     for (const name of ["new-01", "same-01", "dev-01", "zero-01", "db-02"]) {
       expect(cardWith(name)?.textContent).not.toContain("server 0.3.0");

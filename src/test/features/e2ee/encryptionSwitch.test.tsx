@@ -740,8 +740,8 @@ describe("turning encryption off", () => {
     mocks.api.switchStatus.mockResolvedValue({ phase: "", started: false, disable: false, mode: "active", unexpected: 3 });
     await mountCard("active");
     const notice = document.querySelector('[data-testid="unexpected-objects"]')!;
-    expect(notice.textContent).toContain("not end-to-end encrypted: 3.");
-    expect(notice.textContent).toContain("also if you cancel it later");
+    expect(notice.textContent).toContain("3 unencrypted objects");
+    expect(notice.textContent).toContain("even if canceled later");
     expect(notice.querySelector("button")).toBeNull();
   });
 

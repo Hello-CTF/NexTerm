@@ -254,9 +254,8 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
     }
   };
 
-  // Agents from v1.4.6 follow the server's later stable release once they connect (and every agent upgrades when the
-  // control protocol is incompatible); the hint covers older agents, an RC server and a failed automatic upgrade.
-  // A newer agent needs no action.
+  // Agents follow the server's later stable release once they connect; the hint covers RC servers or failed
+  // automatic upgrades. A newer agent needs no action.
   const agentRelease = releaseVersion(agent?.app_version);
   const serverRelease = releaseVersion(listServerVersion);
   const versionBehind = Boolean(!revoked && agent && online && agentRelease && serverRelease && olderRelease(agentRelease, serverRelease));
@@ -381,7 +380,7 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
 
       {versionBehind && (
         <div className="nx-hint mt-1 text-[11px]" role="note">
-          {t("The device agent is too old (device {agentRelease}, server {serverRelease}). Device agents from v1.4.6 on upgrade automatically to the server's stable version after connecting. If it stays on the old version (an earlier device agent, an RC server, or a failed automatic upgrade), run nexterm-agent update --version {serverRelease} on the device (1.2.x must be reinstalled once with the install script).", { agentRelease, serverRelease })}
+          {t("The device agent is outdated (v{agentRelease}, server v{serverRelease}). It upgrades automatically after connecting; otherwise run nexterm-agent update --version {serverRelease} on the device.", { agentRelease, serverRelease })}
         </div>
       )}
 
@@ -895,7 +894,7 @@ export function DevicesView({ visible = true }: { visible?: boolean }) {
     const agentRelease = releaseVersion(d.agent?.app_version);
     const serverRelease = releaseVersion(listServerVersion ?? serverVersion);
     if (!agentRelease || !serverRelease || !olderRelease(agentRelease, serverRelease)) return null;
-    return t("The device agent is outdated (v{agentRelease}; the server is v{serverRelease}). Device agents from v1.4.6 on upgrade automatically to the server's stable version after connecting. If it stays on the old version (an earlier device agent, an RC server, or a failed automatic upgrade), run nexterm-agent update --version {serverRelease} on the device; version 1.2.x needs the install command run once more.", { agentRelease, serverRelease });
+    return t("The device agent is outdated (v{agentRelease}, server v{serverRelease}). It upgrades automatically after connecting; otherwise run nexterm-agent update --version {serverRelease} on the device.", { agentRelease, serverRelease });
   };
   const closeEnroll = () => {
     setEnrollOpen(false);

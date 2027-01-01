@@ -17,8 +17,8 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
-// A pre-2.0.0 peer (sync protocol 3 or older) is rejected on every object endpoint with a visible incompatibility
-// error naming the required version, and every response advertises the server protocol.
+// An outdated or mismatched peer protocol is rejected on every object endpoint with a visible incompatibility
+// error, and every response advertises the server protocol.
 func TestObjectHandlerRejectsOldPeerProtocol(t *testing.T) {
 	ctx := context.Background()
 	db, err := store.OpenInMemory(ctx)
@@ -60,8 +60,8 @@ func TestObjectHandlerRejectsOldPeerProtocol(t *testing.T) {
 			if failure.Error.Code != ipc.CodeUnsupported || !strings.Contains(failure.Error.Message, wantText) {
 				t.Fatalf("%s protocol %d error = %+v", path, protocol, failure.Error)
 			}
-			if protocol < ProtocolVersion && !strings.Contains(failure.Error.Message, "2.0.0") {
-				t.Fatalf("old peer rejection does not name the required release: %q", failure.Error.Message)
+			if protocol < ProtocolVersion && !strings.Contains(failure.Error.Message, "Upgrade this device") {
+				t.Fatalf("old peer rejection does not tell the user to upgrade: %q", failure.Error.Message)
 			}
 		}
 	}
@@ -83,21 +83,21 @@ func TestRemoteClientReportsIncompatibleServer(t *testing.T) {
 		want   string
 	}{
 		{
-			// A 1.2.x server: no protocol header and its own rejection of the current protocol.
-			name: "pre_1_3_server",
+			// An older server that sends no protocol header.
+			name: "missing_protocol_header_server",
 			handle: func(w http.ResponseWriter) {
-				writeSyncJSON(w, http.StatusBadRequest, ipc.Failure(ipc.NewError(ipc.CodeUnsupported, "不支持的同步协议版本 4（当前支持 2）")))
+				writeSyncJSON(w, http.StatusBadRequest, ipc.Failure(ipc.NewError(ipc.CodeUnsupported, "unsupported sync protocol")))
 			},
-			want: "2.0.0 or later. Upgrade the server",
+			want: "Upgrade the server",
 		},
 		{
-			// A 1.3.0 to 1.5.x server advertises protocol 3.
-			name: "pre_2_0_server",
+			// An older server advertising a lower protocol number.
+			name: "older_protocol_server",
 			handle: func(w http.ResponseWriter) {
 				w.Header().Set(protocolHeader, "3")
 				writeSyncJSON(w, http.StatusBadRequest, ipc.Failure(ipc.NewError(ipc.CodeUnsupported, "rejected")))
 			},
-			want: "2.0.0 or later. Upgrade the server",
+			want: "Upgrade the server",
 		},
 		{
 			name: "newer_server",
@@ -112,7 +112,7 @@ func TestRemoteClientReportsIncompatibleServer(t *testing.T) {
 			handle: func(w http.ResponseWriter) {
 				writeSyncJSON(w, http.StatusOK, IDsResponse{Protocol: ProtocolVersion - 1})
 			},
-			want: "2.0.0 or later. Upgrade the server",
+			want: "Upgrade the server",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
