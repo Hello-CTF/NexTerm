@@ -199,28 +199,4 @@ func TestUserOwnershipIsolationDatabase(t *testing.T) {
 	if err := database.TranscriptDelete(ctxB, "transcript-a"); err == nil {
 		t.Fatal("user B deleted user A's transcript")
 	}
-
-	recordingA, err := database.RecordingStart(ctxA, "session-a", "tab-a", "/tmp/a.recording")
-	if err != nil {
-		t.Fatal(err)
-	}
-	recordingB, err := database.RecordingStart(ctxB, "session-b", "tab-b", "/tmp/b.recording")
-	if err != nil {
-		t.Fatal(err)
-	}
-	recordingsA, err := database.RecordingList(ctxA)
-	if err != nil || len(recordingsA) != 1 || recordingsA[0].ID != recordingA {
-		t.Fatalf("user A recordings = %+v, err=%v", recordingsA, err)
-	}
-	recordingsB, err := database.RecordingList(ctxB)
-	if err != nil || len(recordingsB) != 1 || recordingsB[0].ID != recordingB {
-		t.Fatalf("user B recordings = %+v, err=%v", recordingsB, err)
-	}
-	if err := database.RecordingEnd(ctxB, recordingA); err != nil {
-		t.Fatal(err)
-	}
-	recordingsA, err = database.RecordingList(ctxA)
-	if err != nil || len(recordingsA) != 1 || recordingsA[0].EndedAt != nil {
-		t.Fatalf("user A recording changed by user B = %+v, err=%v", recordingsA, err)
-	}
 }

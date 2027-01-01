@@ -103,15 +103,15 @@ func TestStoreRetentionPolicyFromAppSettings(t *testing.T) {
 	if err != nil || retentionEnabled(policy) || policy.UserSessionMaxAge != UserSessionRetentionMaxAge {
 		t.Fatalf("missing setting policy = %+v, %v", policy, err)
 	}
-	if err := database.SettingSet(ctx, RetentionSettingKey, `{"auditMaxAgeMs":60000,"auditMaxCount":3,"recordingMaxAgeMs":120000,"recordingMaxCount":4}`); err != nil {
+	if err := database.SettingSet(ctx, RetentionSettingKey, `{"auditMaxAgeMs":60000,"auditMaxCount":3,"commandMaxAgeMs":120000,"commandMaxCount":4}`); err != nil {
 		t.Fatal(err)
 	}
 	policy, err = source.RetentionPolicy(ctx)
-	want := store.RetentionPolicy{AuditMaxAge: time.Minute, AuditMaxCount: 3, RecordingMaxAge: 2 * time.Minute, RecordingMaxCount: 4, UserSessionMaxAge: UserSessionRetentionMaxAge}
+	want := store.RetentionPolicy{AuditMaxAge: time.Minute, AuditMaxCount: 3, CommandMaxAge: 2 * time.Minute, CommandMaxCount: 4, UserSessionMaxAge: UserSessionRetentionMaxAge}
 	if err != nil || policy != want {
 		t.Fatalf("configured policy = %+v, %v; want %+v", policy, err, want)
 	}
-	for _, raw := range []string{`{`, `{"auditMaxAgeMs":-1}`, `{"recordingMaxCount":-1}`, `{"auditMaxAgeMs":9223372036854775807}`} {
+	for _, raw := range []string{`{`, `{"auditMaxAgeMs":-1}`, `{"commandMaxCount":-1}`, `{"auditMaxAgeMs":9223372036854775807}`} {
 		if err := database.SettingSet(ctx, RetentionSettingKey, raw); err != nil {
 			t.Fatal(err)
 		}

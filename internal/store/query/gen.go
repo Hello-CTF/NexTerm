@@ -58,7 +58,6 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		MessageRow:             newMessageRow(db, opts...),
 		OutcomeRecord:          newOutcomeRecord(db, opts...),
 		P2PSigningKey:          newP2PSigningKey(db, opts...),
-		RecordingRow:           newRecordingRow(db, opts...),
 		RunEventRow:            newRunEventRow(db, opts...),
 		RunRow:                 newRunRow(db, opts...),
 		Setting:                newSetting(db, opts...),
@@ -84,7 +83,6 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		UserE2EEWorkspace:      newUserE2EEWorkspace(db, opts...),
 		UserE2EEWorkspaceItem:  newUserE2EEWorkspaceItem(db, opts...),
 		UserSession:            newUserSession(db, opts...),
-		UserSetting:            newUserSetting(db, opts...),
 		UserSyncHead:           newUserSyncHead(db, opts...),
 		UserSyncObject:         newUserSyncObject(db, opts...),
 		UserTOTP:               newUserTOTP(db, opts...),
@@ -135,7 +133,6 @@ type Query struct {
 	MessageRow             messageRow
 	OutcomeRecord          outcomeRecord
 	P2PSigningKey          p2PSigningKey
-	RecordingRow           recordingRow
 	RunEventRow            runEventRow
 	RunRow                 runRow
 	Setting                setting
@@ -161,7 +158,6 @@ type Query struct {
 	UserE2EEWorkspace      userE2EEWorkspace
 	UserE2EEWorkspaceItem  userE2EEWorkspaceItem
 	UserSession            userSession
-	UserSetting            userSetting
 	UserSyncHead           userSyncHead
 	UserSyncObject         userSyncObject
 	UserTOTP               userTOTP
@@ -215,7 +211,6 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		MessageRow:             q.MessageRow.clone(db),
 		OutcomeRecord:          q.OutcomeRecord.clone(db),
 		P2PSigningKey:          q.P2PSigningKey.clone(db),
-		RecordingRow:           q.RecordingRow.clone(db),
 		RunEventRow:            q.RunEventRow.clone(db),
 		RunRow:                 q.RunRow.clone(db),
 		Setting:                q.Setting.clone(db),
@@ -241,7 +236,6 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		UserE2EEWorkspace:      q.UserE2EEWorkspace.clone(db),
 		UserE2EEWorkspaceItem:  q.UserE2EEWorkspaceItem.clone(db),
 		UserSession:            q.UserSession.clone(db),
-		UserSetting:            q.UserSetting.clone(db),
 		UserSyncHead:           q.UserSyncHead.clone(db),
 		UserSyncObject:         q.UserSyncObject.clone(db),
 		UserTOTP:               q.UserTOTP.clone(db),
@@ -300,7 +294,6 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		MessageRow:             q.MessageRow.replaceDB(db),
 		OutcomeRecord:          q.OutcomeRecord.replaceDB(db),
 		P2PSigningKey:          q.P2PSigningKey.replaceDB(db),
-		RecordingRow:           q.RecordingRow.replaceDB(db),
 		RunEventRow:            q.RunEventRow.replaceDB(db),
 		RunRow:                 q.RunRow.replaceDB(db),
 		Setting:                q.Setting.replaceDB(db),
@@ -326,7 +319,6 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		UserE2EEWorkspace:      q.UserE2EEWorkspace.replaceDB(db),
 		UserE2EEWorkspaceItem:  q.UserE2EEWorkspaceItem.replaceDB(db),
 		UserSession:            q.UserSession.replaceDB(db),
-		UserSetting:            q.UserSetting.replaceDB(db),
 		UserSyncHead:           q.UserSyncHead.replaceDB(db),
 		UserSyncObject:         q.UserSyncObject.replaceDB(db),
 		UserTOTP:               q.UserTOTP.replaceDB(db),
@@ -375,7 +367,6 @@ type queryCtx struct {
 	MessageRow             *messageRowDo
 	OutcomeRecord          *outcomeRecordDo
 	P2PSigningKey          *p2PSigningKeyDo
-	RecordingRow           *recordingRowDo
 	RunEventRow            *runEventRowDo
 	RunRow                 *runRowDo
 	Setting                *settingDo
@@ -401,7 +392,6 @@ type queryCtx struct {
 	UserE2EEWorkspace      *userE2EEWorkspaceDo
 	UserE2EEWorkspaceItem  *userE2EEWorkspaceItemDo
 	UserSession            *userSessionDo
-	UserSetting            *userSettingDo
 	UserSyncHead           *userSyncHeadDo
 	UserSyncObject         *userSyncObjectDo
 	UserTOTP               *userTOTPDo
@@ -450,7 +440,6 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		MessageRow:             q.MessageRow.WithContext(ctx),
 		OutcomeRecord:          q.OutcomeRecord.WithContext(ctx),
 		P2PSigningKey:          q.P2PSigningKey.WithContext(ctx),
-		RecordingRow:           q.RecordingRow.WithContext(ctx),
 		RunEventRow:            q.RunEventRow.WithContext(ctx),
 		RunRow:                 q.RunRow.WithContext(ctx),
 		Setting:                q.Setting.WithContext(ctx),
@@ -476,7 +465,6 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		UserE2EEWorkspace:      q.UserE2EEWorkspace.WithContext(ctx),
 		UserE2EEWorkspaceItem:  q.UserE2EEWorkspaceItem.WithContext(ctx),
 		UserSession:            q.UserSession.WithContext(ctx),
-		UserSetting:            q.UserSetting.WithContext(ctx),
 		UserSyncHead:           q.UserSyncHead.WithContext(ctx),
 		UserSyncObject:         q.UserSyncObject.WithContext(ctx),
 		UserTOTP:               q.UserTOTP.WithContext(ctx),

@@ -75,8 +75,6 @@ type RetentionRunner struct {
 type retentionSettings struct {
 	AuditMaxAgeMS           int64 `json:"auditMaxAgeMs"`
 	AuditMaxCount           int64 `json:"auditMaxCount"`
-	RecordingMaxAgeMS       int64 `json:"recordingMaxAgeMs"`
-	RecordingMaxCount       int64 `json:"recordingMaxCount"`
 	CommandMaxAgeMS         int64 `json:"commandMaxAgeMs"`
 	CommandMaxCount         int64 `json:"commandMaxCount"`
 	ExecBatchMaxAgeMS       int64 `json:"execBatchMaxAgeMs"`
@@ -180,10 +178,6 @@ func StoreRetentionPolicy(database *store.Store) RetentionPolicySource {
 		if err != nil {
 			return store.RetentionPolicy{}, err
 		}
-		recordingAge, err := retentionDuration("recordingMaxAgeMs", settings.RecordingMaxAgeMS)
-		if err != nil {
-			return store.RetentionPolicy{}, err
-		}
 		commandAge, err := retentionDuration("commandMaxAgeMs", settings.CommandMaxAgeMS)
 		if err != nil {
 			return store.RetentionPolicy{}, err
@@ -192,14 +186,12 @@ func StoreRetentionPolicy(database *store.Store) RetentionPolicySource {
 		if err != nil {
 			return store.RetentionPolicy{}, err
 		}
-		if settings.AuditMaxCount < 0 || settings.RecordingMaxCount < 0 || settings.CommandMaxCount < 0 || settings.ExecBatchMaxCount < 0 {
+		if settings.AuditMaxCount < 0 || settings.CommandMaxCount < 0 || settings.ExecBatchMaxCount < 0 {
 			return store.RetentionPolicy{}, fmt.Errorf("%s counts must not be negative", RetentionSettingKey)
 		}
 		policy := store.RetentionPolicy{
 			AuditMaxAge:       auditAge,
 			AuditMaxCount:     settings.AuditMaxCount,
-			RecordingMaxAge:   recordingAge,
-			RecordingMaxCount: settings.RecordingMaxCount,
 			CommandMaxAge:     commandAge,
 			CommandMaxCount:   settings.CommandMaxCount,
 			ExecBatchMaxAge:   execBatchAge,
@@ -339,7 +331,7 @@ func (r *RetentionRunner) enforce(ctx context.Context) {
 }
 
 func retentionEnabled(policy store.RetentionPolicy) bool {
-	return policy.AuditMaxAge > 0 || policy.AuditMaxCount > 0 || policy.RecordingMaxAge > 0 || policy.RecordingMaxCount > 0 ||
+	return policy.AuditMaxAge > 0 || policy.AuditMaxCount > 0 ||
 		policy.CommandMaxAge > 0 || policy.CommandMaxCount > 0 || policy.ExecBatchMaxAge > 0 || policy.ExecBatchMaxCount > 0
 }
 

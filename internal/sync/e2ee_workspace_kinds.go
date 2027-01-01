@@ -84,9 +84,6 @@ var workspaceKinds = []workspaceKind{
 		"ai.cron_connect_opt_in.user.<id>", "ai.cron_connect_production.user.<id>", "ai.terminal_connect_opt_in.user.<id>", "ai.terminal_connect_production.user.<id>",
 		"ai.broadcast_connect_opt_in.user.<id>", "ai.broadcast_connect_production.user.<id>", "ai.target_set_connect_opt_in.user.<id>", "ai.target_set_connect_production.user.<id>"}},
 	{name: "voice_device_settings", fate: E2EEWorkspaceLost, whole: true, settings: []string{"user.voice_device.<id>"}},
-	{name: "old_settings", fate: E2EEWorkspaceLost, whole: true, tables: []string{"user_setting"}},
-	// Only the rows. They name a file by a path that the user chose, which nothing here opens or deletes.
-	{name: "old_recordings", fate: E2EEWorkspaceLost, whole: true, tables: []string{"terminal_recording"}},
 	// The host, port and key type of keys that another device replaced. The deletion itself stays in sync_tombstone, and
 	// keepRestriction marks it, so that it is never sent as a deletion by the user.
 	{name: "replaced_host_keys", fate: E2EEWorkspaceLost, whole: true, settings: []string{"sync.kh_tombstone.<id>.*"}},

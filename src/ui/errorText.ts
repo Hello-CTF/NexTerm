@@ -39,11 +39,7 @@ const BAD_RESPONSE = t("The service did not return a valid result. Try again lat
 const DIAL_FAILURE = t("Cannot connect to the target host. Check the address, port and network, then try again.");
 const NETWORK_FAILURE = t("The network request failed. Check your network connection and try again.");
 
-// Older agents and servers wrote their messages in Chinese; such text is a sentence for a person, not a raw error.
-const LEGACY_SENTENCE = /\p{Script=Han}/u;
-// A leading legacy "数据库错误: " label of an older backend is not itself an explanation.
-const LEGACY_LABEL = /^[^:：]{1,12}(?:错误|失败)[:：]\s*/;
-const RAW_HTTP = /HTTP\s*\d{3}|non-JSON|非\s*JSON|<!doctype|<html/i;
+const RAW_HTTP = /HTTP\s*\d{3}|non-JSON|<!doctype|<html/i;
 const DIAL_ERROR = /connection refused|ECONNREFUSED|no such host|i\/o timeout|dial tcp|network is unreachable|ETIMEDOUT/i;
 const NETWORK_ERROR = /^(?:TypeError:\s*)?(?:Failed to fetch|NetworkError|Load failed)/i;
 
@@ -52,14 +48,13 @@ function stripHttp(message: string): string {
 }
 
 // readable reports whether a message is already a sentence a user can act on: one of the backend's own messages
-// (written through internal/msg, so it is in the server catalog), one the interface wrote itself (ownText, ownError,
-// appError), or the Chinese text of an older backend, and free of raw HTTP leftovers. Library and system errors
-// ("SQLITE_BUSY: database is locked", "open /x: permission denied") are in no catalog, so they give way to the plain
-// text of the error code and stay under "Details".
+// (written through internal/msg, so it is in the server catalog) or one the interface wrote itself (ownText, ownError,
+// appError), and free of raw HTTP leftovers. Library and system errors ("SQLITE_BUSY: database is locked",
+// "open /x: permission denied") are in no catalog, so they give way to the plain text of the error code and stay under "Details".
 function readable(message: string): boolean {
   const text = stripHttp(message);
   if (RAW_HTTP.test(text)) return false;
-  return ownMessages.has(text) || knownMessage(text) || LEGACY_SENTENCE.test(text.replace(LEGACY_LABEL, ""));
+  return ownMessages.has(text) || knownMessage(text);
 }
 
 // plain is the text shown for an error object, in this order:
