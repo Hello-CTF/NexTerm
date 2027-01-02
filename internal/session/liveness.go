@@ -45,6 +45,9 @@ type LivenessPolicy struct {
 	// SilenceBudget is shorter than the grace; otherwise the budget restarted
 	// at the jump already outlasts it.
 	SuspendGrace time.Duration
+	// ResumeSilenceBudget is how long a connected session may stay completely
+	// silent after returning from mobile background before being declared dead.
+	ResumeSilenceBudget time.Duration
 }
 
 func (p LivenessPolicy) withDefaults() LivenessPolicy {
@@ -65,6 +68,9 @@ func (p LivenessPolicy) withDefaults() LivenessPolicy {
 	}
 	if p.SuspendGrace <= 0 {
 		p.SuspendGrace = 30 * time.Second
+	}
+	if p.ResumeSilenceBudget <= 0 {
+		p.ResumeSilenceBudget = 15 * time.Second
 	}
 	return p
 }
@@ -143,16 +149,28 @@ type livenessObservation struct {
 // never declares death, because the network usually takes a few seconds to
 // come back after a wake.
 type livenessTracker struct {
-	policy     LivenessPolicy
-	state      Liveness
-	last       livenessReading
-	lastLife   livenessReading
-	graceUntil time.Duration
-	inbound    uint64
+	policy        LivenessPolicy
+	state         Liveness
+	last          livenessReading
+	lastLife      livenessReading
+	graceUntil    time.Duration
+	inbound       uint64
+	resumePending bool
+	resumeSince   time.Duration
 }
 
 func newLivenessTracker(policy LivenessPolicy, now livenessReading, inbound uint64) livenessTracker {
 	return livenessTracker{policy: policy, state: LivenessAlive, last: now, lastLife: now, inbound: inbound}
+}
+
+// noteResume marks that the app just returned from mobile background: until a
+// heartbeat reply or inbound byte proves the link survived, silence is bounded
+// by ResumeSilenceBudget instead of the full 90s SilenceBudget.
+func (t *livenessTracker) noteResume(now livenessReading) {
+	t.last = now
+	t.lastLife = now
+	t.resumePending = true
+	t.resumeSince = now.mono
 }
 
 func (t *livenessTracker) suspended(now livenessReading) bool {
@@ -180,22 +198,29 @@ func (t *livenessTracker) observe(now livenessReading, observation livenessObser
 	}
 	switch {
 	case observation.result == heartbeatLost:
+		t.resumePending = false
 		t.state = LivenessDead
 	case observation.result == heartbeatOK || traffic:
+		t.resumePending = false
 		t.lastLife = now
 		t.state = LivenessAlive
 	default:
 		t.state = LivenessSuspect
 		silent := now.mono - t.lastLife.mono
-		if !observation.probe && now.mono >= t.graceUntil && silent >= t.policy.SilenceBudget {
-			t.state = LivenessDead
+		if !observation.probe {
+			if t.resumePending && now.mono-t.resumeSince >= t.policy.ResumeSilenceBudget {
+				t.resumePending = false
+				t.state = LivenessDead
+			} else if now.mono >= t.graceUntil && silent >= t.policy.SilenceBudget {
+				t.state = LivenessDead
+			}
 		}
 	}
 	return t.state
 }
 
 func (t *livenessTracker) nextInterval() time.Duration {
-	if t.state != LivenessAlive {
+	if t.state != LivenessAlive || t.resumePending {
 		return t.policy.SuspectInterval
 	}
 	return t.policy.Interval
@@ -343,7 +368,7 @@ func (m *Manager) ProbeLivenessFor(ctx context.Context, id string) (SessionInfo,
 	}
 	session.mu.Lock()
 	if session.reconnecting {
-		if session.reconnectWake != nil {
+		if session.reconnectWake != nil && !(session.reconnectAttempt == 0 && m.inResumeSettleWindow()) {
 			select {
 			case session.reconnectWake <- struct{}{}:
 			default:
@@ -400,7 +425,15 @@ func (m *Manager) RetryReconnectNowFor(ctx context.Context, id string) (SessionI
 			default:
 			}
 		}
+		var cancelAttempt context.CancelFunc
+		if session.reconnectAttemptCancel != nil {
+			session.reconnectRetryPending = true
+			cancelAttempt = session.reconnectAttemptCancel
+		}
 		session.mu.Unlock()
+		if cancelAttempt != nil {
+			cancelAttempt()
+		}
 		return session.Info(), nil
 	}
 	status := session.status

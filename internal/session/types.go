@@ -434,7 +434,14 @@ type Session struct {
 	// reconnectRetry is the user's explicit "retry now": unlike a probe wake it
 	// is honored on every wait, because a person pressed the button.
 	reconnectRetry chan struct{}
-	statusErr      error
+	// reconnectAttemptCancel aborts the in-flight Connect call of the current
+	// reconnect attempt when the user asks to retry now (e.g., a dial hung on
+	// a dead pre-suspend mobile socket).
+	reconnectAttemptCancel context.CancelFunc
+	// reconnectRetryPending records that RetryReconnectNowFor aborted an
+	// in-flight dial so reconnectLoop retries immediately without backoff.
+	reconnectRetryPending bool
+	statusErr             error
 	// liveness tracks the heartbeat of the connection of generation
 	// livenessGen.
 	liveness    livenessTracker

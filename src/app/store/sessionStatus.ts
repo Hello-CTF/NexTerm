@@ -93,6 +93,7 @@ export function applySessionStatusEvent(p: SessionStatusEvent): void {
   // The notice stands for the whole outage: retry rounds do not repeat it, only a reconnect ends it.
   if (p.status === "connected") {
     abnormalDisconnectNotices.delete(p.sessionId);
+    autoReconnects.delete(p.sessionId);
   }
   if (p.status === "failed" && !retryableFailed) {
     if (quiet && (current?.status === "reconnecting" || attempt > 0)) return;
@@ -213,6 +214,10 @@ export function resetAutoReconnectState(): void {
   autoReconnects.clear();
 }
 
+export function clearAutoReconnectBackoff(sessionId: string): void {
+  autoReconnects.delete(sessionId);
+}
+
 // reconnectDroppedWorkspaces reconnects the active workspace's host session when it failed or dropped. Only ssh
 // and device sessions are reconnected, and a disconnect the user asked for is left alone. The connection is
 // already gone, so nothing is confirmed first. Returns whether an attempt was started.
@@ -256,6 +261,45 @@ export async function reconnectDroppedWorkspaces(): Promise<boolean> {
 let foregroundProbe: Promise<void> | null = null;
 let foregroundProbeAgain = false;
 
+const validSessionStatuses = new Set<SessionInfo["status"]>(["connecting", "connected", "reconnecting", "disconnected", "failed"]);
+
+function applyProbedSessionInfo(
+  info: (Partial<Omit<SessionRuntimeInfo, "status">> & { id?: string; status?: string }) | null | undefined,
+): boolean {
+  if (!info || typeof info.id !== "string" || typeof info.status !== "string") return false;
+  if (!validSessionStatuses.has(info.status as SessionInfo["status"])) return false;
+  const state = useUi.getState();
+  const existing = state.sessions.find((session) => session.id === info.id);
+  if (!existing) return false;
+  const nextStatus = info.status as SessionInfo["status"];
+  const nextError = info.error ?? null;
+  const nextErrorCode = info.errorCode ?? null;
+  const nextAttempt = info.attempt ?? 0;
+  const nextRetryAt = info.nextRetryAt ?? null;
+  const nextLiveness = info.liveness ?? null;
+  if (
+    existing.status !== nextStatus ||
+    (existing.error ?? null) !== nextError ||
+    (existing.errorCode ?? null) !== nextErrorCode ||
+    (existing.attempt ?? 0) !== nextAttempt ||
+    (existing.nextRetryAt ?? null) !== nextRetryAt ||
+    (existing.liveness ?? null) !== nextLiveness
+  ) {
+    state.setSessions(state.sessions.map((session) => session.id === info.id
+      ? {
+          ...session,
+          status: nextStatus,
+          error: nextError,
+          errorCode: nextErrorCode,
+          attempt: nextAttempt,
+          nextRetryAt,
+          liveness: nextLiveness,
+        }
+      : session));
+  }
+  return nextStatus === "failed" || nextStatus === "disconnected";
+}
+
 export function probeForegroundSessions(): Promise<void> {
   if (foregroundProbe) {
     foregroundProbeAgain = true;
@@ -266,7 +310,13 @@ export function probeForegroundSessions(): Promise<void> {
       foregroundProbeAgain = false;
       const targets = foregroundProbeTargets(useUi.getState());
       void reconnectDroppedWorkspaces();
-      await Promise.all(targets.map((sessionId) => sessionApi.probeLiveness(sessionId).catch(() => undefined)));
+      const results = await Promise.all(targets.map((sessionId) => sessionApi.probeLiveness(sessionId).catch(() => undefined)));
+      // Reconcile the probed session snapshots in case status events were dropped while a mobile WebView was suspended.
+      let foundDropped = false;
+      for (const info of results) {
+        if (applyProbedSessionInfo(info)) foundDropped = true;
+      }
+      if (foundDropped) void reconnectDroppedWorkspaces();
     } while (foregroundProbeAgain);
   })().finally(() => {
     foregroundProbe = null;

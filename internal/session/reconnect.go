@@ -29,21 +29,30 @@ func (m *Manager) startReconnect(id string, expectedGeneration uint64, assets ..
 	if len(assets) > 0 {
 		refreshed = assets[0]
 	}
-	return m.startReconnectWith(id, expectedGeneration, false, refreshed)
+	immediate := refreshed != nil && refreshed.ByHand
+	return m.startReconnectWith(id, expectedGeneration, immediate, false, refreshed)
 }
 
 // startReconnectImmediate reconnects a connection already known to be dead:
 // the first attempt runs without the initial backoff.
 func (m *Manager) startReconnectImmediate(id string, expectedGeneration uint64) error {
-	return m.startReconnectWith(id, expectedGeneration, true, nil)
+	return m.startReconnectWith(id, expectedGeneration, true, false, nil)
 }
 
-func (m *Manager) startReconnectWith(id string, expectedGeneration uint64, immediate bool, refreshed *Asset) error {
+// startReconnectSupersede replaces an already-running reconnect (e.g. after
+// mobile foreground resume when the prior attempt may be hung on a dead
+// pre-suspend socket or deep in backoff) while keeping the initial backoff so
+// the mobile network stack has a brief window to finish waking.
+func (m *Manager) startReconnectSupersede(id string) error {
+	return m.startReconnectWith(id, 0, false, true, nil)
+}
+
+func (m *Manager) startReconnectWith(id string, expectedGeneration uint64, immediate, supersede bool, refreshed *Asset) error {
 	if err := m.reconnectPreflight(id, expectedGeneration, refreshed); err != nil {
 		return err
 	}
 	if !m.startGoroutine(func() {
-		_ = m.reconnectWith(context.Background(), id, expectedGeneration, immediate, refreshed)
+		_ = m.reconnectWith(context.Background(), id, expectedGeneration, immediate, supersede, refreshed)
 	}) {
 		return ErrSessionClosed
 	}
@@ -121,12 +130,14 @@ func (m *Manager) Reconnect(ctx context.Context, id string) error {
 }
 
 func (m *Manager) reconnect(ctx context.Context, id string, expectedGeneration uint64) error {
-	return m.reconnectWith(ctx, id, expectedGeneration, false, nil)
+	return m.reconnectWith(ctx, id, expectedGeneration, false, false, nil)
 }
 
-// reconnectWith joins a reconnect that is already running, unless refreshed brings other settings: a person who asks for
-// a reconnect gets one with the settings of now, not the end of an automatic one with the settings of the session.
-func (m *Manager) reconnectWith(ctx context.Context, id string, expectedGeneration uint64, immediate bool, refreshed *Asset) error {
+// reconnectWith joins a reconnect that is already running, unless supersede is
+// set or refreshed brings a user-initiated reconnect: a person who asks for a
+// reconnect gets a fresh immediate dial with the settings of now, not the tail
+// of a stuck or automatic attempt.
+func (m *Manager) reconnectWith(ctx context.Context, id string, expectedGeneration uint64, immediate, supersede bool, refreshed *Asset) error {
 	m.mu.Lock()
 	session := m.sessions[id]
 	if session == nil {
@@ -154,7 +165,8 @@ func (m *Manager) reconnectWith(ctx context.Context, id string, expectedGenerati
 		m.mu.Unlock()
 		return nil
 	}
-	if session.reconnecting && (refreshed == nil || session.reconnectTarget != "" && session.reconnectTarget == refreshed.TargetFingerprint) {
+	replaceRunning := supersede || (refreshed != nil && (refreshed.ByHand || session.reconnectTarget == "" || session.reconnectTarget != refreshed.TargetFingerprint))
+	if session.reconnecting && !replaceRunning {
 		completion := session.reconnectCompletion
 		session.mu.Unlock()
 		m.mu.Unlock()
@@ -177,7 +189,9 @@ func (m *Manager) reconnectWith(ctx context.Context, id string, expectedGenerati
 	if session.reconnecting {
 		// The new generation ends the running attempt, which publishes nothing any more.
 		session.finishReconnectLocked(ErrStaleGeneration)
-		immediate = true
+		if !supersede {
+			immediate = true
+		}
 	}
 	session.reconnectTarget = ""
 	if refreshed != nil {
@@ -321,7 +335,31 @@ func (m *Manager) reconnectLoop(ctx context.Context, session *Session, generatio
 			break
 		}
 		wakeable = !woken
-		transport, err := m.connector.Connect(ctx, session.Asset(), generation)
+		attemptCtx, attemptCancel := context.WithCancel(ctx)
+		session.mu.Lock()
+		if !session.closed && session.reconnecting && session.generation == generation {
+			session.reconnectAttemptCancel = attemptCancel
+			session.reconnectRetryPending = false
+		}
+		session.mu.Unlock()
+		transport, err := m.connector.Connect(attemptCtx, session.Asset(), generation)
+		attemptCancel()
+		session.mu.Lock()
+		retryNow := false
+		if session.generation == generation {
+			session.reconnectAttemptCancel = nil
+			retryNow = session.reconnectRetryPending
+			session.reconnectRetryPending = false
+		}
+		session.mu.Unlock()
+		if retryNow && ctx.Err() == nil && m.reconnectCurrent(session, generation) {
+			if transport != nil {
+				_ = transport.Close()
+			}
+			delay = 0
+			attempt--
+			continue
+		}
 		var handle *transportHandle
 		if transport != nil {
 			handle = newTransportHandle(transport)
