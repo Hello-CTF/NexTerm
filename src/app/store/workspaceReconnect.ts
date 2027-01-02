@@ -1,6 +1,7 @@
 import type { SessionInfo } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
 import { isAutomaticReconnectPending, isSessionReconnectPending, reconnectWorkspaceSession } from "./reconnect";
+import { clearAutoReconnectBackoff } from "./sessionStatus";
 import { reconnectRestoredWorkspace, workspaceSessionIsDead } from "./workspaceRestore";
 import type { SessionRuntimeInfo, Workspace } from "./types";
 import { useUi } from "./useUi";
@@ -81,6 +82,7 @@ export async function reconnectWorkspaceConnection(workspaceId: string, options?
   const state = useUi.getState();
   const workspace = state.workspaces.find((item) => item.id === workspaceId);
   if (!workspace?.sessionId) return false;
+  if (!options?.automatic) clearAutoReconnectBackoff(workspace.sessionId);
   const { pushToast } = state;
   try {
     if (state.sessions.some((item) => item.id === workspace.sessionId)) {

@@ -126,8 +126,11 @@ func (s *Service) resume(connectionsLost bool) {
 	if !s.desktop {
 		return
 	}
+	// Even a brief mobile background trip or network handoff can leave pooled
+	// HTTP/2 connections dead; renewing idle clients is safe for in-flight
+	// requests and ensures device bridges and sync dial fresh connections.
+	renewSyncHTTPClients()
 	if connectionsLost {
-		renewSyncHTTPClients()
 		if run, before := s.round.running(); run != 0 {
 			time.AfterFunc(s.resumeGrace, func() {
 				if current, moved := s.round.running(); current == run && moved == before && s.round.interrupt(run) {

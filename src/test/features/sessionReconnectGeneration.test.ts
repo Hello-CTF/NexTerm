@@ -95,6 +95,21 @@ describe("manual reconnect session generation", () => {
     expect(settled).toBe(true);
   });
 
+  it("never accepts a stale connected suspect frame on later polls", async () => {
+    useUi.setState({ sessions: [session("connected", { liveness: "suspect" })] });
+    applySessionStatusEvent({ sessionId: "s1", status: "connected", liveness: "suspect", error: null, version: 1 });
+    mocks.sessionList
+      .mockResolvedValueOnce([session("connected", { liveness: "suspect" })])
+      .mockResolvedValueOnce([session("connected", { liveness: "suspect" })])
+      .mockResolvedValueOnce([session("reconnecting")])
+      .mockResolvedValue([session("connected", { liveness: null })]);
+
+    await expect(
+      reconnectSessionAndWait(session("connected", { liveness: "suspect" }), { timeoutMs: 2_000, intervalMs: 1 }),
+    ).resolves.toMatchObject({ id: "s1", status: "connected", liveness: null });
+    expect(mocks.sessionList).toHaveBeenCalledTimes(4);
+  });
+
   it("ignores a stale failed first frame until the reconnect engages", async () => {
     applySessionStatusEvent({ sessionId: "s1", status: "disconnected", error: null, version: 1 });
     mocks.sessionList

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/app/production"
+	"github.com/Hello-CTF/NexTerm/internal/session"
 )
 
 type recordingTarget struct{ states []bool }
@@ -22,4 +23,13 @@ func TestLifecycleReachesEveryTarget(t *testing.T) {
 		}
 	}
 	mobileLifecycleTargets(production.ProductionServices{}).SetBackground(true)
+
+	sessions := session.NewManager(session.Config{})
+	t.Cleanup(func() { _ = sessions.Close() })
+	withSessions := mobileLifecycleTargets(production.ProductionServices{Sessions: sessions})
+	if len(withSessions) != 2 {
+		t.Fatalf("mobileLifecycleTargets with Sessions = %d targets, want 2", len(withSessions))
+	}
+	withSessions.SetBackground(true)
+	withSessions.SetBackground(false)
 }

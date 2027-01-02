@@ -22,6 +22,9 @@ func mobileLifecycleTargets(services production.ProductionServices) lifecycleTar
 	if services.Sync != nil {
 		targets = append(targets, services.Sync)
 	}
+	if services.Sessions != nil {
+		targets = append(targets, services.Sessions)
+	}
 	return targets
 }
 

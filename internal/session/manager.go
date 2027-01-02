@@ -95,6 +95,9 @@ type Manager struct {
 	livenessPolicy    LivenessPolicy
 	livenessClock     livenessClock
 	livenessStale     atomic.Uint64
+	backgroundMu      sync.Mutex
+	backgroundSince   time.Time
+	resumedAt         time.Time
 	defaultReplay     int
 	slowConsumerGrace time.Duration
 	// helperUpdateRecheckEvery paces runHelperUpdateRecheck; tests shorten it.
@@ -545,6 +548,8 @@ func (s *Session) finishReconnectLocked(err error) {
 	s.reconnecting = false
 	s.reconnectWake = nil
 	s.reconnectRetry = nil
+	s.reconnectAttemptCancel = nil
+	s.reconnectRetryPending = false
 	s.reconnectCompletion.err = err
 	close(s.reconnectCompletion.done)
 }

@@ -189,7 +189,7 @@ async function runReconnectAndWait(
     if (engagedAfterStart()) enteredReconnect = true;
     const terminalEvidence = freshTerminalEvidence();
     if (terminalEvidence) throw reconnectPollingError(terminalEvidence);
-    if (current?.status === "connected") {
+    if (current?.status === "connected" && current.liveness !== "suspect") {
       if (enteredReconnect || polls > 1 || !staleConnectedPossible || hasFreshEvidence("connected")) return current;
     } else if (current && current.status !== "connecting" && current.status !== "reconnecting" && enteredReconnect) {
       throw reconnectPollingError(current);

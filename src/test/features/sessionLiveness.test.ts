@@ -147,4 +147,20 @@ describe("session liveness", () => {
     await first;
     expect(mocks.probeLiveness).toHaveBeenCalledTimes(2);
   });
+
+  it("reconciles probed session state when a status event was missed in the background", async () => {
+    useUi.setState({
+      sessions: [session("s1", "connected")],
+      workspaces: [workspace("w1", "s1", [])],
+      activeWorkspaceId: "w1",
+    });
+    mocks.probeLiveness.mockResolvedValue(session("s1", "failed", { error: "connection reset", errorCode: "disconnected" }));
+    await probeForegroundSessions();
+    expect(useUi.getState().sessions[0]).toMatchObject({
+      id: "s1",
+      status: "failed",
+      error: "connection reset",
+      errorCode: "disconnected",
+    });
+  });
 });
